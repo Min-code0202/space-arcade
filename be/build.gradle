@@ -37,6 +37,13 @@ dependencies {
 	// devtools
 	developmentOnly 'org.springframework.boot:spring-boot-devtools'
 
+	// swagger
+	implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:2.8.16")
+	implementation("io.swagger.core.v3:swagger-annotations:2.2.41")
+
+	// env 파일 로딩
+	implementation 'me.paulschwarz:spring-dotenv:4.0.0'
+
 	// test
 	testImplementation 'org.springframework.boot:spring-boot-starter-test'
 	testImplementation 'org.springframework.security:spring-security-test'
@@ -50,3 +57,7 @@ dependencies {
 tasks.named('test') {
 	useJUnitPlatform()
 }
+
+tasks.bootBuildImage.createdDate = "now"
+
+springBoot.buildInfo { properties {} }

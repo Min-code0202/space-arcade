@@ -1,3 +1,6 @@
 spring:
   application:
     name: be
+
+was:
+  api: ${WAS_API:http://localhost:8080}
