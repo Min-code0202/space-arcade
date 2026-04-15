@@ -49,6 +49,10 @@ dependencies {
 	// env 파일 로딩
 	implementation 'me.paulschwarz:spring-dotenv:4.0.0'
 
+	// websocket
+	implementation 'org.springframework.boot:spring-boot-starter-websocket'
+	implementation 'org.springframework.security:spring-security-messaging'
+
 	// test
 	testImplementation 'org.springframework.boot:spring-boot-starter-test'
 	testImplementation 'org.springframework.security:spring-security-test'
