@@ -1,5 +1,6 @@
 package com.ssafy.be.global.infra.redis.config;
 
+import com.ssafy.be.global.infra.redis.service.RedisPubSubService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.data.redis.RedisProperties;
@@ -11,12 +12,16 @@ import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.connection.lettuce.LettucePoolingClientConfiguration;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.listener.PatternTopic;
+import org.springframework.data.redis.listener.RedisMessageListenerContainer;
+import org.springframework.data.redis.listener.adapter.MessageListenerAdapter;
 import org.springframework.util.StringUtils;
 
 @RequiredArgsConstructor
 @Slf4j
 @Configuration
 public class RedisConfig {
+    public static final String TOPIC_PATTERN ="/room/*";
     private final RedisProperties redisProperties;
 
     @Bean
@@ -43,5 +48,20 @@ public class RedisConfig {
     @Bean
     public StringRedisTemplate stringRedisTemplate(RedisConnectionFactory factory) {
         return new StringRedisTemplate(factory);
+    }
+
+
+    @Bean
+    public RedisMessageListenerContainer redisMessageListenerContainer(
+            RedisConnectionFactory redisConnectionFactory, MessageListenerAdapter messageListenerAdapter){
+        RedisMessageListenerContainer container = new RedisMessageListenerContainer();
+        container.setConnectionFactory(redisConnectionFactory);
+        container.addMessageListener(messageListenerAdapter, new PatternTopic(TOPIC_PATTERN));
+        return container;
+    }
+
+    @Bean
+    public MessageListenerAdapter messageListenerAdapter(RedisPubSubService redisPubSubService){
+        return new MessageListenerAdapter(redisPubSubService, "onMessage"); // RedisPubSubService의 onMessage가 수신된 메시지를 처리하도록 지정
     }
 }
