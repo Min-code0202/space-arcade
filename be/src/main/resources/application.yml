@@ -12,6 +12,7 @@ spring:
 
 was:
   api: ${WAS_API:http://localhost:8080}
+  cors-allow-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
 
 jwt:
   secret: ${JWT_SECRET_KEY:}
