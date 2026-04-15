@@ -2,5 +2,19 @@ spring:
   application:
     name: be
 
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      ssl:
+        enabled: ${REDIS_SSL_ENABLED:false}
+
 was:
   api: ${WAS_API:http://localhost:8080}
+
+jwt:
+  secret: ${JWT_SECRET_KEY:}
+  access-expiration: ${JWT_ACCESS_TOKEN_EXPIRATION:}
+  refresh-expiration: ${JWT_REFRESH_TOKEN_EXPIRATION:}
+  issuer: ${JWT_ISSUER:}

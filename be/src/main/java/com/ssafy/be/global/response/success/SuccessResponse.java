@@ -24,8 +24,8 @@ public class SuccessResponse<T> {
                 .build();
     }
 
-    public static <T> SuccessResponse<?> from(T data) {
-        return SuccessResponse.builder()
+    public static <T> SuccessResponse<T> from(T data) {
+        return SuccessResponse.<T>builder()
                 .code(HttpStatus.OK.value())
                 .message("요청이 성공하였습니다.")
                 .data(data)
