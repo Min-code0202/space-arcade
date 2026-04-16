@@ -24,7 +24,7 @@ public class GuestRepository {
 
         return Optional.ofNullable(value)
                 .filter(s -> !s.isBlank())
-                .map(v -> jsonConverter.convert(v, Guest.class));
+                .map(v -> jsonConverter.fromJson(v, Guest.class));
     }
 
     public void save(Long userId, Guest guest, Duration duration) {

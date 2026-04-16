@@ -1,4 +1,4 @@
-package com.ssafy.be.domain.user.type;
+package com.ssafy.be.domain.user.model.type;
 
 import lombok.AccessLevel;
 import lombok.Getter;

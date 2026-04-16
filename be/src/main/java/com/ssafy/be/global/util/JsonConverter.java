@@ -1,9 +1,11 @@
 package com.ssafy.be.global.util;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+
 
 @RequiredArgsConstructor
 @Component
@@ -28,11 +30,28 @@ public class JsonConverter {
         }
     }
 
+    // JSON -> Object
+    public <T> T fromJson(String json, TypeReference<T> typeRef) {
+        try {
+            return objectMapper.readValue(json, typeRef);
+        } catch (JsonProcessingException e) {
+            throw new IllegalArgumentException("JSON 역직렬화에 실패했습니다.", e);
+        }
+    }
+
     // Object -> Object
     public <T> T convert(Object value, Class<T> type) {
         if (value instanceof String str) {
             return fromJson(str, type);
         }
         return objectMapper.convertValue(value, type);
+    }
+
+    // Object -> Object
+    public <T> T convert(Object value, TypeReference<T> typeRef) {
+        if (value instanceof String str) {
+            return fromJson(str, typeRef);
+        }
+        return objectMapper.convertValue(value, typeRef);
     }
 }

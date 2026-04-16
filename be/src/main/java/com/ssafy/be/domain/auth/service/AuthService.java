@@ -24,7 +24,7 @@ public class AuthService {
     public SignInDto signIn(SignInRequest request) {
         Long guestId = UUID.randomUUID().getMostSignificantBits() & Long.MAX_VALUE;
 
-        String nickname = generateNickname(request.nickname(), guestId);
+        String nickname = generateUniqueNickname(request.nickname(), guestId);
         guestRepository.saveNickname(nickname, Duration.ofMillis(refreshExpiration));
 
         guestRepository.save(
@@ -41,12 +41,12 @@ public class AuthService {
         return jwtHelper.reissueToken(refreshToken);
     }
 
-    private String generateNickname(String baseNickname, Long guestId) {
+    private String generateUniqueNickname(String baseNickname, Long guestId) {
         String uniqueNickname = baseNickname;
         boolean isNicknameExists = guestRepository.existsNickname(baseNickname);
 
         if (isNicknameExists) {
-            baseNickname = createNicknameCandidate(baseNickname, guestId);
+            uniqueNickname = createNicknameCandidate(baseNickname, guestId);
         }
 
         return uniqueNickname;

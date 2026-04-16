@@ -9,7 +9,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-import static com.ssafy.be.domain.user.type.UserType.*;
+import static com.ssafy.be.domain.user.model.type.UserType.*;
 import static com.ssafy.be.global.auth.jwt.constants.JwtConstants.REFRESH_TOKEN_COOKIE_KEY;
 
 @Component
