@@ -3,6 +3,8 @@ package com.ssafy.be.global.util;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ssafy.be.global.exception.BusinessException;
+import com.ssafy.be.global.response.error.BaseErrorType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -53,5 +55,13 @@ public class JsonConverter {
             return fromJson(str, typeRef);
         }
         return objectMapper.convertValue(value, typeRef);
+    }
+
+    public void validateJson(String str, BaseErrorType errorType) {
+        try {
+            objectMapper.readTree(str); // JSON 문법만 검증
+        } catch (JsonProcessingException e) {
+            throw new BusinessException(errorType);
+        }
     }
 }

@@ -1,0 +1,25 @@
+package com.ssafy.be.domain.game.service;
+
+import com.ssafy.be.domain.game.dto.request.GameCreateRequest;
+import com.ssafy.be.domain.game.dto.response.GameCreateResponse;
+import com.ssafy.be.domain.game.entity.Game;
+import com.ssafy.be.domain.game.exception.GameErrorType;
+import com.ssafy.be.domain.game.repository.GameRepository;
+import com.ssafy.be.global.util.JsonConverter;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@RequiredArgsConstructor
+@Service
+public class GameService {
+    private final GameRepository gameRepository;
+    private final JsonConverter jsonConverter;
+
+    @Transactional
+    public GameCreateResponse createGame(GameCreateRequest request) {
+        jsonConverter.validateJson(request.config(), GameErrorType.INVALID_GAME_CONFIG);
+        Game game = gameRepository.save(request.toEntity());
+        return GameCreateResponse.of(game.getId());
+    }
+}
