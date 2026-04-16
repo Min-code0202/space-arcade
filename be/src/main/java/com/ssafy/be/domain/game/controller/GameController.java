@@ -10,6 +10,7 @@ import com.ssafy.be.global.response.success.SuccessResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -42,6 +43,13 @@ public class GameController implements GameApi {
     @PutMapping("/{gameId}")
     public ResponseEntity<?> updateGame(@PathVariable Long gameId, @RequestBody @Valid GameUpdateRequest request) {
         gameService.updateGame(gameId, request);
+        return ResponseEntity.ok(SuccessResponse.ok());
+    }
+
+    @Override
+    @DeleteMapping("/{gameId}")
+    public ResponseEntity<?> deleteGame(@PathVariable Long gameId) {
+        gameService.deleteGame(gameId);
         return ResponseEntity.ok(SuccessResponse.ok());
     }
 }

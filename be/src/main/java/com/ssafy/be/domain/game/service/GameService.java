@@ -50,4 +50,12 @@ public class GameService {
                 request.author()
         );
     }
+
+    @Transactional
+    public void deleteGame(Long gameId) {
+        Game game = gameRepository.findById(gameId)
+                .orElseThrow(() -> new BusinessException(GameErrorType.GAME_NOT_FOUND));
+
+        gameRepository.delete(game);
+    }
 }
