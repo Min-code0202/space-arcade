@@ -1,5 +1,6 @@
 package com.ssafy.be.domain.game.dto.request;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.ssafy.be.domain.game.entity.type.GameType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
@@ -27,9 +28,9 @@ public record GameUpdateRequest(
         @Positive
         Integer estimatedSeconds,
 
-        @Schema(description = "게임별 설정 값(JSON 문자열)", example = "{\"round\":3,\"hint\":true}")
-        @NotBlank
-        String config,
+        @Schema(description = "게임별 설정 값(JSON 객체)", example = "{\"round\":3,\"hint\":true}")
+        @NotNull
+        JsonNode config,
 
         @Schema(description = "제작자", example = "김채윤")
         @NotBlank
