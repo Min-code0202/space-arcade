@@ -8,7 +8,6 @@ import com.ssafy.be.domain.game.entity.Game;
 import com.ssafy.be.domain.game.exception.GameErrorType;
 import com.ssafy.be.domain.game.repository.GameRepository;
 import com.ssafy.be.global.exception.BusinessException;
-import com.ssafy.be.global.util.JsonConverter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,11 +16,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class GameService {
     private final GameRepository gameRepository;
-    private final JsonConverter jsonConverter;
 
     @Transactional
     public GameCreateResponse createGame(GameCreateRequest request) {
-        jsonConverter.validateJson(request.config(), GameErrorType.INVALID_GAME_CONFIG);
         Game game = gameRepository.save(request.toEntity());
         return GameCreateResponse.of(game.getId());
     }
@@ -39,14 +36,12 @@ public class GameService {
         Game game = gameRepository.findById(gameId)
                 .orElseThrow(() -> new BusinessException(GameErrorType.GAME_NOT_FOUND));
 
-        jsonConverter.validateJson(request.config(), GameErrorType.INVALID_GAME_CONFIG);
-
         game.update(
                 request.type(),
                 request.title(),
                 request.description(),
                 request.estimatedSeconds(),
-                request.config(),
+                request.config().toString(),
                 request.author()
         );
     }
