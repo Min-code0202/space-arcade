@@ -2,9 +2,11 @@ package com.ssafy.be.domain.game.service;
 
 import com.ssafy.be.domain.game.dto.request.GameCreateRequest;
 import com.ssafy.be.domain.game.dto.response.GameCreateResponse;
+import com.ssafy.be.domain.game.dto.response.GameGetResponse;
 import com.ssafy.be.domain.game.entity.Game;
 import com.ssafy.be.domain.game.exception.GameErrorType;
 import com.ssafy.be.domain.game.repository.GameRepository;
+import com.ssafy.be.global.exception.BusinessException;
 import com.ssafy.be.global.util.JsonConverter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -21,5 +23,13 @@ public class GameService {
         jsonConverter.validateJson(request.config(), GameErrorType.INVALID_GAME_CONFIG);
         Game game = gameRepository.save(request.toEntity());
         return GameCreateResponse.of(game.getId());
+    }
+
+    @Transactional(readOnly = true)
+    public GameGetResponse getGame(Long gameId) {
+        Game game = gameRepository.findById(gameId)
+                .orElseThrow(() -> new BusinessException(GameErrorType.GAME_NOT_FOUND));
+
+        return GameGetResponse.of(game);
     }
 }
