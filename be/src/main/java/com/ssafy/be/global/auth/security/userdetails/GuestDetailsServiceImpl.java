@@ -28,6 +28,6 @@ public class GuestDetailsServiceImpl implements UserDetailsService {
         guestRepository.save(Long.valueOf(userId), guest, Duration.ofMillis(refreshExpiration));
         guestRepository.saveNickname(guest.nickname(), Duration.ofMillis(refreshExpiration));
 
-        return CustomUserDetails.of(guest.userId(), guest.nickname());
+        return CustomUserDetails.of(guest.userId(), guest.userId().toString());
     }
 }
