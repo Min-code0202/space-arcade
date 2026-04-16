@@ -1,8 +1,9 @@
 package com.ssafy.be.domain.game.service;
 
 import com.ssafy.be.domain.game.dto.request.GameCreateRequest;
+import com.ssafy.be.domain.game.dto.request.GameUpdateRequest;
 import com.ssafy.be.domain.game.dto.response.GameCreateResponse;
-import com.ssafy.be.domain.game.dto.response.GameGetResponse;
+import com.ssafy.be.domain.game.dto.response.GameDetailResponse;
 import com.ssafy.be.domain.game.entity.Game;
 import com.ssafy.be.domain.game.exception.GameErrorType;
 import com.ssafy.be.domain.game.repository.GameRepository;
@@ -26,10 +27,27 @@ public class GameService {
     }
 
     @Transactional(readOnly = true)
-    public GameGetResponse getGame(Long gameId) {
+    public GameDetailResponse getGameDetail(Long gameId) {
         Game game = gameRepository.findById(gameId)
                 .orElseThrow(() -> new BusinessException(GameErrorType.GAME_NOT_FOUND));
 
-        return GameGetResponse.of(game);
+        return GameDetailResponse.of(game);
+    }
+
+    @Transactional
+    public void updateGame(Long gameId, GameUpdateRequest request) {
+        Game game = gameRepository.findById(gameId)
+                .orElseThrow(() -> new BusinessException(GameErrorType.GAME_NOT_FOUND));
+
+        jsonConverter.validateJson(request.config(), GameErrorType.INVALID_GAME_CONFIG);
+
+        game.update(
+                request.type(),
+                request.title(),
+                request.description(),
+                request.estimatedSeconds(),
+                request.config(),
+                request.author()
+        );
     }
 }

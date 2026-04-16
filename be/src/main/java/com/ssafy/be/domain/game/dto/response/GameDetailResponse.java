@@ -8,8 +8,8 @@ import lombok.Builder;
 import java.time.LocalDateTime;
 
 @Builder
-@Schema(description = "게임 조회 response")
-public record GameGetResponse(
+@Schema(description = "게임 상세 조회 response")
+public record GameDetailResponse(
         @Schema(description = "게임 ID", example = "1")
         Long gameId,
 
@@ -34,8 +34,8 @@ public record GameGetResponse(
         @Schema(description = "생성 일시", example = "2026-04-16T14:30:00")
         LocalDateTime createdAt
 ) {
-    public static GameGetResponse of(Game game) {
-        return GameGetResponse.builder()
+    public static GameDetailResponse of(Game game) {
+        return GameDetailResponse.builder()
                 .gameId(game.getId())
                 .type(game.getType())
                 .title(game.getTitle())

@@ -29,6 +29,7 @@ public record GameCreateRequest(
         Integer estimatedSeconds,
 
         @Schema(description = "게임별 설정 값(JSON 문자열)", example = "{\"round\":3,\"hint\":true}")
+        @NotBlank
         String config,
 
         @Schema(description = "제작자", example = "김채윤")

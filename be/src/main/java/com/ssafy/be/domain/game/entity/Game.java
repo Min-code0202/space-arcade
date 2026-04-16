@@ -45,4 +45,13 @@ public class Game {
         this.config = config;
         this.author = author;
     }
+
+    public void update(GameType type, String title, String description, Integer estimatedSeconds, String config, String author) {
+        this.type = type;
+        this.title = title;
+        this.description = description;
+        this.estimatedSeconds = estimatedSeconds;
+        this.config = config;
+        this.author = author;
+    }
 }

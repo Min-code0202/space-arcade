@@ -2,8 +2,9 @@ package com.ssafy.be.domain.game.controller;
 
 import com.ssafy.be.domain.game.api.GameApi;
 import com.ssafy.be.domain.game.dto.request.GameCreateRequest;
+import com.ssafy.be.domain.game.dto.request.GameUpdateRequest;
 import com.ssafy.be.domain.game.dto.response.GameCreateResponse;
-import com.ssafy.be.domain.game.dto.response.GameGetResponse;
+import com.ssafy.be.domain.game.dto.response.GameDetailResponse;
 import com.ssafy.be.domain.game.service.GameService;
 import com.ssafy.be.global.response.success.SuccessResponse;
 import jakarta.validation.Valid;
@@ -12,6 +13,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -31,8 +33,15 @@ public class GameController implements GameApi {
 
     @Override
     @GetMapping("/{gameId}")
-    public ResponseEntity<?> getGame(@PathVariable Long gameId) {
-        GameGetResponse response = gameService.getGame(gameId);
+    public ResponseEntity<?> getGameDetail(@PathVariable Long gameId) {
+        GameDetailResponse response = gameService.getGameDetail(gameId);
         return ResponseEntity.ok(SuccessResponse.from(response));
+    }
+
+    @Override
+    @PutMapping("/{gameId}")
+    public ResponseEntity<?> updateGame(@PathVariable Long gameId, @RequestBody @Valid GameUpdateRequest request) {
+        gameService.updateGame(gameId, request);
+        return ResponseEntity.ok(SuccessResponse.ok());
     }
 }
