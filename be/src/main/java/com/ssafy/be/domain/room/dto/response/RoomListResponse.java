@@ -1,0 +1,31 @@
+package com.ssafy.be.domain.room.dto.response;
+
+import com.ssafy.be.domain.room.model.Room;
+import com.ssafy.be.domain.room.model.type.RoomStatus;
+import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
+
+@Schema(description = "방 목록 조회 응답")
+@Builder
+public record RoomListResponse(
+        @Schema(description = "방 제목", example = "초보 환영 방")
+        String title,
+        @Schema(description = "게임 문제 수", example = "10")
+        int gameCount,
+        @Schema(description = "예상 소요 시간(초)", example = "300")
+        int estimatedSeconds,
+        @Schema(description = "방 상태", example = "WAITING")
+        RoomStatus status,
+        @Schema(description = "현재 참여 인원", example = "3")
+        int participantCount
+) {
+    public static RoomListResponse of(Room room, int estimatedSeconds) {
+        return RoomListResponse.builder()
+                .title(room.title())
+                .gameCount(room.gameCount())
+                .estimatedSeconds(estimatedSeconds)
+                .status(room.status())
+                .participantCount(room.participantCount())
+                .build();
+    }
+}
