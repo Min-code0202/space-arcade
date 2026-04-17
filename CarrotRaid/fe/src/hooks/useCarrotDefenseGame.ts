@@ -1,0 +1,515 @@
+import { useEffect, useRef, useState } from 'react';
+
+import { SOUND_ASSET_PATHS } from '../config/gameAssets';
+import {
+  ENTITY_ANIMATION_MS,
+  HUD_PHASE_LABELS,
+  PHASE1_CONFIG,
+  PHASE2_CONFIG,
+  TRANSITION_CONFIG,
+} from '../config/gameConfig';
+import { createSoundPlayer } from '../utils/sound';
+import { scoreFoxHit, scoreRabbitHit, scoreRabbitMiss } from '../utils/score';
+import { createPhase1Entity } from '../utils/spawnPhase1';
+import { createPhase2Entity } from '../utils/spawnPhase2';
+import { randomInt } from '../utils/randomPosition';
+import type {
+  CarrotDefenseGameState,
+  GamePhase,
+  GameResult,
+  GameStats,
+  Phase1SlotEntity,
+  Phase2Entity,
+  PhaseOverlayContent,
+  Size,
+} from '../types/game';
+
+const EMPTY_PHASE1_SLOTS: Array<Phase1SlotEntity | null> = Array.from(
+  { length: PHASE1_CONFIG.rows * PHASE1_CONFIG.columns },
+  () => null,
+);
+
+const INITIAL_STATS: GameStats = {
+  rabbitsHit: 0,
+  rabbitsMissed: 0,
+  foxesHit: 0,
+};
+
+export function useCarrotDefenseGame({
+  playAreaSize,
+  onFinish,
+}: {
+  playAreaSize: Size;
+  onFinish?: (result: GameResult) => void;
+}) {
+  const [phase, setPhase] = useState<GamePhase>('phase1');
+  const [score, setScore] = useState(0);
+  const [combo, setCombo] = useState(0);
+  const [timeRemainingMs, setTimeRemainingMs] = useState(PHASE1_CONFIG.durationMs);
+  const [phase1Slots, setPhase1Slots] =
+    useState<Array<Phase1SlotEntity | null>>(EMPTY_PHASE1_SLOTS);
+  const [phase2Entities, setPhase2Entities] = useState<Phase2Entity[]>([]);
+  const [stats, setStats] = useState<GameStats>(INITIAL_STATS);
+
+  const scoreRef = useRef(score);
+  const comboRef = useRef(combo);
+  const phaseRef = useRef(phase);
+  const playAreaSizeRef = useRef(playAreaSize);
+  const phase1SlotsRef = useRef(phase1Slots);
+  const phase2EntitiesRef = useRef(phase2Entities);
+  const statsRef = useRef(stats);
+  const onFinishRef = useRef(onFinish);
+  const phaseTimeoutRef = useRef<number | null>(null);
+  const countdownIntervalRef = useRef<number | null>(null);
+  const spawnLoopTimeoutRef = useRef<number | null>(null);
+  const entityTimersRef = useRef<Map<string, number[]>>(new Map());
+  const soundPlayerRef = useRef(createSoundPlayer(SOUND_ASSET_PATHS));
+  const didFinishRef = useRef(false);
+
+  useEffect(() => {
+    scoreRef.current = score;
+  }, [score]);
+
+  useEffect(() => {
+    comboRef.current = combo;
+  }, [combo]);
+
+  useEffect(() => {
+    phaseRef.current = phase;
+  }, [phase]);
+
+  useEffect(() => {
+    phase1SlotsRef.current = phase1Slots;
+  }, [phase1Slots]);
+
+  useEffect(() => {
+    phase2EntitiesRef.current = phase2Entities;
+  }, [phase2Entities]);
+
+  useEffect(() => {
+    statsRef.current = stats;
+  }, [stats]);
+
+  useEffect(() => {
+    playAreaSizeRef.current = playAreaSize;
+  }, [playAreaSize]);
+
+  useEffect(() => {
+    onFinishRef.current = onFinish;
+  }, [onFinish]);
+
+  function clearTimer(timerRef: React.MutableRefObject<number | null>) {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  }
+
+  function clearIntervalTimer(timerRef: React.MutableRefObject<number | null>) {
+    if (timerRef.current !== null) {
+      window.clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+  }
+
+  function resetField() {
+    setPhase1Slots(EMPTY_PHASE1_SLOTS);
+    setPhase2Entities([]);
+  }
+
+  function clearEntityTimers(entityId?: string) {
+    if (entityId) {
+      const timers = entityTimersRef.current.get(entityId) ?? [];
+      timers.forEach((timerId) => window.clearTimeout(timerId));
+      entityTimersRef.current.delete(entityId);
+      return;
+    }
+
+    entityTimersRef.current.forEach((timers) => {
+      timers.forEach((timerId) => window.clearTimeout(timerId));
+    });
+    entityTimersRef.current.clear();
+  }
+
+  function addEntityTimer(entityId: string, timerId: number) {
+    const currentTimers = entityTimersRef.current.get(entityId) ?? [];
+    entityTimersRef.current.set(entityId, [...currentTimers, timerId]);
+  }
+
+  function patchPhase1Entity(
+    entityId: string,
+    updater: (entity: Phase1SlotEntity) => Phase1SlotEntity,
+  ) {
+    setPhase1Slots((currentSlots) =>
+      currentSlots.map((entity) =>
+        entity?.id === entityId ? updater(entity) : entity,
+      ),
+    );
+  }
+
+  function patchPhase2Entity(
+    entityId: string,
+    updater: (entity: Phase2Entity) => Phase2Entity,
+  ) {
+    setPhase2Entities((currentEntities) =>
+      currentEntities.map((entity) =>
+        entity.id === entityId ? updater(entity) : entity,
+      ),
+    );
+  }
+
+  function removePhase1Entity(entityId: string) {
+    setPhase1Slots((currentSlots) =>
+      currentSlots.map((entity) => (entity?.id === entityId ? null : entity)),
+    );
+    clearEntityTimers(entityId);
+  }
+
+  function removePhase2Entity(entityId: string) {
+    setPhase2Entities((currentEntities) =>
+      currentEntities.filter((entity) => entity.id !== entityId),
+    );
+    clearEntityTimers(entityId);
+  }
+
+  function applyRabbitMiss() {
+    setScore((currentScore) => currentScore + scoreRabbitMiss());
+    setStats((currentStats) => ({
+      ...currentStats,
+      rabbitsMissed: currentStats.rabbitsMissed + 1,
+    }));
+  }
+
+  function schedulePhase1Entity(entity: Phase1SlotEntity) {
+    const visibleTimer = window.setTimeout(() => {
+      patchPhase1Entity(entity.id, (currentEntity) => ({
+        ...currentEntity,
+        state: 'visible',
+      }));
+    }, ENTITY_ANIMATION_MS.spawning);
+
+    const expireTimer = window.setTimeout(() => {
+      const currentEntity = phase1SlotsRef.current.find(
+        (candidate) => candidate?.id === entity.id,
+      );
+
+      if (!currentEntity || currentEntity.clicked) {
+        return;
+      }
+
+      if (currentEntity.type === 'rabbit') {
+        applyRabbitMiss();
+      }
+
+      patchPhase1Entity(entity.id, (targetEntity) => ({
+        ...targetEntity,
+        state: 'despawning',
+      }));
+
+      const removeTimer = window.setTimeout(() => {
+        removePhase1Entity(entity.id);
+      }, ENTITY_ANIMATION_MS.despawning);
+
+      addEntityTimer(entity.id, removeTimer);
+    }, entity.expiresAt - entity.createdAt);
+
+    addEntityTimer(entity.id, visibleTimer);
+    addEntityTimer(entity.id, expireTimer);
+  }
+
+  function schedulePhase2Entity(entity: Phase2Entity) {
+    const visibleTimer = window.setTimeout(() => {
+      patchPhase2Entity(entity.id, (currentEntity) => ({
+        ...currentEntity,
+        state: 'visible',
+      }));
+    }, ENTITY_ANIMATION_MS.spawning);
+
+    const expireTimer = window.setTimeout(() => {
+      const currentEntity = phase2EntitiesRef.current.find(
+        (candidate) => candidate.id === entity.id,
+      );
+
+      if (!currentEntity || currentEntity.clicked) {
+        return;
+      }
+
+      if (currentEntity.type === 'rabbit') {
+        applyRabbitMiss();
+      }
+
+      patchPhase2Entity(entity.id, (targetEntity) => ({
+        ...targetEntity,
+        state: 'despawning',
+      }));
+
+      const removeTimer = window.setTimeout(() => {
+        removePhase2Entity(entity.id);
+      }, ENTITY_ANIMATION_MS.despawning);
+
+      addEntityTimer(entity.id, removeTimer);
+    }, entity.expiresAt - entity.createdAt);
+
+    addEntityTimer(entity.id, visibleTimer);
+    addEntityTimer(entity.id, expireTimer);
+  }
+
+  function startCountdown(durationMs: number, onExpire: () => void) {
+    const phaseEndsAt = Date.now() + durationMs;
+    setTimeRemainingMs(durationMs);
+
+    clearIntervalTimer(countdownIntervalRef);
+    clearTimer(phaseTimeoutRef);
+
+    countdownIntervalRef.current = window.setInterval(() => {
+      setTimeRemainingMs(Math.max(0, phaseEndsAt - Date.now()));
+    }, 100);
+
+    phaseTimeoutRef.current = window.setTimeout(() => {
+      setTimeRemainingMs(0);
+      clearIntervalTimer(countdownIntervalRef);
+      onExpire();
+    }, durationMs);
+  }
+
+  function startSpawnLoop(spawnOnce: () => void, minDelay: number, maxDelay: number) {
+    clearTimer(spawnLoopTimeoutRef);
+
+    const loop = () => {
+      if (phaseRef.current === 'finished' || phaseRef.current === 'transition') {
+        return;
+      }
+
+      spawnOnce();
+      spawnLoopTimeoutRef.current = window.setTimeout(
+        loop,
+        randomInt(minDelay, maxDelay),
+      );
+    };
+
+    spawnLoopTimeoutRef.current = window.setTimeout(
+      loop,
+      randomInt(minDelay, maxDelay),
+    );
+  }
+
+  function spawnPhase1() {
+    const now = Date.now();
+    const activeSlotIndices = phase1SlotsRef.current
+      .flatMap((entity) => (entity ? [entity.slotIndex] : []));
+
+    const entity = createPhase1Entity({
+      now,
+      activeSlotIndices,
+      config: PHASE1_CONFIG,
+    });
+
+    if (!entity) {
+      return;
+    }
+
+    setPhase1Slots((currentSlots) => {
+      const nextSlots = [...currentSlots];
+      nextSlots[entity.slotIndex] = entity;
+      return nextSlots;
+    });
+    schedulePhase1Entity(entity);
+  }
+
+  function spawnPhase2() {
+    const size = playAreaSizeRef.current;
+    if (size.width <= 0 || size.height <= 0) {
+      return;
+    }
+
+    const entity = createPhase2Entity({
+      now: Date.now(),
+      config: PHASE2_CONFIG,
+      area: size,
+      activeEntities: phase2EntitiesRef.current,
+    });
+
+    if (!entity) {
+      return;
+    }
+
+    setPhase2Entities((currentEntities) => [...currentEntities, entity]);
+    schedulePhase2Entity(entity);
+  }
+
+  function handleRabbitHit() {
+    const rabbitResult = scoreRabbitHit(comboRef.current);
+
+    setScore((currentScore) => currentScore + rabbitResult.scoreDelta);
+    setCombo(rabbitResult.nextCombo);
+    setStats((currentStats) => ({
+      ...currentStats,
+      rabbitsHit: currentStats.rabbitsHit + 1,
+    }));
+    soundPlayerRef.current.play('rabbitHit');
+  }
+
+  function handleFoxHit() {
+    const foxResult = scoreFoxHit();
+
+    setScore((currentScore) => currentScore + foxResult.scoreDelta);
+    setCombo(foxResult.nextCombo);
+    setStats((currentStats) => ({
+      ...currentStats,
+      foxesHit: currentStats.foxesHit + 1,
+    }));
+    soundPlayerRef.current.play('foxHit');
+  }
+
+  function hitPhase1Entity(entityId: string) {
+    const entity = phase1SlotsRef.current.find((candidate) => candidate?.id === entityId);
+    if (!entity || entity.clicked) {
+      return;
+    }
+
+    clearEntityTimers(entityId);
+
+    if (entity.type === 'rabbit') {
+      handleRabbitHit();
+    } else {
+      handleFoxHit();
+    }
+
+    patchPhase1Entity(entityId, (currentEntity) => ({
+      ...currentEntity,
+      clicked: true,
+      state: 'hit',
+    }));
+
+    const removeTimer = window.setTimeout(() => {
+      removePhase1Entity(entityId);
+    }, ENTITY_ANIMATION_MS.hit);
+
+    addEntityTimer(entityId, removeTimer);
+  }
+
+  function hitPhase2Entity(entityId: string) {
+    const entity = phase2EntitiesRef.current.find((candidate) => candidate.id === entityId);
+    if (!entity || entity.clicked) {
+      return;
+    }
+
+    clearEntityTimers(entityId);
+
+    if (entity.type === 'rabbit') {
+      handleRabbitHit();
+    } else {
+      handleFoxHit();
+    }
+
+    patchPhase2Entity(entityId, (currentEntity) => ({
+      ...currentEntity,
+      clicked: true,
+      state: 'hit',
+    }));
+
+    const removeTimer = window.setTimeout(() => {
+      removePhase2Entity(entityId);
+    }, ENTITY_ANIMATION_MS.hit);
+
+    addEntityTimer(entityId, removeTimer);
+  }
+
+  useEffect(() => {
+    resetField();
+    clearEntityTimers();
+    clearTimer(spawnLoopTimeoutRef);
+
+    if (phase === 'phase1') {
+      startCountdown(PHASE1_CONFIG.durationMs, () => {
+        setPhase('transition');
+      });
+      startSpawnLoop(
+        spawnPhase1,
+        PHASE1_CONFIG.spawnIntervalMs.min,
+        PHASE1_CONFIG.spawnIntervalMs.max,
+      );
+      return;
+    }
+
+    if (phase === 'transition') {
+      soundPlayerRef.current.play('phaseTransition');
+      startCountdown(TRANSITION_CONFIG.durationMs, () => {
+        setPhase('phase2');
+      });
+      return;
+    }
+
+    if (phase === 'phase2') {
+      startCountdown(PHASE2_CONFIG.durationMs, () => {
+        setPhase('finished');
+      });
+      startSpawnLoop(
+        spawnPhase2,
+        PHASE2_CONFIG.spawnIntervalMs.min,
+        PHASE2_CONFIG.spawnIntervalMs.max,
+      );
+      return;
+    }
+
+    clearIntervalTimer(countdownIntervalRef);
+    clearTimer(phaseTimeoutRef);
+    clearTimer(spawnLoopTimeoutRef);
+    clearEntityTimers();
+    soundPlayerRef.current.play('gameEnd');
+    soundPlayerRef.current.stopAll();
+
+    if (!didFinishRef.current) {
+      didFinishRef.current = true;
+      onFinishRef.current?.({
+        score: scoreRef.current,
+        combo: comboRef.current,
+        stats: statsRef.current,
+        finishedAt: new Date().toISOString(),
+      });
+    }
+  }, [phase]);
+
+  useEffect(() => {
+    return () => {
+      clearIntervalTimer(countdownIntervalRef);
+      clearTimer(phaseTimeoutRef);
+      clearTimer(spawnLoopTimeoutRef);
+      clearEntityTimers();
+      soundPlayerRef.current.stopAll();
+    };
+  }, []);
+
+  let overlay: PhaseOverlayContent | null = null;
+
+  if (phase === 'transition') {
+    overlay = {
+      title: TRANSITION_CONFIG.title,
+      message: TRANSITION_CONFIG.message,
+      countdown: Math.max(1, Math.ceil(timeRemainingMs / 1000)),
+    };
+  } else if (phase === 'finished') {
+    overlay = {
+      title: '게임 종료',
+      message: '플랫폼 결과 전송을 기다리는 상태입니다.',
+    };
+  }
+
+  const state: CarrotDefenseGameState = {
+    phase,
+    score,
+    combo,
+    timeRemainingMs,
+    phase1Slots,
+    phase2Entities,
+    overlay,
+    stats,
+  };
+
+  return {
+    ...state,
+    phaseLabel: HUD_PHASE_LABELS[phase],
+    hitPhase1Entity,
+    hitPhase2Entity,
+  };
+}
