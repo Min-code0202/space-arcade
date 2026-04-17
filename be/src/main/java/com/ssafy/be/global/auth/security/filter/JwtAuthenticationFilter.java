@@ -30,7 +30,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) throws ServletException, IOException {
         String authHeader = request.getHeader(AUTHORIZATION);
 
-        if (isPublicResource(request) && (authHeader == null || authHeader.isBlank())) {
+        if (isNotValidAuthHeader(authHeader)) {
             filterChain.doFilter(request, response);
             return;
         }
@@ -39,6 +39,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         SecurityContextHolder.getContext().setAuthentication(authentication);
 
         filterChain.doFilter(request, response);
+    }
+
+    private static boolean isNotValidAuthHeader(String authHeader) {
+        return authHeader == null || authHeader.isBlank();
     }
 
     private boolean isPublicResource(HttpServletRequest request) {
