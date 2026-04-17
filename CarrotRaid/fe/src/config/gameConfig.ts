@@ -1,0 +1,67 @@
+import type {
+  HoleSlot,
+  Phase1Config,
+  Phase2Config,
+  TransitionConfig,
+} from '../types/game';
+
+export const GAME_TITLE = '당근을 지켜라!';
+
+export const PHASE1_CONFIG: Phase1Config = {
+  durationMs: 25_000,
+  spawnIntervalMs: { min: 500, max: 900 },
+  visibleDurationMs: 900,
+  rabbitProbability: 0.8,
+  rows: 3,
+  columns: 4,
+};
+
+export const PHASE2_CONFIG: Phase2Config = {
+  durationMs: 25_000,
+  spawnIntervalMs: { min: 400, max: 700 },
+  visibleDurationMs: 800,
+  rabbitProbability: 0.65,
+  minDistance: 132,
+  maxSpawnAttempts: 18,
+  entitySize: 132,
+  safePadding: {
+    top: 132,
+    right: 40,
+    bottom: 34,
+    left: 40,
+  },
+};
+
+export const TRANSITION_CONFIG: TransitionConfig = {
+  durationMs: 5_000,
+  title: 'Phase 2 시작!',
+  message: '토끼가 더 빨라집니다!',
+};
+
+export const ENTITY_ANIMATION_MS = {
+  spawning: 140,
+  hit: 180,
+  despawning: 90,
+} as const;
+
+export const HOLE_SLOTS: HoleSlot[] = Array.from(
+  { length: PHASE1_CONFIG.rows * PHASE1_CONFIG.columns },
+  (_, index) => ({
+    index,
+    row: Math.floor(index / PHASE1_CONFIG.columns),
+    column: index % PHASE1_CONFIG.columns,
+  }),
+);
+
+export const HUD_PHASE_LABELS = {
+  phase1: 'Phase 1',
+  transition: 'Transition',
+  phase2: 'Phase 2',
+  finished: 'Finished',
+} as const;
+
+export const SCORE_RULES = {
+  rabbitBase: 10,
+  rabbitMiss: -1,
+  foxPenalty: -15,
+} as const;

@@ -1,0 +1,34 @@
+import background from '../assets/background.png';
+import basket from '../assets/basket.png';
+import carrot from '../assets/carrot.png';
+import foxHit from '../assets/fox_hit.png';
+import foxNormal from '../assets/fox_normal.png';
+import hammer from '../assets/hammer.png';
+import hole from '../assets/hole.png';
+import rabbitHit from '../assets/rabbit_hit.png';
+import rabbitNormal from '../assets/rabbit_normal.png';
+
+export const GAME_ASSETS = {
+  background,
+  basket,
+  carrot,
+  hammer,
+  hole,
+  characters: {
+    rabbit: {
+      normal: rabbitNormal,
+      hit: rabbitHit,
+    },
+    fox: {
+      normal: foxNormal,
+      hit: foxHit,
+    },
+  },
+} as const;
+
+export const SOUND_ASSET_PATHS = {
+  rabbitHit: '/sounds/carrot-defense/rabbit-hit.mp3',
+  foxHit: '/sounds/carrot-defense/fox-hit.mp3',
+  phaseTransition: '/sounds/carrot-defense/phase-transition.mp3',
+  gameEnd: '/sounds/carrot-defense/game-end.mp3',
+} as const;
