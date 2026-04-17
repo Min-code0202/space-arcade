@@ -8,7 +8,9 @@ import com.ssafy.be.global.util.JsonConverter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 @RequiredArgsConstructor
@@ -23,7 +25,8 @@ public class RoomRepository {
 
         redisOperator.putHashEntries(
                 key,
-                jsonConverter.convert(room, new TypeReference<Map<String, String>>() {})
+                jsonConverter.convert(room, new TypeReference<Map<String, String>>() {
+                })
         );
 
         redisOperator.setExpire(
@@ -32,4 +35,16 @@ public class RoomRepository {
                 TimeUnit.MILLISECONDS
         );
     }
+
+    public List<Room> findAll() {
+        Set<String> keys = redisOperator.getKeys(RoomRedisKeys.getRoomKey("*"));
+
+        return keys.stream()
+                .filter(key -> key.split(":").length == 2)
+                .map(key -> {
+                    Map<Object, Object> entries = redisOperator.getHashEntries(key);
+                    return jsonConverter.convert(entries, Room.class);
+                }).toList();
+    }
 }
+

@@ -31,4 +31,13 @@ public class RoomGamesRepository {
                 TimeUnit.MILLISECONDS
         );
     }
+
+    public List<Long> findAll(String roomId) {
+        String key = RoomRedisKeys.getRoomGamesKey(roomId);
+
+        return jsonConverter.convert(
+                redisOperator.listRange(key, 0, -1),
+                new TypeReference<List<Long>>(){}
+        );
+    }
 }

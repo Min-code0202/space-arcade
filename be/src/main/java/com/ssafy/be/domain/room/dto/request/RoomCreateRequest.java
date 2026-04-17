@@ -20,13 +20,15 @@ public record RoomCreateRequest(
         @NotNull
         Integer gameCount
 ) {
-    public Room toEntity(Long hostId) {
+    public Room toEntity(String roomId, Long hostId) {
         return Room.builder()
+                .roomId(roomId)
                 .hostId(hostId)
                 .title(title)
                 .gameCount(gameCount)
                 .currentGameIndex(-1)
                 .status(RoomStatus.WAITING)
+                .participantCount(0)
                 .createdAt(LocalDateTime.now())
                 .build();
     }
