@@ -1,0 +1,103 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  color: #e9f7ff;
+  background-color: #03223a;
+  background-image:
+    radial-gradient(circle at 12% 18%, rgba(141, 233, 255, 0.2) 0%, rgba(141, 233, 255, 0) 34%),
+    radial-gradient(circle at 82% 10%, rgba(67, 188, 232, 0.2) 0%, rgba(67, 188, 232, 0) 30%),
+    linear-gradient(180deg, rgba(2, 28, 46, 0.75) 0%, rgba(2, 17, 30, 0.92) 100%),
+    url("/img/underwater-fantasy-files/far.png"),
+    url("/img/underwater-fantasy-files/sand.png");
+  background-repeat: no-repeat, no-repeat, no-repeat, repeat-x, repeat-x;
+  background-size: auto, auto, auto, 860px auto, 860px auto;
+  background-position: center top, center top, center top, center top, center calc(100% + 120px);
+}
+
+#root {
+  min-height: 100vh;
+}
+
+button {
+  font: inherit;
+}
+
+.result-card {
+  animation: result-pop 420ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.confetti-dot {
+  position: absolute;
+  top: -14px;
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, #9df8ff 0%, #ffe492 100%);
+  opacity: 0;
+  animation: confetti-fall 1.3s ease-out forwards;
+}
+
+.hud-score-pop {
+  animation: hud-score-pop 180ms ease-out;
+}
+
+.hud-time-critical {
+  animation: hud-time-critical 520ms ease-in-out infinite;
+}
+
+@keyframes result-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.84) translateY(12px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes confetti-fall {
+  0% {
+    opacity: 0;
+    transform: translateY(0) rotate(0deg);
+  }
+  8% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(210px) rotate(300deg);
+  }
+}
+
+@keyframes hud-score-pop {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.08);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes hud-time-critical {
+  0%,
+  100% {
+    transform: scale(1);
+    filter: drop-shadow(0 0 0 rgba(255, 134, 134, 0));
+  }
+  50% {
+    transform: scale(1.045);
+    filter: drop-shadow(0 0 8px rgba(255, 140, 140, 0.45));
+  }
+}
