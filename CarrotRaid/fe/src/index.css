@@ -4,8 +4,8 @@
   font-weight: 400;
   color: #182026;
   background:
-    radial-gradient(circle at top, rgba(255, 236, 209, 0.85), transparent 38%),
-    linear-gradient(135deg, #fff8ef 0%, #ffe4c7 48%, #ffd4a2 100%);
+    radial-gradient(circle at top, rgba(255, 225, 179, 0.55), transparent 32%),
+    linear-gradient(180deg, #f7ecda 0%, #efd5b6 100%);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -19,8 +19,16 @@
 body {
   margin: 0;
   min-width: 320px;
+  min-height: 100vh;
 }
 
 a {
   color: inherit;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
 }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { MutableRefObject } from 'react';
 
 import { SOUND_ASSET_PATHS } from '../config/gameAssets';
 import {
@@ -24,10 +25,12 @@ import type {
   Size,
 } from '../types/game';
 
-const EMPTY_PHASE1_SLOTS: Array<Phase1SlotEntity | null> = Array.from(
-  { length: PHASE1_CONFIG.rows * PHASE1_CONFIG.columns },
-  () => null,
-);
+function createEmptyPhase1Slots(): Array<Phase1SlotEntity | null> {
+  return Array.from(
+    { length: PHASE1_CONFIG.rows * PHASE1_CONFIG.columns },
+    () => null,
+  );
+}
 
 const INITIAL_STATS: GameStats = {
   rabbitsHit: 0,
@@ -47,7 +50,7 @@ export function useCarrotDefenseGame({
   const [combo, setCombo] = useState(0);
   const [timeRemainingMs, setTimeRemainingMs] = useState(PHASE1_CONFIG.durationMs);
   const [phase1Slots, setPhase1Slots] =
-    useState<Array<Phase1SlotEntity | null>>(EMPTY_PHASE1_SLOTS);
+    useState<Array<Phase1SlotEntity | null>>(createEmptyPhase1Slots);
   const [phase2Entities, setPhase2Entities] = useState<Phase2Entity[]>([]);
   const [stats, setStats] = useState<GameStats>(INITIAL_STATS);
 
@@ -98,14 +101,14 @@ export function useCarrotDefenseGame({
     onFinishRef.current = onFinish;
   }, [onFinish]);
 
-  function clearTimer(timerRef: React.MutableRefObject<number | null>) {
+  function clearTimer(timerRef: MutableRefObject<number | null>) {
     if (timerRef.current !== null) {
       window.clearTimeout(timerRef.current);
       timerRef.current = null;
     }
   }
 
-  function clearIntervalTimer(timerRef: React.MutableRefObject<number | null>) {
+  function clearIntervalTimer(timerRef: MutableRefObject<number | null>) {
     if (timerRef.current !== null) {
       window.clearInterval(timerRef.current);
       timerRef.current = null;
@@ -113,7 +116,7 @@ export function useCarrotDefenseGame({
   }
 
   function resetField() {
-    setPhase1Slots(EMPTY_PHASE1_SLOTS);
+    setPhase1Slots(createEmptyPhase1Slots());
     setPhase2Entities([]);
   }
 
@@ -457,7 +460,6 @@ export function useCarrotDefenseGame({
     clearTimer(spawnLoopTimeoutRef);
     clearEntityTimers();
     soundPlayerRef.current.play('gameEnd');
-    soundPlayerRef.current.stopAll();
 
     if (!didFinishRef.current) {
       didFinishRef.current = true;
