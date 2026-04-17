@@ -25,6 +25,7 @@ public record RoomCreateRequest(
                 .hostId(hostId)
                 .title(title)
                 .gameCount(gameCount)
+                .currentGameIndex(-1)
                 .status(RoomStatus.WAITING)
                 .createdAt(LocalDateTime.now())
                 .build();

@@ -1,32 +1,44 @@
 package com.ssafy.be.domain.room.service;
 
+import com.ssafy.be.domain.game.repository.GameRepository;
 import com.ssafy.be.domain.room.dto.request.RoomCreateRequest;
 import com.ssafy.be.domain.room.dto.response.RoomCreateResponse;
 import com.ssafy.be.domain.room.exception.RoomErrorType;
 import com.ssafy.be.domain.room.model.Room;
+import com.ssafy.be.domain.room.repository.RoomGamesRepository;
 import com.ssafy.be.domain.room.repository.RoomRepository;
 import com.ssafy.be.global.exception.BusinessException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.util.Collections;
+import java.util.List;
 import java.util.UUID;
 
 @RequiredArgsConstructor
 @Service
 public class RoomService {
     private final RoomRepository roomRepository;
+    private final RoomGamesRepository roomGamesRepository;
+    private final GameRepository gameRepository;
 
     public RoomCreateResponse createRoom(RoomCreateRequest request, Long userId) {
-        if (request.gameCount() <= 0) { // TODO: 조건 추가 -> 전체 게임 개수보다 작거나 같아야함
+        List<Long> gameIds = gameRepository.findAllIds();
+
+        // 게임 개수 유효성 검증
+        if (request.gameCount() <= 1 || request.gameCount() > gameIds.size()) {
             throw new BusinessException(RoomErrorType.INVALID_GAME_COUNT);
         }
 
+        // room 정보 저장
         String roomId = UUID.randomUUID().toString();
         Room room = request.toEntity(userId);
-
         roomRepository.save(roomId, room);
 
-        // TODO: 게임 랜덤 배정
+        // 게임 랜덤 배정
+        Collections.shuffle(gameIds);
+        List<Long> selectedIds = gameIds.subList(0, request.gameCount());
+        roomGamesRepository.save(roomId, selectedIds);
 
         return RoomCreateResponse.of(roomId);
     }

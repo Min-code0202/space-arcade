@@ -5,6 +5,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
@@ -38,5 +39,10 @@ public class RedisOperator {
     /* Hash */
     public void putHashEntries(String key, Map<String, String> entries) {
         redisTemplate.opsForHash().putAll(key, entries);
+    }
+
+    /* List */
+    public void listRightPushAll(String key, List<String> values) {
+        redisTemplate.opsForList().rightPushAll(key, values);
     }
 }
