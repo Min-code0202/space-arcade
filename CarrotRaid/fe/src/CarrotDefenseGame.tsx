@@ -261,10 +261,14 @@ export function CarrotDefenseGame({
                     내 순위
                   </span>
                   <strong
-                    className="text-[1.45rem] text-[#fff9d9]"
+                    className={[
+                      "text-[1.45rem]",
+                      isCurrentUserTopFive ? "text-[#d9fff0]" : "text-[#fff9d9]",
+                    ].join(" ")}
                     style={{
-                      textShadow:
-                        "-2px 0 0 rgba(106,60,20,0.9), 0 2px 0 rgba(106,60,20,0.9)",
+                      textShadow: isCurrentUserTopFive
+                        ? "-2px 0 0 rgba(20,88,60,0.92), 0 2px 0 rgba(20,88,60,0.92), 0 8px 18px rgba(10,44,31,0.2)"
+                        : "-2px 0 0 rgba(106,60,20,0.9), 0 2px 0 rgba(106,60,20,0.9)",
                     }}
                   >
                     #{myRanking?.rank ?? "-"}
