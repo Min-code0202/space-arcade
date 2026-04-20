@@ -56,6 +56,24 @@ function buildPreviewRanking(currentScore: number) {
     }));
 }
 
+function buildDisplayedRanking(
+  ranking: Array<{
+    id: string;
+    name: string;
+    score: number;
+    rank: number;
+    isCurrentUser: boolean;
+  }>,
+) {
+  const myEntry = ranking.find((entry) => entry.isCurrentUser);
+
+  if (!myEntry || myEntry.rank <= 5) {
+    return ranking.slice(0, 5);
+  }
+
+  return [...ranking.slice(0, 5), myEntry];
+}
+
 export function CarrotDefenseGame({
   onFinish,
   className,
@@ -73,6 +91,7 @@ export function CarrotDefenseGame({
   });
   const ranking = buildPreviewRanking(game.score);
   const myRanking = ranking.find((entry) => entry.isCurrentUser);
+  const displayedRanking = buildDisplayedRanking(ranking);
 
   useEffect(() => {
     const playArea = playAreaRef.current;
@@ -199,8 +218,8 @@ export function CarrotDefenseGame({
             backgroundSize: "cover",
           }}
         >
-          <div className="relative z-[2] flex items-start justify-between gap-6 rounded-[30px] border border-white/45 bg-[linear-gradient(135deg,rgba(253,248,241,0.82),rgba(235,226,214,0.62))] px-6 py-5 shadow-[0_14px_34px_rgba(58,35,18,0.12),inset_0_1px_0_rgba(255,255,255,0.72)] backdrop-blur-[6px] max-[1100px]:flex-col max-[860px]:grid">
-            <div>
+          <div className="relative z-[2] flex items-start justify-between gap-6 px-6 py-5 max-[1100px]:flex-col">
+            <div className="min-w-0">
               <h1
                 className="m-0 text-[clamp(2.5rem,4.6vw,4.8rem)] leading-[0.9] tracking-[-0.03em] text-[#fff7df]"
                 style={{
@@ -215,11 +234,19 @@ export function CarrotDefenseGame({
                 안돼요!
               </p>
             </div>
+
+            <div className="shrink-0 max-[1100px]:w-full">
+              <GameHUD
+                timeRemainingMs={game.timeRemainingMs}
+                score={game.score}
+                combo={game.combo}
+              />
+            </div>
           </div>
 
           <div className="relative z-[2] grid min-h-0 flex-1 grid-cols-[236px_minmax(0,1fr)] gap-4 max-[1100px]:grid-cols-[214px_minmax(0,1fr)] max-[860px]:grid-cols-1">
-            <aside className="min-h-0 max-[860px]:order-2">
-              <div className="flex h-full flex-col gap-3 rounded-[28px] border-2 border-[#ffe6ba]/15 bg-[linear-gradient(180deg,rgba(120,72,23,0.88),rgba(76,45,14,0.9))] px-4 pb-4 pt-4 text-[#fff4cf] shadow-[0_16px_36px_rgba(59,31,10,0.18),inset_0_2px_0_rgba(255,255,255,0.14)]">
+            <aside className="min-h-0 self-start max-[860px]:order-2">
+              <div className="flex flex-col gap-3 rounded-[28px] border-2 border-[#ffe6ba]/15 bg-[linear-gradient(180deg,rgba(120,72,23,0.88),rgba(76,45,14,0.9))] px-4 pb-4 pt-4 text-[#fff4cf] shadow-[0_16px_36px_rgba(59,31,10,0.18),inset_0_2px_0_rgba(255,255,255,0.14)]">
                 <p className="m-0 text-[0.72rem] tracking-[0.14em] text-[#ffd87c]/85">
                   실시간 랭킹
                 </p>
@@ -239,7 +266,7 @@ export function CarrotDefenseGame({
                 </div>
 
                 <ol className="m-0 grid list-none gap-[6px] p-0">
-                  {ranking.slice(0, 10).map((entry) => (
+                  {displayedRanking.map((entry) => (
                     <li
                       key={entry.id}
                       className={[
@@ -275,13 +302,6 @@ export function CarrotDefenseGame({
                   ref={playAreaRef}
                   className="relative aspect-[16/9] w-full overflow-hidden rounded-[28px] border border-white/20 shadow-[0_20px_42px_rgba(55,28,9,0.14)]"
                 >
-                  <GameHUD
-                    phase={game.phase}
-                    timeRemainingMs={game.timeRemainingMs}
-                    score={game.score}
-                    combo={game.combo}
-                  />
-
                   <div className="pointer-events-none absolute bottom-[14px] right-6 z-[1] w-[min(17vw,184px)] opacity-95">
                     <img
                       src={GAME_ASSETS.basket}
@@ -307,7 +327,7 @@ export function CarrotDefenseGame({
                     />
                   </div>
 
-                  <div className="absolute inset-0 px-6 pb-6 pt-[98px] max-[860px]:px-[14px] max-[860px]:pb-[18px] max-[860px]:pt-[102px]">
+                  <div className="absolute inset-0 px-6 pb-6 pt-6 max-[860px]:px-[14px] max-[860px]:pb-[18px] max-[860px]:pt-[18px]">
                     {game.phase !== "phase2" ? (
                       <Phase1HoleGrid
                         slots={game.phase1Slots}
