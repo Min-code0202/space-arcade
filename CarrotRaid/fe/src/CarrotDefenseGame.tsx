@@ -65,7 +65,7 @@ export function CarrotDefenseGame({
           <div>
             <h1>{GAME_TITLE}</h1>
             <p className="carrot-defense-game__summary">
-              뿅망치로 토끼를 클릭해 당근을 지키고, 여우는 피하세요.
+              당근을 훔치는 토끼를 잡고, 우리를 도와줄 여우는 잡지 마세요!
             </p>
           </div>
           <div className="carrot-defense-game__rulebox">

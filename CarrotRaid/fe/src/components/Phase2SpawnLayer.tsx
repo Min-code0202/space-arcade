@@ -14,7 +14,7 @@ export function Phase2SpawnLayer({
       {entities.map((entity) => (
         <div
           key={entity.id}
-          className={`phase2-entity phase2-entity--${entity.state}`}
+          className="phase2-entity"
           style={{
             left: entity.position.x,
             top: entity.position.y,
@@ -22,7 +22,7 @@ export function Phase2SpawnLayer({
         >
           <button
             type="button"
-            className="phase2-entity__button"
+            className={`phase2-entity__button phase2-entity__button--${entity.state}`}
             onClick={() => onEntityHit(entity.id)}
             disabled={entity.clicked}
             aria-label={`${entity.type} 클릭`}
