@@ -1,5 +1,5 @@
 import { GAME_ASSETS } from "../config/gameAssets";
-import type { Phase1SlotEntity } from "../types/game";
+import type { CharacterType, Phase1SlotEntity, Point } from "../types/game";
 import { CharacterSprite } from "./CharacterSprite";
 
 const BUTTON_STATE_CLASSES = {
@@ -31,7 +31,7 @@ export function Phase1HoleSlot({
   onHit,
 }: {
   entity: Phase1SlotEntity | null;
-  onHit: (entityId: string) => void;
+  onHit: (entityId: string, point: Point, type: CharacterType) => void;
 }) {
   return (
     <div className="relative min-h-[128px] max-[860px]:min-h-[100px]">
@@ -42,7 +42,17 @@ export function Phase1HoleSlot({
             "absolute bottom-5 left-1/2 z-[2] h-32 w-[142px] -translate-x-1/2 overflow-visible border-0 bg-transparent p-0 transition-[transform,opacity] ease-out disabled:pointer-events-none max-[860px]:h-24 max-[860px]:w-[108px]",
             BUTTON_STATE_CLASSES[entity.state],
           ].join(" ")}
-          onClick={() => onHit(entity.id)}
+          onClick={(event) => {
+            const rect = event.currentTarget.getBoundingClientRect();
+            onHit(
+              entity.id,
+              {
+                x: rect.left + rect.width / 2,
+                y: rect.top + 10,
+              },
+              entity.type,
+            );
+          }}
           disabled={entity.clicked}
           aria-label={entity.type === "rabbit" ? "Hit rabbit" : "Hit fox"}
           style={{ transitionDuration: BUTTON_STATE_DURATIONS[entity.state] }}

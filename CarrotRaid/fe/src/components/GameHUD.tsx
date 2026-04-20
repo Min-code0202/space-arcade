@@ -1,42 +1,35 @@
 import type { GamePhase } from "../types/game";
 
 function formatSeconds(timeRemainingMs: number): string {
-  return `${Math.max(0, Math.ceil(timeRemainingMs / 1000))}s`;
+  return `${Math.max(0, Math.ceil(timeRemainingMs / 1000))}초`;
 }
 
 export function GameHUD({
   phase,
-  phaseLabel,
   timeRemainingMs,
   score,
   combo,
 }: {
   phase: GamePhase;
-  phaseLabel: string;
   timeRemainingMs: number;
   score: number;
   combo: number;
 }) {
   const items = [
     {
-      label: "Time Left",
+      label: "남은 시간",
       value: formatSeconds(timeRemainingMs),
-      background: "linear-gradient(180deg, #fff1a8 0%, #ffbf59 100%)",
+      background: "linear-gradient(180deg, #fff4ca 0%, #f0cf8b 100%)",
     },
     {
-      label: "Score",
+      label: "점수",
       value: score,
-      background: "linear-gradient(180deg, #ffd8aa 0%, #ff8d62 100%)",
+      background: "linear-gradient(180deg, #ffd9c8 0%, #f0b184 100%)",
     },
     {
-      label: "Combo",
+      label: "콤보",
       value: combo,
-      background: "linear-gradient(180deg, #c6ffd3 0%, #57d390 100%)",
-    },
-    {
-      label: "Phase",
-      value: phaseLabel,
-      background: "linear-gradient(180deg, #d9d2ff 0%, #8c7cff 100%)",
+      background: "linear-gradient(180deg, #d8efd8 0%, #8fcea4 100%)",
     },
   ] as const;
 
@@ -45,25 +38,18 @@ export function GameHUD({
       {items.map((item, index) => (
         <div
           key={item.label}
-          className="grid gap-[6px] rounded-[24px] border-2 border-[#6d3910]/25 px-[18px] py-4 text-[#5a2f0f] backdrop-blur-[10px]"
+          className="grid gap-[6px] rounded-[22px] border border-white/45 px-[18px] py-3 text-[#4f3828] shadow-[0_10px_20px_rgba(63,41,24,0.12),inset_0_1px_0_rgba(255,255,255,0.65)]"
           data-phase={index === 3 ? phase : undefined}
-          style={{
-            background: item.background,
-            boxShadow:
-              "0 12px 0 rgba(133, 69, 24, 0.18), 0 20px 30px rgba(95, 48, 14, 0.18), inset 0 2px 0 rgba(255,255,255,0.45)",
-          }}
+          style={{ background: item.background }}
         >
-          <span
-            className="text-[0.78rem] uppercase tracking-[0.06em] text-[#622e0e]/85"
-            style={{ textShadow: "0 1px 0 rgba(255,255,255,0.3)" }}
-          >
+          <span className="text-[0.74rem] uppercase tracking-[0.12em] text-[#6d5646]">
             {item.label}
           </span>
           <strong
-            className="text-[1.15rem] tracking-[0.04em] text-[#fff7d6] md:text-[1.8rem]"
+            className="text-[1.15rem] tracking-[0.02em] text-[#fffaf0] md:text-[1.65rem]"
             style={{
               textShadow:
-                "-2px 0 0 rgba(102,49,15,0.9), 0 2px 0 rgba(102,49,15,0.9), 2px 0 0 rgba(102,49,15,0.9), 0 4px 8px rgba(72,35,9,0.24)",
+                "-2px 0 0 rgba(92,62,41,0.72), 0 2px 0 rgba(92,62,41,0.72), 0 6px 12px rgba(72,35,9,0.18)",
             }}
           >
             {item.value}

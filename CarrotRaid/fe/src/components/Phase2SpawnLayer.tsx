@@ -1,5 +1,5 @@
 import { GAME_ASSETS } from "../config/gameAssets";
-import type { Phase2Entity } from "../types/game";
+import type { CharacterType, Phase2Entity, Point } from "../types/game";
 import { CharacterSprite } from "./CharacterSprite";
 
 const BUTTON_STATE_CLASSES = {
@@ -31,7 +31,7 @@ export function Phase2SpawnLayer({
   onEntityHit,
 }: {
   entities: Phase2Entity[];
-  onEntityHit: (entityId: string) => void;
+  onEntityHit: (entityId: string, point: Point, type: CharacterType) => void;
 }) {
   return (
     <div className="absolute inset-0 z-[3]" aria-label="Phase 2 random spawns">
@@ -50,7 +50,17 @@ export function Phase2SpawnLayer({
               "absolute bottom-[22px] left-1/2 z-[2] h-[120px] w-[132px] -translate-x-1/2 overflow-visible border-0 bg-transparent p-0 transition-[transform,opacity] ease-out disabled:pointer-events-none max-[860px]:h-24 max-[860px]:w-[108px]",
               BUTTON_STATE_CLASSES[entity.state],
             ].join(" ")}
-            onClick={() => onEntityHit(entity.id)}
+            onClick={(event) => {
+              const rect = event.currentTarget.getBoundingClientRect();
+              onEntityHit(
+                entity.id,
+                {
+                  x: rect.left + rect.width / 2,
+                  y: rect.top + 10,
+                },
+                entity.type,
+              );
+            }}
             disabled={entity.clicked}
             aria-label={entity.type === "rabbit" ? "Hit rabbit" : "Hit fox"}
             style={{ transitionDuration: BUTTON_STATE_DURATIONS[entity.state] }}

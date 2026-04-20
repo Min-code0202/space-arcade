@@ -381,7 +381,7 @@ export function useCarrotDefenseGame({
       (candidate) => candidate?.id === entityId,
     );
     if (!entity || entity.clicked) {
-      return;
+      return false;
     }
 
     clearEntityTimers(entityId);
@@ -403,6 +403,7 @@ export function useCarrotDefenseGame({
     }, ENTITY_ANIMATION_MS.hit);
 
     addEntityTimer(entityId, removeTimer);
+    return true;
   }
 
   function hitPhase2Entity(entityId: string) {
@@ -410,7 +411,7 @@ export function useCarrotDefenseGame({
       (candidate) => candidate.id === entityId,
     );
     if (!entity || entity.clicked) {
-      return;
+      return false;
     }
 
     clearEntityTimers(entityId);
@@ -432,6 +433,7 @@ export function useCarrotDefenseGame({
     }, ENTITY_ANIMATION_MS.hit);
 
     addEntityTimer(entityId, removeTimer);
+    return true;
   }
 
   useEffect(() => {

@@ -6,10 +6,16 @@ import { Phase1HoleGrid } from "./components/Phase1HoleGrid";
 import { Phase2SpawnLayer } from "./components/Phase2SpawnLayer";
 import { PhaseOverlay } from "./components/PhaseOverlay";
 import { GAME_ASSETS } from "./config/gameAssets";
-import { GAME_TITLE } from "./config/gameConfig";
+import { GAME_TITLE, SCORE_RULES } from "./config/gameConfig";
 import { useCarrotDefenseGame } from "./hooks/useCarrotDefenseGame";
 import { useHammerCursor } from "./hooks/useHammerCursor";
-import type { CarrotDefenseGameProps, GameResult, Size } from "./types/game";
+import type {
+  CarrotDefenseGameProps,
+  CharacterType,
+  GameResult,
+  Point,
+  Size,
+} from "./types/game";
 
 const DEFAULT_SIZE: Size = {
   width: 0,
@@ -17,15 +23,28 @@ const DEFAULT_SIZE: Size = {
 };
 
 const RANKING_PREVIEW = [
-  { id: "rank-1", name: "Carrot King", score: 1820 },
-  { id: "rank-2", name: "Hammer Dash", score: 1560 },
-  { id: "rank-3", name: "Rabbit Rush", score: 1410 },
-  { id: "rank-4", name: "Field Guard", score: 1280 },
-  { id: "rank-5", name: "Quick Tap", score: 1140 },
+  { id: "rank-1", name: "당근킹", score: 1820 },
+  { id: "rank-2", name: "해머킹", score: 1560 },
+  { id: "rank-3", name: "토끼달려", score: 1410 },
+  { id: "rank-4", name: "나야", score: 1280 },
+  { id: "rank-5", name: "빨리치는사람", score: 1140 },
+  { id: "rank-6", name: "오랜지", score: 1080 },
+  { id: "rank-7", name: "트랩", score: 1010 },
+  { id: "rank-8", name: "잘좀하자", score: 970 },
+  { id: "rank-9", name: "저예요", score: 930 },
+  { id: "rank-10", name: "효니", score: 880 },
 ] as const;
 
-const playgroundOverlay =
-  "radial-gradient(circle at top left, rgba(255, 255, 255, 0.18), transparent 30%), linear-gradient(180deg, rgba(0, 0, 0, 0.06), rgba(0, 0, 0, 0.18))";
+type FloatingScoreTone = "good" | "bad";
+
+type FloatingScore = {
+  id: number;
+  value: number;
+  x: number;
+  y: number;
+  tone: FloatingScoreTone;
+  stage: "enter" | "active" | "exit";
+};
 
 function buildPreviewRanking(currentScore: number) {
   return [...RANKING_PREVIEW, { id: "me", name: "Me", score: currentScore }]
@@ -43,6 +62,10 @@ export function CarrotDefenseGame({
 }: CarrotDefenseGameProps) {
   const playAreaRef = useRef<HTMLDivElement | null>(null);
   const [playAreaSize, setPlayAreaSize] = useState<Size>(DEFAULT_SIZE);
+  const [floatingScores, setFloatingScores] = useState<FloatingScore[]>([]);
+  const floatingScoreIdRef = useRef(0);
+  const floatingScoreTimersRef = useRef<number[]>([]);
+  const floatingScoreFramesRef = useRef<number[]>([]);
   const hammerCursor = useHammerCursor(playAreaRef);
   const game = useCarrotDefenseGame({
     playAreaSize,
@@ -77,6 +100,87 @@ export function CarrotDefenseGame({
     };
   }, []);
 
+  useEffect(() => {
+    return () => {
+      floatingScoreTimersRef.current.forEach((timerId) => {
+        window.clearTimeout(timerId);
+      });
+      floatingScoreFramesRef.current.forEach((frameId) => {
+        window.cancelAnimationFrame(frameId);
+      });
+    };
+  }, []);
+
+  function showFloatingScore(type: CharacterType, point: Point) {
+    const playArea = playAreaRef.current;
+    if (!playArea) {
+      return;
+    }
+
+    const rect = playArea.getBoundingClientRect();
+    const id = floatingScoreIdRef.current++;
+    const scoreDelta =
+      type === "rabbit" ? SCORE_RULES.rabbitBase : SCORE_RULES.foxPenalty;
+    const tone: FloatingScoreTone = scoreDelta > 0 ? "good" : "bad";
+
+    setFloatingScores((current) => [
+      ...current,
+      {
+        id,
+        value: scoreDelta,
+        x: point.x - rect.left,
+        y: point.y - rect.top,
+        tone,
+        stage: "enter",
+      },
+    ]);
+
+    const activateFrame = window.requestAnimationFrame(() => {
+      setFloatingScores((current) =>
+        current.map((item) =>
+          item.id === id ? { ...item, stage: "active" } : item,
+        ),
+      );
+    });
+    floatingScoreFramesRef.current.push(activateFrame);
+
+    const exitTimer = window.setTimeout(() => {
+      setFloatingScores((current) =>
+        current.map((item) =>
+          item.id === id ? { ...item, stage: "exit" } : item,
+        ),
+      );
+    }, 360);
+
+    const removeTimer = window.setTimeout(() => {
+      setFloatingScores((current) => current.filter((item) => item.id !== id));
+    }, 760);
+
+    floatingScoreTimersRef.current.push(exitTimer, removeTimer);
+  }
+
+  function handlePhase1Hit(
+    entityId: string,
+    point: Point,
+    type: CharacterType,
+  ) {
+    const didHit = game.hitPhase1Entity(entityId);
+    if (didHit) {
+      showFloatingScore(type, point);
+    }
+  }
+
+  function handlePhase2Hit(
+    entityId: string,
+    point: Point,
+    type: CharacterType,
+  ) {
+    const didHit = game.hitPhase2Entity(entityId);
+    if (didHit) {
+      showFloatingScore(type, point);
+    }
+  }
+
   return (
     <div
       className={[
@@ -88,50 +192,43 @@ export function CarrotDefenseGame({
     >
       <section className="mx-auto grid w-full max-w-[1320px] gap-[18px]">
         <div
-          className="relative flex aspect-[16/9] flex-col gap-[18px] overflow-hidden rounded-[32px] border border-white/30 p-4 shadow-[0_42px_110px_rgba(56,28,8,0.22)] md:p-[22px] max-[860px]:min-h-screen max-[860px]:aspect-auto"
+          className="relative flex aspect-[16/9] flex-col gap-5 overflow-hidden rounded-[32px] border border-white/25 p-4 shadow-[0_34px_88px_rgba(56,28,8,0.18)] md:p-[22px] max-[860px]:min-h-screen max-[860px]:aspect-auto"
           style={{
             backgroundImage: `linear-gradient(rgba(66, 39, 16, 0.14), rgba(66, 39, 16, 0.08)), url(${GAME_ASSETS.background})`,
             backgroundPosition: "center",
             backgroundSize: "cover",
           }}
         >
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0"
-            style={{ backgroundImage: playgroundOverlay }}
-          />
-
-          <div className="relative z-[2] flex items-start justify-between gap-6 rounded-[28px] border-2 border-[#97591f]/20 bg-[linear-gradient(135deg,rgba(255,248,223,0.9),rgba(255,225,180,0.78))] px-5 py-[18px] shadow-[0_16px_38px_rgba(67,35,16,0.16),inset_0_2px_0_rgba(255,255,255,0.46)] max-[1100px]:flex-col max-[860px]:grid">
+          <div className="relative z-[2] flex items-start justify-between gap-6 rounded-[30px] border border-white/45 bg-[linear-gradient(135deg,rgba(253,248,241,0.82),rgba(235,226,214,0.62))] px-6 py-5 shadow-[0_14px_34px_rgba(58,35,18,0.12),inset_0_1px_0_rgba(255,255,255,0.72)] backdrop-blur-[6px] max-[1100px]:flex-col max-[860px]:grid">
             <div>
-              <p className="mb-2 text-[0.74rem] uppercase tracking-[0.16em] text-[#9b5b21]">
-                Arcade Defense
-              </p>
-              <h1 className="m-0 text-[clamp(2rem,3vw,3.3rem)] leading-[0.95]">
+              <h1
+                className="m-0 text-[clamp(2.5rem,4.6vw,4.8rem)] leading-[0.9] tracking-[-0.03em] text-[#fff7df]"
+                style={{
+                  textShadow:
+                    "-3px 0 0 rgba(88,54,32,0.82), 0 3px 0 rgba(88,54,32,0.82), 3px 0 0 rgba(88,54,32,0.82), 0 10px 20px rgba(65,38,18,0.18)",
+                }}
+              >
                 {GAME_TITLE}
               </h1>
-              <p className="mt-[10px] max-w-[560px] text-[#6c503b]">
-                Smash rabbits as they pop out of the holes and stay away from
-                foxes to keep the carrot field safe.
+              <p className="mt-3 max-w-[680px] text-[0.98rem] leading-[1.55] text-[#6a5444]">
+                당근을 훔치는 토끼를 잡으세요! 우리를 도와줄 여우는 잡으면
+                안돼요!
               </p>
-            </div>
-            <div className="grid min-w-[250px] gap-[10px] rounded-[22px] border-2 border-[#7e5229]/15 bg-white/60 px-[18px] py-4 text-[0.9rem] font-bold text-[#704620] max-[860px]:min-w-0">
-              <span>Rabbit hit: +10</span>
-              <span>Fox hit: -15</span>
             </div>
           </div>
 
-          <div className="relative z-[2] grid min-h-0 flex-1 grid-cols-[220px_minmax(0,1fr)] gap-[18px] max-[1100px]:grid-cols-[200px_minmax(0,1fr)] max-[860px]:grid-cols-1">
+          <div className="relative z-[2] grid min-h-0 flex-1 grid-cols-[236px_minmax(0,1fr)] gap-4 max-[1100px]:grid-cols-[214px_minmax(0,1fr)] max-[860px]:grid-cols-1">
             <aside className="min-h-0 max-[860px]:order-2">
-              <div className="flex h-full flex-col gap-[14px] rounded-[28px] border-2 border-[#ffe6ba]/15 bg-[linear-gradient(180deg,rgba(120,72,23,0.88),rgba(76,45,14,0.9))] px-4 pb-[18px] pt-4 text-[#fff4cf] shadow-[0_16px_36px_rgba(59,31,10,0.18),inset_0_2px_0_rgba(255,255,255,0.14)]">
+              <div className="flex h-full flex-col gap-3 rounded-[28px] border-2 border-[#ffe6ba]/15 bg-[linear-gradient(180deg,rgba(120,72,23,0.88),rgba(76,45,14,0.9))] px-4 pb-4 pt-4 text-[#fff4cf] shadow-[0_16px_36px_rgba(59,31,10,0.18),inset_0_2px_0_rgba(255,255,255,0.14)]">
                 <p className="m-0 text-[0.72rem] tracking-[0.14em] text-[#ffd87c]/85">
-                  LIVE RANKING
+                  실시간 랭킹
                 </p>
-                <div className="flex items-end justify-between gap-[10px] rounded-[20px] border border-[#ffebc4]/15 bg-white/10 px-[14px] py-3">
-                  <span className="text-[0.82rem] text-[#ffeecf]/80">
-                    Current Rank
+                <div className="flex items-end justify-between gap-[10px] rounded-[18px] border border-[#ffebc4]/15 bg-white/10 px-3 py-[10px]">
+                  <span className="text-[0.78rem] text-[#ffeecf]/80">
+                    내 순위
                   </span>
                   <strong
-                    className="text-[1.6rem] text-[#fff9d9]"
+                    className="text-[1.45rem] text-[#fff9d9]"
                     style={{
                       textShadow:
                         "-2px 0 0 rgba(106,60,20,0.9), 0 2px 0 rgba(106,60,20,0.9)",
@@ -141,12 +238,12 @@ export function CarrotDefenseGame({
                   </strong>
                 </div>
 
-                <ol className="m-0 grid list-none gap-2 p-0">
-                  {ranking.slice(0, 6).map((entry) => (
+                <ol className="m-0 grid list-none gap-[6px] p-0">
+                  {ranking.slice(0, 10).map((entry) => (
                     <li
                       key={entry.id}
                       className={[
-                        "grid grid-cols-[30px_minmax(0,1fr)_auto] items-center gap-[10px] rounded-2xl px-3 py-[10px]",
+                        "grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-[8px] rounded-[14px] px-[10px] py-[8px]",
                         entry.isCurrentUser
                           ? "bg-[linear-gradient(180deg,rgba(255,196,94,0.9),rgba(255,143,76,0.92))] text-[#5e2f0e]"
                           : "bg-white/10 text-[#fff4cf]",
@@ -154,38 +251,32 @@ export function CarrotDefenseGame({
                     >
                       <span
                         className={[
-                          "inline-grid h-7 w-7 place-items-center rounded-full text-[0.8rem]",
-                          entry.isCurrentUser ? "bg-[#fff8df]/60" : "bg-white/15",
+                          "inline-grid h-6 w-6 place-items-center rounded-full text-[0.72rem]",
+                          entry.isCurrentUser
+                            ? "bg-[#fff8df]/60"
+                            : "bg-white/15",
                         ].join(" ")}
                       >
                         {entry.rank}
                       </span>
-                      <span className="min-w-0 truncate">{entry.name}</span>
-                      <strong className="text-[0.92rem]">{entry.score}</strong>
+                      <span className="min-w-0 truncate text-[0.84rem]">
+                        {entry.name}
+                      </span>
+                      <strong className="text-[0.82rem]">{entry.score}</strong>
                     </li>
                   ))}
                 </ol>
-
-                <p className="mt-auto mb-0 text-[0.72rem] leading-[1.4] text-[#ffedcc]/75">
-                  This panel is ready for live server ranking later, so players
-                  can compare their score and position in real time.
-                </p>
               </div>
             </aside>
 
             <div className="grid items-center max-[860px]:order-1">
-              <div className="ml-auto w-full max-w-[820px] max-[860px]:ml-0 max-[860px]:max-w-none">
+              <div className="w-full">
                 <div
                   ref={playAreaRef}
-                  className="relative aspect-[16/9] w-full overflow-hidden rounded-[30px] border-2 border-white/25 bg-[rgba(82,47,18,0.1)] shadow-[0_24px_46px_rgba(55,28,9,0.18),inset_0_2px_0_rgba(255,255,255,0.18)]"
-                  style={{
-                    backgroundImage:
-                      "linear-gradient(180deg, rgba(255,255,255,0.08), rgba(255,255,255,0))",
-                  }}
+                  className="relative aspect-[16/9] w-full overflow-hidden rounded-[28px] border border-white/20 shadow-[0_20px_42px_rgba(55,28,9,0.14)]"
                 >
                   <GameHUD
                     phase={game.phase}
-                    phaseLabel={game.phaseLabel}
                     timeRemainingMs={game.timeRemainingMs}
                     score={game.score}
                     combo={game.combo}
@@ -220,16 +311,54 @@ export function CarrotDefenseGame({
                     {game.phase !== "phase2" ? (
                       <Phase1HoleGrid
                         slots={game.phase1Slots}
-                        onEntityHit={game.hitPhase1Entity}
+                        onEntityHit={handlePhase1Hit}
                       />
                     ) : null}
 
                     {game.phase === "phase2" ? (
                       <Phase2SpawnLayer
                         entities={game.phase2Entities}
-                        onEntityHit={game.hitPhase2Entity}
+                        onEntityHit={handlePhase2Hit}
                       />
                     ) : null}
+                  </div>
+
+                  <div className="pointer-events-none absolute inset-0 z-[6]">
+                    {floatingScores.map((item) => {
+                      const stageClass =
+                        item.stage === "enter"
+                          ? "translate-y-1 scale-75 opacity-0"
+                          : item.stage === "active"
+                            ? "-translate-y-6 scale-100 opacity-100"
+                            : "-translate-y-12 scale-[1.08] opacity-0";
+
+                      return (
+                        <div
+                          key={item.id}
+                          className={[
+                            "absolute left-0 top-0 -translate-x-1/2 rounded-full px-3 py-1 text-[1.15rem] tracking-[0.02em] transition-all duration-300 ease-out",
+                            stageClass,
+                            item.tone === "good"
+                              ? "bg-[#fff6da]/90 text-[#ff7d45]"
+                              : "bg-[#fff1f1]/92 text-[#ff5f78]",
+                          ].join(" ")}
+                          style={{
+                            left: item.x,
+                            top: item.y,
+                            boxShadow:
+                              item.tone === "good"
+                                ? "0 10px 24px rgba(255, 143, 76, 0.22), inset 0 1px 0 rgba(255,255,255,0.72)"
+                                : "0 10px 24px rgba(255, 95, 120, 0.22), inset 0 1px 0 rgba(255,255,255,0.72)",
+                            textShadow:
+                              item.tone === "good"
+                                ? "0 2px 0 rgba(140, 72, 31, 0.18)"
+                                : "0 2px 0 rgba(137, 49, 82, 0.18)",
+                          }}
+                        >
+                          {item.value > 0 ? `+${item.value}` : item.value}
+                        </div>
+                      );
+                    })}
                   </div>
 
                   <PhaseOverlay overlay={game.overlay} />

@@ -14,17 +14,17 @@ export function PhaseOverlay({
 
   return (
     <div
-      className="absolute inset-0 z-[5] grid place-items-center backdrop-blur-[7px]"
+      className="absolute inset-0 z-[5] grid place-items-center"
       aria-live="polite"
       style={{ backgroundImage: overlayBackground }}
     >
       <div
-        className="w-full max-w-[520px] rounded-[34px] border-[3px] border-[#924912]/20 px-8 py-[34px] text-center text-[#6b340d]"
+        className="w-full max-w-[520px] rounded-[34px] border border-white/50 px-8 py-[34px] text-center text-[#6b340d]"
         style={{
           background:
-            "radial-gradient(circle at top, rgba(255,255,255,0.36), transparent 38%), linear-gradient(180deg, rgba(255,245,177,0.98), rgba(255,188,103,0.98))",
+            "radial-gradient(circle at top, rgba(255,255,255,0.5), transparent 40%), linear-gradient(180deg, rgba(252,243,229,0.96), rgba(236,219,194,0.96))",
           boxShadow:
-            "0 18px 0 rgba(156,84,28,0.18), 0 34px 70px rgba(115,57,19,0.22), inset 0 2px 0 rgba(255,255,255,0.52)",
+            "0 18px 40px rgba(115,57,19,0.18), inset 0 2px 0 rgba(255,255,255,0.56)",
         }}
       >
         <h2

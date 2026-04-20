@@ -1,12 +1,12 @@
 import { Phase1HoleSlot } from "./Phase1HoleSlot";
-import type { Phase1SlotEntity } from "../types/game";
+import type { CharacterType, Point, Phase1SlotEntity } from "../types/game";
 
 export function Phase1HoleGrid({
   slots,
   onEntityHit,
 }: {
   slots: Array<Phase1SlotEntity | null>;
-  onEntityHit: (entityId: string) => void;
+  onEntityHit: (entityId: string, point: Point, type: CharacterType) => void;
 }) {
   return (
     <section
