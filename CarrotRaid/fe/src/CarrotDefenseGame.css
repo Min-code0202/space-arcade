@@ -410,7 +410,7 @@
 .phase2-entity__button {
   position: absolute;
   left: 50%;
-  bottom: 16px;
+  bottom: 22px;
   z-index: 2;
   width: 132px;
   height: 120px;
@@ -451,7 +451,7 @@
 }
 
 .phase2-entity__button--spawning .phase2-entity__character-clip {
-  clip-path: inset(0 0 38px 0);
+  clip-path: inset(0 0 42px 0);
 }
 
 .phase2-entity__button--hit {
@@ -459,7 +459,7 @@
 }
 
 .phase2-entity__button--hit .phase2-entity__character-clip {
-  clip-path: inset(0 0 44px 0);
+  clip-path: inset(0 0 50px 0);
 }
 
 .phase2-entity__button--despawning {
@@ -505,7 +505,7 @@
 }
 
 .phase2-entity__character-clip {
-  clip-path: inset(0 0 34px 0);
+  clip-path: inset(0 0 40px 0);
 }
 
 .carrot-defense-game__decor {
@@ -764,17 +764,17 @@
 
   36% {
     opacity: 1;
-    transform: translateX(-50%) scale(1.12);
+    transform: translateX(-50%) scale(1.08);
   }
 
   72% {
     opacity: 0.72;
-    transform: translateX(-50%) translateY(-7px) scale(1.04);
+    transform: translateX(-50%) scale(1.02);
   }
 
   100% {
     opacity: 0;
-    transform: translateX(-50%) translateY(-14px) scale(0.9);
+    transform: translateX(-50%) scale(0.96);
   }
 }
 
@@ -890,7 +890,7 @@
   }
 
   .phase2-entity__character-clip {
-    clip-path: inset(0 0 24px 0);
+    clip-path: inset(0 0 30px 0);
   }
 
   .phase1-slot__button--hit .phase1-slot__character-clip {
@@ -902,11 +902,11 @@
   }
 
   .phase2-entity__button--spawning .phase2-entity__character-clip {
-    clip-path: inset(0 0 28px 0);
+    clip-path: inset(0 0 32px 0);
   }
 
   .phase2-entity__button--hit .phase2-entity__character-clip {
-    clip-path: inset(0 0 34px 0);
+    clip-path: inset(0 0 38px 0);
   }
 }
 
@@ -934,10 +934,10 @@
 
 @keyframes phase2-sink-clip {
   from {
-    clip-path: inset(0 0 34px 0);
+    clip-path: inset(0 0 40px 0);
   }
 
   to {
-    clip-path: inset(0 0 50px 0);
+    clip-path: inset(0 0 56px 0);
   }
 }
