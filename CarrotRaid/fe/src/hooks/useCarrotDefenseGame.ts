@@ -337,19 +337,34 @@ export function useCarrotDefenseGame({
       return;
     }
 
-    const entity = createPhase2Entity({
-      now: Date.now(),
-      config: PHASE2_CONFIG,
-      area: size,
-      activeEntities: phase2EntitiesRef.current,
-    });
+    const nextEntities = [...phase2EntitiesRef.current];
+    const spawnedEntities: Phase2Entity[] = [];
+    const spawnCount = randomInt(2, 4);
 
-    if (!entity) {
+    for (let index = 0; index < spawnCount; index += 1) {
+      const entity = createPhase2Entity({
+        now: Date.now(),
+        config: PHASE2_CONFIG,
+        area: size,
+        activeEntities: nextEntities,
+      });
+
+      if (!entity) {
+        continue;
+      }
+
+      spawnedEntities.push(entity);
+      nextEntities.push(entity);
+    }
+
+    if (spawnedEntities.length === 0) {
       return;
     }
 
-    setPhase2Entities((currentEntities) => [...currentEntities, entity]);
-    schedulePhase2Entity(entity);
+    setPhase2Entities(nextEntities);
+    spawnedEntities.forEach((entity) => {
+      schedulePhase2Entity(entity);
+    });
   }
 
   function handleRabbitHit() {

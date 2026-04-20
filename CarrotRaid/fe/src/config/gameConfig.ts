@@ -26,7 +26,7 @@ export const PHASE2_CONFIG: Phase2Config = {
   spawnIntervalMs: { min: 400, max: 700 },
   visibleDurationMs: 950,
   rabbitProbability: 0.65,
-  minDistance: 116,
+  minDistance: 88,
   maxSpawnAttempts: 18,
   entitySize: 132,
   safePadding: {
