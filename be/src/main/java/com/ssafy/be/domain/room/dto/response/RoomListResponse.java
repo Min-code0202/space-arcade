@@ -8,19 +8,27 @@ import lombok.Builder;
 @Schema(description = "방 목록 조회 응답")
 @Builder
 public record RoomListResponse(
+        @Schema(description = "방 ID", example = "550e8400-e29b-41d4-a716-446655440000")
+        String roomId,
+
         @Schema(description = "방 제목", example = "초보 환영 방")
         String title,
+
         @Schema(description = "게임 문제 수", example = "10")
         int gameCount,
+
         @Schema(description = "예상 소요 시간(초)", example = "300")
         int estimatedSeconds,
+
         @Schema(description = "방 상태", example = "WAITING")
         RoomStatus status,
+
         @Schema(description = "현재 참여 인원", example = "3")
         int participantCount
 ) {
     public static RoomListResponse of(Room room, int estimatedSeconds) {
         return RoomListResponse.builder()
+                .roomId(room.roomId())
                 .title(room.title())
                 .gameCount(room.gameCount())
                 .estimatedSeconds(estimatedSeconds)

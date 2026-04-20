@@ -36,6 +36,14 @@ public class RoomController implements RoomApi {
         List<RoomListResponse> response = roomService.getAllRooms();
         return ResponseEntity.ok(SuccessResponse.from(response));
     }
+
+    @PostMapping("/{roomId}")
+    public ResponseEntity<?> joinRoom(@PathVariable String roomId,
+                                      @AuthenticationPrincipal CustomUserDetails userDetails
+    ) {
+        roomService.joinRoom(roomId, userDetails.getUserId());
+        return ResponseEntity.ok(SuccessResponse.ok());
+    }
 }
 
 

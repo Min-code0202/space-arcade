@@ -17,4 +17,11 @@ public record Room(
         LocalDateTime createdAt,
         LocalDateTime startedAt
 ) {
+    public boolean isWaiting() {
+        return RoomStatus.WAITING == status;
+    }
+
+    public boolean isMaxParticipantCount() {
+        return participantCount >= 100; // 100명 제한
+    }
 }

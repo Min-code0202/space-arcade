@@ -50,6 +50,10 @@ public class RedisOperator {
         redisTemplate.opsForHash().putAll(key, entries);
     }
 
+    public void putHashEntry(String key, String hashKey, String value) {
+        redisTemplate.opsForHash().put(key, hashKey, value);
+    }
+
     /* List */
     public List<String> listRange(String key, long start, long end) {
         return redisTemplate.opsForList().range(key, start, end);
