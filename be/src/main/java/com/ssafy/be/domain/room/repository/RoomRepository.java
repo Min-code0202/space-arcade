@@ -10,6 +10,7 @@ import org.springframework.stereotype.Repository;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
@@ -25,8 +26,7 @@ public class RoomRepository {
 
         redisOperator.putHashEntries(
                 key,
-                jsonConverter.convert(room, new TypeReference<Map<String, String>>() {
-                })
+                jsonConverter.convert(room, new TypeReference<Map<String, String>>() {})
         );
 
         redisOperator.setExpire(
@@ -45,6 +45,19 @@ public class RoomRepository {
                     Map<Object, Object> entries = redisOperator.getHashEntries(key);
                     return jsonConverter.convert(entries, Room.class);
                 }).toList();
+    }
+
+    public Optional<Room> findById(String roomId) {
+        String key = RoomRedisKeys.getRoomKey(roomId);
+
+        return Optional.ofNullable(redisOperator.getHashEntries(key))
+                .filter(map -> !map.isEmpty())
+                .map(map -> jsonConverter.convert(map, Room.class));
+    }
+
+    public void updateParticipantCount(String roomId, int participantCount) {
+        String key = RoomRedisKeys.getRoomKey(roomId);
+        redisOperator.putHashEntry(key, "participantCount", String.valueOf(participantCount));
     }
 }
 

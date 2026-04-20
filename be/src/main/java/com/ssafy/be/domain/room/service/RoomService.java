@@ -6,8 +6,10 @@ import com.ssafy.be.domain.room.dto.request.RoomCreateRequest;
 import com.ssafy.be.domain.room.dto.response.RoomCreateResponse;
 import com.ssafy.be.domain.room.dto.response.RoomListResponse;
 import com.ssafy.be.domain.room.exception.RoomErrorType;
+import com.ssafy.be.domain.room.model.Participant;
 import com.ssafy.be.domain.room.model.Room;
 import com.ssafy.be.domain.room.repository.RoomGamesRepository;
+import com.ssafy.be.domain.room.repository.RoomParticipantRepository;
 import com.ssafy.be.domain.room.repository.RoomRepository;
 import com.ssafy.be.global.exception.BusinessException;
 import lombok.RequiredArgsConstructor;
@@ -18,11 +20,13 @@ import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
+
 @RequiredArgsConstructor
 @Service
 public class RoomService {
     private final RoomRepository roomRepository;
     private final RoomGamesRepository roomGamesRepository;
+    private final RoomParticipantRepository roomParticipantRepository;
     private final GameRepository gameRepository;
 
     public RoomCreateResponse createRoom(RoomCreateRequest request, Long userId) {
@@ -59,5 +63,36 @@ public class RoomService {
 
                     return RoomListResponse.of(room, estimatedSeconds);
                 }).toList();
+    }
+
+    public void joinRoom(String roomId, Long userId) {
+        Room room = roomRepository.findById(roomId)
+                .orElseThrow(() -> new BusinessException(RoomErrorType.ROOM_NOT_FOUND));
+
+        // 방 상태가 대기중인지 확인
+        if (!room.isWaiting()) {
+            throw new BusinessException(RoomErrorType.ROOM_NOT_WAITING);
+        }
+
+        // 이미 참가한 방인지
+        if (roomParticipantRepository.existsBy(roomId, userId)) {
+            throw new BusinessException(RoomErrorType.ALREADY_JOINED_ROOM);
+        }
+
+        // 방 인원이 모두 찼는지 확인 TODO: 락 걸기
+        if (room.isMaxParticipantCount()) {
+            throw new BusinessException(RoomErrorType.ROOM_FULL);
+        }
+
+        // 참여자 정보 저장
+        Participant participant = Participant.create(userId);
+        roomParticipantRepository.save(
+                roomId,
+                userId,
+                participant
+        );
+
+        // 참여자수 증가
+        roomRepository.updateParticipantCount(roomId, room.participantCount() + 1);
     }
 }
