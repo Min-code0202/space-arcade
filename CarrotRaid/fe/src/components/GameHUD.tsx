@@ -1,4 +1,4 @@
-import type { GamePhase } from '../types/game';
+import type { GamePhase } from "../types/game";
 
 function formatSeconds(timeRemainingMs: number): string {
   return `${Math.max(0, Math.ceil(timeRemainingMs / 1000))}초`;
@@ -32,7 +32,7 @@ export function GameHUD({
         <strong>{combo}</strong>
       </div>
       <div className="game-hud__item">
-        <span className="game-hud__label">현재 Phase</span>
+        <span className="game-hud__label">게임 단계</span>
         <strong data-phase={phase}>{phaseLabel}</strong>
       </div>
     </header>

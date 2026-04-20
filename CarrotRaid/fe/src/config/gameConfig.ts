@@ -3,13 +3,13 @@ import type {
   Phase1Config,
   Phase2Config,
   TransitionConfig,
-} from '../types/game';
+} from "../types/game";
 
-export const GAME_TITLE = '당근을 지켜라!';
+export const GAME_TITLE = "당근을 지켜라!";
 
 export const READY_CONFIG = {
   durationMs: 4_000,
-  message: '준비하세요!',
+  message: "토끼를 잡으세요!",
 } as const;
 
 export const PHASE1_CONFIG: Phase1Config = {
@@ -39,8 +39,8 @@ export const PHASE2_CONFIG: Phase2Config = {
 
 export const TRANSITION_CONFIG: TransitionConfig = {
   durationMs: 5_000,
-  title: 'Phase 2 시작!',
-  message: '토끼가 더 빨라집니다!',
+  title: "Phase 2 시작!",
+  message: "토끼가 더 빨라집니다!",
 };
 
 export const ENTITY_ANIMATION_MS = {
@@ -59,11 +59,11 @@ export const HOLE_SLOTS: HoleSlot[] = Array.from(
 );
 
 export const HUD_PHASE_LABELS = {
-  ready: 'Ready',
-  phase1: 'Phase 1',
-  transition: 'Transition',
-  phase2: 'Phase 2',
-  finished: 'Finished',
+  ready: "Ready",
+  phase1: "Phase 1",
+  transition: "Transition",
+  phase2: "Phase 2",
+  finished: "Finished",
 } as const;
 
 export const SCORE_RULES = {
