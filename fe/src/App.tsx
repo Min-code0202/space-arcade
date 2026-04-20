@@ -1,32 +1,29 @@
-import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom'
-import { AnimatePresence } from 'framer-motion'
+import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { WipeTransitionProvider } from './components/PageTransition'
 import LoginPage from './pages/LoginPage'
 import RoomListPage from './pages/RoomListPage'
 import WaitingRoomPage from './pages/WaitingRoomPage'
 import GamePage from './pages/GamePage'
 import ResultPage from './pages/ResultPage'
-import PageTransition from './components/PageTransition'
 
-function AnimatedRoutes() {
-  const location = useLocation()
-
+function AppRoutes() {
   return (
-    <AnimatePresence mode="wait">
-      <Routes location={location} key={location.pathname}>
-        <Route path="/" element={<PageTransition><LoginPage /></PageTransition>} />
-        <Route path="/rooms" element={<PageTransition><RoomListPage /></PageTransition>} />
-        <Route path="/rooms/:roomId" element={<PageTransition><WaitingRoomPage /></PageTransition>} />
-        <Route path="/rooms/:roomId/game" element={<PageTransition><GamePage /></PageTransition>} />
-        <Route path="/rooms/:roomId/result" element={<PageTransition><ResultPage /></PageTransition>} />
+    <WipeTransitionProvider>
+      <Routes>
+        <Route path="/" element={<LoginPage />} />
+        <Route path="/rooms" element={<RoomListPage />} />
+        <Route path="/rooms/:roomId" element={<WaitingRoomPage />} />
+        <Route path="/rooms/:roomId/game" element={<GamePage />} />
+        <Route path="/rooms/:roomId/result" element={<ResultPage />} />
       </Routes>
-    </AnimatePresence>
+    </WipeTransitionProvider>
   )
 }
 
 export default function App() {
   return (
     <BrowserRouter>
-      <AnimatedRoutes />
+      <AppRoutes />
     </BrowserRouter>
   )
 }
