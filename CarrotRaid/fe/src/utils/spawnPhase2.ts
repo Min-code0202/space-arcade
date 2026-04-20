@@ -28,6 +28,10 @@ export function createPhase2Entity({
 }): Phase2Entity | null {
   const occupiedPoints = activeEntities.map((entity) => entity.position);
   const spawnPadding = resolveSpawnPadding(config, area);
+  const requiredDistance = Math.max(
+    config.minDistance,
+    config.entitySize + 12,
+  );
 
   for (let attempt = 0; attempt < config.maxSpawnAttempts; attempt += 1) {
     const position = generateRandomPosition({
@@ -40,7 +44,7 @@ export function createPhase2Entity({
       return null;
     }
 
-    if (!isPositionSeparated(position, occupiedPoints, config.minDistance)) {
+    if (!isPositionSeparated(position, occupiedPoints, requiredDistance)) {
       continue;
     }
 
