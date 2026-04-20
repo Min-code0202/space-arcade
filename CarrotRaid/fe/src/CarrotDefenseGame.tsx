@@ -24,15 +24,15 @@ const DEFAULT_SIZE: Size = {
 
 const RANKING_PREVIEW = [
   { id: "rank-1", name: "당근킹", score: 1820 },
-  { id: "rank-2", name: "해머킹", score: 1560 },
-  { id: "rank-3", name: "토끼달려", score: 1410 },
-  { id: "rank-4", name: "나야", score: 1280 },
-  { id: "rank-5", name: "빨리치는사람", score: 1140 },
-  { id: "rank-6", name: "오랜지", score: 1080 },
-  { id: "rank-7", name: "트랩", score: 1010 },
-  { id: "rank-8", name: "잘좀하자", score: 970 },
-  { id: "rank-9", name: "저예요", score: 930 },
-  { id: "rank-10", name: "효니", score: 880 },
+  { id: "rank-2", name: "해머킹", score: 1000 },
+  { id: "rank-3", name: "토끼달려", score: 920 },
+  { id: "rank-4", name: "나야", score: 810 },
+  { id: "rank-5", name: "빨리치는사람", score: 500 },
+  { id: "rank-6", name: "오랜지", score: 400 },
+  { id: "rank-7", name: "트랩", score: 300 },
+  { id: "rank-8", name: "잘좀하자", score: 200 },
+  { id: "rank-9", name: "저예요", score: 100 },
+  { id: "rank-10", name: "효니", score: 50 },
 ] as const;
 
 type FloatingScoreTone = "good" | "bad";
@@ -93,6 +93,7 @@ export function CarrotDefenseGame({
   const ranking = buildPreviewRanking(game.score);
   const myRanking = ranking.find((entry) => entry.isCurrentUser);
   const displayedRanking = buildDisplayedRanking(ranking);
+  const isCurrentUserTopFive = (myRanking?.rank ?? Number.POSITIVE_INFINITY) <= 5;
 
   useEffect(() => {
     const playArea = playAreaRef.current;
@@ -131,11 +132,7 @@ export function CarrotDefenseGame({
     };
   }, []);
 
-  function showFloatingScore(
-    type: CharacterType,
-    point: Point,
-    combo: number,
-  ) {
+  function showFloatingScore(type: CharacterType, point: Point, combo: number) {
     const playArea = playAreaRef.current;
     if (!playArea) {
       return;
@@ -243,7 +240,11 @@ export function CarrotDefenseGame({
 
             <div className="shrink-0 max-[1100px]:w-full">
               <GameHUD
-                timeRemainingMs={game.timeRemainingMs}
+                timeRemainingMs={
+                  game.phase === "phase1" || game.phase === "phase2"
+                    ? game.timeRemainingMs
+                    : 0
+                }
                 score={game.score}
               />
             </div>
@@ -277,7 +278,9 @@ export function CarrotDefenseGame({
                       className={[
                         "grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-[8px] rounded-[14px] px-[10px] py-[8px]",
                         entry.isCurrentUser
-                          ? "bg-[linear-gradient(180deg,rgba(255,196,94,0.9),rgba(255,143,76,0.92))] text-[#5e2f0e]"
+                          ? isCurrentUserTopFive
+                            ? "bg-[linear-gradient(180deg,rgba(165,255,214,0.94),rgba(91,228,183,0.96))] text-[#0f5138]"
+                            : "bg-[linear-gradient(180deg,rgba(255,196,94,0.9),rgba(255,143,76,0.92))] text-[#5e2f0e]"
                           : "bg-white/10 text-[#fff4cf]",
                       ].join(" ")}
                     >
@@ -285,7 +288,9 @@ export function CarrotDefenseGame({
                         className={[
                           "inline-grid h-6 w-6 place-items-center rounded-full text-[0.72rem]",
                           entry.isCurrentUser
-                            ? "bg-[#fff8df]/60"
+                            ? isCurrentUserTopFive
+                              ? "bg-[#effff6]/72 text-[#17573d]"
+                              : "bg-[#fff8df]/60"
                             : "bg-white/15",
                         ].join(" ")}
                       >

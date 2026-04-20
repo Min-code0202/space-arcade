@@ -47,7 +47,7 @@ export const TRANSITION_CONFIG: TransitionConfig = {
 
 export const ENTITY_ANIMATION_MS = {
   spawning: 140,
-  hit: 420,
+  hit: 560,
   despawning: 90,
 } as const;
 

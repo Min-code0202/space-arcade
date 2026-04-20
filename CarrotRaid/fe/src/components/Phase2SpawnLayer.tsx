@@ -1,4 +1,5 @@
 import { GAME_ASSETS } from "../config/gameAssets";
+import { ENTITY_ANIMATION_MS } from "../config/gameConfig";
 import type { CharacterType, Phase2Entity, Point } from "../types/game";
 import { CharacterSprite } from "./CharacterSprite";
 
@@ -12,7 +13,7 @@ const BUTTON_STATE_CLASSES = {
 const BUTTON_STATE_DURATIONS = {
   spawning: "140ms",
   visible: "140ms",
-  hit: "420ms",
+  hit: `${ENTITY_ANIMATION_MS.hit}ms`,
   despawning: "90ms",
 } as const;
 
@@ -25,6 +26,32 @@ const CLIP_STATE_CLASSES = {
   despawning:
     "[clip-path:inset(0_0_56px_0)] max-[860px]:[clip-path:inset(0_0_42px_0)]",
 } as const;
+
+function getButtonTransitionStyle(state: Phase2Entity["state"]) {
+  if (state === "hit") {
+    const lingerMs = 180;
+    const fadeMs = Math.max(160, ENTITY_ANIMATION_MS.hit - lingerMs);
+
+    return {
+      transition: `transform ${lingerMs}ms cubic-bezier(0.22, 1, 0.36, 1), opacity ${fadeMs}ms ease-out ${lingerMs}ms`,
+    };
+  }
+
+  return { transitionDuration: BUTTON_STATE_DURATIONS[state] };
+}
+
+function getClipTransitionStyle(state: Phase2Entity["state"]) {
+  if (state === "hit") {
+    const lingerMs = 180;
+    const fadeMs = Math.max(160, ENTITY_ANIMATION_MS.hit - lingerMs);
+
+    return {
+      transition: `clip-path ${fadeMs}ms ease-out ${lingerMs}ms`,
+    };
+  }
+
+  return { transitionDuration: BUTTON_STATE_DURATIONS[state] };
+}
 
 export function Phase2SpawnLayer({
   entities,
@@ -63,14 +90,14 @@ export function Phase2SpawnLayer({
             }}
             disabled={entity.clicked}
             aria-label={entity.type === "rabbit" ? "Hit rabbit" : "Hit fox"}
-            style={{ transitionDuration: BUTTON_STATE_DURATIONS[entity.state] }}
+            style={getButtonTransitionStyle(entity.state)}
           >
             <span
               className={[
                 "pointer-events-none absolute left-1/2 top-[-10px] h-[132px] w-[132px] -translate-x-1/2 overflow-hidden transition-[clip-path] ease-out max-[860px]:top-[-6px] max-[860px]:h-[108px] max-[860px]:w-[108px]",
                 CLIP_STATE_CLASSES[entity.state],
               ].join(" ")}
-              style={{ transitionDuration: BUTTON_STATE_DURATIONS[entity.state] }}
+              style={getClipTransitionStyle(entity.state)}
             >
               <CharacterSprite
                 type={entity.type}
