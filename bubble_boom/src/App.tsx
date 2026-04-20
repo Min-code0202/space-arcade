@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+ï»¿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CANVAS_H,
   CANVAS_W,
@@ -13,6 +13,8 @@ import {
   tutorialPages
 } from "./game/config";
 import type { Bubble, GameState, NpcSpeaker, OverlayState, RoundConfig } from "./game/types";
+import { calculateClearBonus, calculateHitGain, isRound1 } from "./game/rounds/round1";
+import { applyRound2DynamicModifiers, assignFixedFastBubblesForRound2, isRound2, pickRound2DecoyTargetWeighted } from "./game/rounds/round2";
 const random = (min: number, max: number): number => Math.random() * (max - min) + min;
 const randomInt = (min: number, max: number): number => Math.floor(random(min, max + 1));
 const pickOne = (arr: string[]): string => arr[Math.floor(Math.random() * arr.length)] ?? "";
@@ -87,15 +89,15 @@ function App() {
 
   const [overlay, setOverlay] = useState<OverlayState>({
     visible: true,
-    title: "¹æ¿ï ÅÍ¶ß¸®±â",
-    text: "NPC ¼³¸íÀ» µè°í ½ÃÀÛ ¹öÆ°À» ´­·¯Áà.",
-    button: "½ÃÀÛ",
+    title: "ë°©ìš¸ í„°ëœ¨ë¦¬ê¸°",
+    text: "NPC ì„¤ëª…ì„ ë“£ê³  ì‹œì‘ ë²„íŠ¼ì„ ëˆŒëŸ¬ì¤˜.",
+    button: "ì‹œì‘",
     kind: "default"
   });
 
   const [npc, setNpc] = useState<{ side: NpcSpeaker; name: string; line: string }>({
     side: "left",
-    name: "»êÈ£ ¿äÁ¤",
+    name: "ì‚°í˜¸ ìš”ì •",
     line: `${npcLines.guideStart[0]} ${npcLines.guideStart[1]}`
   });
 
@@ -115,7 +117,7 @@ function App() {
       .split(/[.!?]/)[0]
       .trim()
       .slice(0, 24);
-    setNpc({ side, name: side === "left" ? "»êÈ£ ¿äÁ¤" : "ÇØ¸¶ ¼±»ı", line: compact || line });
+    setNpc({ side, name: side === "left" ? "ì‚°í˜¸ ìš”ì •" : "í•´ë§ˆ ì„ ìƒ", line: compact || line });
   }, []);
 
   const npcSayMaybe = useCallback(
@@ -199,104 +201,19 @@ function App() {
     return out;
   }, []);
 
-  const pickRound2DecoyTarget = useCallback((): number => {
-    const range = rounds[1]?.decoyRange ?? [2, 3];
-    if (range[0] === range[1]) return range[0];
-    // 2°³¸¦ ±âº»À¸·Î À¯ÁöÇÏ°í, °¡²û 3°³·Î¸¸ ¿Ã·Á °ú¹ĞÀ» ÁÙÀÎ´Ù.
-    return Math.random() < 0.75 ? range[0] : range[1];
-  }, []);
+  const pickRound2DecoyTarget = useCallback(
+    (): number => pickRound2DecoyTargetWeighted(rounds[1]?.decoyRange ?? [2, 3], Math.random),
+    []
+  );
 
   const assignRound2FastBubbles = useCallback(() => {
     const s = stateRef.current;
-    if (s.roundIdx !== 1) return;
-
-    const config = rounds[1];
-    const fastRange = config.fastRange ?? [2, 4];
-    const fastCount = randomInt(fastRange[0], fastRange[1]);
-    const numbers = Array.from({ length: config.targetCount }, (_, i) => i + 1);
-    for (let i = numbers.length - 1; i > 0; i -= 1) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [numbers[i], numbers[j]] = [numbers[j], numbers[i]];
-    }
-
-    const selected = numbers.slice(0, Math.min(fastCount, numbers.length));
-    const speedByNumber: Record<number, number> = {};
-    for (const n of selected) {
-      speedByNumber[n] = 10;
-    }
-
-    s.round2FastNumbers = selected;
-    s.round2FastSpeedByNumber = speedByNumber;
-
-    for (const bubble of s.bubbles) {
-      if (bubble.isPopped || bubble.isDecoy) continue;
-      bubble.speedMultiplier = speedByNumber[bubble.number] ?? 1;
-    }
+    if (!isRound2(s.roundIdx)) return;
+    assignFixedFastBubblesForRound2(s, rounds[1], randomInt, Math.random);
   }, []);
 
   const applyRound2Modifiers = useCallback((now: number) => {
-    const s = stateRef.current;
-    if (s.roundIdx !== 1) return;
-    if (now < s.hazardLockUntil) return;
-
-    const config = rounds[1];
-    const decoyRange = config.decoyRange ?? [2, 3];
-    for (const bubble of s.bubbles) {
-      if (bubble.isPopped || bubble.isDecoy) continue;
-      bubble.speedMultiplier = s.round2FastSpeedByNumber[bubble.number] ?? 1;
-    }
-
-    if (s.round2DecoyTarget <= 0) {
-      s.round2DecoyTarget = randomInt(decoyRange[0], decoyRange[1]);
-    }
-    s.round2DecoyTarget = Math.max(decoyRange[0], Math.min(decoyRange[1], s.round2DecoyTarget));
-
-    const activeDecoys = s.bubbles.filter((b) => !b.isPopped && b.isDecoy);
-    if (activeDecoys.length > s.round2DecoyTarget) {
-      let removeCount = activeDecoys.length - s.round2DecoyTarget;
-      for (const decoy of activeDecoys) {
-        if (removeCount <= 0) break;
-        decoy.isPopped = true;
-        decoy.poppedAt = now;
-        removeCount -= 1;
-      }
-    }
-
-    const livingForCollision = () => s.bubbles.filter((b) => !b.isPopped);
-    let currentDecoyCount = s.bubbles.filter((b) => !b.isPopped && b.isDecoy).length;
-    while (currentDecoyCount < s.round2DecoyTarget) {
-      let placed = false;
-      for (let attempt = 0; attempt < 25; attempt += 1) {
-        const x = random(56, CANVAS_W - 56);
-        const y = random(56, CANVAS_H - 70);
-        const overlapped = livingForCollision().some((b) => Math.hypot(x - b.x, y - b.y) < b.r + 34);
-        if (overlapped) continue;
-
-        const angle = random(0, Math.PI * 2);
-        s.bubbles.push({
-          number: randomInt(1, config.targetCount),
-          x,
-          y,
-          r: 24,
-          vx: Math.cos(angle) * random(config.speed * 0.45, config.speed * 0.9),
-          vy: Math.sin(angle) * random(config.speed * 0.45, config.speed * 0.9),
-          wobbleSeed: random(0, 1000),
-          isDecoy: true,
-          speedMultiplier: 1,
-          isPopped: false,
-          poppedAt: 0
-        });
-        currentDecoyCount += 1;
-        placed = true;
-        break;
-      }
-      if (!placed) break;
-    }
-
-    s.round2NextModifierAt = now + random(2800, 4200);
-    if (Math.random() < 0.3) {
-      s.round2DecoyTarget = randomInt(decoyRange[0], decoyRange[1]);
-    }
+    applyRound2DynamicModifiers(stateRef.current, rounds[1], now, { width: CANVAS_W, height: CANVAS_H }, random, randomInt, Math.random);
   }, []);
 
   const startRound = useCallback(
@@ -326,21 +243,22 @@ function App() {
       s.round2FastNumbers = [];
       s.round2FastSpeedByNumber = {};
       s.bubbles = spawnBubbles(idx);
-      if (idx === 1) {
+      if (isRound2(idx)) {
         const stabilizeUntil = s.roundStartMs + ROUND2_STABILIZE_MS;
         s.hazardLockUntil = stabilizeUntil;
         s.round2DecoyTarget = pickRound2DecoyTarget();
         assignRound2FastBubbles();
         s.round2NextModifierAt = stabilizeUntil + random(300, 900);
-        setHint("Round 2 ½ÃÀÛ! Àá±ñ Èå¸§À» ÆÄ¾ÇÇØº¸ÀÚ.");
+        setHint("Round 2 ì‹œì‘! ì ê¹ íë¦„ì„ íŒŒì•…í•´ë³´ì.");
       }
 
       setHint("");
       hideOverlay();
       setPhase("playing");
+      const startSide: NpcSpeaker = isRound1(idx) ? "left" : "right";
       npcSay(
-        idx === 1 ? "right" : "left",
-        idx === 1 ? pickOne(npcLines.round2Entry) : `${idx + 1}¶ó¿îµå ½ÃÀÛ! ${pickOne(npcLines.roundStart)}`
+        startSide,
+        isRound2(idx) ? pickOne(npcLines.round2Entry) : `${idx + 1}ë¼ìš´ë“œ ì‹œì‘! ${pickOne(npcLines.roundStart)}`
       );
       syncHud();
     },
@@ -396,12 +314,12 @@ function App() {
       setResultSuccess(success);
       setResultScore(s.score);
       showOverlay(
-        success ? "°ÔÀÓ ¼º°ø" : "°ÔÀÓ ¿À¹ö",
-        success ? "¿Ïº®ÇÑ ÇÃ·¹ÀÌ¿´¾î. ¹Ù·Î ÇÑ ÆÇ ´õ °¥±î?" : `${reason || "½Ã°£ Á¾·á"} º¸³Ê½º ¾øÀÌ ÇöÀç Á¡¼ö·Î Á¾·áµÆ¾î.`,
-        "´Ù½Ã ÇÏ±â",
+        success ? "ê²Œì„ ì„±ê³µ" : "ê²Œì„ ì˜¤ë²„",
+        success ? "ì™„ë²½í•œ í”Œë ˆì´ì˜€ì–´. ë°”ë¡œ í•œ íŒ ë” ê°ˆê¹Œ?" : `${reason || "ì‹œê°„ ì¢…ë£Œ"} ë³´ë„ˆìŠ¤ ì—†ì´ í˜„ì¬ ì ìˆ˜ë¡œ ì¢…ë£Œëì–´.`,
+        "ë‹¤ì‹œ í•˜ê¸°",
         "result"
       );
-      setHint("Tip: ¼ıÀÚ ¼ø¼­¸¦ ´Ù½Ã È®ÀÎÇÏ¸é ½Ç¼ö°¡ ÁÙ¾îµé¾î.");
+      setHint("Tip: ìˆ«ì ìˆœì„œë¥¼ ë‹¤ì‹œ í™•ì¸í•˜ë©´ ì‹¤ìˆ˜ê°€ ì¤„ì–´ë“¤ì–´.");
       npcSay(success ? "right" : "left", success ? pickOne(npcLines.endSuccess) : pickOne(npcLines.endFail));
       syncHud();
     },
@@ -419,11 +337,11 @@ function App() {
     setPhase("between");
     const nextRound = s.roundIdx + 2;
     showOverlay(
-      `${s.roundIdx + 1}¶ó¿îµå Å¬¸®¾î`,
-      `${nextRound}¶ó¿îµå´Â 3ÃÊ µÚ ÀÚµ¿À¸·Î ½ÃÀÛµÅ.`,
+      `${s.roundIdx + 1}ë¼ìš´ë“œ í´ë¦¬ì–´`,
+      `${nextRound}ë¼ìš´ë“œëŠ” 3ì´ˆ ë’¤ ìë™ìœ¼ë¡œ ì‹œì‘ë¼.`,
       ""
     );
-    npcSay("right", `${pickOne(npcLines.roundClear)} ${nextRound}¶ó¿îµå ÁØºñ!`);
+    npcSay("right", `${pickOne(npcLines.roundClear)} ${nextRound}ë¼ìš´ë“œ ì¤€ë¹„!`);
 
     autoStartTimerRef.current = window.setTimeout(() => {
       const latest = stateRef.current;
@@ -523,7 +441,7 @@ function App() {
         s.correctStreak = 0;
         s.penaltyUntil = now + rounds[s.roundIdx].penaltyMs;
         s.shakeUntil = now + 320;
-        setHint(hit.isDecoy ? "°¡Â¥ ¹æ¿ïÀÌ¾ß! Àá±ñ Å¬¸¯ ºÒ°¡" : `½Ç¼ö¾ß! ${Math.ceil((s.penaltyUntil - now) / 1000)}ÃÊ µ¿¾È Å¬¸¯ ºÒ°¡`);
+        setHint(hit.isDecoy ? "ê°€ì§œ ë°©ìš¸ì´ì•¼! ì ê¹ í´ë¦­ ë¶ˆê°€" : `ì‹¤ìˆ˜ì•¼! ${Math.ceil((s.penaltyUntil - now) / 1000)}ì´ˆ ë™ì•ˆ í´ë¦­ ë¶ˆê°€`);
         npcSay("left", hit.isDecoy ? pickOne(npcLines.decoyHit) : pickOne(npcLines.bad));
         return;
       }
@@ -533,10 +451,7 @@ function App() {
       s.nextNumber += 1;
       s.popped += 1;
       s.correctStreak += 1;
-      const baseGain = 10 + s.roundIdx * 2;
-      let gain = baseGain;
-      if (s.correctStreak >= 3) gain += 4;
-      if (s.correctStreak > 0 && s.correctStreak % 5 === 0) gain += 8;
+      const { baseGain, gain } = calculateHitGain(s.roundIdx, s.correctStreak);
       s.score += gain;
       s.floatingId += 1;
       s.floatingScores.push({
@@ -549,7 +464,7 @@ function App() {
         ttl: 680
       });
       setHint("");
-      if (s.roundIdx === 1 && hit.speedMultiplier >= 1.5) {
+      if (isRound2(s.roundIdx) && hit.speedMultiplier >= 1.5) {
         npcSayMaybe("right", pickOne(npcLines.fastCatch), 1200);
       }
 
@@ -571,7 +486,7 @@ function App() {
       }
 
       if (s.popped >= rounds[s.roundIdx].targetCount) {
-        s.score += Math.ceil(s.remainMs / 1000) * (4 + s.roundIdx);
+        s.score += calculateClearBonus(s.roundIdx, s.remainMs);
         syncHud();
         clearRound();
         return;
@@ -618,7 +533,7 @@ function App() {
       s.tsunamiUntil = now + TSUNAMI_DURATION_MS;
       s.hazardLockUntil = now + ROUND2_EVENT_LOCK_AFTER_TSUNAMI_MS;
       s.round2NextModifierAt = Math.max(s.round2NextModifierAt, s.hazardLockUntil + 300);
-      setHint("ÇØÀÏ ¹ß»ı! ¹æ¿ïÀÌ Å©°Ô ¼¯¿´¾î!");
+      setHint("í•´ì¼ ë°œìƒ! ë°©ìš¸ì´ í¬ê²Œ ì„ì˜€ì–´!");
       npcSay("left", pickOne(npcLines.tsunamiAfter));
     };
 
@@ -631,7 +546,7 @@ function App() {
       s.remainMs -= dt;
       if (s.remainMs <= 0) {
         s.remainMs = 0;
-        endGame(false, "½Ã°£ Á¾·á");
+        endGame(false, "ì‹œê°„ ì¢…ë£Œ");
         return;
       }
 
@@ -646,7 +561,7 @@ function App() {
         s.lastShuffleAt = now - s.roundStartMs;
         s.tsunamiPendingUntil = now + TSUNAMI_PREP_MS;
         s.shakeUntil = now + 240;
-        setHint("À¸¾Ç ÇØÀÏÀÌ ¹ß»ıÇß¾î. ¹æ¿ïÀÌ °ğ ¼¯ÀÏ °Å¾ß!");
+        setHint("ìœ¼ì•… í•´ì¼ì´ ë°œìƒí–ˆì–´. ë°©ìš¸ì´ ê³§ ì„ì¼ ê±°ì•¼!");
         npcSay("left", pickOne(npcLines.tsunamiWarning));
       }
 
@@ -655,7 +570,7 @@ function App() {
         applyChaoticShuffle(s, config, now);
       }
 
-      if (s.roundIdx === 1 && now >= s.round2NextModifierAt && now >= s.hazardLockUntil) {
+      if (isRound2(s.roundIdx) && now >= s.round2NextModifierAt && now >= s.hazardLockUntil) {
         applyRound2Modifiers(now);
         npcSayMaybe("right", pickOne(npcLines.round2Pressure), 1800);
       }
@@ -850,9 +765,9 @@ function App() {
         ctx.textBaseline = "middle";
         ctx.lineWidth = 5;
         ctx.strokeStyle = "rgba(4, 27, 45, 0.95)";
-        ctx.strokeText(`ÄŞº¸ x${popup.combo}`, 0, 0);
+        ctx.strokeText(`ì½¤ë³´ x${popup.combo}`, 0, 0);
         ctx.fillStyle = popup.combo >= 5 ? "#ffd58f" : "#baf3ff";
-        ctx.fillText(`ÄŞº¸ x${popup.combo}`, 0, 0);
+        ctx.fillText(`ì½¤ë³´ x${popup.combo}`, 0, 0);
         ctx.restore();
       }
 
@@ -943,20 +858,20 @@ function App() {
   const getIdleNpcLine = useCallback(
     (side: NpcSpeaker): string => {
       if (phase === "tutorial") {
-        return side === "left" ? "¼³¸í ÁßÀÌ¾ß." : `${Math.max(1, tutorialIndex + 1)}/${tutorialPages.length} ´Ü°è`;
+        return side === "left" ? "ì„¤ëª… ì¤‘ì´ì•¼." : `${Math.max(1, tutorialIndex + 1)}/${tutorialPages.length} ë‹¨ê³„`;
       }
       if (phase === "playing") {
-        if (timeCritical) return side === "left" ? "½Ã°£ °ÅÀÇ ³¡ÀÌ¾ß!" : "Ä§ÂøÇÏ°Ô ¼Óµµ À¯Áö!";
-        if (timeUrgent) return side === "left" ? "ÁıÁß, ¸·ÆÇÀÌ¾ß!" : "¸®µë À¯ÁöÇÏ¸é µÅ!";
-        return side === "left" ? `ÁøÇà ${poppedDisplay}/${targetDisplay}` : `Á¡¼ö ${scoreDisplay}Á¡`;
+        if (timeCritical) return side === "left" ? "ì‹œê°„ ê±°ì˜ ëì´ì•¼!" : "ì¹¨ì°©í•˜ê²Œ ì†ë„ ìœ ì§€!";
+        if (timeUrgent) return side === "left" ? "ì§‘ì¤‘, ë§‰íŒì´ì•¼!" : "ë¦¬ë“¬ ìœ ì§€í•˜ë©´ ë¼!";
+        return side === "left" ? `ì§„í–‰ ${poppedDisplay}/${targetDisplay}` : `ì ìˆ˜ ${scoreDisplay}ì `;
       }
       if (phase === "between") {
-        return side === "left" ? "Àá±ñ ¼û °í¸£ÀÚ." : "°ğ ´ÙÀ½ ¶ó¿îµå ½ÃÀÛ!";
+        return side === "left" ? "ì ê¹ ìˆ¨ ê³ ë¥´ì." : "ê³§ ë‹¤ìŒ ë¼ìš´ë“œ ì‹œì‘!";
       }
       if (phase === "ended") {
-        return resultSuccess ? "¿Ïº®Çß¾î!" : "´Ù½Ã ÇÏ¸é ´õ ÁÁ¾ÆÁú °Å¾ß!";
+        return resultSuccess ? "ì™„ë²½í–ˆì–´!" : "ë‹¤ì‹œ í•˜ë©´ ë” ì¢‹ì•„ì§ˆ ê±°ì•¼!";
       }
-      return side === "left" ? "ÁØºñµÇ¸é ½ÃÀÛÇØ!" : "¹öÆ° ´©¸£¸é ¹Ù·Î ÁøÇà!";
+      return side === "left" ? "ì¤€ë¹„ë˜ë©´ ì‹œì‘í•´!" : "ë²„íŠ¼ ëˆ„ë¥´ë©´ ë°”ë¡œ ì§„í–‰!";
     },
     [phase, poppedDisplay, resultSuccess, scoreDisplay, targetDisplay, timeCritical, timeUrgent, tutorialIndex]
   );
@@ -968,16 +883,16 @@ function App() {
           <section className="rounded-2xl border border-sky-100/20 bg-slate-950/68 p-4 backdrop-blur-sm">
             <div className="grid gap-3 md:grid-cols-[1.15fr_1.1fr_1fr]">
               <div className="rounded-xl border border-cyan-200/20 bg-[#06263f]/75 p-3">
-                <div className="text-xs font-bold tracking-wide text-cyan-100/80">¶ó¿îµå ÁøÇà</div>
-                <div className="mt-1 text-2xl font-extrabold text-white">{roundDisplay}/2 ¶ó¿îµå</div>
+                <div className="text-xs font-bold tracking-wide text-cyan-100/80">ë¼ìš´ë“œ ì§„í–‰</div>
+                <div className="mt-1 text-2xl font-extrabold text-white">{roundDisplay}/2 ë¼ìš´ë“œ</div>
                 <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-white/10">
                   <div className="h-full rounded-full bg-gradient-to-r from-cyan-300 to-blue-300 transition-all duration-300" style={{ width: `${clearRatio * 100}%` }} />
                 </div>
-                <div className="mt-1 text-sm font-semibold text-cyan-100">¼º°ø {poppedDisplay}/{targetDisplay}</div>
+                <div className="mt-1 text-sm font-semibold text-cyan-100">ì„±ê³µ {poppedDisplay}/{targetDisplay}</div>
               </div>
 
               <div className={`rounded-xl border p-3 ${timeUrgent ? "border-rose-300/60 bg-rose-900/30" : "border-cyan-200/20 bg-[#06263f]/75"}`}>
-                <div className="text-xs font-bold tracking-wide text-cyan-100/80">³²Àº ½Ã°£</div>
+                <div className="text-xs font-bold tracking-wide text-cyan-100/80">ë‚¨ì€ ì‹œê°„</div>
                 <div className={`mt-1 text-4xl font-black ${timeUrgent ? "text-rose-200" : "text-cyan-100"} ${timeCritical ? "hud-time-critical" : ""}`}>{timeDisplay}s</div>
                 <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-white/10">
                   <div
@@ -988,7 +903,7 @@ function App() {
               </div>
 
               <div className="rounded-xl border border-cyan-200/20 bg-[#06263f]/75 p-3">
-                <div className="text-xs font-bold tracking-wide text-cyan-100/80">Á¡¼ö</div>
+                <div className="text-xs font-bold tracking-wide text-cyan-100/80">ì ìˆ˜</div>
                 <div className={`mt-1 text-4xl font-black text-amber-300 drop-shadow-[0_0_14px_rgba(255,212,125,0.45)] ${scorePulse ? "hud-score-pop" : ""}`}>{scoreDisplay}</div>
                 {phase === "idle" || phase === "tutorial" ? (
                   <button
@@ -996,10 +911,10 @@ function App() {
                     onClick={onTopStartClick}
                     className="mt-2 w-full rounded-lg bg-cyan-300 px-3 py-2 text-sm font-semibold text-cyan-950 hover:brightness-105"
                   >
-                    Æ©Åä¸®¾ó ½ÃÀÛ
+                    íŠœí† ë¦¬ì–¼ ì‹œì‘
                   </button>
                 ) : (
-                  <div className="mt-2 text-sm font-semibold text-cyan-100/85">{hint || "¼ıÀÚ ¼ø¼­¸¦ À¯ÁöÇØ ÄŞº¸¸¦ ÀÌ¾î°¡!"}</div>
+                  <div className="mt-2 text-sm font-semibold text-cyan-100/85">{hint || "ìˆ«ì ìˆœì„œë¥¼ ìœ ì§€í•´ ì½¤ë³´ë¥¼ ì´ì–´ê°€!"}</div>
                 )}
               </div>
             </div>
@@ -1011,7 +926,7 @@ function App() {
               width={CANVAS_W}
               height={CANVAS_H}
               className="block w-full"
-              aria-label="¹æ¿ï ÅÍ¶ß¸®±â °ÔÀÓ È­¸é"
+              aria-label="ë°©ìš¸ í„°ëœ¨ë¦¬ê¸° ê²Œì„ í™”ë©´"
             />
 
             <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(3,29,49,0)_42%,rgba(3,29,49,0.34)_100%)]" />
@@ -1032,7 +947,7 @@ function App() {
                       </div>
                     ) : null}
                     <div className={`relative text-4xl font-black tracking-tight ${resultSuccess ? "text-emerald-200" : "text-rose-200"}`}>{overlay.title}</div>
-                    <div className="relative mt-4 text-sm font-bold text-cyan-100/85">ÃÖÁ¾ Á¡¼ö</div>
+                    <div className="relative mt-4 text-sm font-bold text-cyan-100/85">ìµœì¢… ì ìˆ˜</div>
                     <div className={`relative mt-1 text-6xl font-black ${resultSuccess ? "text-amber-300" : "text-rose-200"}`}>{resultScore}</div>
                     <p className="relative mt-3 text-sm font-semibold text-sky-100/90">{overlay.text}</p>
                     <button type="button" onClick={onMainButtonClick} className="relative mt-6 rounded-lg bg-cyan-300 px-6 py-2 font-bold text-cyan-950 hover:brightness-105">
@@ -1045,7 +960,7 @@ function App() {
                     <p className="mb-3 text-sm leading-relaxed text-sky-100/90">{overlay.text}</p>
                     {isTutorialPlaying ? (
                       <div className="mb-1 text-sm font-semibold text-cyan-200">
-                        ÀÚµ¿ ÁøÇà Áß... ({tutorialIndex + 1}/{tutorialPages.length})
+                        ìë™ ì§„í–‰ ì¤‘... ({tutorialIndex + 1}/{tutorialPages.length})
                       </div>
                     ) : null}
                     {overlay.button ? (
@@ -1064,7 +979,7 @@ function App() {
       <NpcPanel
         side="left"
         active={npc.side === "left"}
-        name="»êÈ£ ¿äÁ¤"
+        name="ì‚°í˜¸ ìš”ì •"
         line={npc.side === "left" ? npc.line : getIdleNpcLine("left")}
         imgSrc="/img/npc/npc1.gif"
         floatingClassName="pointer-events-none fixed bottom-2 left-2 z-30 hidden w-[250px] xl:flex 2xl:left-4"
@@ -1073,7 +988,7 @@ function App() {
       <NpcPanel
         side="right"
         active={npc.side === "right"}
-        name="ÇØ¸¶ ¼±»ı"
+        name="í•´ë§ˆ ì„ ìƒ"
         line={npc.side === "right" ? npc.line : getIdleNpcLine("right")}
         imgSrc="/img/npc/npc2.gif"
         floatingClassName="pointer-events-none fixed bottom-2 right-2 z-30 hidden w-[250px] xl:flex 2xl:right-4"
@@ -1092,7 +1007,7 @@ type NpcPanelProps = {
 };
 
 function NpcPanel({ side, active, name, line, imgSrc, floatingClassName }: NpcPanelProps) {
-  const isImportant = /ÇØÀÏ|½Ã°£|½Ç¼ö|¼º°ø|¿À¹ö|Å¬¸®¾î|¶ó¿îµå|ÄŞº¸/.test(line);
+  const isImportant = /í•´ì¼|ì‹œê°„|ì‹¤ìˆ˜|ì„±ê³µ|ì˜¤ë²„|í´ë¦¬ì–´|ë¼ìš´ë“œ|ì½¤ë³´/.test(line);
   return (
     <aside className={`flex flex-col gap-2 ${side === "left" ? "items-start" : "items-end"} ${floatingClassName ?? ""}`}>
       <div
@@ -1119,4 +1034,5 @@ function NpcPanel({ side, active, name, line, imgSrc, floatingClassName }: NpcPa
 }
 
 export default App;
+
 
