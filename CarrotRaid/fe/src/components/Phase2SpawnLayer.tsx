@@ -6,8 +6,8 @@ import { CharacterSprite } from "./CharacterSprite";
 const BUTTON_STATE_CLASSES = {
   spawning: "translate-y-4 scale-[0.82] opacity-0",
   visible: "translate-y-0 scale-100 opacity-100",
-  hit: "translate-y-0 scale-[1.02] opacity-0",
-  despawning: "translate-y-[18px] scale-100 opacity-0",
+  hit: "translate-y-0 scale-[1.04] opacity-100",
+  despawning: "translate-y-0 scale-[1.01] opacity-100",
 } as const;
 
 const BUTTON_STATE_DURATIONS = {
@@ -22,18 +22,22 @@ const CLIP_STATE_CLASSES = {
     "[clip-path:inset(0_0_42px_0)] max-[860px]:[clip-path:inset(0_0_32px_0)]",
   visible:
     "[clip-path:inset(0_0_40px_0)] max-[860px]:[clip-path:inset(0_0_30px_0)]",
-  hit: "[clip-path:inset(0_0_50px_0)] max-[860px]:[clip-path:inset(0_0_38px_0)]",
+  hit: "[clip-path:inset(0_0_40px_0)] max-[860px]:[clip-path:inset(0_0_30px_0)]",
   despawning:
-    "[clip-path:inset(0_0_56px_0)] max-[860px]:[clip-path:inset(0_0_42px_0)]",
+    "[clip-path:inset(0_0_40px_0)] max-[860px]:[clip-path:inset(0_0_30px_0)]",
+} as const;
+
+const WRAPPER_STATE_CLASSES = {
+  spawning: "opacity-100",
+  visible: "opacity-100",
+  hit: "opacity-100",
+  despawning: "opacity-0",
 } as const;
 
 function getButtonTransitionStyle(state: Phase2Entity["state"]) {
   if (state === "hit") {
-    const lingerMs = 180;
-    const fadeMs = Math.max(160, ENTITY_ANIMATION_MS.hit - lingerMs);
-
     return {
-      transition: `transform ${lingerMs}ms cubic-bezier(0.22, 1, 0.36, 1), opacity ${fadeMs}ms ease-out ${lingerMs}ms`,
+      transition: "transform 180ms cubic-bezier(0.22, 1, 0.36, 1)",
     };
   }
 
@@ -65,10 +69,15 @@ export function Phase2SpawnLayer({
       {entities.map((entity) => (
         <div
           key={entity.id}
-          className="absolute -translate-x-1/2 -translate-y-1/2"
+          className={[
+            "absolute -translate-x-1/2 -translate-y-1/2 transition-opacity ease-out",
+            WRAPPER_STATE_CLASSES[entity.state],
+          ].join(" ")}
           style={{
             left: entity.position.x,
             top: entity.position.y,
+            transitionDuration:
+              entity.state === "despawning" ? "180ms" : BUTTON_STATE_DURATIONS[entity.state],
           }}
         >
           <button

@@ -404,7 +404,9 @@ export function useCarrotDefenseGame({
   function handleFoxHit() {
     const foxResult = scoreFoxHit();
 
-    setScore((currentScore) => currentScore + foxResult.scoreDelta);
+    setScore((currentScore) =>
+      Math.max(0, currentScore + foxResult.scoreDelta),
+    );
     setCombo(foxResult.nextCombo);
     setStats((currentStats) => ({
       ...currentStats,
@@ -433,10 +435,18 @@ export function useCarrotDefenseGame({
       state: "hit",
     }));
 
+    const fadeTimer = window.setTimeout(() => {
+      patchPhase1Entity(entityId, (currentEntity) => ({
+        ...currentEntity,
+        state: "despawning",
+      }));
+    }, Math.max(220, ENTITY_ANIMATION_MS.hit - 220));
+
     const removeTimer = window.setTimeout(() => {
       removePhase1Entity(entityId);
     }, ENTITY_ANIMATION_MS.hit);
 
+    addEntityTimer(entityId, fadeTimer);
     addEntityTimer(entityId, removeTimer);
     return {
       ...hitResult,
@@ -463,10 +473,18 @@ export function useCarrotDefenseGame({
       state: "hit",
     }));
 
+    const fadeTimer = window.setTimeout(() => {
+      patchPhase2Entity(entityId, (currentEntity) => ({
+        ...currentEntity,
+        state: "despawning",
+      }));
+    }, Math.max(220, ENTITY_ANIMATION_MS.hit - 220));
+
     const removeTimer = window.setTimeout(() => {
       removePhase2Entity(entityId);
     }, ENTITY_ANIMATION_MS.hit);
 
+    addEntityTimer(entityId, fadeTimer);
     addEntityTimer(entityId, removeTimer);
     return {
       ...hitResult,

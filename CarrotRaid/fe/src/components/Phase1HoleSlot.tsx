@@ -6,8 +6,8 @@ import { CharacterSprite } from "./CharacterSprite";
 const BUTTON_STATE_CLASSES = {
   spawning: "translate-y-4 scale-[0.82] opacity-0",
   visible: "translate-y-0 scale-100 opacity-100",
-  hit: "translate-y-0 scale-[1.02] opacity-0",
-  despawning: "translate-y-[18px] scale-100 opacity-0",
+  hit: "translate-y-0 scale-[1.04] opacity-100",
+  despawning: "translate-y-0 scale-[1.01] opacity-0",
 } as const;
 
 const BUTTON_STATE_DURATIONS = {
@@ -19,21 +19,21 @@ const BUTTON_STATE_DURATIONS = {
 
 const CLIP_STATE_CLASSES = {
   spawning:
-    "[clip-path:inset(0_0_38px_0)] max-[860px]:[clip-path:inset(0_0_28px_0)]",
+    "[clip-path:inset(0_0_42px_0)] max-[860px]:[clip-path:inset(0_0_32px_0)]",
   visible:
-    "[clip-path:inset(0_0_32px_0)] max-[860px]:[clip-path:inset(0_0_24px_0)]",
+    "[clip-path:inset(0_0_40px_0)] max-[860px]:[clip-path:inset(0_0_30px_0)]",
   hit: "[clip-path:inset(0_0_40px_0)] max-[860px]:[clip-path:inset(0_0_30px_0)]",
   despawning:
-    "[clip-path:inset(0_0_48px_0)] max-[860px]:[clip-path:inset(0_0_34px_0)]",
+    "[clip-path:inset(0_0_40px_0)] max-[860px]:[clip-path:inset(0_0_30px_0)]",
 } as const;
+
+const FOX_HIT_CLIP_CLASS =
+  "[clip-path:inset(0_0_44px_0)] max-[860px]:[clip-path:inset(0_0_34px_0)]";
 
 function getButtonTransitionStyle(state: Phase1SlotEntity["state"]) {
   if (state === "hit") {
-    const lingerMs = 180;
-    const fadeMs = Math.max(160, ENTITY_ANIMATION_MS.hit - lingerMs);
-
     return {
-      transition: `transform ${lingerMs}ms cubic-bezier(0.22, 1, 0.36, 1), opacity ${fadeMs}ms ease-out ${lingerMs}ms`,
+      transition: "transform 180ms cubic-bezier(0.22, 1, 0.36, 1)",
     };
   }
 
@@ -88,6 +88,9 @@ export function Phase1HoleSlot({
             className={[
               "pointer-events-none absolute left-1/2 top-[-10px] h-[132px] w-[132px] -translate-x-1/2 overflow-hidden transition-[clip-path] ease-out max-[860px]:top-[-6px] max-[860px]:h-[108px] max-[860px]:w-[108px]",
               CLIP_STATE_CLASSES[entity.state],
+              entity.state === "hit" && entity.type === "fox"
+                ? FOX_HIT_CLIP_CLASS
+                : "",
             ].join(" ")}
             style={getClipTransitionStyle(entity.state)}
           >
