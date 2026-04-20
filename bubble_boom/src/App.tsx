@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CANVAS_H,
   CANVAS_W,
@@ -17,6 +17,9 @@ import { calculateClearBonus, calculateHitGain, isRound1 } from "./game/rounds/r
 import { applyRound2DynamicModifiers, assignFixedFastBubblesForRound2, isRound2, pickRound2DecoyTargetWeighted } from "./game/rounds/round2";
 import { updateGameEngineTick } from "./game/engine/update";
 import { renderGameFrame } from "./game/renderer/canvasRenderer";
+import { GameHud } from "./game/ui/GameHud";
+import { GameOverlay } from "./game/ui/GameOverlay";
+import { NpcPanel } from "./game/ui/NpcPanel";
 const random = (min: number, max: number): number => Math.random() * (max - min) + min;
 const randomInt = (min: number, max: number): number => Math.floor(random(min, max + 1));
 const pickOne = (arr: string[]): string => arr[Math.floor(Math.random() * arr.length)] ?? "";
@@ -618,45 +621,21 @@ function App() {
     <>
       <main className="mx-auto flex min-h-screen w-full max-w-[1240px] flex-col gap-3 p-4">
         <section className="flex min-w-0 flex-col gap-3">
-          <section className="rounded-2xl border border-sky-100/20 bg-slate-950/68 p-4 backdrop-blur-sm">
-            <div className="grid gap-3 md:grid-cols-[1.15fr_1.1fr_1fr]">
-              <div className="rounded-xl border border-cyan-200/20 bg-[#06263f]/75 p-3">
-                <div className="text-xs font-bold tracking-wide text-cyan-100/80">라운드 진행</div>
-                <div className="mt-1 text-2xl font-extrabold text-white">{roundDisplay}/2 라운드</div>
-                <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-white/10">
-                  <div className="h-full rounded-full bg-gradient-to-r from-cyan-300 to-blue-300 transition-all duration-300" style={{ width: `${clearRatio * 100}%` }} />
-                </div>
-                <div className="mt-1 text-sm font-semibold text-cyan-100">성공 {poppedDisplay}/{targetDisplay}</div>
-              </div>
-
-              <div className={`rounded-xl border p-3 ${timeUrgent ? "border-rose-300/60 bg-rose-900/30" : "border-cyan-200/20 bg-[#06263f]/75"}`}>
-                <div className="text-xs font-bold tracking-wide text-cyan-100/80">남은 시간</div>
-                <div className={`mt-1 text-4xl font-black ${timeUrgent ? "text-rose-200" : "text-cyan-100"} ${timeCritical ? "hud-time-critical" : ""}`}>{timeDisplay}s</div>
-                <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-white/10">
-                  <div
-                    className={`h-full rounded-full transition-all duration-300 ${timeUrgent ? "bg-gradient-to-r from-rose-300 to-amber-300" : "bg-gradient-to-r from-cyan-300 to-emerald-300"}`}
-                    style={{ width: `${timeRatio * 100}%` }}
-                  />
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-cyan-200/20 bg-[#06263f]/75 p-3">
-                <div className="text-xs font-bold tracking-wide text-cyan-100/80">점수</div>
-                <div className={`mt-1 text-4xl font-black text-amber-300 drop-shadow-[0_0_14px_rgba(255,212,125,0.45)] ${scorePulse ? "hud-score-pop" : ""}`}>{scoreDisplay}</div>
-                {phase === "idle" || phase === "tutorial" ? (
-                  <button
-                    type="button"
-                    onClick={onTopStartClick}
-                    className="mt-2 w-full rounded-lg bg-cyan-300 px-3 py-2 text-sm font-semibold text-cyan-950 hover:brightness-105"
-                  >
-                    튜토리얼 시작
-                  </button>
-                ) : (
-                  <div className="mt-2 text-sm font-semibold text-cyan-100/85">{hint || "숫자 순서를 유지해 콤보를 이어가!"}</div>
-                )}
-              </div>
-            </div>
-          </section>
+          <GameHud
+            roundDisplay={roundDisplay}
+            poppedDisplay={poppedDisplay}
+            targetDisplay={targetDisplay}
+            clearRatio={clearRatio}
+            timeUrgent={timeUrgent}
+            timeCritical={timeCritical}
+            timeDisplay={timeDisplay}
+            timeRatio={timeRatio}
+            scoreDisplay={scoreDisplay}
+            scorePulse={scorePulse}
+            phase={phase}
+            hint={hint}
+            onTopStartClick={onTopStartClick}
+          />
 
           <section className="relative overflow-hidden rounded-2xl border border-sky-200/35 bg-[#021827]/95 shadow-2xl">
             <canvas
@@ -669,47 +648,15 @@ function App() {
 
             <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(3,29,49,0)_42%,rgba(3,29,49,0.34)_100%)]" />
 
-            {overlay.visible ? (
-              <div className={`absolute inset-0 z-10 grid place-items-center p-3 ${overlay.kind === "result" ? "bg-slate-950/55 backdrop-blur-[2px]" : "bg-slate-950/40 backdrop-blur-[1px]"}`}>
-                {overlay.kind === "result" ? (
-                  <div className={`result-card relative w-full max-w-[520px] overflow-hidden rounded-2xl border p-6 text-center ${resultSuccess ? "border-emerald-200/60 bg-[#06273d]/96" : "border-rose-200/50 bg-[#2a1121]/94"}`}>
-                    {resultSuccess ? (
-                      <div className="pointer-events-none absolute inset-0 overflow-hidden">
-                        {Array.from({ length: 10 }).map((_, idx) => (
-                          <span
-                            key={`confetti-${idx}`}
-                            className="confetti-dot"
-                            style={{ left: `${8 + idx * 8}%`, animationDelay: `${(idx % 5) * 0.11}s` }}
-                          />
-                        ))}
-                      </div>
-                    ) : null}
-                    <div className={`relative text-4xl font-black tracking-tight ${resultSuccess ? "text-emerald-200" : "text-rose-200"}`}>{overlay.title}</div>
-                    <div className="relative mt-4 text-sm font-bold text-cyan-100/85">최종 점수</div>
-                    <div className={`relative mt-1 text-6xl font-black ${resultSuccess ? "text-amber-300" : "text-rose-200"}`}>{resultScore}</div>
-                    <p className="relative mt-3 text-sm font-semibold text-sky-100/90">{overlay.text}</p>
-                    <button type="button" onClick={onMainButtonClick} className="relative mt-6 rounded-lg bg-cyan-300 px-6 py-2 font-bold text-cyan-950 hover:brightness-105">
-                      {overlay.button}
-                    </button>
-                  </div>
-                ) : (
-                  <div className="w-full max-w-[470px] rounded-xl border border-sky-200/25 bg-[#071c2d]/95 p-5 text-center">
-                    <h1 className="mb-2 text-3xl font-black">{overlay.title}</h1>
-                    <p className="mb-3 text-sm leading-relaxed text-sky-100/90">{overlay.text}</p>
-                    {isTutorialPlaying ? (
-                      <div className="mb-1 text-sm font-semibold text-cyan-200">
-                        자동 진행 중... ({tutorialIndex + 1}/{tutorialPages.length})
-                      </div>
-                    ) : null}
-                    {overlay.button ? (
-                      <button type="button" onClick={onMainButtonClick} className="rounded-lg bg-cyan-300 px-3 py-2 font-semibold text-cyan-950 hover:brightness-105">
-                        {overlay.button}
-                      </button>
-                    ) : null}
-                  </div>
-                )}
-              </div>
-            ) : null}
+            <GameOverlay
+              overlay={overlay}
+              resultSuccess={resultSuccess}
+              resultScore={resultScore}
+              onMainButtonClick={onMainButtonClick}
+              isTutorialPlaying={isTutorialPlaying}
+              tutorialIndex={tutorialIndex}
+              tutorialTotal={tutorialPages.length}
+            />
           </section>
         </section>
       </main>
@@ -732,42 +679,6 @@ function App() {
         floatingClassName="pointer-events-none fixed bottom-2 right-2 z-30 hidden w-[250px] xl:flex 2xl:right-4"
       />
     </>
-  );
-}
-
-type NpcPanelProps = {
-  side: NpcSpeaker;
-  active: boolean;
-  name: string;
-  line: string;
-  imgSrc: string;
-  floatingClassName?: string;
-};
-
-function NpcPanel({ side, active, name, line, imgSrc, floatingClassName }: NpcPanelProps) {
-  const isImportant = /해일|시간|실수|성공|오버|클리어|라운드|콤보/.test(line);
-  return (
-    <aside className={`flex flex-col gap-2 ${side === "left" ? "items-start" : "items-end"} ${floatingClassName ?? ""}`}>
-      <div
-        className={`${isImportant ? "w-[230px]" : "w-[210px]"} rounded-2xl border border-cyan-100/45 bg-[#07233b]/72 p-3 backdrop-blur-[2px] transition-all duration-300 ${
-          active
-            ? "scale-[1.03] shadow-[0_0_26px_rgba(72,213,255,0.34)]"
-            : "scale-100 shadow-[0_0_12px_rgba(72,213,255,0.16)]"
-        }`}
-      >
-        <div className="mb-2 text-sm font-extrabold tracking-wide text-cyan-100">{name}</div>
-        <div className={`${isImportant ? "min-h-[72px] text-[16px]" : "min-h-[54px] text-[14px]"} font-semibold leading-snug text-sky-50`}>{line}</div>
-      </div>
-      <div className={`mt-1 flex w-full overflow-visible ${side === "left" ? "justify-start" : "justify-end"}`}>
-        <img
-          src={imgSrc}
-          alt={`${name} NPC`}
-          className={`h-[264px] w-auto object-contain drop-shadow-[0_20px_35px_rgba(0,0,0,0.45)] transition-all duration-300 ${
-            active ? "scale-[1.4] opacity-100 translate-y-0" : "scale-[1.34] opacity-86 translate-y-1"
-          } ${side === "left" ? "origin-bottom-left" : "origin-bottom-right"}`}
-        />
-      </div>
-    </aside>
   );
 }
 
