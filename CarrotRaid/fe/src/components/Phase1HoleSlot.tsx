@@ -1,6 +1,30 @@
-import { GAME_ASSETS } from '../config/gameAssets';
-import type { Phase1SlotEntity } from '../types/game';
-import { CharacterSprite } from './CharacterSprite';
+import { GAME_ASSETS } from "../config/gameAssets";
+import type { Phase1SlotEntity } from "../types/game";
+import { CharacterSprite } from "./CharacterSprite";
+
+const BUTTON_STATE_CLASSES = {
+  spawning: "translate-y-4 scale-[0.82] opacity-0",
+  visible: "translate-y-0 scale-100 opacity-100",
+  hit: "translate-y-0 scale-[1.02] opacity-0",
+  despawning: "translate-y-[18px] scale-100 opacity-0",
+} as const;
+
+const BUTTON_STATE_DURATIONS = {
+  spawning: "140ms",
+  visible: "140ms",
+  hit: "420ms",
+  despawning: "90ms",
+} as const;
+
+const CLIP_STATE_CLASSES = {
+  spawning:
+    "[clip-path:inset(0_0_38px_0)] max-[860px]:[clip-path:inset(0_0_28px_0)]",
+  visible:
+    "[clip-path:inset(0_0_32px_0)] max-[860px]:[clip-path:inset(0_0_24px_0)]",
+  hit: "[clip-path:inset(0_0_40px_0)] max-[860px]:[clip-path:inset(0_0_30px_0)]",
+  despawning:
+    "[clip-path:inset(0_0_48px_0)] max-[860px]:[clip-path:inset(0_0_34px_0)]",
+} as const;
 
 export function Phase1HoleSlot({
   entity,
@@ -10,22 +34,42 @@ export function Phase1HoleSlot({
   onHit: (entityId: string) => void;
 }) {
   return (
-    <div className="phase1-slot">
+    <div className="relative min-h-[128px] max-[860px]:min-h-[100px]">
       {entity ? (
         <button
           type="button"
-          className={`phase1-slot__button phase1-slot__button--${entity.state}`}
+          className={[
+            "absolute bottom-5 left-1/2 z-[2] h-32 w-[142px] -translate-x-1/2 overflow-visible border-0 bg-transparent p-0 transition-[transform,opacity] ease-out disabled:pointer-events-none max-[860px]:h-24 max-[860px]:w-[108px]",
+            BUTTON_STATE_CLASSES[entity.state],
+          ].join(" ")}
           onClick={() => onHit(entity.id)}
           disabled={entity.clicked}
-          aria-label={`${entity.type} 클릭`}
+          aria-label={entity.type === "rabbit" ? "Hit rabbit" : "Hit fox"}
+          style={{ transitionDuration: BUTTON_STATE_DURATIONS[entity.state] }}
         >
-          <span className="phase-hole-character phase1-slot__character-clip">
+          <span
+            className={[
+              "pointer-events-none absolute left-1/2 top-[-10px] h-[132px] w-[132px] -translate-x-1/2 overflow-hidden transition-[clip-path] ease-out max-[860px]:top-[-6px] max-[860px]:h-[108px] max-[860px]:w-[108px]",
+              CLIP_STATE_CLASSES[entity.state],
+            ].join(" ")}
+            style={{ transitionDuration: BUTTON_STATE_DURATIONS[entity.state] }}
+          >
             <CharacterSprite type={entity.type} state={entity.state} size={132} />
           </span>
         </button>
       ) : null}
-      <img className="phase1-slot__hole" src={GAME_ASSETS.hole} alt="" />
-      <img className="phase1-slot__hole-front" src={GAME_ASSETS.holeFront} alt="" />
+      <img
+        className="pointer-events-none absolute bottom-0 left-1/2 z-[1] w-[min(100%,178px)] -translate-x-1/2 select-none"
+        src={GAME_ASSETS.hole}
+        alt=""
+        draggable={false}
+      />
+      <img
+        className="pointer-events-none absolute bottom-0 left-1/2 z-[3] w-[min(100%,178px)] -translate-x-1/2 select-none"
+        src={GAME_ASSETS.holeFront}
+        alt=""
+        draggable={false}
+      />
     </div>
   );
 }

@@ -5,11 +5,11 @@ import type {
   TransitionConfig,
 } from "../types/game";
 
-export const GAME_TITLE = "당근을 지켜라!";
+export const GAME_TITLE = "Protect the Carrots!";
 
 export const READY_CONFIG = {
   durationMs: 4_000,
-  message: "토끼를 잡으세요!",
+  message: "Hit rabbits and avoid foxes!",
 } as const;
 
 export const PHASE1_CONFIG: Phase1Config = {
@@ -39,8 +39,8 @@ export const PHASE2_CONFIG: Phase2Config = {
 
 export const TRANSITION_CONFIG: TransitionConfig = {
   durationMs: 5_000,
-  title: "Phase 2 시작!",
-  message: "토끼가 더 빨라집니다!",
+  title: "Phase 2 Start!",
+  message: "The holes will keep shifting now.",
 };
 
 export const ENTITY_ANIMATION_MS = {

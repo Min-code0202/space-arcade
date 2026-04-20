@@ -1,11 +1,13 @@
-import type { GameResult } from './types/game';
-import { CarrotDefenseGame, createEndMinigamePayload } from './CarrotDefenseGame';
-import './App.css';
+import type { GameResult } from "./types/game";
+import {
+  CarrotDefenseGame,
+  createEndMinigamePayload,
+} from "./CarrotDefenseGame";
 
 function App() {
   function handleFinish(result: GameResult) {
     const payload = createEndMinigamePayload(result);
-    console.info('Minigame finished:', payload);
+    console.info("Minigame finished:", payload);
   }
 
   return <CarrotDefenseGame onFinish={handleFinish} />;

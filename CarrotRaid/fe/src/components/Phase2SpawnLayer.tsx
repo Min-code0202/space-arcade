@@ -1,6 +1,30 @@
-import { GAME_ASSETS } from '../config/gameAssets';
-import type { Phase2Entity } from '../types/game';
-import { CharacterSprite } from './CharacterSprite';
+import { GAME_ASSETS } from "../config/gameAssets";
+import type { Phase2Entity } from "../types/game";
+import { CharacterSprite } from "./CharacterSprite";
+
+const BUTTON_STATE_CLASSES = {
+  spawning: "translate-y-4 scale-[0.82] opacity-0",
+  visible: "translate-y-0 scale-100 opacity-100",
+  hit: "translate-y-0 scale-[1.02] opacity-0",
+  despawning: "translate-y-[18px] scale-100 opacity-0",
+} as const;
+
+const BUTTON_STATE_DURATIONS = {
+  spawning: "140ms",
+  visible: "140ms",
+  hit: "420ms",
+  despawning: "90ms",
+} as const;
+
+const CLIP_STATE_CLASSES = {
+  spawning:
+    "[clip-path:inset(0_0_42px_0)] max-[860px]:[clip-path:inset(0_0_32px_0)]",
+  visible:
+    "[clip-path:inset(0_0_40px_0)] max-[860px]:[clip-path:inset(0_0_30px_0)]",
+  hit: "[clip-path:inset(0_0_50px_0)] max-[860px]:[clip-path:inset(0_0_38px_0)]",
+  despawning:
+    "[clip-path:inset(0_0_56px_0)] max-[860px]:[clip-path:inset(0_0_42px_0)]",
+} as const;
 
 export function Phase2SpawnLayer({
   entities,
@@ -10,11 +34,11 @@ export function Phase2SpawnLayer({
   onEntityHit: (entityId: string) => void;
 }) {
   return (
-    <div className="phase2-layer" aria-label="Phase 2 random spawns">
+    <div className="absolute inset-0 z-[3]" aria-label="Phase 2 random spawns">
       {entities.map((entity) => (
         <div
           key={entity.id}
-          className="phase2-entity"
+          className="absolute -translate-x-1/2 -translate-y-1/2"
           style={{
             left: entity.position.x,
             top: entity.position.y,
@@ -22,17 +46,41 @@ export function Phase2SpawnLayer({
         >
           <button
             type="button"
-            className={`phase2-entity__button phase2-entity__button--${entity.state}`}
+            className={[
+              "absolute bottom-[22px] left-1/2 z-[2] h-[120px] w-[132px] -translate-x-1/2 overflow-visible border-0 bg-transparent p-0 transition-[transform,opacity] ease-out disabled:pointer-events-none max-[860px]:h-24 max-[860px]:w-[108px]",
+              BUTTON_STATE_CLASSES[entity.state],
+            ].join(" ")}
             onClick={() => onEntityHit(entity.id)}
             disabled={entity.clicked}
-            aria-label={`${entity.type} 클릭`}
+            aria-label={entity.type === "rabbit" ? "Hit rabbit" : "Hit fox"}
+            style={{ transitionDuration: BUTTON_STATE_DURATIONS[entity.state] }}
           >
-            <span className="phase-hole-character phase2-entity__character-clip">
-              <CharacterSprite type={entity.type} state={entity.state} size={132} />
+            <span
+              className={[
+                "pointer-events-none absolute left-1/2 top-[-10px] h-[132px] w-[132px] -translate-x-1/2 overflow-hidden transition-[clip-path] ease-out max-[860px]:top-[-6px] max-[860px]:h-[108px] max-[860px]:w-[108px]",
+                CLIP_STATE_CLASSES[entity.state],
+              ].join(" ")}
+              style={{ transitionDuration: BUTTON_STATE_DURATIONS[entity.state] }}
+            >
+              <CharacterSprite
+                type={entity.type}
+                state={entity.state}
+                size={132}
+              />
             </span>
           </button>
-          <img className="phase2-entity__hole" src={GAME_ASSETS.hole} alt="" />
-          <img className="phase2-entity__hole-front" src={GAME_ASSETS.holeFront} alt="" />
+          <img
+            className="pointer-events-none relative z-[1] block w-[154px] select-none"
+            src={GAME_ASSETS.hole}
+            alt=""
+            draggable={false}
+          />
+          <img
+            className="pointer-events-none absolute bottom-0 left-0 z-[3] w-[154px] select-none"
+            src={GAME_ASSETS.holeFront}
+            alt=""
+            draggable={false}
+          />
         </div>
       ))}
     </div>

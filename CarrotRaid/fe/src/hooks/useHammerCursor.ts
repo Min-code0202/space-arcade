@@ -1,16 +1,18 @@
-import { useEffect, useState } from 'react';
-import type { RefObject } from 'react';
+import { useEffect, useRef, useState } from "react";
+import type { RefObject } from "react";
 
-import type { Point } from '../types/game';
+import type { Point } from "../types/game";
 
 const DEFAULT_POSITION: Point = { x: 0, y: 0 };
-type SwingVariant = 'a' | 'b' | null;
+const SWING_RESET_MS = 180;
+type SwingVariant = "a" | "b" | null;
 
 export function useHammerCursor(containerRef: RefObject<HTMLElement | null>) {
   const [position, setPosition] = useState<Point>(DEFAULT_POSITION);
   const [isVisible, setIsVisible] = useState(false);
   const [swingVariant, setSwingVariant] = useState<SwingVariant>(null);
   const [impactCount, setImpactCount] = useState(0);
+  const swingResetTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     function isInsideContainer(clientX: number, clientY: number) {
@@ -50,22 +52,35 @@ export function useHammerCursor(containerRef: RefObject<HTMLElement | null>) {
         x: event.clientX,
         y: event.clientY,
       });
-      setSwingVariant((current) => (current === 'a' ? 'b' : 'a'));
+      setSwingVariant((current) => (current === "a" ? "b" : "a"));
       setImpactCount((current) => current + 1);
+
+      if (swingResetTimerRef.current !== null) {
+        window.clearTimeout(swingResetTimerRef.current);
+      }
+
+      swingResetTimerRef.current = window.setTimeout(() => {
+        setSwingVariant(null);
+        swingResetTimerRef.current = null;
+      }, SWING_RESET_MS);
     }
 
     function handleBlur() {
       setIsVisible(false);
     }
 
-    window.addEventListener('mousemove', handleMouseMove);
-    window.addEventListener('mousedown', handleMouseDown);
-    window.addEventListener('blur', handleBlur);
+    window.addEventListener("mousemove", handleMouseMove);
+    window.addEventListener("mousedown", handleMouseDown);
+    window.addEventListener("blur", handleBlur);
 
     return () => {
-      window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('mousedown', handleMouseDown);
-      window.removeEventListener('blur', handleBlur);
+      window.removeEventListener("mousemove", handleMouseMove);
+      window.removeEventListener("mousedown", handleMouseDown);
+      window.removeEventListener("blur", handleBlur);
+
+      if (swingResetTimerRef.current !== null) {
+        window.clearTimeout(swingResetTimerRef.current);
+      }
     };
   }, [containerRef]);
 

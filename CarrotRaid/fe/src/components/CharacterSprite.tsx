@@ -17,13 +17,18 @@ export function CharacterSprite({
 
   return (
     <img
-      className={`character-sprite character-sprite--${type} character-sprite--${state}`}
+      className="pointer-events-none block select-none"
       src={sprite}
       alt={type}
       draggable={false}
       style={{
         width: size,
         height: size,
+        filter:
+          state === "hit"
+            ? "drop-shadow(0 0 20px rgba(255, 238, 166, 0.75))"
+            : "drop-shadow(0 10px 16px rgba(0, 0, 0, 0.18))",
+        transformOrigin: "center bottom",
       }}
     />
   );

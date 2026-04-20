@@ -1,5 +1,5 @@
-import { Phase1HoleSlot } from './Phase1HoleSlot';
-import type { Phase1SlotEntity } from '../types/game';
+import { Phase1HoleSlot } from "./Phase1HoleSlot";
+import type { Phase1SlotEntity } from "../types/game";
 
 export function Phase1HoleGrid({
   slots,
@@ -9,9 +9,16 @@ export function Phase1HoleGrid({
   onEntityHit: (entityId: string) => void;
 }) {
   return (
-    <section className="phase1-grid" aria-label="Phase 1 hole grid">
+    <section
+      className="relative z-[2] grid h-full w-full grid-cols-4 items-end gap-x-[10px] gap-y-3 max-[860px]:gap-2"
+      aria-label="Phase 1 hole grid"
+    >
       {slots.map((entity, index) => (
-        <Phase1HoleSlot key={entity?.id ?? `slot-${index}`} entity={entity} onHit={onEntityHit} />
+        <Phase1HoleSlot
+          key={entity?.id ?? `slot-${index}`}
+          entity={entity}
+          onHit={onEntityHit}
+        />
       ))}
     </section>
   );
