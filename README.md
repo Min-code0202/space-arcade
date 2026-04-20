@@ -110,7 +110,9 @@ interface GameModuleProps {
 | POST | `/api/v1/auth/sign-in` | 닉네임으로 게스트 로그인 |
 | POST | `/api/v1/auth/reissue` | JWT 재발급 |
 | POST | `/api/v1/rooms` | 방 생성 |
-| GET | `/api/v1/rooms` | 방 목록 조회 (구현 예정) |
+| GET | `/api/v1/rooms` | 방 목록 조회 |
+| POST | TBD | 방 입장 (닉네임 등록 + 소켓 구독) |
+| POST | TBD | 게임 시작 (방장) |
 | GET | `/api/v1/games/{gameId}` | 게임 정보 조회 |
 
 ---
@@ -130,6 +132,16 @@ interface GameModuleProps {
 | BOMB_DIFFUSE | 폭탄 분류 게임 |
 | DRAWING | 그림 유사도 게임 |
 | MZ_TYPING | MZ 타자 배틀 |
+
+---
+
+## Documentation
+
+- [Functional Requirements](docs/functional-requirements.md)
+- [Auth Specification](docs/auth-spec.md)
+- [WebSocket Event Specification](docs/socket-spec.md)
+- [Game Module Interface Specification](docs/game-module-spec.md)
+- [Frontend Development Plan](docs/fe-plan.md)
 
 ---
 
