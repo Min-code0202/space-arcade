@@ -134,7 +134,6 @@ export function CarrotDefenseGame({
   function showFloatingScore(
     type: CharacterType,
     point: Point,
-    scoreDelta: number,
     combo: number,
   ) {
     const playArea = playAreaRef.current;
@@ -144,13 +143,15 @@ export function CarrotDefenseGame({
 
     const rect = playArea.getBoundingClientRect();
     const id = floatingScoreIdRef.current++;
-    const tone: FloatingScoreTone = scoreDelta > 0 ? "good" : "bad";
+    const tone: FloatingScoreTone = type === "rabbit" ? "good" : "bad";
+    const displayValue =
+      type === "rabbit" ? SCORE_RULES.rabbitBase : SCORE_RULES.foxPenalty;
 
     setFloatingScores((current) => [
       ...current,
       {
         id,
-        value: scoreDelta,
+        value: displayValue,
         combo,
         x: point.x - rect.left,
         y: point.y - rect.top,
@@ -190,7 +191,7 @@ export function CarrotDefenseGame({
   ) {
     const hitResult = game.hitPhase1Entity(entityId);
     if (hitResult) {
-      showFloatingScore(type, point, hitResult.scoreDelta, hitResult.nextCombo);
+      showFloatingScore(type, point, hitResult.nextCombo);
     }
   }
 
@@ -201,7 +202,7 @@ export function CarrotDefenseGame({
   ) {
     const hitResult = game.hitPhase2Entity(entityId);
     if (hitResult) {
-      showFloatingScore(type, point, hitResult.scoreDelta, hitResult.nextCombo);
+      showFloatingScore(type, point, hitResult.nextCombo);
     }
   }
 
@@ -350,42 +351,79 @@ export function CarrotDefenseGame({
 
                   <div className="pointer-events-none absolute inset-0 z-[6]">
                     {floatingScores.map((item) => {
-                      const stageClass =
+                      const scoreStageClass =
                         item.stage === "enter"
                           ? "translate-y-1 scale-75 opacity-0"
                           : item.stage === "active"
                             ? "-translate-y-6 scale-100 opacity-100"
                             : "-translate-y-12 scale-[1.08] opacity-0";
 
+                      const comboStageClass =
+                        item.stage === "enter"
+                          ? "translate-x-0 translate-y-2 scale-90 opacity-0"
+                          : item.stage === "active"
+                            ? "translate-x-4 -translate-y-2 scale-100 opacity-100"
+                            : "translate-x-8 -translate-y-7 scale-[1.04] opacity-0";
+
                       return (
-                        <div
-                          key={item.id}
-                          className={[
-                            "absolute left-0 top-0 -translate-x-1/2 rounded-full px-3 py-1 text-center tracking-[0.02em] transition-all duration-300 ease-out",
-                            stageClass,
-                            item.tone === "good"
-                              ? "bg-[#fff6da]/90 text-[#ff7d45]"
-                              : "bg-[#fff1f1]/92 text-[#ff5f78]",
-                          ].join(" ")}
-                          style={{
-                            left: item.x,
-                            top: item.y,
-                            boxShadow:
-                              item.tone === "good"
-                                ? "0 10px 24px rgba(255, 143, 76, 0.22), inset 0 1px 0 rgba(255,255,255,0.72)"
-                                : "0 10px 24px rgba(255, 95, 120, 0.22), inset 0 1px 0 rgba(255,255,255,0.72)",
-                            textShadow:
-                              item.tone === "good"
-                                ? "0 2px 0 rgba(140, 72, 31, 0.18)"
-                                : "0 2px 0 rgba(137, 49, 82, 0.18)",
-                          }}
-                        >
-                          <div className="text-[1.15rem] leading-none">
-                            {item.value > 0 ? `+${item.value}` : item.value}
+                        <div key={item.id} className="absolute left-0 top-0">
+                          <div
+                            className={[
+                              "absolute left-0 top-0 -translate-x-1/2 text-center tracking-[0.02em] transition-all duration-300 ease-out",
+                              scoreStageClass,
+                            ].join(" ")}
+                            style={{
+                              left: item.x,
+                              top: item.y,
+                            }}
+                          >
+                            <div
+                              className={[
+                                "text-[1.2rem] leading-none",
+                                item.tone === "good"
+                                  ? "text-[#ffe3a8]"
+                                  : "text-[#ffb3c4]",
+                              ].join(" ")}
+                              style={{
+                                textShadow:
+                                  item.tone === "good"
+                                    ? "-2px 0 0 rgba(115, 58, 18, 0.9), 0 2px 0 rgba(115, 58, 18, 0.9), 0 8px 18px rgba(59, 27, 8, 0.3)"
+                                    : "-2px 0 0 rgba(125, 39, 71, 0.9), 0 2px 0 rgba(125, 39, 71, 0.9), 0 8px 18px rgba(63, 16, 34, 0.3)",
+                              }}
+                            >
+                              {item.value > 0 ? `+${item.value}` : item.value}
+                            </div>
                           </div>
+
                           {item.combo > 0 ? (
-                            <div className="mt-1 text-[0.72rem] uppercase tracking-[0.14em] opacity-90">
-                              Combo x{item.combo}
+                            <div
+                              className={[
+                                "absolute left-0 top-0 whitespace-nowrap transition-all duration-500 ease-out",
+                                comboStageClass,
+                              ].join(" ")}
+                              style={{
+                                left: item.x + 34,
+                                top: item.y - 10,
+                              }}
+                            >
+                              <div
+                                className="text-[0.72rem] uppercase tracking-[0.24em] text-[#c7ffe8]"
+                                style={{
+                                  textShadow:
+                                    "-1px 0 0 rgba(22, 84, 59, 0.92), 0 1px 0 rgba(22, 84, 59, 0.92), 0 5px 10px rgba(10, 38, 27, 0.26)",
+                                }}
+                              >
+                                Combo
+                              </div>
+                              <div
+                                className="mt-0.5 text-[1.38rem] leading-none text-[#8ff6cb]"
+                                style={{
+                                  textShadow:
+                                    "-2px 0 0 rgba(24, 93, 63, 0.92), 0 2px 0 rgba(24, 93, 63, 0.92), 0 8px 16px rgba(12, 44, 31, 0.28)",
+                                }}
+                              >
+                                x{item.combo}
+                              </div>
                             </div>
                           ) : null}
                         </div>

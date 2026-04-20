@@ -70,11 +70,13 @@ export interface Phase1Config {
 export interface Phase2Config {
   durationMs: number;
   spawnIntervalMs: Range;
-  visibleDurationMs: number;
+  visibleDurationMs: Range;
   rabbitProbability: number;
   minDistance: number;
   maxSpawnAttempts: number;
   entitySize: number;
+  spawnBurstCount: Range;
+  spawnBurstStaggerMs: Range;
   safePadding: SpawnPadding;
 }
 

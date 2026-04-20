@@ -14,8 +14,8 @@ export const READY_CONFIG = {
 
 export const PHASE1_CONFIG: Phase1Config = {
   durationMs: 25_000,
-  spawnIntervalMs: { min: 500, max: 900 },
-  visibleDurationMs: 1_050,
+  spawnIntervalMs: { min: 300, max: 480 },
+  visibleDurationMs: 1_650,
   rabbitProbability: 0.8,
   rows: 3,
   columns: 4,
@@ -23,12 +23,14 @@ export const PHASE1_CONFIG: Phase1Config = {
 
 export const PHASE2_CONFIG: Phase2Config = {
   durationMs: 25_000,
-  spawnIntervalMs: { min: 400, max: 700 },
-  visibleDurationMs: 950,
+  spawnIntervalMs: { min: 720, max: 1_080 },
+  visibleDurationMs: { min: 1_650, max: 2_650 },
   rabbitProbability: 0.65,
   minDistance: 88,
   maxSpawnAttempts: 18,
   entitySize: 132,
+  spawnBurstCount: { min: 2, max: 4 },
+  spawnBurstStaggerMs: { min: 110, max: 240 },
   safePadding: {
     top: 144,
     right: 68,

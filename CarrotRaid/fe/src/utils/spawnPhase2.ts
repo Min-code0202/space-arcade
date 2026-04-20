@@ -1,6 +1,6 @@
 import type { CharacterType, Phase2Config, Phase2Entity, Size } from '../types/game';
 import { isPositionSeparated } from './collision';
-import { generateRandomPosition } from './randomPosition';
+import { generateRandomPosition, randomInt } from './randomPosition';
 
 function pickCharacterType(rabbitProbability: number): CharacterType {
   return Math.random() < rabbitProbability ? 'rabbit' : 'fox';
@@ -42,7 +42,8 @@ export function createPhase2Entity({
       type: pickCharacterType(config.rabbitProbability),
       state: 'spawning',
       createdAt: now,
-      expiresAt: now + config.visibleDurationMs,
+      expiresAt:
+        now + randomInt(config.visibleDurationMs.min, config.visibleDurationMs.max),
       clicked: false,
     };
   }

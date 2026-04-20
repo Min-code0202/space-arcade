@@ -337,33 +337,54 @@ export function useCarrotDefenseGame({
       return;
     }
 
-    const nextEntities = [...phase2EntitiesRef.current];
-    const spawnedEntities: Phase2Entity[] = [];
-    const spawnCount = randomInt(2, 4);
+    const burstCount = randomInt(
+      PHASE2_CONFIG.spawnBurstCount.min,
+      PHASE2_CONFIG.spawnBurstCount.max,
+    );
+    const baseNow = Date.now();
+    const plannedEntities: Phase2Entity[] = [];
+    const occupiedEntities = [...phase2EntitiesRef.current];
 
-    for (let index = 0; index < spawnCount; index += 1) {
+    for (let index = 0; index < burstCount; index += 1) {
+      const delay =
+        index === 0
+          ? 0
+          : randomInt(
+              PHASE2_CONFIG.spawnBurstStaggerMs.min,
+              PHASE2_CONFIG.spawnBurstStaggerMs.max,
+            ) * index;
+
       const entity = createPhase2Entity({
-        now: Date.now(),
+        now: baseNow + delay,
         config: PHASE2_CONFIG,
         area: size,
-        activeEntities: nextEntities,
+        activeEntities: [...occupiedEntities, ...plannedEntities],
       });
 
       if (!entity) {
         continue;
       }
 
-      spawnedEntities.push(entity);
-      nextEntities.push(entity);
+      plannedEntities.push(entity);
     }
 
-    if (spawnedEntities.length === 0) {
+    if (plannedEntities.length === 0) {
       return;
     }
 
-    setPhase2Entities(nextEntities);
-    spawnedEntities.forEach((entity) => {
-      schedulePhase2Entity(entity);
+    plannedEntities.forEach((entity, index) => {
+      const delay = Math.max(0, entity.createdAt - baseNow);
+
+      const spawnTimer = window.setTimeout(() => {
+        if (phaseRef.current !== "phase2") {
+          return;
+        }
+
+        setPhase2Entities((currentEntities) => [...currentEntities, entity]);
+        schedulePhase2Entity(entity);
+      }, delay);
+
+      addEntityTimer(entity.id, spawnTimer);
     });
   }
 
