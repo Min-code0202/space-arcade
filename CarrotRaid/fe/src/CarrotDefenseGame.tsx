@@ -63,7 +63,6 @@ export function CarrotDefenseGame({
       <section className="carrot-defense-game__frame">
         <div className="carrot-defense-game__intro">
           <div>
-            <p className="carrot-defense-game__eyebrow">Mini Game Module</p>
             <h1>{GAME_TITLE}</h1>
             <p className="carrot-defense-game__summary">
               뿅망치로 토끼를 클릭해 당근을 지키고, 여우는 피하세요.

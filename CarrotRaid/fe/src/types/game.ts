@@ -1,6 +1,6 @@
 export type CharacterType = 'rabbit' | 'fox';
 
-export type GamePhase = 'phase1' | 'transition' | 'phase2' | 'finished';
+export type GamePhase = 'ready' | 'phase1' | 'transition' | 'phase2' | 'finished';
 
 export type SpawnState = 'spawning' | 'visible' | 'hit' | 'despawning';
 

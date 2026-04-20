@@ -7,6 +7,11 @@ import type {
 
 export const GAME_TITLE = '당근을 지켜라!';
 
+export const READY_CONFIG = {
+  durationMs: 4_000,
+  message: '준비하세요!',
+} as const;
+
 export const PHASE1_CONFIG: Phase1Config = {
   durationMs: 25_000,
   spawnIntervalMs: { min: 500, max: 900 },
@@ -40,7 +45,7 @@ export const TRANSITION_CONFIG: TransitionConfig = {
 
 export const ENTITY_ANIMATION_MS = {
   spawning: 140,
-  hit: 320,
+  hit: 420,
   despawning: 90,
 } as const;
 
@@ -54,6 +59,7 @@ export const HOLE_SLOTS: HoleSlot[] = Array.from(
 );
 
 export const HUD_PHASE_LABELS = {
+  ready: 'Ready',
   phase1: 'Phase 1',
   transition: 'Transition',
   phase2: 'Phase 2',

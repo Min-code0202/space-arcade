@@ -1,5 +1,13 @@
+@font-face {
+  font-family: "DNFBitBitv2";
+  font-style: normal;
+  font-weight: 400;
+  src: url("//cdn.df.nexon.com/img/common/font/DNFBitBitv2.otf")
+    format("opentype");
+}
+
 :root {
-  font-family: "Pretendard Variable", "Pretendard", "Noto Sans KR", sans-serif;
+  font-family: "DNFBitBitv2", sans-serif;
   line-height: 1.5;
   font-weight: 400;
   color: #182026;

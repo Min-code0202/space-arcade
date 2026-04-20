@@ -160,7 +160,7 @@
 }
 
 .phase1-slot__button--hit {
-  animation: hit-flash 320ms ease-out forwards;
+  animation: hit-flash 420ms ease-out forwards;
 }
 
 .phase1-slot__button--despawning {
@@ -250,7 +250,7 @@
 }
 
 .phase2-entity--hit {
-  animation: phase2-hit-flash 320ms ease-out forwards;
+  animation: phase2-hit-flash 420ms ease-out forwards;
 }
 
 .phase2-entity--despawning {
