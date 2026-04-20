@@ -293,6 +293,16 @@ export function CarrotDefenseGame({
                     </li>
                   ))}
                 </ol>
+
+              </div>
+
+              <div className="pointer-events-none flex justify-center pt-3">
+                <img
+                  src={GAME_ASSETS.basket}
+                  alt=""
+                  className="block w-full max-w-[132px] select-none opacity-95"
+                  draggable={false}
+                />
               </div>
             </aside>
 
@@ -302,14 +312,6 @@ export function CarrotDefenseGame({
                   ref={playAreaRef}
                   className="relative aspect-[16/9] w-full overflow-hidden rounded-[28px] border border-white/20 shadow-[0_20px_42px_rgba(55,28,9,0.14)]"
                 >
-                  <div className="pointer-events-none absolute bottom-[14px] right-6 z-[1] w-[min(17vw,184px)] opacity-95">
-                    <img
-                      src={GAME_ASSETS.basket}
-                      alt=""
-                      className="block w-full select-none"
-                      draggable={false}
-                    />
-                  </div>
                   <div className="pointer-events-none absolute bottom-[42px] left-[14px] z-[1] w-[min(11vw,110px)] rotate-[-14deg] opacity-95">
                     <img
                       src={GAME_ASSETS.carrot}
