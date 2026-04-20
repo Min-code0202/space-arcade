@@ -12,9 +12,10 @@ import {
   rounds,
   tutorialPages
 } from "./game/config";
-import type { Bubble, GameState, NpcSpeaker, OverlayState, RoundConfig } from "./game/types";
+import type { Bubble, GameState, NpcSpeaker, OverlayState } from "./game/types";
 import { calculateClearBonus, calculateHitGain, isRound1 } from "./game/rounds/round1";
 import { applyRound2DynamicModifiers, assignFixedFastBubblesForRound2, isRound2, pickRound2DecoyTargetWeighted } from "./game/rounds/round2";
+import { updateGameEngineTick } from "./game/engine/update";
 const random = (min: number, max: number): number => Math.random() * (max - min) + min;
 const randomInt = (min: number, max: number): number => Math.floor(random(min, max + 1));
 const pickOne = (arr: string[]): string => arr[Math.floor(Math.random() * arr.length)] ?? "";
@@ -516,101 +517,29 @@ function App() {
       ctx.restore();
     };
 
-    const applyChaoticShuffle = (s: GameState, config: RoundConfig, now: number) => {
-      const active = s.bubbles.filter((b) => !b.isPopped);
-      for (const b of active) {
-        b.x = Math.max(40, Math.min(CANVAS_W - 40, b.x + random(-230, 230)));
-        b.y = Math.max(40, Math.min(CANVAS_H - 70, b.y + random(-170, 170)));
-        const angle = random(0, Math.PI * 2);
-        const burst =
-          !b.isDecoy && b.speedMultiplier > 1
-            ? random(config.speed * 0.5, config.speed)
-            : random(config.speed * 2.0, config.speed * 3.4);
-        b.vx = Math.cos(angle) * burst;
-        b.vy = Math.sin(angle) * burst;
-      }
-      s.shakeUntil = now + 700;
-      s.tsunamiUntil = now + TSUNAMI_DURATION_MS;
-      s.hazardLockUntil = now + ROUND2_EVENT_LOCK_AFTER_TSUNAMI_MS;
-      s.round2NextModifierAt = Math.max(s.round2NextModifierAt, s.hazardLockUntil + 300);
-      setHint("해일 발생! 방울이 크게 섞였어!");
-      npcSay("left", pickOne(npcLines.tsunamiAfter));
-    };
-
     const update = (dt: number, now: number) => {
-      const s = stateRef.current;
-      s.floatingScores = s.floatingScores.filter((popup) => now - popup.createdAt < popup.ttl);
-      s.comboPopups = s.comboPopups.filter((popup) => now - popup.createdAt < popup.ttl);
-      if (!s.running) return;
-
-      s.remainMs -= dt;
-      if (s.remainMs <= 0) {
-        s.remainMs = 0;
-        endGame(false, "시간 종료");
-        return;
-      }
-
-      const config = rounds[s.roundIdx];
-      const shouldStartTsunami =
-        s.tsunamiPendingUntil === 0 &&
-        now >= s.hazardLockUntil &&
-        config.shuffleEverySec > 0 &&
-        now - s.roundStartMs - s.lastShuffleAt >= config.shuffleEverySec * 1000;
-
-      if (shouldStartTsunami) {
-        s.lastShuffleAt = now - s.roundStartMs;
-        s.tsunamiPendingUntil = now + TSUNAMI_PREP_MS;
-        s.shakeUntil = now + 240;
-        setHint("으악 해일이 발생했어. 방울이 곧 섞일 거야!");
-        npcSay("left", pickOne(npcLines.tsunamiWarning));
-      }
-
-      if (s.tsunamiPendingUntil > 0 && now >= s.tsunamiPendingUntil) {
-        s.tsunamiPendingUntil = 0;
-        applyChaoticShuffle(s, config, now);
-      }
-
-      if (isRound2(s.roundIdx) && now >= s.round2NextModifierAt && now >= s.hazardLockUntil) {
-        applyRound2Modifiers(now);
-        npcSayMaybe("right", pickOne(npcLines.round2Pressure), 1800);
-      }
-
-      for (const b of s.bubbles) {
-        if (b.isPopped) continue;
-
-        const t = now * 0.001 + b.wobbleSeed;
-        const tsunamiActive = now < s.tsunamiUntil;
-        const tsunamiFactor = tsunamiActive ? (s.tsunamiUntil - now) / TSUNAMI_DURATION_MS : 0;
-        const sideWave = tsunamiActive ? Math.sin(now * 0.022 + b.y * 0.045) * 24 * tsunamiFactor : 0;
-
-        const effectiveSpeed = b.speedMultiplier;
-        b.x += b.vx * effectiveSpeed * dt * 0.001 + sideWave * dt * 0.015;
-        b.y += b.vy * effectiveSpeed * dt * 0.001 + Math.sin(t) * config.wobble;
-
-        if (b.x - b.r < 18) {
-          b.x = 18 + b.r;
-          b.vx *= -1;
-        }
-        if (b.x + b.r > CANVAS_W - 18) {
-          b.x = CANVAS_W - 18 - b.r;
-          b.vx *= -1;
-        }
-        if (b.y - b.r < 20) {
-          b.y = 20 + b.r;
-          b.vy *= -1;
-        }
-        if (b.y + b.r > CANVAS_H - 36) {
-          b.y = CANVAS_H - 36 - b.r;
-          b.vy *= -1;
-        }
-      }
-
-      separateOverlapping();
-      if (s.remainMs <= 10000 && s.remainMs > 0) npcSayMaybe("left", pickOne(npcLines.tension), 4200);
-
-      s.bgScroll += dt * 0.006;
-      s.fgScroll += dt * 0.02;
-      syncHud();
+      updateGameEngineTick({
+        state: stateRef.current,
+        dt,
+        now,
+        rounds,
+        npcLines,
+        canvasW: CANVAS_W,
+        canvasH: CANVAS_H,
+        tsunamiPrepMs: TSUNAMI_PREP_MS,
+        tsunamiDurationMs: TSUNAMI_DURATION_MS,
+        round2EventLockAfterTsunamiMs: ROUND2_EVENT_LOCK_AFTER_TSUNAMI_MS,
+        random,
+        pickOne,
+        isRound2,
+        setHint,
+        npcSay,
+        npcSayMaybe,
+        endGame,
+        applyRound2Modifiers,
+        separateOverlapping,
+        syncHud
+      });
     };
 
     const render = (now: number) => {
