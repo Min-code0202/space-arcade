@@ -29,7 +29,3 @@ export function scoreFoxHit(): FoxHitScoreResult {
     nextCombo: resetCombo(),
   };
 }
-
-export function scoreRabbitMiss(): number {
-  return SCORE_RULES.rabbitMiss;
-}

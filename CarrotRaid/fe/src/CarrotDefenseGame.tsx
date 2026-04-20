@@ -1,17 +1,17 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from "react";
 
-import type { GameResult, Size } from './types/game';
-import type { CarrotDefenseGameProps } from './types/game';
-import { GAME_ASSETS } from './config/gameAssets';
-import { GAME_TITLE } from './config/gameConfig';
-import { GameHUD } from './components/GameHUD';
-import { HammerCursor } from './components/HammerCursor';
-import { Phase1HoleGrid } from './components/Phase1HoleGrid';
-import { Phase2SpawnLayer } from './components/Phase2SpawnLayer';
-import { PhaseOverlay } from './components/PhaseOverlay';
-import { useCarrotDefenseGame } from './hooks/useCarrotDefenseGame';
-import { useHammerCursor } from './hooks/useHammerCursor';
-import './CarrotDefenseGame.css';
+import type { GameResult, Size } from "./types/game";
+import type { CarrotDefenseGameProps } from "./types/game";
+import { GAME_ASSETS } from "./config/gameAssets";
+import { GAME_TITLE } from "./config/gameConfig";
+import { GameHUD } from "./components/GameHUD";
+import { HammerCursor } from "./components/HammerCursor";
+import { Phase1HoleGrid } from "./components/Phase1HoleGrid";
+import { Phase2SpawnLayer } from "./components/Phase2SpawnLayer";
+import { PhaseOverlay } from "./components/PhaseOverlay";
+import { useCarrotDefenseGame } from "./hooks/useCarrotDefenseGame";
+import { useHammerCursor } from "./hooks/useHammerCursor";
+import "./CarrotDefenseGame.css";
 
 const DEFAULT_SIZE: Size = {
   width: 0,
@@ -57,7 +57,9 @@ export function CarrotDefenseGame({
   }, []);
 
   return (
-    <div className={['carrot-defense-game', className].filter(Boolean).join(' ')}>
+    <div
+      className={["carrot-defense-game", className].filter(Boolean).join(" ")}
+    >
       <section className="carrot-defense-game__frame">
         <div className="carrot-defense-game__intro">
           <div>
@@ -68,9 +70,8 @@ export function CarrotDefenseGame({
             </p>
           </div>
           <div className="carrot-defense-game__rulebox">
-            <span>토끼 성공: +10 + 콤보 보너스</span>
-            <span>토끼 놓침: -1</span>
-            <span>여우 클릭: -15 / 콤보 초기화</span>
+            <span>토끼 잡기: +10</span>
+            <span>여우 잡기: -15</span>
           </div>
         </div>
 
@@ -100,14 +101,14 @@ export function CarrotDefenseGame({
           </div>
 
           <div className="carrot-defense-game__surface">
-            {game.phase !== 'phase2' ? (
+            {game.phase !== "phase2" ? (
               <Phase1HoleGrid
                 slots={game.phase1Slots}
                 onEntityHit={game.hitPhase1Entity}
               />
             ) : null}
 
-            {game.phase === 'phase2' ? (
+            {game.phase === "phase2" ? (
               <Phase2SpawnLayer
                 entities={game.phase2Entities}
                 onEntityHit={game.hitPhase2Entity}
@@ -122,6 +123,8 @@ export function CarrotDefenseGame({
       <HammerCursor
         position={hammerCursor.position}
         isVisible={hammerCursor.isVisible}
+        swingVariant={hammerCursor.swingVariant}
+        impactCount={hammerCursor.impactCount}
       />
     </div>
   );
@@ -129,7 +132,7 @@ export function CarrotDefenseGame({
 
 export function createEndMinigamePayload(result: GameResult) {
   return {
-    type: 'END_MINIGAME' as const,
+    type: "END_MINIGAME" as const,
     payload: {
       score: result.score,
     },

@@ -10,7 +10,7 @@ export const GAME_TITLE = '당근을 지켜라!';
 export const PHASE1_CONFIG: Phase1Config = {
   durationMs: 25_000,
   spawnIntervalMs: { min: 500, max: 900 },
-  visibleDurationMs: 900,
+  visibleDurationMs: 1_050,
   rabbitProbability: 0.8,
   rows: 3,
   columns: 4,
@@ -19,16 +19,16 @@ export const PHASE1_CONFIG: Phase1Config = {
 export const PHASE2_CONFIG: Phase2Config = {
   durationMs: 25_000,
   spawnIntervalMs: { min: 400, max: 700 },
-  visibleDurationMs: 800,
+  visibleDurationMs: 950,
   rabbitProbability: 0.65,
-  minDistance: 132,
+  minDistance: 116,
   maxSpawnAttempts: 18,
   entitySize: 132,
   safePadding: {
-    top: 132,
-    right: 40,
-    bottom: 34,
-    left: 40,
+    top: 144,
+    right: 68,
+    bottom: 44,
+    left: 68,
   },
 };
 
@@ -40,7 +40,7 @@ export const TRANSITION_CONFIG: TransitionConfig = {
 
 export const ENTITY_ANIMATION_MS = {
   spawning: 140,
-  hit: 180,
+  hit: 320,
   despawning: 90,
 } as const;
 
@@ -62,6 +62,5 @@ export const HUD_PHASE_LABELS = {
 
 export const SCORE_RULES = {
   rabbitBase: 10,
-  rabbitMiss: -1,
   foxPenalty: -15,
 } as const;

@@ -5,6 +5,7 @@ import foxHit from '../assets/fox_hit.png';
 import foxNormal from '../assets/fox_normal.png';
 import hammer from '../assets/hammer.png';
 import hole from '../assets/hole.png';
+import holeFront from '../assets/hole_front.png';
 import rabbitHit from '../assets/rabbit_hit.png';
 import rabbitNormal from '../assets/rabbit_normal.png';
 
@@ -14,6 +15,7 @@ export const GAME_ASSETS = {
   carrot,
   hammer,
   hole,
+  holeFront,
   characters: {
     rabbit: {
       normal: rabbitNormal,

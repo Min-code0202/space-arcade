@@ -1,17 +1,17 @@
-import { GAME_ASSETS } from '../config/gameAssets';
-import type { CharacterType, SpawnState } from '../types/game';
+import { GAME_ASSETS } from "../config/gameAssets";
+import type { CharacterType, SpawnState } from "../types/game";
 
 export function CharacterSprite({
   type,
   state,
-  size = 92,
+  size = 110,
 }: {
   type: CharacterType;
   state: SpawnState;
   size?: number;
 }) {
   const sprite =
-    state === 'hit'
+    state === "hit"
       ? GAME_ASSETS.characters[type].hit
       : GAME_ASSETS.characters[type].normal;
 

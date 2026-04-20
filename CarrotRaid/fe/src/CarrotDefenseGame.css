@@ -10,7 +10,7 @@
 }
 
 .carrot-defense-game__frame {
-  width: min(100%, 1320px);
+  width: min(100%, 1120px);
   margin: 0 auto;
   display: grid;
   gap: 18px;
@@ -85,7 +85,7 @@
 .carrot-defense-game__surface {
   position: absolute;
   inset: 0;
-  padding: 136px 42px 38px;
+  padding: 126px 26px 28px;
 }
 
 .game-hud {
@@ -126,7 +126,7 @@
   z-index: 2;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 24px 20px;
+  gap: 12px 10px;
   width: 100%;
   height: 100%;
   align-items: end;
@@ -134,20 +134,21 @@
 
 .phase1-slot {
   position: relative;
-  min-height: 138px;
+  min-height: 128px;
 }
 
 .phase1-slot__button {
   position: absolute;
   left: 50%;
-  bottom: 40px;
+  bottom: 20px;
   z-index: 2;
   transform: translateX(-50%);
-  width: 100px;
-  height: 100px;
+  width: 142px;
+  height: 128px;
   padding: 0;
   border: 0;
   background: transparent;
+  overflow: visible;
 }
 
 .phase1-slot__button:disabled {
@@ -159,19 +160,37 @@
 }
 
 .phase1-slot__button--hit {
-  animation: hit-flash 180ms ease-out forwards;
+  animation: hit-flash 320ms ease-out forwards;
 }
 
 .phase1-slot__button--despawning {
   animation: fade-out 90ms ease-in forwards;
 }
 
+.phase1-slot__button--despawning .phase1-slot__character-clip {
+  animation: phase1-sink-clip 90ms ease-in forwards;
+}
+
 .phase1-slot__hole {
   position: absolute;
   left: 50%;
   bottom: 0;
+  z-index: 1;
   width: min(100%, 178px);
   transform: translateX(-50%);
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.phase1-slot__hole-front {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  z-index: 3;
+  width: min(100%, 178px);
+  transform: translateX(-50%);
+  pointer-events: none;
   user-select: none;
   -webkit-user-drag: none;
 }
@@ -190,14 +209,15 @@
 .phase2-entity__button {
   position: absolute;
   left: 50%;
-  bottom: 30px;
+  bottom: 16px;
   z-index: 2;
-  width: 100px;
-  height: 100px;
+  width: 132px;
+  height: 120px;
   padding: 0;
   border: 0;
   background: transparent;
   transform: translateX(-50%);
+  overflow: visible;
 }
 
 .phase2-entity__button:disabled {
@@ -207,21 +227,38 @@
 .phase2-entity__hole {
   position: relative;
   display: block;
+  z-index: 1;
   width: 154px;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.phase2-entity__hole-front {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  z-index: 3;
+  width: 154px;
+  pointer-events: none;
   user-select: none;
   -webkit-user-drag: none;
 }
 
 .phase2-entity--spawning {
-  animation: pop-in 140ms ease-out forwards;
+  animation: phase2-pop-in 140ms ease-out forwards;
 }
 
 .phase2-entity--hit {
-  animation: hit-flash 180ms ease-out forwards;
+  animation: phase2-hit-flash 320ms ease-out forwards;
 }
 
 .phase2-entity--despawning {
-  animation: fade-out 90ms ease-in forwards;
+  animation: phase2-fade-out 90ms ease-in forwards;
+}
+
+.phase2-entity--despawning .phase2-entity__character-clip {
+  animation: phase2-sink-clip 90ms ease-in forwards;
 }
 
 .character-sprite {
@@ -241,6 +278,25 @@
 
 .character-sprite--hit {
   filter: drop-shadow(0 0 20px rgba(255, 238, 166, 0.75));
+}
+
+.phase-hole-character {
+  position: absolute;
+  left: 50%;
+  top: -10px;
+  width: 132px;
+  height: 132px;
+  overflow: hidden;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.phase1-slot__character-clip {
+  clip-path: inset(0 0 32px 0);
+}
+
+.phase2-entity__character-clip {
+  clip-path: inset(0 0 34px 0);
 }
 
 .carrot-defense-game__decor {
@@ -340,8 +396,107 @@
   z-index: 999;
   width: 122px;
   pointer-events: none;
-  transform: translate(-20%, -8%) rotate(-18deg);
+  transform: translate(-58%, -34%) rotate(-18deg);
   filter: drop-shadow(0 14px 20px rgba(0, 0, 0, 0.28));
+  will-change: transform, filter;
+}
+
+.hammer-cursor img {
+  display: block;
+  width: 100%;
+}
+
+.hammer-cursor__impact {
+  position: absolute;
+  left: 56px;
+  top: 30px;
+  width: 54px;
+  height: 54px;
+  border-radius: 999px;
+  background:
+    radial-gradient(circle, rgba(255, 252, 231, 0.96) 0 18%, rgba(255, 195, 90, 0.82) 19% 38%, rgba(255, 167, 54, 0.24) 39% 66%, rgba(255, 167, 54, 0) 67% 100%);
+  opacity: 0;
+  transform: scale(0.3);
+}
+
+.hammer-cursor--swing-a {
+  animation: hammer-swing-a 180ms cubic-bezier(0.2, 0.9, 0.28, 1);
+}
+
+.hammer-cursor--swing-b {
+  animation: hammer-swing-b 180ms cubic-bezier(0.2, 0.9, 0.28, 1);
+}
+
+.hammer-cursor--swing-a .hammer-cursor__impact,
+.hammer-cursor--swing-b .hammer-cursor__impact {
+  animation: hammer-impact-burst 180ms ease-out;
+}
+
+@keyframes hammer-swing-a {
+  0% {
+    transform: translate(-58%, -34%) rotate(-18deg) scale(1);
+    filter: drop-shadow(0 14px 20px rgba(0, 0, 0, 0.28));
+  }
+
+  28% {
+    transform: translate(-48%, -14%) rotate(12deg) scale(0.98);
+  }
+
+  56% {
+    transform: translate(-41%, -2%) rotate(34deg) scale(0.92);
+    filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.18));
+  }
+
+  78% {
+    transform: translate(-49%, -16%) rotate(5deg) scale(1.03);
+  }
+
+  100% {
+    transform: translate(-58%, -34%) rotate(-18deg) scale(1);
+    filter: drop-shadow(0 14px 20px rgba(0, 0, 0, 0.28));
+  }
+}
+
+@keyframes hammer-swing-b {
+  0% {
+    transform: translate(-58%, -34%) rotate(-18deg) scale(1);
+    filter: drop-shadow(0 14px 20px rgba(0, 0, 0, 0.28));
+  }
+
+  24% {
+    transform: translate(-50%, -18%) rotate(6deg) scale(1.02);
+  }
+
+  52% {
+    transform: translate(-39%, -0%) rotate(30deg) scale(0.91);
+    filter: drop-shadow(0 5px 11px rgba(0, 0, 0, 0.16));
+  }
+
+  72% {
+    transform: translate(-46%, -13%) rotate(2deg) scale(1.04);
+  }
+
+  100% {
+    transform: translate(-58%, -34%) rotate(-18deg) scale(1);
+    filter: drop-shadow(0 14px 20px rgba(0, 0, 0, 0.28));
+  }
+}
+
+@keyframes hammer-impact-burst {
+  0% {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+
+  35% {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  100% {
+    opacity: 0;
+    transform: scale(1.28);
+  }
 }
 
 @keyframes pop-in {
@@ -356,20 +511,59 @@
   }
 }
 
+@keyframes phase2-pop-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% + 16px)) scale(0.82);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
 @keyframes hit-flash {
   0% {
     opacity: 1;
     transform: translateX(-50%) scale(1);
   }
 
-  45% {
+  36% {
     opacity: 1;
-    transform: translateX(-50%) scale(1.1);
+    transform: translateX(-50%) scale(1.12);
+  }
+
+  72% {
+    opacity: 0.72;
+    transform: translateX(-50%) translateY(-7px) scale(1.04);
   }
 
   100% {
-    opacity: 0.2;
-    transform: translateX(-50%) translateY(-12px) scale(0.92);
+    opacity: 0;
+    transform: translateX(-50%) translateY(-14px) scale(0.9);
+  }
+}
+
+@keyframes phase2-hit-flash {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+
+  36% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.12);
+  }
+
+  72% {
+    opacity: 0.72;
+    transform: translate(-50%, calc(-50% - 7px)) scale(1.04);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% - 14px)) scale(0.9);
   }
 }
 
@@ -409,16 +603,62 @@
   }
 
   .phase1-grid {
-    gap: 12px;
+    gap: 8px;
   }
 
   .phase1-slot {
-    min-height: 110px;
+    min-height: 100px;
   }
 
   .phase1-slot__button,
   .phase2-entity__button {
-    width: 82px;
-    height: 82px;
+    width: 108px;
+    height: 96px;
+  }
+
+  .phase-hole-character {
+    top: -6px;
+    width: 108px;
+    height: 108px;
+  }
+
+  .phase1-slot__character-clip {
+    clip-path: inset(0 0 24px 0);
+  }
+
+  .phase2-entity__character-clip {
+    clip-path: inset(0 0 24px 0);
+  }
+}
+
+@keyframes phase1-sink-clip {
+  from {
+    clip-path: inset(0 0 32px 0);
+  }
+
+  to {
+    clip-path: inset(0 0 48px 0);
+  }
+}
+
+@keyframes phase2-fade-out {
+  from {
+    opacity: 1;
+    transform: translate(-50%, -50%);
+  }
+
+  to {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% + 18px));
+  }
+}
+
+@keyframes phase2-sink-clip {
+  from {
+    clip-path: inset(0 0 34px 0);
+  }
+
+  to {
+    clip-path: inset(0 0 50px 0);
   }
 }

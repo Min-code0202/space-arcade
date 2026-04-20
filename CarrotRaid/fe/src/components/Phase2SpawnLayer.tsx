@@ -27,9 +27,12 @@ export function Phase2SpawnLayer({
             disabled={entity.clicked}
             aria-label={`${entity.type} 클릭`}
           >
-            <CharacterSprite type={entity.type} state={entity.state} />
+            <span className="phase-hole-character phase2-entity__character-clip">
+              <CharacterSprite type={entity.type} state={entity.state} size={132} />
+            </span>
           </button>
           <img className="phase2-entity__hole" src={GAME_ASSETS.hole} alt="" />
+          <img className="phase2-entity__hole-front" src={GAME_ASSETS.holeFront} alt="" />
         </div>
       ))}
     </div>

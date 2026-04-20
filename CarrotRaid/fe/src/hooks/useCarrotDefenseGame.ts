@@ -10,7 +10,7 @@ import {
   TRANSITION_CONFIG,
 } from '../config/gameConfig';
 import { createSoundPlayer } from '../utils/sound';
-import { scoreFoxHit, scoreRabbitHit, scoreRabbitMiss } from '../utils/score';
+import { scoreFoxHit, scoreRabbitHit } from '../utils/score';
 import { createPhase1Entity } from '../utils/spawnPhase1';
 import { createPhase2Entity } from '../utils/spawnPhase2';
 import { randomInt } from '../utils/randomPosition';
@@ -176,7 +176,6 @@ export function useCarrotDefenseGame({
   }
 
   function applyRabbitMiss() {
-    setScore((currentScore) => currentScore + scoreRabbitMiss());
     setStats((currentStats) => ({
       ...currentStats,
       rabbitsMissed: currentStats.rabbitsMissed + 1,
