@@ -6,6 +6,15 @@ function pickCharacterType(rabbitProbability: number): CharacterType {
   return Math.random() < rabbitProbability ? 'rabbit' : 'fox';
 }
 
+function resolveSpawnPadding(config: Phase2Config, area: Size) {
+  return {
+    top: Math.min(config.safePadding.top, Math.max(28, area.height * 0.05)),
+    right: Math.min(config.safePadding.right, Math.max(18, area.width * 0.035)),
+    bottom: Math.min(config.safePadding.bottom, Math.max(18, area.height * 0.05)),
+    left: Math.min(config.safePadding.left, Math.max(18, area.width * 0.035)),
+  };
+}
+
 export function createPhase2Entity({
   now,
   config,
@@ -18,11 +27,12 @@ export function createPhase2Entity({
   activeEntities: Phase2Entity[];
 }): Phase2Entity | null {
   const occupiedPoints = activeEntities.map((entity) => entity.position);
+  const spawnPadding = resolveSpawnPadding(config, area);
 
   for (let attempt = 0; attempt < config.maxSpawnAttempts; attempt += 1) {
     const position = generateRandomPosition({
       area,
-      padding: config.safePadding,
+      padding: spawnPadding,
       entitySize: config.entitySize,
     });
 

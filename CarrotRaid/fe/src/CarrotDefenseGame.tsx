@@ -23,10 +23,10 @@ const DEFAULT_SIZE: Size = {
 };
 
 const RANKING_PREVIEW = [
-  { id: "rank-1", name: "당근킹", score: 1820 },
-  { id: "rank-2", name: "해머킹", score: 1000 },
-  { id: "rank-3", name: "토끼달려", score: 920 },
-  { id: "rank-4", name: "나야", score: 810 },
+  { id: "rank-1", name: "당근킹", score: 910 },
+  { id: "rank-2", name: "해머킹", score: 900 },
+  { id: "rank-3", name: "토끼달려", score: 720 },
+  { id: "rank-4", name: "나야", score: 610 },
   { id: "rank-5", name: "빨리치는사람", score: 500 },
   { id: "rank-6", name: "오랜지", score: 400 },
   { id: "rank-7", name: "트랩", score: 300 },
@@ -93,7 +93,8 @@ export function CarrotDefenseGame({
   const ranking = buildPreviewRanking(game.score);
   const myRanking = ranking.find((entry) => entry.isCurrentUser);
   const displayedRanking = buildDisplayedRanking(ranking);
-  const isCurrentUserTopFive = (myRanking?.rank ?? Number.POSITIVE_INFINITY) <= 5;
+  const isCurrentUserTopFive =
+    (myRanking?.rank ?? Number.POSITIVE_INFINITY) <= 5;
 
   useEffect(() => {
     const playArea = playAreaRef.current;
@@ -263,7 +264,9 @@ export function CarrotDefenseGame({
                   <strong
                     className={[
                       "text-[1.45rem]",
-                      isCurrentUserTopFive ? "text-[#d9fff0]" : "text-[#fff9d9]",
+                      isCurrentUserTopFive
+                        ? "text-[#d9fff0]"
+                        : "text-[#fff9d9]",
                     ].join(" ")}
                     style={{
                       textShadow: isCurrentUserTopFive
