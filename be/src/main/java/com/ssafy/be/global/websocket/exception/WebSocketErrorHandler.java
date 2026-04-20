@@ -1,6 +1,5 @@
 package com.ssafy.be.global.websocket.exception;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ssafy.be.domain.auth.exception.AuthErrorType;
 import com.ssafy.be.global.response.error.BaseErrorType;
 import com.ssafy.be.global.response.error.ErrorResponse;
