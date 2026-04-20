@@ -9,7 +9,7 @@ export const GAME_TITLE = "당근을 지켜라!";
 
 export const READY_CONFIG = {
   durationMs: 4_000,
-  message: "토끼를 잡고 여우는 피하세요!",
+  message: "토끼만 잡으세요!",
 } as const;
 
 export const PHASE1_CONFIG: Phase1Config = {

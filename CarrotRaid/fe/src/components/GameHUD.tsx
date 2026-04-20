@@ -5,20 +5,17 @@ function formatSeconds(timeRemainingMs: number): string {
 export function GameHUD({
   timeRemainingMs,
   score,
-  combo,
 }: {
   timeRemainingMs: number;
   score: number;
-  combo: number;
 }) {
   const items = [
     { label: "Time", value: formatSeconds(timeRemainingMs) },
     { label: "Score", value: score },
-    { label: "Combo", value: combo },
   ] as const;
 
   return (
-    <div className="grid min-w-[280px] grid-cols-3 gap-4 max-[1100px]:w-full max-[640px]:grid-cols-1">
+    <div className="grid min-w-[220px] grid-cols-2 gap-4 max-[1100px]:w-full max-[640px]:grid-cols-1">
       {items.map((item) => (
         <div key={item.label} className="px-1 py-1 text-right">
           <div

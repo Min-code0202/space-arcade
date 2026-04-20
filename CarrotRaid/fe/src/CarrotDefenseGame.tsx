@@ -40,6 +40,7 @@ type FloatingScoreTone = "good" | "bad";
 type FloatingScore = {
   id: number;
   value: number;
+  combo: number;
   x: number;
   y: number;
   tone: FloatingScoreTone;
@@ -130,7 +131,12 @@ export function CarrotDefenseGame({
     };
   }, []);
 
-  function showFloatingScore(type: CharacterType, point: Point) {
+  function showFloatingScore(
+    type: CharacterType,
+    point: Point,
+    scoreDelta: number,
+    combo: number,
+  ) {
     const playArea = playAreaRef.current;
     if (!playArea) {
       return;
@@ -138,8 +144,6 @@ export function CarrotDefenseGame({
 
     const rect = playArea.getBoundingClientRect();
     const id = floatingScoreIdRef.current++;
-    const scoreDelta =
-      type === "rabbit" ? SCORE_RULES.rabbitBase : SCORE_RULES.foxPenalty;
     const tone: FloatingScoreTone = scoreDelta > 0 ? "good" : "bad";
 
     setFloatingScores((current) => [
@@ -147,6 +151,7 @@ export function CarrotDefenseGame({
       {
         id,
         value: scoreDelta,
+        combo,
         x: point.x - rect.left,
         y: point.y - rect.top,
         tone,
@@ -183,9 +188,9 @@ export function CarrotDefenseGame({
     point: Point,
     type: CharacterType,
   ) {
-    const didHit = game.hitPhase1Entity(entityId);
-    if (didHit) {
-      showFloatingScore(type, point);
+    const hitResult = game.hitPhase1Entity(entityId);
+    if (hitResult) {
+      showFloatingScore(type, point, hitResult.scoreDelta, hitResult.nextCombo);
     }
   }
 
@@ -194,9 +199,9 @@ export function CarrotDefenseGame({
     point: Point,
     type: CharacterType,
   ) {
-    const didHit = game.hitPhase2Entity(entityId);
-    if (didHit) {
-      showFloatingScore(type, point);
+    const hitResult = game.hitPhase2Entity(entityId);
+    if (hitResult) {
+      showFloatingScore(type, point, hitResult.scoreDelta, hitResult.nextCombo);
     }
   }
 
@@ -229,7 +234,7 @@ export function CarrotDefenseGame({
               >
                 {GAME_TITLE}
               </h1>
-              <p className="mt-3 max-w-[680px] text-[0.98rem] leading-[1.55] text-[#6a5444]">
+              <p className="mt-3 max-w-[680px] text-[0.98rem] leading-[1.55] text-[#fce3d2]">
                 당근을 훔치는 토끼를 잡으세요! 우리를 도와줄 여우는 잡으면
                 안돼요!
               </p>
@@ -239,7 +244,6 @@ export function CarrotDefenseGame({
               <GameHUD
                 timeRemainingMs={game.timeRemainingMs}
                 score={game.score}
-                combo={game.combo}
               />
             </div>
           </div>
@@ -293,7 +297,6 @@ export function CarrotDefenseGame({
                     </li>
                   ))}
                 </ol>
-
               </div>
 
               <div className="pointer-events-none flex justify-center pt-3">
@@ -306,8 +309,8 @@ export function CarrotDefenseGame({
               </div>
             </aside>
 
-            <div className="grid items-center max-[860px]:order-1">
-              <div className="w-full">
+            <div className="grid self-start items-start max-[860px]:order-1">
+              <div className="w-full self-start">
                 <div
                   ref={playAreaRef}
                   className="relative aspect-[16/9] w-full overflow-hidden rounded-[28px] border border-white/20 shadow-[0_20px_42px_rgba(55,28,9,0.14)]"
@@ -358,7 +361,7 @@ export function CarrotDefenseGame({
                         <div
                           key={item.id}
                           className={[
-                            "absolute left-0 top-0 -translate-x-1/2 rounded-full px-3 py-1 text-[1.15rem] tracking-[0.02em] transition-all duration-300 ease-out",
+                            "absolute left-0 top-0 -translate-x-1/2 rounded-full px-3 py-1 text-center tracking-[0.02em] transition-all duration-300 ease-out",
                             stageClass,
                             item.tone === "good"
                               ? "bg-[#fff6da]/90 text-[#ff7d45]"
@@ -377,7 +380,14 @@ export function CarrotDefenseGame({
                                 : "0 2px 0 rgba(137, 49, 82, 0.18)",
                           }}
                         >
-                          {item.value > 0 ? `+${item.value}` : item.value}
+                          <div className="text-[1.15rem] leading-none">
+                            {item.value > 0 ? `+${item.value}` : item.value}
+                          </div>
+                          {item.combo > 0 ? (
+                            <div className="mt-1 text-[0.72rem] uppercase tracking-[0.14em] opacity-90">
+                              Combo x{item.combo}
+                            </div>
+                          ) : null}
                         </div>
                       );
                     })}

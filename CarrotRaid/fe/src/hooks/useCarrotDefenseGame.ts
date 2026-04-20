@@ -362,6 +362,7 @@ export function useCarrotDefenseGame({
       rabbitsHit: currentStats.rabbitsHit + 1,
     }));
     soundPlayerRef.current.play("rabbitHit");
+    return rabbitResult;
   }
 
   function handleFoxHit() {
@@ -374,6 +375,7 @@ export function useCarrotDefenseGame({
       foxesHit: currentStats.foxesHit + 1,
     }));
     soundPlayerRef.current.play("foxHit");
+    return foxResult;
   }
 
   function hitPhase1Entity(entityId: string) {
@@ -381,16 +383,13 @@ export function useCarrotDefenseGame({
       (candidate) => candidate?.id === entityId,
     );
     if (!entity || entity.clicked) {
-      return false;
+      return null;
     }
 
     clearEntityTimers(entityId);
 
-    if (entity.type === "rabbit") {
-      handleRabbitHit();
-    } else {
-      handleFoxHit();
-    }
+    const hitResult =
+      entity.type === "rabbit" ? handleRabbitHit() : handleFoxHit();
 
     patchPhase1Entity(entityId, (currentEntity) => ({
       ...currentEntity,
@@ -403,7 +402,10 @@ export function useCarrotDefenseGame({
     }, ENTITY_ANIMATION_MS.hit);
 
     addEntityTimer(entityId, removeTimer);
-    return true;
+    return {
+      ...hitResult,
+      type: entity.type,
+    };
   }
 
   function hitPhase2Entity(entityId: string) {
@@ -411,16 +413,13 @@ export function useCarrotDefenseGame({
       (candidate) => candidate.id === entityId,
     );
     if (!entity || entity.clicked) {
-      return false;
+      return null;
     }
 
     clearEntityTimers(entityId);
 
-    if (entity.type === "rabbit") {
-      handleRabbitHit();
-    } else {
-      handleFoxHit();
-    }
+    const hitResult =
+      entity.type === "rabbit" ? handleRabbitHit() : handleFoxHit();
 
     patchPhase2Entity(entityId, (currentEntity) => ({
       ...currentEntity,
@@ -433,7 +432,10 @@ export function useCarrotDefenseGame({
     }, ENTITY_ANIMATION_MS.hit);
 
     addEntityTimer(entityId, removeTimer);
-    return true;
+    return {
+      ...hitResult,
+      type: entity.type,
+    };
   }
 
   useEffect(() => {
