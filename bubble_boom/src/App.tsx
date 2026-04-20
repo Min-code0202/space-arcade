@@ -8,6 +8,8 @@ type Bubble = {
   vx: number;
   vy: number;
   wobbleSeed: number;
+  isDecoy: boolean;
+  speedMultiplier: number;
   isPopped: boolean;
   poppedAt: number;
 };
@@ -38,6 +40,8 @@ type RoundConfig = {
   wobble: number;
   penaltyMs: number;
   shuffleEverySec: number;
+  decoyRange?: [number, number];
+  fastRange?: [number, number];
 };
 
 type NpcSpeaker = "left" | "right";
@@ -69,6 +73,11 @@ type GameState = {
   fgScroll: number;
   tsunamiPendingUntil: number;
   tsunamiUntil: number;
+  hazardLockUntil: number;
+  round2NextModifierAt: number;
+  round2DecoyTarget: number;
+  round2FastNumbers: number[];
+  round2FastSpeedByNumber: Record<number, number>;
   floatingScores: FloatingScore[];
   comboPopups: ComboPopup[];
   floatingId: number;
@@ -78,26 +87,32 @@ const CANVAS_W = 1024;
 const CANVAS_H = 576;
 const TSUNAMI_PREP_MS = 550;
 const TSUNAMI_DURATION_MS = 1800;
+const ROUND2_EVENT_LOCK_AFTER_TSUNAMI_MS = 1600;
+const ROUND2_STABILIZE_MS = 2000;
 const TUTORIAL_STEP_MS = 2200;
 const TUTORIAL_START_DELAY_MS = 700;
 
 const rounds: RoundConfig[] = [
-  { timeLimitSec: 30, targetCount: 20, speed: 20, wobble: 0.15, penaltyMs: 500, shuffleEverySec: 0 },
-  { timeLimitSec: 40, targetCount: 25, speed: 26, wobble: 0.23, penaltyMs: 700, shuffleEverySec: 10 }
+  { timeLimitSec: 25, targetCount: 20, speed: 20, wobble: 0.15, penaltyMs: 500, shuffleEverySec: 12 },
+  { timeLimitSec: 35, targetCount: 20, speed: 26, wobble: 0.23, penaltyMs: 700, shuffleEverySec: 10, decoyRange: [2, 3], fastRange: [2, 4] }
 ];
 
 const npcLines = {
   guideStart: [
-    "바닷속 방울 터뜨리기 규칙을 설명할게.",
-    "1라운드는 20개, 2라운드는 25개를 순서대로 눌러.",
-    "숫자 순서가 틀리면 잠깐 못 누르게 돼.",
-    "2라운드에서는 해일이 와서 방울이 섞일 수 있어!"
+    "게임 규칙 핵심만 빠르게 알려줄게.",
+    "숫자는 1부터 순서대로만 클릭해.",
+    "오답이나 가짜 클릭 시 잠깐 봉인돼.",
+    "2라운드는 빠른 방울과 해일이 핵심이야."
   ],
   roundStart: ["준비됐지?", "집중해서 시작하자!", "정확한 순서로 눌러줘.", "좋아, 간다!"],
   progress: ["아주 좋아!", "페이스 좋다!", "집중력 유지하고 있어!", "좋아, 계속 가자!"],
   good: ["잘했어!!", "좋아!", "잘하는데!", "완벽해!"],
   comboHigh: ["콤보 감각 최고야!", "속도까지 완벽해!", "리듬을 탔는데?"],
   bad: ["아이구!", "저런..", "숫자 순서를 다시 봐줘!"],
+  decoyHit: ["앗, 가짜 방울이야!", "그건 미끼였어!", "가짜 방울 클릭! 잠깐 멈춰!"],
+  round2Entry: ["2라운드야! 잠깐 배치를 읽고 시작하자!", "이제 교란이 들어와. 먼저 흐름부터 잡자!"],
+  round2Pressure: ["가짜와 빠른 방울이 섞였어!", "움직임이 빨라졌어. 목표 숫자부터!", "미끼가 섞였어. 숫자 확인!"],
+  fastCatch: ["빠른 방울도 잘 잡았어!", "속도 올라가도 침착해!", "좋아, 빠른 녀석 처리 완료!"],
   tsunamiWarning: ["으악 해일이 발생했어! 곧 방울이 섞여!", "해일 경보! 방울 위치가 바뀔 거야!"],
   tsunamiAfter: ["섞였어! 번호를 다시 찾아!", "흐름 유지해, 당황하지 마!"],
   tension: ["시간이 얼마 안 남았어!", "끝까지 집중!"],
@@ -111,31 +126,32 @@ const npcLines = {
 const tutorialPages: Array<{ title: string; text: string; side: NpcSpeaker; line: string }> = [
   {
     title: "튜토리얼 1/4",
-    text: "1부터 보이는 숫자를 순서대로 눌러서 방울을 터뜨려.",
+    text: "목표는 숫자 방울을 1부터 순서대로 눌러 전부 제거하는 거야.",
     side: "left",
-    line: "숫자는 반드시 순서대로 눌러야 해!"
+    line: "다음 목표 숫자를 먼저 찾아."
   },
   {
     title: "튜토리얼 2/4",
-    text: "1라운드는 20개, 제한 시간은 30초야.",
+    text: "1라운드는 20개를 25초 안에 지우면 클리어야. 실수하면 템포가 끊겨.",
     side: "right",
-    line: "빠르게 누르되 순서를 놓치지 마."
+    line: "속도보다 순서 정확도가 우선."
   },
   {
     title: "튜토리얼 3/4",
-    text: "2라운드는 25개, 제한 시간은 40초고 더 빨라져.",
+    text: "2라운드는 20개를 35초 안에 제거해야 해. 가짜 방울과 빠른 방울이 섞여.",
     side: "left",
-    line: "2라운드부터 10초마다 해일이 와서 방울이 섞여!"
+    line: "가짜는 숫자가 있어도 오답 처리돼."
   },
   {
     title: "튜토리얼 4/4",
-    text: "연속 정답으로 콤보를 만들면 더 유리해. 잠시 후 자동 시작!",
+    text: "콤보를 유지하면 점수 이득이 커져. 해일이 오면 목표 숫자 위치를 다시 확인해. 잠시 후 시작!",
     side: "right",
-    line: "좋아, 설명 끝! 바로 시작한다!"
+    line: "준비 완료? 지금 바로 시작한다!"
   }
 ];
 
 const random = (min: number, max: number): number => Math.random() * (max - min) + min;
+const randomInt = (min: number, max: number): number => Math.floor(random(min, max + 1));
 const pickOne = (arr: string[]): string => arr[Math.floor(Math.random() * arr.length)] ?? "";
 
 const img = (src: string): HTMLImageElement => {
@@ -163,6 +179,11 @@ const initialState = (): GameState => ({
   fgScroll: 0,
   tsunamiPendingUntil: 0,
   tsunamiUntil: 0,
+  hazardLockUntil: 0,
+  round2NextModifierAt: 0,
+  round2DecoyTarget: 0,
+  round2FastNumbers: [],
+  round2FastSpeedByNumber: {},
   floatingScores: [],
   comboPopups: [],
   floatingId: 0
@@ -306,11 +327,113 @@ function App() {
         vx: Math.cos(angle) * random(r.speed * 0.5, r.speed),
         vy: Math.sin(angle) * random(r.speed * 0.5, r.speed),
         wobbleSeed: random(0, 1000),
+        isDecoy: false,
+        speedMultiplier: 1,
         isPopped: false,
         poppedAt: 0
       });
     }
     return out;
+  }, []);
+
+  const pickRound2DecoyTarget = useCallback((): number => {
+    const range = rounds[1]?.decoyRange ?? [2, 3];
+    if (range[0] === range[1]) return range[0];
+    // 2개를 기본으로 유지하고, 가끔 3개로만 올려 과밀을 줄인다.
+    return Math.random() < 0.75 ? range[0] : range[1];
+  }, []);
+
+  const assignRound2FastBubbles = useCallback(() => {
+    const s = stateRef.current;
+    if (s.roundIdx !== 1) return;
+
+    const config = rounds[1];
+    const fastRange = config.fastRange ?? [2, 4];
+    const fastCount = randomInt(fastRange[0], fastRange[1]);
+    const numbers = Array.from({ length: config.targetCount }, (_, i) => i + 1);
+    for (let i = numbers.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [numbers[i], numbers[j]] = [numbers[j], numbers[i]];
+    }
+
+    const selected = numbers.slice(0, Math.min(fastCount, numbers.length));
+    const speedByNumber: Record<number, number> = {};
+    for (const n of selected) {
+      speedByNumber[n] = 10;
+    }
+
+    s.round2FastNumbers = selected;
+    s.round2FastSpeedByNumber = speedByNumber;
+
+    for (const bubble of s.bubbles) {
+      if (bubble.isPopped || bubble.isDecoy) continue;
+      bubble.speedMultiplier = speedByNumber[bubble.number] ?? 1;
+    }
+  }, []);
+
+  const applyRound2Modifiers = useCallback((now: number) => {
+    const s = stateRef.current;
+    if (s.roundIdx !== 1) return;
+    if (now < s.hazardLockUntil) return;
+
+    const config = rounds[1];
+    const decoyRange = config.decoyRange ?? [2, 3];
+    for (const bubble of s.bubbles) {
+      if (bubble.isPopped || bubble.isDecoy) continue;
+      bubble.speedMultiplier = s.round2FastSpeedByNumber[bubble.number] ?? 1;
+    }
+
+    if (s.round2DecoyTarget <= 0) {
+      s.round2DecoyTarget = randomInt(decoyRange[0], decoyRange[1]);
+    }
+    s.round2DecoyTarget = Math.max(decoyRange[0], Math.min(decoyRange[1], s.round2DecoyTarget));
+
+    const activeDecoys = s.bubbles.filter((b) => !b.isPopped && b.isDecoy);
+    if (activeDecoys.length > s.round2DecoyTarget) {
+      let removeCount = activeDecoys.length - s.round2DecoyTarget;
+      for (const decoy of activeDecoys) {
+        if (removeCount <= 0) break;
+        decoy.isPopped = true;
+        decoy.poppedAt = now;
+        removeCount -= 1;
+      }
+    }
+
+    const livingForCollision = () => s.bubbles.filter((b) => !b.isPopped);
+    let currentDecoyCount = s.bubbles.filter((b) => !b.isPopped && b.isDecoy).length;
+    while (currentDecoyCount < s.round2DecoyTarget) {
+      let placed = false;
+      for (let attempt = 0; attempt < 25; attempt += 1) {
+        const x = random(56, CANVAS_W - 56);
+        const y = random(56, CANVAS_H - 70);
+        const overlapped = livingForCollision().some((b) => Math.hypot(x - b.x, y - b.y) < b.r + 34);
+        if (overlapped) continue;
+
+        const angle = random(0, Math.PI * 2);
+        s.bubbles.push({
+          number: randomInt(1, config.targetCount),
+          x,
+          y,
+          r: 24,
+          vx: Math.cos(angle) * random(config.speed * 0.45, config.speed * 0.9),
+          vy: Math.sin(angle) * random(config.speed * 0.45, config.speed * 0.9),
+          wobbleSeed: random(0, 1000),
+          isDecoy: true,
+          speedMultiplier: 1,
+          isPopped: false,
+          poppedAt: 0
+        });
+        currentDecoyCount += 1;
+        placed = true;
+        break;
+      }
+      if (!placed) break;
+    }
+
+    s.round2NextModifierAt = now + random(2800, 4200);
+    if (Math.random() < 0.3) {
+      s.round2DecoyTarget = randomInt(decoyRange[0], decoyRange[1]);
+    }
   }, []);
 
   const startRound = useCallback(
@@ -334,15 +457,31 @@ function App() {
       s.npcCooldownUntil = 0;
       s.tsunamiPendingUntil = 0;
       s.tsunamiUntil = 0;
+      s.hazardLockUntil = 0;
+      s.round2NextModifierAt = 0;
+      s.round2DecoyTarget = 0;
+      s.round2FastNumbers = [];
+      s.round2FastSpeedByNumber = {};
       s.bubbles = spawnBubbles(idx);
+      if (idx === 1) {
+        const stabilizeUntil = s.roundStartMs + ROUND2_STABILIZE_MS;
+        s.hazardLockUntil = stabilizeUntil;
+        s.round2DecoyTarget = pickRound2DecoyTarget();
+        assignRound2FastBubbles();
+        s.round2NextModifierAt = stabilizeUntil + random(300, 900);
+        setHint("Round 2 시작! 잠깐 흐름을 파악해보자.");
+      }
 
       setHint("");
       hideOverlay();
       setPhase("playing");
-      npcSay("left", `${idx + 1}라운드 시작! ${pickOne(npcLines.roundStart)}`);
+      npcSay(
+        idx === 1 ? "right" : "left",
+        idx === 1 ? pickOne(npcLines.round2Entry) : `${idx + 1}라운드 시작! ${pickOne(npcLines.roundStart)}`
+      );
       syncHud();
     },
-    [hideOverlay, npcSay, spawnBubbles, syncHud]
+    [applyRound2Modifiers, assignRound2FastBubbles, hideOverlay, npcSay, pickRound2DecoyTarget, spawnBubbles, syncHud]
   );
 
   const startGame = useCallback(() => {
@@ -395,7 +534,7 @@ function App() {
       setResultScore(s.score);
       showOverlay(
         success ? "게임 성공" : "게임 오버",
-        success ? "완벽한 플레이였어. 바로 한 판 더 갈까?" : `${reason || "시간 종료"} 다시 도전해보자!`,
+        success ? "완벽한 플레이였어. 바로 한 판 더 갈까?" : `${reason || "시간 종료"} 보너스 없이 현재 점수로 종료됐어.`,
         "다시 하기",
         "result"
       );
@@ -436,6 +575,27 @@ function App() {
   const separateOverlapping = useCallback(() => {
     const s = stateRef.current;
     const minDist = 62;
+    const config = rounds[Math.max(0, s.roundIdx)] ?? rounds[0];
+    const clampVelocity = (bubble: Bubble) => {
+      const speed = Math.hypot(bubble.vx, bubble.vy);
+      if (speed <= 0.0001) return;
+
+      const maxSpeed = bubble.isDecoy ? config.speed * 1.15 : bubble.speedMultiplier > 1 ? config.speed * 0.95 : config.speed * 1.35;
+      const minSpeed = bubble.isDecoy ? config.speed * 0.3 : bubble.speedMultiplier > 1 ? config.speed * 0.45 : config.speed * 0.35;
+
+      if (speed > maxSpeed) {
+        const ratio = maxSpeed / speed;
+        bubble.vx *= ratio;
+        bubble.vy *= ratio;
+        return;
+      }
+      if (speed < minSpeed) {
+        const ratio = minSpeed / speed;
+        bubble.vx *= ratio;
+        bubble.vy *= ratio;
+      }
+    };
+
     for (let iteration = 0; iteration < 2; iteration += 1) {
       for (let i = 0; i < s.bubbles.length; i += 1) {
         const a = s.bubbles[i];
@@ -459,10 +619,13 @@ function App() {
 
           [a.vx, b.vx] = [b.vx, a.vx];
           [a.vy, b.vy] = [b.vy, a.vy];
+          clampVelocity(a);
+          clampVelocity(b);
         }
 
         a.x = Math.max(18 + a.r, Math.min(CANVAS_W - 18 - a.r, a.x));
         a.y = Math.max(20 + a.r, Math.min(CANVAS_H - 36 - a.r, a.y));
+        clampVelocity(a);
       }
     }
   }, []);
@@ -493,12 +656,12 @@ function App() {
       }
       if (!hit) return;
 
-      if (hit.number !== s.nextNumber) {
+      if (hit.number !== s.nextNumber || hit.isDecoy) {
         s.correctStreak = 0;
         s.penaltyUntil = now + rounds[s.roundIdx].penaltyMs;
         s.shakeUntil = now + 320;
-        setHint(`실수야! ${Math.ceil((s.penaltyUntil - now) / 1000)}초 동안 클릭 불가`);
-        npcSay("left", pickOne(npcLines.bad));
+        setHint(hit.isDecoy ? "가짜 방울이야! 잠깐 클릭 불가" : `실수야! ${Math.ceil((s.penaltyUntil - now) / 1000)}초 동안 클릭 불가`);
+        npcSay("left", hit.isDecoy ? pickOne(npcLines.decoyHit) : pickOne(npcLines.bad));
         return;
       }
 
@@ -523,6 +686,9 @@ function App() {
         ttl: 680
       });
       setHint("");
+      if (s.roundIdx === 1 && hit.speedMultiplier >= 1.5) {
+        npcSayMaybe("right", pickOne(npcLines.fastCatch), 1200);
+      }
 
       if (s.correctStreak >= 2) {
         s.floatingId += 1;
@@ -578,18 +744,25 @@ function App() {
         b.x = Math.max(40, Math.min(CANVAS_W - 40, b.x + random(-230, 230)));
         b.y = Math.max(40, Math.min(CANVAS_H - 70, b.y + random(-170, 170)));
         const angle = random(0, Math.PI * 2);
-        const burst = random(config.speed * 2.0, config.speed * 3.4);
+        const burst =
+          !b.isDecoy && b.speedMultiplier > 1
+            ? random(config.speed * 0.5, config.speed)
+            : random(config.speed * 2.0, config.speed * 3.4);
         b.vx = Math.cos(angle) * burst;
         b.vy = Math.sin(angle) * burst;
       }
       s.shakeUntil = now + 700;
       s.tsunamiUntil = now + TSUNAMI_DURATION_MS;
+      s.hazardLockUntil = now + ROUND2_EVENT_LOCK_AFTER_TSUNAMI_MS;
+      s.round2NextModifierAt = Math.max(s.round2NextModifierAt, s.hazardLockUntil + 300);
       setHint("해일 발생! 방울이 크게 섞였어!");
       npcSay("left", pickOne(npcLines.tsunamiAfter));
     };
 
     const update = (dt: number, now: number) => {
       const s = stateRef.current;
+      s.floatingScores = s.floatingScores.filter((popup) => now - popup.createdAt < popup.ttl);
+      s.comboPopups = s.comboPopups.filter((popup) => now - popup.createdAt < popup.ttl);
       if (!s.running) return;
 
       s.remainMs -= dt;
@@ -601,8 +774,8 @@ function App() {
 
       const config = rounds[s.roundIdx];
       const shouldStartTsunami =
-        s.roundIdx >= 1 &&
         s.tsunamiPendingUntil === 0 &&
+        now >= s.hazardLockUntil &&
         config.shuffleEverySec > 0 &&
         now - s.roundStartMs - s.lastShuffleAt >= config.shuffleEverySec * 1000;
 
@@ -619,6 +792,11 @@ function App() {
         applyChaoticShuffle(s, config, now);
       }
 
+      if (s.roundIdx === 1 && now >= s.round2NextModifierAt && now >= s.hazardLockUntil) {
+        applyRound2Modifiers(now);
+        npcSayMaybe("right", pickOne(npcLines.round2Pressure), 1800);
+      }
+
       for (const b of s.bubbles) {
         if (b.isPopped) continue;
 
@@ -627,13 +805,9 @@ function App() {
         const tsunamiFactor = tsunamiActive ? (s.tsunamiUntil - now) / TSUNAMI_DURATION_MS : 0;
         const sideWave = tsunamiActive ? Math.sin(now * 0.022 + b.y * 0.045) * 24 * tsunamiFactor : 0;
 
-        b.x += b.vx * dt * 0.001 + sideWave * dt * 0.015;
-        b.y += b.vy * dt * 0.001 + Math.sin(t) * config.wobble;
-
-        if (tsunamiActive) {
-          b.vx *= 0.987;
-          b.vy *= 0.987;
-        }
+        const effectiveSpeed = b.speedMultiplier;
+        b.x += b.vx * effectiveSpeed * dt * 0.001 + sideWave * dt * 0.015;
+        b.y += b.vy * effectiveSpeed * dt * 0.001 + Math.sin(t) * config.wobble;
 
         if (b.x - b.r < 18) {
           b.x = 18 + b.r;
@@ -654,8 +828,6 @@ function App() {
       }
 
       separateOverlapping();
-      s.floatingScores = s.floatingScores.filter((popup) => now - popup.createdAt < popup.ttl);
-      s.comboPopups = s.comboPopups.filter((popup) => now - popup.createdAt < popup.ttl);
       if (s.remainMs <= 10000 && s.remainMs > 0) npcSayMaybe("left", pickOne(npcLines.tension), 4200);
 
       s.bgScroll += dt * 0.006;
@@ -711,18 +883,60 @@ function App() {
         const drawX = b.x + waveDx;
         const drawY = b.y + waveDy;
         const drawR = b.r;
+        const isFast = !b.isDecoy && b.speedMultiplier >= 1.5;
+
+        if (isFast) {
+          const speedNorm = Math.min(1, (b.speedMultiplier - 1.8) / 0.55);
+          const trailX = drawX - b.vx * 0.55;
+          const trailY = drawY - b.vy * 0.55;
+          const trailX2 = drawX - b.vx * 0.92;
+          const trailY2 = drawY - b.vy * 0.92;
+          ctx.save();
+          ctx.globalAlpha = 0.16 + speedNorm * 0.14;
+          const trailGrad = ctx.createRadialGradient(trailX, trailY, 2, trailX, trailY, drawR * 1.08);
+          trailGrad.addColorStop(0, "rgba(255, 215, 130, 0.72)");
+          trailGrad.addColorStop(1, "rgba(255, 215, 130, 0)");
+          ctx.fillStyle = trailGrad;
+          ctx.beginPath();
+          ctx.arc(trailX, trailY, drawR * 1.02, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.globalAlpha = 0.09 + speedNorm * 0.08;
+          const trailGrad2 = ctx.createRadialGradient(trailX2, trailY2, 1, trailX2, trailY2, drawR * 0.95);
+          trailGrad2.addColorStop(0, "rgba(255, 196, 104, 0.64)");
+          trailGrad2.addColorStop(1, "rgba(255, 196, 104, 0)");
+          ctx.fillStyle = trailGrad2;
+          ctx.beginPath();
+          ctx.arc(trailX2, trailY2, drawR * 0.9, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
 
         if (assets.bubble.complete && assets.bubble.naturalWidth > 0) {
+          ctx.save();
+          if (b.isDecoy) ctx.globalAlpha = 0.9;
           ctx.drawImage(assets.bubble, drawX - drawR, drawY - drawR, drawR * 2, drawR * 2);
+          if (b.isDecoy) {
+            ctx.fillStyle = "rgba(36, 61, 82, 0.2)";
+            ctx.beginPath();
+            ctx.arc(drawX, drawY, drawR - 2, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (isFast) {
+            ctx.fillStyle = "rgba(255, 185, 84, 0.2)";
+            ctx.beginPath();
+            ctx.arc(drawX, drawY, drawR - 1, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
         } else {
-          ctx.fillStyle = "rgba(158, 232, 255, 0.8)";
+          ctx.fillStyle = b.isDecoy ? "rgba(127, 168, 195, 0.74)" : isFast ? "rgba(255, 202, 125, 0.84)" : "rgba(158, 232, 255, 0.8)";
           ctx.beginPath();
           ctx.arc(drawX, drawY, drawR, 0, Math.PI * 2);
           ctx.fill();
         }
 
-        ctx.strokeStyle = "rgba(203, 245, 255, 0.78)";
-        ctx.lineWidth = 2.2;
+        ctx.strokeStyle = b.isDecoy ? "rgba(178, 210, 228, 0.54)" : isFast ? "rgba(255, 224, 150, 0.96)" : "rgba(203, 245, 255, 0.78)";
+        ctx.lineWidth = b.isDecoy ? 2 : isFast ? 2.7 : 2.2;
         ctx.beginPath();
         ctx.arc(drawX, drawY, drawR - 1, 0, Math.PI * 2);
         ctx.stroke();
@@ -733,13 +947,14 @@ function App() {
         ctx.strokeStyle = "rgba(2, 20, 36, 0.98)";
         ctx.lineWidth = 5;
         ctx.strokeText(String(b.number), drawX, drawY + 0.5);
-        ctx.fillStyle = "#f7fcff";
+        ctx.fillStyle = b.isDecoy ? "#dce9f5" : isFast ? "#fff4d2" : "#f7fcff";
         ctx.fillText(String(b.number), drawX, drawY + 0.5);
       }
 
       for (const popup of s.floatingScores) {
         const age = now - popup.createdAt;
-        const progress = age / popup.ttl;
+        if (age >= popup.ttl) continue;
+        const progress = Math.max(0, Math.min(1, age / popup.ttl));
         const y = popup.y - progress * 48;
         const scale = 0.86 + Math.min(1, progress * 2.2) * 0.3;
         ctx.save();
@@ -759,7 +974,8 @@ function App() {
 
       for (const popup of s.comboPopups) {
         const age = now - popup.createdAt;
-        const progress = age / popup.ttl;
+        if (age >= popup.ttl) continue;
+        const progress = Math.max(0, Math.min(1, age / popup.ttl));
         const y = popup.y - progress * 24;
         const scale = 0.84 + (1 - Math.abs(progress - 0.35) / 0.35) * 0.25;
         ctx.save();
@@ -829,7 +1045,7 @@ function App() {
       clearTutorialTimers();
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
     };
-  }, [assets, clearTutorialTimers, endGame, handleCanvasClick, npcSay, npcSayMaybe, separateOverlapping, syncHud]);
+  }, [applyRound2Modifiers, assets, clearTutorialTimers, endGame, handleCanvasClick, npcSay, npcSayMaybe, separateOverlapping, syncHud]);
 
   const onMainButtonClick = useCallback(() => {
     if (isTutorialPlaying) return;
@@ -988,7 +1204,7 @@ function App() {
         name="산호 요정"
         line={npc.side === "left" ? npc.line : getIdleNpcLine("left")}
         imgSrc="/img/npc/npc1.gif"
-        floatingClassName="pointer-events-none fixed bottom-2 left-5 z-30 hidden w-[290px] xl:flex 2xl:left-8"
+        floatingClassName="pointer-events-none fixed bottom-2 left-2 z-30 hidden w-[250px] xl:flex 2xl:left-4"
       />
 
       <NpcPanel
@@ -997,7 +1213,7 @@ function App() {
         name="해마 선생"
         line={npc.side === "right" ? npc.line : getIdleNpcLine("right")}
         imgSrc="/img/npc/npc2.gif"
-        floatingClassName="pointer-events-none fixed bottom-2 right-5 z-30 hidden w-[290px] xl:flex 2xl:right-8"
+        floatingClassName="pointer-events-none fixed bottom-2 right-2 z-30 hidden w-[250px] xl:flex 2xl:right-4"
       />
     </>
   );
@@ -1017,7 +1233,7 @@ function NpcPanel({ side, active, name, line, imgSrc, floatingClassName }: NpcPa
   return (
     <aside className={`flex flex-col gap-2 ${side === "left" ? "items-start" : "items-end"} ${floatingClassName ?? ""}`}>
       <div
-        className={`${isImportant ? "w-[250px]" : "w-[220px]"} rounded-2xl border border-cyan-100/45 bg-[#07233b]/72 p-3 backdrop-blur-[2px] transition-all duration-300 ${
+        className={`${isImportant ? "w-[230px]" : "w-[210px]"} rounded-2xl border border-cyan-100/45 bg-[#07233b]/72 p-3 backdrop-blur-[2px] transition-all duration-300 ${
           active
             ? "scale-[1.03] shadow-[0_0_26px_rgba(72,213,255,0.34)]"
             : "scale-100 shadow-[0_0_12px_rgba(72,213,255,0.16)]"
@@ -1030,8 +1246,8 @@ function NpcPanel({ side, active, name, line, imgSrc, floatingClassName }: NpcPa
         <img
           src={imgSrc}
           alt={`${name} NPC`}
-          className={`h-[250px] w-auto object-contain drop-shadow-[0_20px_35px_rgba(0,0,0,0.45)] transition-all duration-300 ${
-            active ? "scale-[1.48] opacity-100 translate-y-0" : "scale-[1.4] opacity-86 translate-y-1"
+          className={`h-[264px] w-auto object-contain drop-shadow-[0_20px_35px_rgba(0,0,0,0.45)] transition-all duration-300 ${
+            active ? "scale-[1.4] opacity-100 translate-y-0" : "scale-[1.34] opacity-86 translate-y-1"
           } ${side === "left" ? "origin-bottom-left" : "origin-bottom-right"}`}
         />
       </div>
