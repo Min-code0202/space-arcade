@@ -58,16 +58,67 @@ function formatPointLabel(score: number) {
 }
 
 type FloatingScoreTone = "good" | "bad";
+type ComboTone = "yellow" | "orange" | "pink" | "mint";
 
 type FloatingScore = {
   id: number;
   value: number;
   combo: number;
+  comboTone: ComboTone;
   x: number;
   y: number;
   tone: FloatingScoreTone;
   stage: "enter" | "active" | "exit";
 };
+
+const COMBO_TONES: ComboTone[] = ["yellow", "orange", "pink", "mint"];
+
+const COMBO_TONE_STYLES: Record<
+  ComboTone,
+  {
+    labelClass: string;
+    labelShadow: string;
+    valueClass: string;
+    valueShadow: string;
+  }
+> = {
+  yellow: {
+    labelClass: "text-[#fff1a8]",
+    labelShadow:
+      "-1px 0 0 rgba(122, 87, 20, 0.92), 0 1px 0 rgba(122, 87, 20, 0.92), 0 5px 10px rgba(59, 40, 8, 0.26)",
+    valueClass: "text-[#ffe16b]",
+    valueShadow:
+      "-2px 0 0 rgba(135, 96, 17, 0.92), 0 2px 0 rgba(135, 96, 17, 0.92), 0 8px 16px rgba(64, 44, 8, 0.28)",
+  },
+  orange: {
+    labelClass: "text-[#ffd3a1]",
+    labelShadow:
+      "-1px 0 0 rgba(135, 67, 21, 0.92), 0 1px 0 rgba(135, 67, 21, 0.92), 0 5px 10px rgba(63, 28, 10, 0.26)",
+    valueClass: "text-[#ffae68]",
+    valueShadow:
+      "-2px 0 0 rgba(148, 73, 20, 0.92), 0 2px 0 rgba(148, 73, 20, 0.92), 0 8px 16px rgba(68, 30, 9, 0.28)",
+  },
+  pink: {
+    labelClass: "text-[#ffd0e5]",
+    labelShadow:
+      "-1px 0 0 rgba(124, 42, 86, 0.92), 0 1px 0 rgba(124, 42, 86, 0.92), 0 5px 10px rgba(58, 16, 39, 0.26)",
+    valueClass: "text-[#ff9ac8]",
+    valueShadow:
+      "-2px 0 0 rgba(138, 38, 95, 0.92), 0 2px 0 rgba(138, 38, 95, 0.92), 0 8px 16px rgba(63, 16, 42, 0.28)",
+  },
+  mint: {
+    labelClass: "text-[#c7ffe8]",
+    labelShadow:
+      "-1px 0 0 rgba(22, 84, 59, 0.92), 0 1px 0 rgba(22, 84, 59, 0.92), 0 5px 10px rgba(10, 38, 27, 0.26)",
+    valueClass: "text-[#8ff6cb]",
+    valueShadow:
+      "-2px 0 0 rgba(24, 93, 63, 0.92), 0 2px 0 rgba(24, 93, 63, 0.92), 0 8px 16px rgba(12, 44, 31, 0.28)",
+  },
+};
+
+function pickRandomComboTone() {
+  return COMBO_TONES[Math.floor(Math.random() * COMBO_TONES.length)];
+}
 
 function buildPreviewRanking(currentScore: number) {
   return [...RANKING_PREVIEW, { id: "me", name: "Me", score: currentScore }]
@@ -185,6 +236,7 @@ export function CarrotDefenseGame({
     const rect = playArea.getBoundingClientRect();
     const id = floatingScoreIdRef.current++;
     const tone: FloatingScoreTone = type === "rabbit" ? "good" : "bad";
+    const comboTone = pickRandomComboTone();
 
     setFloatingScores((current) => [
       ...current,
@@ -192,6 +244,7 @@ export function CarrotDefenseGame({
         id,
         value: scoreDelta,
         combo,
+        comboTone,
         x: point.x - rect.left,
         y: point.y - rect.top,
         tone,
@@ -463,6 +516,7 @@ export function CarrotDefenseGame({
 
                   <div className="pointer-events-none absolute inset-0 z-[6]">
                     {floatingScores.map((item) => {
+                      const comboToneStyle = COMBO_TONE_STYLES[item.comboTone];
                       const scoreStageClass =
                         item.stage === "enter"
                           ? "translate-y-1 scale-75 opacity-0"
@@ -519,19 +573,23 @@ export function CarrotDefenseGame({
                               }}
                             >
                               <div
-                                className="text-[0.72rem] uppercase tracking-[0.24em] text-[#c7ffe8]"
+                                className={[
+                                  "text-[0.72rem] uppercase tracking-[0.24em]",
+                                  comboToneStyle.labelClass,
+                                ].join(" ")}
                                 style={{
-                                  textShadow:
-                                    "-1px 0 0 rgba(22, 84, 59, 0.92), 0 1px 0 rgba(22, 84, 59, 0.92), 0 5px 10px rgba(10, 38, 27, 0.26)",
+                                  textShadow: comboToneStyle.labelShadow,
                                 }}
                               >
                                 Combo
                               </div>
                               <div
-                                className="mt-0.5 text-[1.5rem] leading-none text-[#8ff6cb]"
+                                className={[
+                                  "mt-0.5 text-[1.8rem] leading-none",
+                                  comboToneStyle.valueClass,
+                                ].join(" ")}
                                 style={{
-                                  textShadow:
-                                    "-2px 0 0 rgba(24, 93, 63, 0.92), 0 2px 0 rgba(24, 93, 63, 0.92), 0 8px 16px rgba(12, 44, 31, 0.28)",
+                                  textShadow: comboToneStyle.valueShadow,
                                 }}
                               >
                                 x{item.combo}
