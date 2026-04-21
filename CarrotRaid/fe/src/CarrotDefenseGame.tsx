@@ -9,6 +9,7 @@ import { GAME_ASSETS } from "./config/gameAssets";
 import { GAME_TITLE, SCORE_RULES } from "./config/gameConfig";
 import { useCarrotDefenseGame } from "./hooks/useCarrotDefenseGame";
 import { useHammerCursor } from "./hooks/useHammerCursor";
+import { resolvePhase1EntitySize } from "./utils/phase1Layout";
 import type {
   CarrotDefenseGameProps,
   CharacterType,
@@ -107,8 +108,20 @@ export function CarrotDefenseGame({
   const floatingScoreTimersRef = useRef<number[]>([]);
   const floatingScoreFramesRef = useRef<number[]>([]);
   const hammerCursor = useHammerCursor(playAreaRef);
+  const isCompactPlayfield = playAreaSize.width <= 860;
+  const playfieldPadding = isCompactPlayfield
+    ? { horizontal: 14, top: 18, bottom: 18 }
+    : { horizontal: 24, top: 24, bottom: 24 };
+  const playfieldSize = {
+    width: Math.max(0, playAreaSize.width - playfieldPadding.horizontal * 2),
+    height: Math.max(
+      0,
+      playAreaSize.height - playfieldPadding.top - playfieldPadding.bottom,
+    ),
+  };
+  const phase1EntitySize = resolvePhase1EntitySize(playfieldSize);
   const game = useCarrotDefenseGame({
-    playAreaSize,
+    playAreaSize: playfieldSize,
     onFinish,
   });
   const ranking = buildPreviewRanking(game.score);
@@ -429,6 +442,7 @@ export function CarrotDefenseGame({
                       <Phase1HoleGrid
                         slots={game.phase1Slots}
                         onEntityHit={handlePhase1Hit}
+                        entitySize={phase1EntitySize}
                       />
                     ) : null}
 
@@ -507,7 +521,7 @@ export function CarrotDefenseGame({
                                 Combo
                               </div>
                               <div
-                                className="mt-0.5 text-[1.38rem] leading-none text-[#8ff6cb]"
+                                className="mt-0.5 text-[1.5rem] leading-none text-[#8ff6cb]"
                                 style={{
                                   textShadow:
                                     "-2px 0 0 rgba(24, 93, 63, 0.92), 0 2px 0 rgba(24, 93, 63, 0.92), 0 8px 16px rgba(12, 44, 31, 0.28)",

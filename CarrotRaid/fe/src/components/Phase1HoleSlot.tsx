@@ -1,5 +1,14 @@
 import { GAME_ASSETS } from "../config/gameAssets";
 import { ENTITY_ANIMATION_MS } from "../config/gameConfig";
+import {
+  getPhase1ButtonBottom,
+  getPhase1ButtonHeight,
+  getPhase1ButtonWidth,
+  getPhase1ClipInsetBottom,
+  getPhase1HoleSize,
+  getPhase1SlotMinHeight,
+  getPhase1SpriteOffset,
+} from "../utils/phase1Layout";
 import type { CharacterType, Phase1SlotEntity, Point } from "../types/game";
 import { CharacterSprite } from "./CharacterSprite";
 
@@ -16,19 +25,6 @@ const BUTTON_STATE_DURATIONS = {
   hit: `${ENTITY_ANIMATION_MS.hit}ms`,
   despawning: "90ms",
 } as const;
-
-const CLIP_STATE_CLASSES = {
-  spawning:
-    "[clip-path:inset(0_0_42px_0)] max-[860px]:[clip-path:inset(0_0_32px_0)]",
-  visible:
-    "[clip-path:inset(0_0_40px_0)] max-[860px]:[clip-path:inset(0_0_30px_0)]",
-  hit: "[clip-path:inset(0_0_40px_0)] max-[860px]:[clip-path:inset(0_0_30px_0)]",
-  despawning:
-    "[clip-path:inset(0_0_40px_0)] max-[860px]:[clip-path:inset(0_0_30px_0)]",
-} as const;
-
-const FOX_HIT_CLIP_CLASS =
-  "[clip-path:inset(0_0_44px_0)] max-[860px]:[clip-path:inset(0_0_34px_0)]";
 
 function getButtonTransitionStyle(state: Phase1SlotEntity["state"]) {
   if (state === "hit") {
@@ -56,17 +52,26 @@ function getClipTransitionStyle(state: Phase1SlotEntity["state"]) {
 export function Phase1HoleSlot({
   entity,
   onHit,
+  entitySize,
 }: {
   entity: Phase1SlotEntity | null;
   onHit: (entityId: string, point: Point, type: CharacterType) => void;
+  entitySize: number;
 }) {
+  const holeSize = getPhase1HoleSize(entitySize);
+  const buttonWidth = getPhase1ButtonWidth(entitySize);
+  const buttonHeight = getPhase1ButtonHeight(entitySize);
+  const buttonBottom = getPhase1ButtonBottom(entitySize);
+  const spriteOffset = getPhase1SpriteOffset(entitySize);
+  const slotMinHeight = getPhase1SlotMinHeight(entitySize);
+
   return (
-    <div className="relative min-h-[128px] max-[860px]:min-h-[100px]">
+    <div className="relative" style={{ minHeight: slotMinHeight }}>
       {entity ? (
         <button
           type="button"
           className={[
-            "absolute bottom-5 left-1/2 z-[2] h-32 w-[142px] -translate-x-1/2 overflow-visible border-0 bg-transparent p-0 transition-[transform,opacity] ease-out disabled:pointer-events-none max-[860px]:h-24 max-[860px]:w-[108px]",
+            "absolute left-1/2 z-[2] -translate-x-1/2 overflow-visible border-0 bg-transparent p-0 transition-[transform,opacity] ease-out disabled:pointer-events-none",
             BUTTON_STATE_CLASSES[entity.state],
           ].join(" ")}
           onClick={(event) => {
@@ -82,33 +87,48 @@ export function Phase1HoleSlot({
           }}
           disabled={entity.clicked}
           aria-label={entity.type === "rabbit" ? "Hit rabbit" : "Hit fox"}
-          style={getButtonTransitionStyle(entity.state)}
+          style={{
+            ...getButtonTransitionStyle(entity.state),
+            bottom: buttonBottom,
+            width: buttonWidth,
+            height: buttonHeight,
+          }}
         >
           <span
-            className={[
-              "pointer-events-none absolute left-1/2 top-[-10px] h-[132px] w-[132px] -translate-x-1/2 overflow-hidden transition-[clip-path] ease-out max-[860px]:top-[-6px] max-[860px]:h-[108px] max-[860px]:w-[108px]",
-              CLIP_STATE_CLASSES[entity.state],
-              entity.state === "hit" && entity.type === "fox"
-                ? FOX_HIT_CLIP_CLASS
-                : "",
-            ].join(" ")}
-            style={getClipTransitionStyle(entity.state)}
+            className="pointer-events-none absolute left-1/2 -translate-x-1/2 overflow-hidden transition-[clip-path] ease-out"
+            style={{
+              ...getClipTransitionStyle(entity.state),
+              top: -spriteOffset,
+              width: entitySize,
+              height: entitySize,
+              clipPath: `inset(0 0 ${getPhase1ClipInsetBottom(
+                entitySize,
+                entity.state,
+                entity.type,
+              )}px 0)`,
+            }}
           >
-            <CharacterSprite type={entity.type} state={entity.state} size={132} />
+            <CharacterSprite
+              type={entity.type}
+              state={entity.state}
+              size={entitySize}
+            />
           </span>
         </button>
       ) : null}
       <img
-        className="pointer-events-none absolute bottom-0 left-1/2 z-[1] w-[min(100%,178px)] -translate-x-1/2 select-none"
+        className="pointer-events-none absolute bottom-0 left-1/2 z-[1] -translate-x-1/2 select-none"
         src={GAME_ASSETS.hole}
         alt=""
         draggable={false}
+        style={{ width: holeSize }}
       />
       <img
-        className="pointer-events-none absolute bottom-0 left-1/2 z-[3] w-[min(100%,178px)] -translate-x-1/2 select-none"
+        className="pointer-events-none absolute bottom-0 left-1/2 z-[3] -translate-x-1/2 select-none"
         src={GAME_ASSETS.holeFront}
         alt=""
         draggable={false}
+        style={{ width: holeSize }}
       />
     </div>
   );

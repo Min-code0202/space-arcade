@@ -1,5 +1,6 @@
 import type { CharacterType, Phase2Config, Phase2Entity, Size } from '../types/game';
 import { isPositionSeparated } from './collision';
+import { getPhase2HoleSize, resolvePhase2EntitySize } from './phase2Layout';
 import { generateRandomPosition, randomInt } from './randomPosition';
 
 function pickCharacterType(rabbitProbability: number): CharacterType {
@@ -28,16 +29,18 @@ export function createPhase2Entity({
 }): Phase2Entity | null {
   const occupiedPoints = activeEntities.map((entity) => entity.position);
   const spawnPadding = resolveSpawnPadding(config, area);
+  const entitySize = resolvePhase2EntitySize(area);
+  const holeSize = getPhase2HoleSize(entitySize);
   const requiredDistance = Math.max(
     config.minDistance,
-    config.entitySize + 12,
+    holeSize + 12,
   );
 
   for (let attempt = 0; attempt < config.maxSpawnAttempts; attempt += 1) {
     const position = generateRandomPosition({
       area,
       padding: spawnPadding,
-      entitySize: config.entitySize,
+      entitySize: holeSize,
     });
 
     if (!position) {
@@ -52,7 +55,7 @@ export function createPhase2Entity({
       id: `phase2-${now}-${attempt}-${Math.random().toString(36).slice(2, 8)}`,
       kind: 'phase2',
       position,
-      size: config.entitySize,
+      size: entitySize,
       type: pickCharacterType(config.rabbitProbability),
       state: 'spawning',
       createdAt: now,
