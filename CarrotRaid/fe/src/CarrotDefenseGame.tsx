@@ -311,12 +311,21 @@ export function CarrotDefenseGame({
       <section className="mx-auto grid w-full max-w-330 gap-4">
         <div
           className="relative flex aspect-video flex-col gap-4 overflow-hidden rounded-4xl border border-white/25 p-4 shadow-[0_20px_46px_rgba(56,28,8,0.14)] md:p-5 max-[860px]:min-h-screen max-[860px]:aspect-auto"
-          style={{
-            backgroundImage: `linear-gradient(rgba(66, 39, 16, 0.14), rgba(66, 39, 16, 0.08)), url(${GAME_ASSETS.background})`,
-            backgroundPosition: "center",
-            backgroundSize: "cover",
-          }}
         >
+          <picture className="pointer-events-none absolute inset-0 z-0">
+            <source
+              srcSet={GAME_ASSETS.backgroundWebp}
+              type="image/webp"
+            />
+            <img
+              src={GAME_ASSETS.background}
+              alt=""
+              className="h-full w-full object-cover"
+              draggable={false}
+            />
+          </picture>
+          <div className="pointer-events-none absolute inset-0 z-0 bg-[linear-gradient(rgba(66,39,16,0.14),rgba(66,39,16,0.08))]" />
+
           <div className="relative z-20 flex items-start justify-between gap-6 px-6 py-5 max-[1100px]:flex-col">
             <div className="min-w-0">
               <div className="relative inline-flex max-w-full items-center gap-3">
