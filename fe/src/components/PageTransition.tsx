@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react'
+import { flushSync } from 'react-dom'
 import { motion, useAnimation } from 'framer-motion'
 import { useNavigate } from 'react-router-dom'
 
@@ -21,7 +22,8 @@ export function WipeTransitionProvider({ children }: { children: React.ReactNode
       clipPath: 'circle(0% at 50% 50%)',
       transition: { duration: 0.6, ease: 'easeInOut' },
     })
-    navigate(to)
+    flushSync(() => navigate(to))
+    controls.set({ clipPath: 'circle(0% at 50% 50%)' })
     await controls.start({
       clipPath: 'circle(150% at 50% 50%)',
       transition: { duration: 0.6, ease: 'easeInOut' },
@@ -30,15 +32,13 @@ export function WipeTransitionProvider({ children }: { children: React.ReactNode
 
   return (
     <WipeContext.Provider value={{ triggerWipe }}>
-      <div style={{ width: '100%', height: '100%', background: '#06000f' }}>
-        <motion.div
-          style={{ width: '100%', height: '100%' }}
-          initial={{ clipPath: 'circle(150% at 50% 50%)' }}
-          animate={controls}
-        >
-          {children}
-        </motion.div>
-      </div>
+      <motion.div
+        style={{ width: '100%', height: '100%' }}
+        initial={{ clipPath: 'circle(150% at 50% 50%)' }}
+        animate={controls}
+      >
+        {children}
+      </motion.div>
     </WipeContext.Provider>
   )
 }
