@@ -7,6 +7,10 @@ import {
   getPhase2HoleSize,
   getPhase2SpriteOffset,
 } from "../utils/phase2Layout";
+import {
+  getForgivingHitArea,
+  getImpactPointFromContainer,
+} from "../utils/hammerHitArea";
 import type { CharacterType, Phase2Entity, Point } from "../types/game";
 import { CharacterSprite } from "./CharacterSprite";
 
@@ -68,6 +72,12 @@ export function Phase2SpawnLayer({
         const buttonHeight = getPhase2ButtonHeight(entity.size);
         const buttonBottom = getPhase2ButtonBottom(entity.size);
         const spriteOffset = getPhase2SpriteOffset(entity.size);
+        const forgivingHitArea = getForgivingHitArea(
+          entity.size,
+          entity.size,
+          buttonHeight,
+          buttonBottom,
+        );
 
         return (
           <div
@@ -86,22 +96,36 @@ export function Phase2SpawnLayer({
             <button
               type="button"
               className={[
-                "absolute left-1/2 z-[2] -translate-x-1/2 overflow-visible border-0 bg-transparent p-0 transition-[transform,opacity] ease-out disabled:pointer-events-none",
+                "absolute left-1/2 z-[4] -translate-x-1/2 border-0 bg-transparent p-0 transition-[transform,opacity] ease-out disabled:pointer-events-none",
                 BUTTON_STATE_CLASSES[entity.state],
               ].join(" ")}
               onClick={(event) => {
-                const rect = event.currentTarget.getBoundingClientRect();
+                const container = event.currentTarget.parentElement;
+                if (!container) {
+                  return;
+                }
+
                 onEntityHit(
                   entity.id,
-                  {
-                    x: rect.left + rect.width / 2,
-                    y: rect.top + 10,
-                  },
+                  getImpactPointFromContainer(container, buttonHeight, buttonBottom),
                   entity.type,
                 );
               }}
               disabled={entity.clicked}
               aria-label={entity.type === "rabbit" ? "Hit rabbit" : "Hit fox"}
+              style={{
+                ...getButtonTransitionStyle(entity.state),
+                bottom: forgivingHitArea.bottom,
+                width: forgivingHitArea.width,
+                height: forgivingHitArea.height,
+              }}
+            />
+            <div
+              className={[
+                "pointer-events-none absolute left-1/2 z-[2] -translate-x-1/2 overflow-visible transition-[transform,opacity] ease-out",
+                BUTTON_STATE_CLASSES[entity.state],
+              ].join(" ")}
+              aria-hidden="true"
               style={{
                 ...getButtonTransitionStyle(entity.state),
                 bottom: buttonBottom,
@@ -128,7 +152,7 @@ export function Phase2SpawnLayer({
                   size={entity.size}
                 />
               </span>
-            </button>
+            </div>
             <img
               className="pointer-events-none relative z-[1] block select-none"
               src={GAME_ASSETS.hole}

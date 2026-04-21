@@ -9,6 +9,10 @@ import {
   getPhase1SlotMinHeight,
   getPhase1SpriteOffset,
 } from "../utils/phase1Layout";
+import {
+  getForgivingHitArea,
+  getImpactPointFromContainer,
+} from "../utils/hammerHitArea";
 import type { CharacterType, Phase1SlotEntity, Point } from "../types/game";
 import { CharacterSprite } from "./CharacterSprite";
 
@@ -64,57 +68,80 @@ export function Phase1HoleSlot({
   const buttonBottom = getPhase1ButtonBottom(entitySize);
   const spriteOffset = getPhase1SpriteOffset(entitySize);
   const slotMinHeight = getPhase1SlotMinHeight(entitySize);
+  const forgivingHitArea = getForgivingHitArea(
+    entitySize,
+    buttonWidth,
+    buttonHeight,
+    buttonBottom,
+  );
 
   return (
     <div className="relative" style={{ minHeight: slotMinHeight }}>
       {entity ? (
-        <button
-          type="button"
-          className={[
-            "absolute left-1/2 z-2 -translate-x-1/2 overflow-visible border-0 bg-transparent p-0 transition-[transform,opacity] ease-out disabled:pointer-events-none",
-            BUTTON_STATE_CLASSES[entity.state],
-          ].join(" ")}
-          onClick={(event) => {
-            const rect = event.currentTarget.getBoundingClientRect();
-            onHit(
-              entity.id,
-              {
-                x: rect.left + rect.width / 2,
-                y: rect.top + 10,
-              },
-              entity.type,
-            );
-          }}
-          disabled={entity.clicked}
-          aria-label={entity.type === "rabbit" ? "Hit rabbit" : "Hit fox"}
-          style={{
-            ...getButtonTransitionStyle(entity.state),
-            bottom: buttonBottom,
-            width: buttonWidth,
-            height: buttonHeight,
-          }}
-        >
-          <span
-            className="pointer-events-none absolute left-1/2 -translate-x-1/2 overflow-hidden transition-[clip-path] ease-out"
-            style={{
-              ...getClipTransitionStyle(entity.state),
-              top: -spriteOffset,
-              width: entitySize,
-              height: entitySize,
-              clipPath: `inset(0 0 ${getPhase1ClipInsetBottom(
-                entitySize,
-                entity.state,
+        <>
+          <button
+            type="button"
+            className={[
+              "absolute left-1/2 z-4 -translate-x-1/2 border-0 bg-transparent p-0 transition-[transform,opacity] ease-out disabled:pointer-events-none",
+              BUTTON_STATE_CLASSES[entity.state],
+            ].join(" ")}
+            onClick={(event) => {
+              const container = event.currentTarget.parentElement;
+              if (!container) {
+                return;
+              }
+
+              onHit(
+                entity.id,
+                getImpactPointFromContainer(container, buttonHeight, buttonBottom),
                 entity.type,
-              )}px 0)`,
+              );
+            }}
+            disabled={entity.clicked}
+            aria-label={entity.type === "rabbit" ? "Hit rabbit" : "Hit fox"}
+            style={{
+              ...getButtonTransitionStyle(entity.state),
+              bottom: forgivingHitArea.bottom,
+              width: forgivingHitArea.width,
+              height: forgivingHitArea.height,
+            }}
+          />
+
+          <div
+            className={[
+              "pointer-events-none absolute left-1/2 z-2 -translate-x-1/2 overflow-visible transition-[transform,opacity] ease-out",
+              BUTTON_STATE_CLASSES[entity.state],
+            ].join(" ")}
+            aria-hidden="true"
+            style={{
+              ...getButtonTransitionStyle(entity.state),
+              bottom: buttonBottom,
+              width: buttonWidth,
+              height: buttonHeight,
             }}
           >
-            <CharacterSprite
-              type={entity.type}
-              state={entity.state}
-              size={entitySize}
-            />
-          </span>
-        </button>
+            <span
+              className="pointer-events-none absolute left-1/2 -translate-x-1/2 overflow-hidden transition-[clip-path] ease-out"
+              style={{
+                ...getClipTransitionStyle(entity.state),
+                top: -spriteOffset,
+                width: entitySize,
+                height: entitySize,
+                clipPath: `inset(0 0 ${getPhase1ClipInsetBottom(
+                  entitySize,
+                  entity.state,
+                  entity.type,
+                )}px 0)`,
+              }}
+            >
+              <CharacterSprite
+                type={entity.type}
+                state={entity.state}
+                size={entitySize}
+              />
+            </span>
+          </div>
+        </>
       ) : null}
       <img
         className="pointer-events-none absolute bottom-0 left-1/2 z-1 -translate-x-1/2 select-none"
