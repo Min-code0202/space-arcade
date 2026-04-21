@@ -27,9 +27,11 @@ export default function SpaceBackground() {
           backgroundRepeat: 'no-repeat',
           backgroundSize: 'cover',
           backgroundPosition: 'center',
-          opacity: 1,
+          opacity: 0.5,
         }}
       />
+      {/* dark overlay for readability */}
+      <div className="absolute inset-0 bg-black/50" />
       <StarField />
       {PLANETS.map((p, i) => (
         <img
