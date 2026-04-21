@@ -18,7 +18,7 @@ const PLANETS = [
 
 export default function SpaceBackground() {
   return (
-    <div className="fixed inset-0 -z-10 overflow-hidden bg-[#0a0010]">
+    <div className="absolute inset-0 -z-10 overflow-hidden bg-[#0a0010]">
       {/* base layer: full screen nebula */}
       <div
         className="absolute inset-0 [image-rendering:pixelated]"
