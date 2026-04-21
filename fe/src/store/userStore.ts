@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
 
 interface UserState {
   nickname: string | null
@@ -7,9 +8,14 @@ interface UserState {
   clear: () => void
 }
 
-export const useUserStore = create<UserState>((set) => ({
-  nickname: null,
-  token: null,
-  setUser: (nickname, token) => set({ nickname, token }),
-  clear: () => set({ nickname: null, token: null }),
-}))
+export const useUserStore = create<UserState>()(
+  persist(
+    (set) => ({
+      nickname: null,
+      token: null,
+      setUser: (nickname, token) => set({ nickname, token }),
+      clear: () => set({ nickname: null, token: null }),
+    }),
+    { name: 'user' },
+  ),
+)

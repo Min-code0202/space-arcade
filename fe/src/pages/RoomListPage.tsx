@@ -33,6 +33,7 @@ export default function RoomListPage() {
   const token = useUserStore((s) => s.token)
   const nickname = useUserStore((s) => s.nickname)
   const setRoom = useRoomStore((s) => s.setRoom)
+  const setIsHost = useRoomStore((s) => s.setIsHost)
 
   const [rooms, setRooms] = useState<RoomSummary[]>([])
   const [loading, setLoading] = useState(true)
@@ -81,10 +82,11 @@ export default function RoomListPage() {
       const data = await res.json()
       const roomId: string = data.data?.roomId
       setRoom(roomId, createTitle.trim(), createGameCount)
+      setIsHost(true)
       navigate(`/rooms/${roomId}`)
     } catch {
       setCreateError('방 생성에 실패했습니다.')
-    } finally {
+    } finally { 
       setCreating(false)
     }
   }

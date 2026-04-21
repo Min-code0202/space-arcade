@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { motion } from 'framer-motion'
+import { useState, useEffect } from 'react'
+import { motion, AnimatePresence } from 'framer-motion'
 import SpaceBackground from '../components/SpaceBackground'
 import titleImg from '../assets/title-nobg.png'
 import { useUserStore } from '../store/userStore'
@@ -13,6 +13,12 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null)
   const wipeNavigate = useWipeNavigate()
   const setUser = useUserStore((s) => s.setUser)
+
+  useEffect(() => {
+    if (!error) return
+    const t = setTimeout(() => setError(null), 3000)
+    return () => clearTimeout(t)
+  }, [error])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -46,15 +52,38 @@ export default function LoginPage() {
     <div className="relative flex flex-col items-center justify-center min-h-screen">
       <SpaceBackground />
 
+      {/* 에러 토스트 알림 */}
+      <AnimatePresence>
+        {error && (
+          <motion.div
+            key="error-toast"
+            initial={{ opacity: 0, y: -20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -20 }}
+            transition={{ duration: 0.3 }}
+            className="fixed top-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 px-5 py-3 rounded-2xl bg-red-500/90 backdrop-blur-sm border border-red-400 shadow-lg text-white text-sm font-semibold"
+          >
+            <span>⚠️</span>
+            <span>{error}</span>
+            <button
+              onClick={() => setError(null)}
+              className="ml-2 text-white/70 hover:text-white transition text-base leading-none"
+            >
+              ✕
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       <motion.img
         src={titleImg}
         alt="우주오락실"
-        className="w-[630px] mb-12 drop-shadow-lg"
+        className="w-[630px] -mb-2 drop-shadow-lg"
         animate={{ y: [0, -12, 0] }}
         transition={{ duration: 3.5, repeat: Infinity, ease: 'easeInOut' }}
       />
 
-      <form onSubmit={handleSubmit} className="flex flex-col items-center gap-4 w-80 bg-black/40 backdrop-blur-sm px-8 py-8 rounded-2xl border border-white/10">
+      <form onSubmit={handleSubmit} className="flex flex-col items-center gap-4 w-80 bg-black/40 backdrop-blur-sm px-8 py-6 rounded-2xl border border-white/10">
         <input
           type="text"
           value={nickname}
@@ -63,7 +92,6 @@ export default function LoginPage() {
           maxLength={10}
           className="w-full px-4 py-3 rounded-xl bg-white/20 border border-white/50 text-white placeholder-white/70 text-center text-lg outline-none focus:border-purple-300 focus:bg-white/25 transition"
         />
-        {error && <p className="text-red-400 text-sm">{error}</p>}
         <button
           type="submit"
           disabled={loading || !nickname.trim()}
