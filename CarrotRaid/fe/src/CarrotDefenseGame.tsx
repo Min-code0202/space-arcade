@@ -244,7 +244,12 @@ export function CarrotDefenseGame({
   ) {
     const hitResult = game.hitPhase2Entity(entityId);
     if (hitResult) {
-      showFloatingScore(type, point, hitResult.nextCombo, hitResult.scoreDelta);
+      const displayScore =
+        type === "rabbit"
+          ? SCORE_RULES.phase2.rabbitBase
+          : SCORE_RULES.phase2.foxPenalty;
+
+      showFloatingScore(type, point, hitResult.nextCombo, displayScore);
     }
   }
 

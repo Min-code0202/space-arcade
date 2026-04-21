@@ -1,4 +1,5 @@
 import type { CharacterType, Phase2Config, Phase2Entity, Size } from '../types/game';
+import { getPlayfieldScale } from './playfieldScale';
 import { isPositionSeparated } from './collision';
 import { getPhase2HoleSize, resolvePhase2EntitySize } from './phase2Layout';
 import { generateRandomPosition, randomInt } from './randomPosition';
@@ -8,11 +9,13 @@ function pickCharacterType(rabbitProbability: number): CharacterType {
 }
 
 function resolveSpawnPadding(config: Phase2Config, area: Size) {
+  const scale = getPlayfieldScale(area);
+
   return {
-    top: Math.min(config.safePadding.top, Math.max(28, area.height * 0.05)),
-    right: Math.min(config.safePadding.right, Math.max(18, area.width * 0.035)),
-    bottom: Math.min(config.safePadding.bottom, Math.max(18, area.height * 0.05)),
-    left: Math.min(config.safePadding.left, Math.max(18, area.width * 0.035)),
+    top: Math.max(Math.round(config.safePadding.top * scale), Math.max(28, area.height * 0.05)),
+    right: Math.max(Math.round(config.safePadding.right * scale), Math.max(18, area.width * 0.035)),
+    bottom: Math.max(Math.round(config.safePadding.bottom * scale), Math.max(18, area.height * 0.05)),
+    left: Math.max(Math.round(config.safePadding.left * scale), Math.max(18, area.width * 0.035)),
   };
 }
 

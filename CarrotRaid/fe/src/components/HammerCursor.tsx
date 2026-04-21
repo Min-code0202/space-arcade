@@ -3,11 +3,11 @@ import type { Point } from "../types/game";
 
 function getSwingTransform(swingVariant: "a" | "b" | null) {
   if (swingVariant === "a") {
-    return "translate(-41%, -2%) rotate(34deg) scale(0.92)";
+    return "translate(-75%, -2%) rotate(-34deg) scale(0.92)";
   }
 
   if (swingVariant === "b") {
-    return "translate(-39%, 0%) rotate(30deg) scale(0.91)";
+    return "translate(-77%, 0%) rotate(-30deg) scale(0.91)";
   }
 
   return "translate(-58%, -34%) rotate(-18deg) scale(1)";

@@ -3,6 +3,7 @@ import type { MutableRefObject } from "react";
 
 import { SOUND_ASSET_PATHS } from "../config/gameAssets";
 import {
+  COMBO_RESET_MS,
   ENTITY_ANIMATION_MS,
   HUD_PHASE_LABELS,
   PHASE1_CONFIG,
@@ -70,6 +71,7 @@ export function useCarrotDefenseGame({
   const phaseTimeoutRef = useRef<number | null>(null);
   const countdownIntervalRef = useRef<number | null>(null);
   const spawnLoopTimeoutRef = useRef<number | null>(null);
+  const comboResetTimeoutRef = useRef<number | null>(null);
   const entityTimersRef = useRef<Map<string, number[]>>(new Map());
   const soundPlayerRef = useRef(createSoundPlayer(SOUND_ASSET_PATHS));
   const didFinishRef = useRef(false);
@@ -120,9 +122,24 @@ export function useCarrotDefenseGame({
     }
   }
 
+  function scheduleComboReset(nextCombo: number) {
+    clearTimer(comboResetTimeoutRef);
+
+    if (nextCombo <= 0) {
+      return;
+    }
+
+    comboResetTimeoutRef.current = window.setTimeout(() => {
+      setCombo(0);
+      comboResetTimeoutRef.current = null;
+    }, COMBO_RESET_MS);
+  }
+
   function resetField() {
     setPhase1Slots(createEmptyPhase1Slots());
     setPhase2Entities([]);
+    clearTimer(comboResetTimeoutRef);
+    setCombo(0);
   }
 
   function clearEntityTimers(entityId?: string) {
@@ -398,6 +415,7 @@ export function useCarrotDefenseGame({
 
     setScore((currentScore) => currentScore + rabbitResult.scoreDelta);
     setCombo(rabbitResult.nextCombo);
+    scheduleComboReset(rabbitResult.nextCombo);
     setStats((currentStats) => ({
       ...currentStats,
       rabbitsHit: currentStats.rabbitsHit + 1,
@@ -413,6 +431,7 @@ export function useCarrotDefenseGame({
       Math.max(0, currentScore + foxResult.scoreDelta),
     );
     setCombo(foxResult.nextCombo);
+    clearTimer(comboResetTimeoutRef);
     setStats((currentStats) => ({
       ...currentStats,
       foxesHit: currentStats.foxesHit + 1,
@@ -548,6 +567,7 @@ export function useCarrotDefenseGame({
     clearIntervalTimer(countdownIntervalRef);
     clearTimer(phaseTimeoutRef);
     clearTimer(spawnLoopTimeoutRef);
+    clearTimer(comboResetTimeoutRef);
     clearEntityTimers();
     soundPlayerRef.current.play("gameEnd");
 
@@ -567,6 +587,7 @@ export function useCarrotDefenseGame({
       clearIntervalTimer(countdownIntervalRef);
       clearTimer(phaseTimeoutRef);
       clearTimer(spawnLoopTimeoutRef);
+      clearTimer(comboResetTimeoutRef);
       clearEntityTimers();
       soundPlayerRef.current.stopAll();
     };

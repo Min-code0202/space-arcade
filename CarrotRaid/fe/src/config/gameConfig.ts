@@ -51,6 +51,8 @@ export const ENTITY_ANIMATION_MS = {
   despawning: 90,
 } as const;
 
+export const COMBO_RESET_MS = 5_000;
+
 export const HOLE_SLOTS: HoleSlot[] = Array.from(
   { length: PHASE1_CONFIG.rows * PHASE1_CONFIG.columns },
   (_, index) => ({
