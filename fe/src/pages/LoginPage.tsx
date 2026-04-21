@@ -83,7 +83,7 @@ export default function LoginPage() {
         transition={{ duration: 3.5, repeat: Infinity, ease: 'easeInOut' }}
       />
 
-      <form onSubmit={handleSubmit} className="flex flex-col items-center gap-4 w-80 bg-black/40 backdrop-blur-sm px-8 pt-2 pb-8 rounded-2xl border border-white/10">
+      <form onSubmit={handleSubmit} className="flex flex-col items-center gap-4 w-80 bg-black/40 backdrop-blur-sm px-8 py-6 rounded-2xl border border-white/10">
         <input
           type="text"
           value={nickname}
