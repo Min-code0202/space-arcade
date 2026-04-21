@@ -1,7 +1,9 @@
+import { memo } from "react";
+
 import { GAME_ASSETS } from "../config/gameAssets";
 import type { CharacterType, SpawnState } from "../types/game";
 
-export function CharacterSprite({
+function CharacterSpriteComponent({
   type,
   state,
   size = 110,
@@ -33,3 +35,11 @@ export function CharacterSprite({
     />
   );
 }
+
+export const CharacterSprite = memo(
+  CharacterSpriteComponent,
+  (prevProps, nextProps) =>
+    prevProps.type === nextProps.type &&
+    prevProps.state === nextProps.state &&
+    prevProps.size === nextProps.size,
+);

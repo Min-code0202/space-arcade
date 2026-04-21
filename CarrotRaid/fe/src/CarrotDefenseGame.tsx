@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+﻿import { useCallback, useEffect, useRef, useState } from "react";
 
 import { GameHUD } from "./components/GameHUD";
 import { HammerCursor } from "./components/HammerCursor";
 import { Phase1HoleGrid } from "./components/Phase1HoleGrid";
 import { Phase2SpawnLayer } from "./components/Phase2SpawnLayer";
 import { PhaseOverlay } from "./components/PhaseOverlay";
+import { RankingBoard } from "./components/RankingBoard";
 import { GAME_ASSETS } from "./config/gameAssets";
 import { GAME_TITLE, SCORE_RULES } from "./config/gameConfig";
 import { useCarrotDefenseGame } from "./hooks/useCarrotDefenseGame";
+import { useMinigameRanking } from "./hooks/useMinigameRanking";
 import { resolvePhase1EntitySize } from "./utils/phase1Layout";
 import type {
   CarrotDefenseGameProps,
@@ -22,19 +24,6 @@ const DEFAULT_SIZE: Size = {
   width: 0,
   height: 0,
 };
-
-const RANKING_PREVIEW = [
-  { id: "rank-1", name: "당근킹", score: 910 },
-  { id: "rank-2", name: "해머킹", score: 900 },
-  { id: "rank-3", name: "토끼달려", score: 720 },
-  { id: "rank-4", name: "나야", score: 610 },
-  { id: "rank-5", name: "빨리치는사람", score: 500 },
-  { id: "rank-6", name: "오랜지", score: 400 },
-  { id: "rank-7", name: "트랩", score: 300 },
-  { id: "rank-8", name: "잘좀하자", score: 200 },
-  { id: "rank-9", name: "저예요", score: 100 },
-  { id: "rank-10", name: "효니", score: 50 },
-] as const;
 
 const INFO_SCORE_GUIDE = [
   {
@@ -51,7 +40,7 @@ const INFO_SCORE_GUIDE = [
   },
 ] as const;
 
-const INFO_COMBO_GUIDE = "3콤보 +2점, 5콤보 +4점, 7콤보 이상 +6점";
+const INFO_COMBO_GUIDE = "3콤보 +2점 5콤보 +4점 7콤보 이상 +6점";
 
 function formatPointLabel(score: number) {
   return `${score > 0 ? `+${score}` : score}점`;
@@ -126,34 +115,6 @@ function pickRandomComboTone() {
   return COMBO_TONES[Math.floor(Math.random() * COMBO_TONES.length)];
 }
 
-function buildPreviewRanking(currentScore: number) {
-  return [...RANKING_PREVIEW, { id: "me", name: "Me", score: currentScore }]
-    .sort((left, right) => right.score - left.score)
-    .map((entry, index) => ({
-      ...entry,
-      rank: index + 1,
-      isCurrentUser: entry.id === "me",
-    }));
-}
-
-function buildDisplayedRanking(
-  ranking: Array<{
-    id: string;
-    name: string;
-    score: number;
-    rank: number;
-    isCurrentUser: boolean;
-  }>,
-) {
-  const myEntry = ranking.find((entry) => entry.isCurrentUser);
-
-  if (!myEntry || myEntry.rank <= 5) {
-    return ranking.slice(0, 5);
-  }
-
-  return [...ranking.slice(0, 5), myEntry];
-}
-
 export function CarrotDefenseGame({
   onFinish,
   className,
@@ -194,13 +155,11 @@ export function CarrotDefenseGame({
     onFinish,
     seed,
   });
-  const ranking = buildPreviewRanking(game.score);
-  const myRanking = ranking.find((entry) => entry.isCurrentUser);
-  const displayedRanking = buildDisplayedRanking(ranking);
-  const isCurrentUserTopThree =
-    (myRanking?.rank ?? Number.POSITIVE_INFINITY) <= 3;
-  const isCurrentUserTopFive =
-    (myRanking?.rank ?? Number.POSITIVE_INFINITY) <= 5;
+  const { ranking } = useMinigameRanking({
+    currentScore: game.score,
+    combo: game.combo,
+    nickname: "Me",
+  });
   const showInfoHint = true;
   const animateInfoHint = game.phase === "ready";
 
@@ -464,72 +423,7 @@ export function CarrotDefenseGame({
 
           <div className="relative z-2 grid min-h-0 flex-1 grid-cols-[228px_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-3.5 max-[1100px]:grid-cols-[206px_minmax(0,1fr)] max-[860px]:grid-cols-1">
             <aside className="min-h-0 h-full max-[860px]:order-2">
-              <div className="flex flex-col gap-3 rounded-[28px] border-2 border-[#ffe6ba]/15 bg-[linear-gradient(180deg,rgba(120,72,23,0.88),rgba(76,45,14,0.9))] px-4 pb-4 pt-4 text-[#fff4cf]">
-                <p className="m-0 text-[0.72rem] tracking-[0.14em] text-[#ffd87c]/85">
-                  실시간 랭킹
-                </p>
-                <div className="flex items-end justify-between gap-2.5 rounded-[18px] border border-[#ffebc4]/15 bg-white/10 px-3 py-[10px]">
-                  <span className="text-[0.78rem] text-[#ffeecf]/80">
-                    내 순위
-                  </span>
-                  <strong
-                    className={[
-                      "text-[1.45rem]",
-                      isCurrentUserTopThree
-                        ? "text-[#fff0dd]"
-                        : isCurrentUserTopFive
-                          ? "text-[#d9fff0]"
-                          : "text-[#fff9d9]",
-                    ].join(" ")}
-                    style={{
-                      textShadow: isCurrentUserTopThree
-                        ? "-2px 0 0 rgba(176,82,56,0.94), 0 2px 0 rgba(176,82,56,0.94), 0 8px 18px rgba(98,34,30,0.24)"
-                        : isCurrentUserTopFive
-                          ? "-2px 0 0 rgba(20,88,60,0.92), 0 2px 0 rgba(20,88,60,0.92), 0 8px 18px rgba(10,44,31,0.2)"
-                          : "-2px 0 0 rgba(106,60,20,0.9), 0 2px 0 rgba(106,60,20,0.9)",
-                    }}
-                  >
-                    #{myRanking?.rank ?? "-"}
-                  </strong>
-                </div>
-
-                <ol className="m-0 grid list-none gap-1.5 p-0">
-                  {displayedRanking.map((entry) => (
-                    <li
-                      key={entry.id}
-                      className={[
-                        "grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-2 rounded-[14px] px-2.5 py-2",
-                        entry.isCurrentUser
-                          ? isCurrentUserTopThree
-                            ? "bg-[linear-gradient(180deg,rgba(255,226,196,0.98),rgba(255,150,123,0.98))] text-[#71311f]"
-                            : isCurrentUserTopFive
-                              ? "bg-[linear-gradient(180deg,rgba(165,255,214,0.94),rgba(91,228,183,0.96))] text-[#0f5138]"
-                              : "bg-[linear-gradient(180deg,rgba(255,196,94,0.9),rgba(255,143,76,0.92))] text-[#5e2f0e]"
-                          : "bg-white/10 text-[#fff4cf]",
-                      ].join(" ")}
-                    >
-                      <span
-                        className={[
-                          "inline-grid h-6 w-6 place-items-center rounded-full text-[0.72rem]",
-                          entry.isCurrentUser
-                            ? isCurrentUserTopThree
-                              ? "bg-[#fff3ef]/82 text-[#944136]"
-                              : isCurrentUserTopFive
-                                ? "bg-[#effff6]/72 text-[#17573d]"
-                                : "bg-[#fff8df]/60"
-                            : "bg-white/15",
-                        ].join(" ")}
-                      >
-                        {entry.rank}
-                      </span>
-                      <span className="min-w-0 truncate text-[0.84rem]">
-                        {entry.name}
-                      </span>
-                      <strong className="text-[0.82rem]">{entry.score}</strong>
-                    </li>
-                  ))}
-                </ol>
-              </div>
+              <RankingBoard ranking={ranking} />
 
               <div className="pointer-events-none flex justify-center pt-2">
                 <img

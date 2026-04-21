@@ -109,6 +109,15 @@ export interface EndMinigameMessage {
   };
 }
 
+export interface ScoreUpdateMinigameMessage {
+  type: "SCORE_UPDATE_MINIGAME";
+  payload: {
+    score: number;
+    combo: number;
+    sentAt: string;
+  };
+}
+
 export interface RankMinigameParticipant {
   nickname: string;
   rank: string;
@@ -123,6 +132,39 @@ export interface RankMinigameMessage {
     participants: RankMinigameParticipant[];
   };
 }
+
+export interface RealtimeRankMinigameMessage {
+  type: "RANK_UPDATE_MINIGAME";
+  payload: {
+    rank: string;
+    score: string;
+    participants: RankMinigameParticipant[];
+    updatedAt: string;
+  };
+}
+
+export interface RankingEntry {
+  id: string;
+  name: string;
+  score: number;
+  rank: number;
+  isCurrentUser: boolean;
+}
+
+export interface RankingBoardState {
+  entries: RankingEntry[];
+  displayedEntries: RankingEntry[];
+  myEntry: RankingEntry | null;
+  isLive: boolean;
+}
+
+export interface MinigameSocketTransport {
+  send: (message: EndMinigameMessage | ScoreUpdateMinigameMessage) => void;
+}
+
+export type MinigameSocketIncomingMessage =
+  | RankMinigameMessage
+  | RealtimeRankMinigameMessage;
 
 export interface PhaseOverlayContent {
   label?: string;
