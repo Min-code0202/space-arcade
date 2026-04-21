@@ -2,12 +2,14 @@ package com.ssafy.be.domain.room.repository;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.ssafy.be.domain.room.model.Room;
+import com.ssafy.be.domain.room.model.type.RoomStatus;
 import com.ssafy.be.domain.room.util.RoomRedisKeys;
 import com.ssafy.be.global.infra.redis.RedisOperator;
 import com.ssafy.be.global.util.JsonConverter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -56,8 +58,26 @@ public class RoomRepository {
     }
 
     public void updateParticipantCount(String roomId, int participantCount) {
+        updateFieldValue(roomId, "participantCount", String.valueOf(participantCount));
+    }
+
+    public void updateStatus(String roomId, RoomStatus status) {
+        updateFieldValue(roomId, "status", status.name());
+    }
+
+    public void updateStartedAt(String roomId, LocalDateTime startedAt) {
+        updateFieldValue(roomId, "startedAt", startedAt.toString());
+    }
+
+    public void updateCurrentGameIndex(String roomId, int currentGameIndex) {
+        updateFieldValue(roomId, "currentGameIndex",  String.valueOf(currentGameIndex));
+    }
+
+    private void updateFieldValue(String roomId, String field, String value) {
         String key = RoomRedisKeys.getRoomKey(roomId);
-        redisOperator.putHashEntry(key, "participantCount", String.valueOf(participantCount));
+        redisOperator.putHashEntry(key, field, value);
     }
 }
+
+
 
