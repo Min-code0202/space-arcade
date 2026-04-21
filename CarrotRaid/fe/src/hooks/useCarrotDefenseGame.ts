@@ -473,7 +473,7 @@ export function useCarrotDefenseGame({
 
     const hitResult =
       entity.type === "rabbit"
-        ? handleRabbitHit(SCORE_RULES.phase2.rabbitBase, false)
+        ? handleRabbitHit(SCORE_RULES.phase2.rabbitBase)
         : handleFoxHit(SCORE_RULES.phase2.foxPenalty);
 
     patchPhase2Entity(entityId, (currentEntity) => ({

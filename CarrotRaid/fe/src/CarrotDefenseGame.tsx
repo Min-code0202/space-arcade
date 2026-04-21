@@ -35,6 +35,27 @@ const RANKING_PREVIEW = [
   { id: "rank-10", name: "효니", score: 50 },
 ] as const;
 
+const INFO_SCORE_GUIDE = [
+  {
+    id: "phase1",
+    title: "1라운드",
+    rabbitScore: SCORE_RULES.phase1.rabbitBase,
+    foxScore: SCORE_RULES.phase1.foxPenalty,
+  },
+  {
+    id: "phase2",
+    title: "2라운드",
+    rabbitScore: SCORE_RULES.phase2.rabbitBase,
+    foxScore: SCORE_RULES.phase2.foxPenalty,
+  },
+] as const;
+
+const INFO_COMBO_GUIDE = "3콤보 +2점, 5콤보 +4점, 7콤보 이상 +6점";
+
+function formatPointLabel(score: number) {
+  return `${score > 0 ? `+${score}` : score}점`;
+}
+
 type FloatingScoreTone = "good" | "bad";
 
 type FloatingScore = {
@@ -95,6 +116,8 @@ export function CarrotDefenseGame({
   const displayedRanking = buildDisplayedRanking(ranking);
   const isCurrentUserTopFive =
     (myRanking?.rank ?? Number.POSITIVE_INFINITY) <= 5;
+  const shouldAutoShowInfo =
+    game.phase === "ready" && game.timeRemainingMs > 1_000;
 
   useEffect(() => {
     const playArea = playAreaRef.current;
@@ -214,10 +237,7 @@ export function CarrotDefenseGame({
 
   return (
     <div
-      className={[
-        "min-h-screen p-4 text-[#1c1208] md:p-6",
-        className,
-      ]
+      className={["min-h-screen p-4 text-[#1c1208] md:p-6", className]
         .filter(Boolean)
         .join(" ")}
     >
@@ -230,17 +250,85 @@ export function CarrotDefenseGame({
             backgroundSize: "cover",
           }}
         >
-          <div className="relative z-[2] flex items-start justify-between gap-6 px-6 py-5 max-[1100px]:flex-col">
+          <div className="relative z-[20] flex items-start justify-between gap-6 px-6 py-5 max-[1100px]:flex-col">
             <div className="min-w-0">
-              <h1
-                className="m-0 text-[clamp(2.5rem,4.6vw,4.8rem)] leading-[0.9] tracking-[-0.03em] text-[#fff7df]"
-                style={{
-                  textShadow:
-                    "-3px 0 0 rgba(88,54,32,0.82), 0 3px 0 rgba(88,54,32,0.82), 3px 0 0 rgba(88,54,32,0.82), 0 10px 20px rgba(65,38,18,0.18)",
-                }}
-              >
-                {GAME_TITLE}
-              </h1>
+              <div className="relative inline-flex max-w-full items-center gap-3">
+                <h1
+                  className="m-0 text-[clamp(2.5rem,4.6vw,4.8rem)] leading-[0.9] tracking-[-0.03em] text-[#fff7df]"
+                  style={{
+                    textShadow:
+                      "-3px 0 0 rgba(88,54,32,0.82), 0 3px 0 rgba(88,54,32,0.82), 3px 0 0 rgba(88,54,32,0.82), 0 10px 20px rgba(65,38,18,0.18)",
+                  }}
+                >
+                  {GAME_TITLE}
+                </h1>
+
+                <div className="group relative shrink-0">
+                  <button
+                    type="button"
+                    aria-label="점수 산정 안내"
+                    className={[
+                      "inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#fff0ca]/70 bg-[radial-gradient(circle_at_30%_30%,rgba(255,251,234,0.98),rgba(255,211,123,0.88))] text-[1.15rem] font-black text-[#714013] shadow-[0_10px_22px_rgba(67,36,10,0.22)] transition duration-200 hover:-translate-y-0.5 hover:scale-[1.03]",
+                      shouldAutoShowInfo
+                        ? "scale-[1.03] ring-2 ring-[#ffe6ab]/75 ring-offset-2 ring-offset-[#6b3b15]"
+                        : "",
+                    ].join(" ")}
+                  >
+                    i
+                  </button>
+
+                  <div
+                    className={[
+                      "pointer-events-none absolute left-full top-[-10px] z-[40] ml-3 w-[min(92vw,580px)] translate-x-2 rounded-[20px] border border-[#ffe6bc]/55 bg-[linear-gradient(180deg,rgba(73,42,18,0.97),rgba(47,26,10,0.95))] p-4 text-left text-[#fff3d2] opacity-0 shadow-[0_22px_48px_rgba(34,18,6,0.34)] transition-all duration-200 group-hover:pointer-events-auto group-hover:translate-x-0 group-hover:opacity-100 max-[860px]:left-1/2 max-[860px]:top-full max-[860px]:w-[min(92vw,360px)] max-[860px]:ml-0 max-[860px]:mt-3 max-[860px]:-translate-x-1/2 max-[860px]:translate-y-2 max-[860px]:p-4 max-[860px]:group-hover:translate-y-0",
+                      shouldAutoShowInfo
+                        ? "pointer-events-auto translate-x-0 opacity-100"
+                        : "",
+                    ].join(" ")}
+                  >
+                    <div className="mt-2 grid grid-cols-2 gap-2 max-[860px]:grid-cols-1">
+                      {INFO_SCORE_GUIDE.map((section) => (
+                        <div
+                          key={section.id}
+                          className="rounded-[15px] border border-white/10 bg-white/6 px-3 pt-3 pb-2"
+                        >
+                          <strong className="block text-[0.9rem] leading-none text-center text-[#fff7df]">
+                            {section.title}
+                          </strong>
+                          <div className="mt-2 grid grid-cols-2">
+                            <div className="px-0 py-0.5 text-center">
+                              <img
+                                src={GAME_ASSETS.characters.rabbit.score}
+                                alt="rabbit"
+                                className="mx-auto h-[80px] w-[80px] object-contain drop-shadow-[0_12px_14px_rgba(86,49,12,0.22)]"
+                                draggable={false}
+                              />
+                              <strong className="mt-1 block text-[0.96rem] tracking-[-0.01em] text-[#ffe7a8]">
+                                {formatPointLabel(section.rabbitScore)}
+                              </strong>
+                            </div>
+
+                            <div className="px-0 py-0.5 text-center">
+                              <img
+                                src={GAME_ASSETS.characters.fox.score}
+                                alt="fox"
+                                className="mx-auto h-[80px] w-[80px] object-contain drop-shadow-[0_12px_14px_rgba(86,22,44,0.24)]"
+                                draggable={false}
+                              />
+                              <strong className="mt-1 block text-[0.96rem] tracking-[-0.01em] text-[#ffd0db]">
+                                {formatPointLabel(section.foxScore)}
+                              </strong>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    <p className="mt-2.5 rounded-[14px] border border-[#ffe6bc]/20 bg-black/10 px-3.5 py-2.5 text-[0.77rem] leading-[1.4] text-[#f8e5ba]">
+                      {INFO_COMBO_GUIDE}
+                    </p>
+                  </div>
+                </div>
+              </div>
               <p className="mt-3 max-w-[680px] text-[0.98rem] leading-[1.55] text-[#fce3d2]">
                 당근을 훔치는 토끼를 잡으세요! 우리를 도와줄 여우는 잡으면
                 안돼요!
