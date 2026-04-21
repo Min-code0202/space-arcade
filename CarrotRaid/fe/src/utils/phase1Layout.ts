@@ -13,9 +13,14 @@ const PHASE1_GRID_GAP_Y_RATIO = 12 / 132;
 const PHASE1_SPAWNING_CLIP_RATIO = 42 / 132;
 const PHASE1_VISIBLE_CLIP_RATIO = 40 / 132;
 const PHASE1_FOX_HIT_CLIP_RATIO = 44 / 132;
+const PHASE1_MIN_ENTITY_SIZE = 84;
 
 export function resolvePhase1EntitySize(playfieldSize: Size) {
-  return getScaledSize(PHASE1_BASE_ENTITY_SIZE, playfieldSize, 88);
+  return getScaledSize(
+    PHASE1_BASE_ENTITY_SIZE,
+    playfieldSize,
+    PHASE1_MIN_ENTITY_SIZE,
+  );
 }
 
 export function getPhase1HoleSize(entitySize: number) {
@@ -60,7 +65,9 @@ export function getPhase1ClipInsetBottom(
   }
 
   const ratio =
-    state === "spawning" ? PHASE1_SPAWNING_CLIP_RATIO : PHASE1_VISIBLE_CLIP_RATIO;
+    state === "spawning"
+      ? PHASE1_SPAWNING_CLIP_RATIO
+      : PHASE1_VISIBLE_CLIP_RATIO;
 
   return Math.round(entitySize * ratio);
 }

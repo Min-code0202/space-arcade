@@ -8,9 +8,14 @@ const PHASE2_SPRITE_OFFSET_RATIO = 10 / 132;
 const PHASE2_SPAWNING_CLIP_RATIO = 42 / 132;
 const PHASE2_VISIBLE_CLIP_RATIO = 40 / 132;
 const PHASE2_BASE_ENTITY_SIZE = 132;
+const PHASE2_MIN_ENTITY_SIZE = 84;
 
 export function resolvePhase2EntitySize(playfieldSize: Size) {
-  return getScaledSize(PHASE2_BASE_ENTITY_SIZE, playfieldSize, 88);
+  return getScaledSize(
+    PHASE2_BASE_ENTITY_SIZE,
+    playfieldSize,
+    PHASE2_MIN_ENTITY_SIZE,
+  );
 }
 
 export function getPhase2HoleSize(entitySize: number) {

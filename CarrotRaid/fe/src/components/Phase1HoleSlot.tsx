@@ -71,7 +71,7 @@ export function Phase1HoleSlot({
         <button
           type="button"
           className={[
-            "absolute left-1/2 z-[2] -translate-x-1/2 overflow-visible border-0 bg-transparent p-0 transition-[transform,opacity] ease-out disabled:pointer-events-none",
+            "absolute left-1/2 z-2 -translate-x-1/2 overflow-visible border-0 bg-transparent p-0 transition-[transform,opacity] ease-out disabled:pointer-events-none",
             BUTTON_STATE_CLASSES[entity.state],
           ].join(" ")}
           onClick={(event) => {
@@ -117,14 +117,14 @@ export function Phase1HoleSlot({
         </button>
       ) : null}
       <img
-        className="pointer-events-none absolute bottom-0 left-1/2 z-[1] -translate-x-1/2 select-none"
+        className="pointer-events-none absolute bottom-0 left-1/2 z-1 -translate-x-1/2 select-none"
         src={GAME_ASSETS.hole}
         alt=""
         draggable={false}
         style={{ width: holeSize }}
       />
       <img
-        className="pointer-events-none absolute bottom-0 left-1/2 z-[3] -translate-x-1/2 select-none"
+        className="pointer-events-none absolute bottom-0 left-1/2 z-3 -translate-x-1/2 select-none"
         src={GAME_ASSETS.holeFront}
         alt=""
         draggable={false}

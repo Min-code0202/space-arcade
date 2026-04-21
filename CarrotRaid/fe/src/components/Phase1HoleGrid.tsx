@@ -13,7 +13,7 @@ export function Phase1HoleGrid({
 }) {
   return (
     <section
-      className="relative z-[2] grid h-full w-full grid-cols-4 items-end"
+      className="relative z-2 grid h-full w-full grid-cols-4 items-end"
       aria-label="Phase 1 hole grid"
       style={{
         columnGap: getPhase1GridGapX(entitySize),
