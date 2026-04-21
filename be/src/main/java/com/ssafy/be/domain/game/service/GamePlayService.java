@@ -15,62 +15,77 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
-import java.util.List;
 
 import static com.ssafy.be.global.websocket.publisher.type.DestType.BROADCAST;
 import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.GAME_START;
+import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.MINI_GAME_START;
 
 @RequiredArgsConstructor
 @Service
 public class GamePlayService {
     private final RoomRepository roomRepository;
-//    private final RoomGamesRepository roomGamesRepository;
-//    private final GameRepository gameRepository;
+    private final RoomGamesRepository roomGamesRepository;
+    private final GameRepository gameRepository;
 
     public RoomPublishTask startGame(String roomId, Long userId) {
         Room room = roomRepository.findById(roomId)
                 .orElseThrow(() -> new BusinessException(RoomErrorType.ROOM_NOT_FOUND));
 
-        // host인지 검증
-        if (!room.isHost(userId)) {
-            throw new BusinessException(RoomErrorType.ROOM_EVENT_FORBIDDEN);
-        }
-
-        // 방 상태가 대기중인지 확인
-        if (!room.isWaiting()) {
-            throw new BusinessException(RoomErrorType.ROOM_NOT_WAITING);
-        }
+        validateHostUser(userId, room);
+        validateWaitingState(room);
 
         // 방 상태 진행중으로 변경, startedAt 설정
         roomRepository.updateStatus(roomId, RoomStatus.PLAYING);
         roomRepository.updateStartedAt(roomId, LocalDateTime.now());
 
-
         return RoomPublishTask.of(BROADCAST, GAME_START, roomId, userId, null);
     }
-}
 
+    public RoomPublishTask startMiniGame(String roomId, Long userId) {
+        Room room = roomRepository.findById(roomId)
+                .orElseThrow(() -> new BusinessException(RoomErrorType.ROOM_NOT_FOUND));
 
-/*
+        validateHostUser(userId, room);
+        validateWaitingState(room);
 
-        // 현재 게임 인덱스 변경
-        roomRepository.updateCurrentGameIndex(roomId, 0);
+        int nextGameIndex = room.currentGameIndex() + 1;
+        validateNextGameIndex(room, nextGameIndex);
 
-        Long gameId = roomGamesRepository.findByIndex(roomId, 0)
+        Long gameId = roomGamesRepository.findByIndex(roomId, nextGameIndex)
                 .orElseThrow(() -> new BusinessException(RoomErrorType.ROOM_GAME_INDEX_NOT_FOUND));
 
         Game game = gameRepository.findById(gameId)
                 .orElseThrow(() -> new BusinessException(GameErrorType.GAME_NOT_FOUND));
 
-        RoomPublishTask<GameStartResponse> gameStartTask = RoomPublishTask.of(
+        // 현재 게임 인덱스 변경
+        roomRepository.updateCurrentGameIndex(roomId, nextGameIndex);
+
+        LocalDateTime serverNow = LocalDateTime.now();
+
+        return RoomPublishTask.of(
                 BROADCAST,
-                GAME_START,
+                MINI_GAME_START,
                 roomId,
                 userId,
-                GameStartResponse.of(game, currentGameIndex, room.gameCount(), startedAt)
+                GameStartResponse.of(game, nextGameIndex, room.gameCount(), serverNow, serverNow)
         );
+    }
 
+    private void validateHostUser(Long userId, Room room) {
+        if (!room.isHost(userId)) {
+            throw new BusinessException(RoomErrorType.ROOM_EVENT_FORBIDDEN);
+        }
+    }
 
+    private void validateWaitingState(Room room) {
+        if (!room.isWaiting()) {
+            throw new BusinessException(RoomErrorType.ROOM_NOT_WAITING);
+        }
+    }
 
- */
-
+    private void validateNextGameIndex(Room room, int nextGameIndex) {
+        if (room.isGameIndexEnded(nextGameIndex)) {
+            throw new BusinessException(RoomErrorType.ROOM_GAME_INDEX_ENDED);
+        }
+    }
+}

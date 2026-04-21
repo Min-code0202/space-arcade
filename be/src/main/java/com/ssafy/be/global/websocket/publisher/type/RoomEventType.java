@@ -6,6 +6,8 @@ import lombok.RequiredArgsConstructor;
 @Getter
 @RequiredArgsConstructor
 public enum RoomEventType {
+    GAME_START("게임 시작"),
+    MINI_GAME_START("미니 게임 시작"),
     ROOM_JOINED("ROOM_JOINED", "방 참가"),
     CARROT_READY("CARROT_READY", "당근 레이드 준비"),
     CARROT_SCORE_UPDATE("CARROT_SCORE_UPDATE", "당근 레이드 점수 갱신"),
@@ -16,14 +18,5 @@ public enum RoomEventType {
     GAME_START("게임 시작")
     ;
 
-    private final String type;
     private final String description;
-
-    public String type() {
-        return type;
-    }
-
-    public String description() {
-        return description;
-    }
 }

@@ -88,11 +88,7 @@ public class RoomService {
 
         // 참여자 정보 저장
         Participant participant = Participant.create(userId);
-        roomParticipantRepository.save(
-                roomId,
-                userId,
-                participant
-        );
+        roomParticipantRepository.save(roomId, userId, participant);
 
         // 참여자수 증가
         roomRepository.updateParticipantCount(roomId, room.participantCount() + 1);
@@ -103,7 +99,10 @@ public class RoomService {
         Room room = roomRepository.findById(roomId)
                 .orElseThrow(() -> new BusinessException(RoomErrorType.ROOM_NOT_FOUND));
 
-        Game game = gameRepository.findById(room.currentGameIndex())
+        Long gameId = roomGamesRepository.findByIndex(roomId, room.currentGameIndex())
+                .orElseThrow(() -> new BusinessException(RoomErrorType.ROOM_GAME_INDEX_NOT_FOUND));
+
+        Game game = gameRepository.findById(gameId)
                 .orElseThrow(() -> new BusinessException(GameErrorType.GAME_NOT_FOUND));
 
         return game.getType();

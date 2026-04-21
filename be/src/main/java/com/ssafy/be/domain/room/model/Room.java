@@ -12,7 +12,7 @@ public record Room(
         Long hostId,
         String title,
         int gameCount,
-        long currentGameIndex,
+        int currentGameIndex,
         RoomStatus status,
         int participantCount,
         LocalDateTime createdAt,
@@ -28,5 +28,9 @@ public record Room(
 
     public boolean isHost(Long userId) {
         return Objects.equals(hostId, userId);
+    }
+
+    public boolean isGameIndexEnded(int gameIndex) {
+        return gameIndex >= gameCount;
     }
 }
