@@ -10,6 +10,7 @@ import { GAME_ASSETS } from "./config/gameAssets";
 import { GAME_TITLE, SCORE_RULES } from "./config/gameConfig";
 import { useCarrotDefenseGame } from "./hooks/useCarrotDefenseGame";
 import { useMinigameRanking } from "./hooks/useMinigameRanking";
+import { useMinigameSocketBridge } from "./hooks/useMinigameSocketBridge";
 import { resolvePhase1EntitySize } from "./utils/phase1Layout";
 import type {
   CarrotDefenseGameProps,
@@ -119,6 +120,8 @@ export function CarrotDefenseGame({
   onFinish,
   className,
   seed,
+  socket,
+  nickname = "Me",
 }: CarrotDefenseGameProps) {
   const playAreaRef = useRef<HTMLDivElement | null>(null);
   const [playAreaSize, setPlayAreaSize] = useState<Size>(DEFAULT_SIZE);
@@ -150,18 +153,40 @@ export function CarrotDefenseGame({
     height: playfieldSize.height,
   };
   const phase1EntitySize = resolvePhase1EntitySize(playfieldSize);
+  const transport = useMinigameSocketBridge({
+    socket: socket ?? null,
+  });
   const game = useCarrotDefenseGame({
     playAreaSize: phase2SpawnAreaSize,
-    onFinish,
+    onFinish: handleGameFinish,
     seed,
   });
-  const { ranking } = useMinigameRanking({
+  const {
+    ranking,
+    handleSocketMessage,
+    flushScoreUpdate,
+  } = useMinigameRanking({
     currentScore: game.score,
     combo: game.combo,
-    nickname: "Me",
+    nickname,
+    transport,
   });
   const showInfoHint = true;
   const animateInfoHint = game.phase === "ready";
+
+  useEffect(() => {
+    if (!transport) {
+      return;
+    }
+
+    return transport.bindRankingListener(handleSocketMessage);
+  }, [handleSocketMessage, transport]);
+
+  function handleGameFinish(result: GameResult) {
+    flushScoreUpdate();
+    transport?.send(createEndMinigamePayload(result));
+    onFinish?.(result);
+  }
 
   useEffect(() => {
     const playArea = playAreaRef.current;

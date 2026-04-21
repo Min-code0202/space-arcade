@@ -177,6 +177,8 @@ export interface CarrotDefenseGameProps {
   onFinish?: (result: GameResult) => void;
   className?: string;
   seed?: GameSeed;
+  socket?: WebSocket | null;
+  nickname?: string;
 }
 
 export interface CarrotDefenseGameState {
