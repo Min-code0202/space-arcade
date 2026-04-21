@@ -1,3 +1,5 @@
+import type { GameSeed } from "../utils/seededRandom";
+
 export type CharacterType = 'rabbit' | 'fox';
 
 export type GamePhase = 'ready' | 'phase1' | 'transition' | 'phase2' | 'finished';
@@ -108,6 +110,7 @@ export interface PhaseOverlayContent {
 export interface CarrotDefenseGameProps {
   onFinish?: (result: GameResult) => void;
   className?: string;
+  seed?: GameSeed;
 }
 
 export interface CarrotDefenseGameState {

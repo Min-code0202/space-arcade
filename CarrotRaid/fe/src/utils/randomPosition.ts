@@ -1,21 +1,32 @@
 import type { Point, Size, SpawnPadding } from '../types/game';
+import type { RandomSource } from './seededRandom';
 
-export function randomInt(min: number, max: number): number {
-  return Math.floor(Math.random() * (max - min + 1)) + min;
+export function randomInt(
+  min: number,
+  max: number,
+  rng: RandomSource,
+): number {
+  return rng.nextInt(min, max);
 }
 
-export function randomFloat(min: number, max: number): number {
-  return Math.random() * (max - min) + min;
+export function randomFloat(
+  min: number,
+  max: number,
+  rng: RandomSource,
+): number {
+  return rng.nextFloat(min, max);
 }
 
 export function generateRandomPosition({
   area,
   padding,
   entitySize,
+  rng,
 }: {
   area: Size;
   padding: SpawnPadding;
   entitySize: number;
+  rng: RandomSource;
 }): Point | null {
   const half = entitySize / 2;
   const minX = padding.left + half;
@@ -28,7 +39,7 @@ export function generateRandomPosition({
   }
 
   return {
-    x: randomFloat(minX, maxX),
-    y: randomFloat(minY, maxY),
+    x: randomFloat(minX, maxX, rng),
+    y: randomFloat(minY, maxY, rng),
   };
 }

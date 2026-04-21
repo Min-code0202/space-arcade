@@ -2,10 +2,14 @@ import type { CharacterType, Phase2Config, Phase2Entity, Size } from '../types/g
 import { getPlayfieldScale } from './playfieldScale';
 import { isPositionSeparated } from './collision';
 import { getPhase2HoleSize, resolvePhase2EntitySize } from './phase2Layout';
+import type { RandomSource } from './seededRandom';
 import { generateRandomPosition, randomInt } from './randomPosition';
 
-function pickCharacterType(rabbitProbability: number): CharacterType {
-  return Math.random() < rabbitProbability ? 'rabbit' : 'fox';
+function pickCharacterType(
+  rabbitProbability: number,
+  rng: RandomSource,
+): CharacterType {
+  return rng.next() < rabbitProbability ? 'rabbit' : 'fox';
 }
 
 function resolveSpawnPadding(config: Phase2Config, area: Size) {
@@ -24,11 +28,13 @@ export function createPhase2Entity({
   config,
   area,
   activeEntities,
+  rng,
 }: {
   now: number;
   config: Phase2Config;
   area: Size;
   activeEntities: Phase2Entity[];
+  rng: RandomSource;
 }): Phase2Entity | null {
   const occupiedPoints = activeEntities.map((entity) => entity.position);
   const spawnPadding = resolveSpawnPadding(config, area);
@@ -44,6 +50,7 @@ export function createPhase2Entity({
       area,
       padding: spawnPadding,
       entitySize: holeSize,
+      rng,
     });
 
     if (!position) {
@@ -55,15 +62,15 @@ export function createPhase2Entity({
     }
 
     return {
-      id: `phase2-${now}-${attempt}-${Math.random().toString(36).slice(2, 8)}`,
+      id: `phase2-${now}-${attempt}-${rng.nextId()}`,
       kind: 'phase2',
       position,
       size: entitySize,
-      type: pickCharacterType(config.rabbitProbability),
+      type: pickCharacterType(config.rabbitProbability, rng),
       state: 'spawning',
       createdAt: now,
       expiresAt:
-        now + randomInt(config.visibleDurationMs.min, config.visibleDurationMs.max),
+        now + randomInt(config.visibleDurationMs.min, config.visibleDurationMs.max, rng),
       clicked: false,
     };
   }

@@ -12,11 +12,11 @@ import {
   SCORE_RULES,
   TRANSITION_CONFIG,
 } from "../config/gameConfig";
+import { createSeededRandom } from "../utils/seededRandom";
 import { createSoundPlayer } from "../utils/sound";
 import { scoreFoxHit, scoreRabbitHit } from "../utils/score";
 import { createPhase1Entity } from "../utils/spawnPhase1";
 import { createPhase2Entity } from "../utils/spawnPhase2";
-import { randomInt } from "../utils/randomPosition";
 import type {
   CarrotDefenseGameState,
   GamePhase,
@@ -44,9 +44,11 @@ const INITIAL_STATS: GameStats = {
 export function useCarrotDefenseGame({
   playAreaSize,
   onFinish,
+  seed,
 }: {
   playAreaSize: Size;
   onFinish?: (result: GameResult) => void;
+  seed?: number | string;
 }) {
   const [phase, setPhase] = useState<GamePhase>("ready");
   const [score, setScore] = useState(0);
@@ -74,6 +76,7 @@ export function useCarrotDefenseGame({
   const comboResetTimeoutRef = useRef<number | null>(null);
   const entityTimersRef = useRef<Map<string, number[]>>(new Map());
   const soundPlayerRef = useRef(createSoundPlayer(SOUND_ASSET_PATHS));
+  const randomRef = useRef(createSeededRandom(seed));
   const didFinishRef = useRef(false);
 
   useEffect(() => {
@@ -315,13 +318,13 @@ export function useCarrotDefenseGame({
       spawnOnce();
       spawnLoopTimeoutRef.current = window.setTimeout(
         loop,
-        randomInt(minDelay, maxDelay),
+        randomRef.current.nextInt(minDelay, maxDelay),
       );
     };
 
     spawnLoopTimeoutRef.current = window.setTimeout(
       loop,
-      randomInt(minDelay, maxDelay),
+      randomRef.current.nextInt(minDelay, maxDelay),
     );
   }
 
@@ -335,6 +338,7 @@ export function useCarrotDefenseGame({
       now,
       activeSlotIndices,
       config: PHASE1_CONFIG,
+      rng: randomRef.current,
     });
 
     if (!entity) {
@@ -355,7 +359,7 @@ export function useCarrotDefenseGame({
       return;
     }
 
-    const burstCount = randomInt(
+    const burstCount = randomRef.current.nextInt(
       PHASE2_CONFIG.spawnBurstCount.min,
       PHASE2_CONFIG.spawnBurstCount.max,
     );
@@ -367,7 +371,7 @@ export function useCarrotDefenseGame({
       const delay =
         index === 0
           ? 0
-          : randomInt(
+          : randomRef.current.nextInt(
               PHASE2_CONFIG.spawnBurstStaggerMs.min,
               PHASE2_CONFIG.spawnBurstStaggerMs.max,
             ) * index;
@@ -377,6 +381,7 @@ export function useCarrotDefenseGame({
         config: PHASE2_CONFIG,
         area: size,
         activeEntities: [...occupiedEntities, ...plannedEntities],
+        rng: randomRef.current,
       });
 
       if (!entity) {

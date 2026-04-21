@@ -100,6 +100,7 @@ function buildDisplayedRanking(
 export function CarrotDefenseGame({
   onFinish,
   className,
+  seed,
 }: CarrotDefenseGameProps) {
   const playAreaRef = useRef<HTMLDivElement | null>(null);
   const [playAreaSize, setPlayAreaSize] = useState<Size>(DEFAULT_SIZE);
@@ -123,6 +124,7 @@ export function CarrotDefenseGame({
   const game = useCarrotDefenseGame({
     playAreaSize: playfieldSize,
     onFinish,
+    seed,
   });
   const ranking = buildPreviewRanking(game.score);
   const myRanking = ranking.find((entry) => entry.isCurrentUser);
