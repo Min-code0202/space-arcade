@@ -16,7 +16,10 @@ import { createSeededRandom } from "../utils/seededRandom";
 import { createSoundPlayer } from "../utils/sound";
 import { scoreFoxHit, scoreRabbitHit } from "../utils/score";
 import { createPhase1Entity } from "../utils/spawnPhase1";
-import { createPhase2Entity } from "../utils/spawnPhase2";
+import {
+  createPhase2BurstBounds,
+  createPhase2Entity,
+} from "../utils/spawnPhase2";
 import type {
   CarrotDefenseGameState,
   GamePhase,
@@ -41,6 +44,26 @@ const INITIAL_STATS: GameStats = {
   foxesHit: 0,
 };
 
+function getOverlayCountdownNumberLabel(timeRemainingMs: number) {
+  const remainingSeconds = Math.max(1, Math.ceil(timeRemainingMs / 1000));
+
+  if (remainingSeconds <= 1) {
+    return "START!";
+  }
+
+  return String(remainingSeconds - 1);
+}
+
+function getTransitionOverlayTitle(timeRemainingMs: number) {
+  const remainingSeconds = Math.max(1, Math.ceil(timeRemainingMs / 1000));
+
+  if (remainingSeconds <= 1) {
+    return "START!";
+  }
+
+  return String(remainingSeconds - 1);
+}
+
 export function useCarrotDefenseGame({
   playAreaSize,
   onFinish,
@@ -53,6 +76,7 @@ export function useCarrotDefenseGame({
   const [phase, setPhase] = useState<GamePhase>("ready");
   const [score, setScore] = useState(0);
   const [combo, setCombo] = useState(0);
+  const [maxCombo, setMaxCombo] = useState(0);
   const [timeRemainingMs, setTimeRemainingMs] = useState<number>(
     READY_CONFIG.durationMs,
   );
@@ -64,10 +88,12 @@ export function useCarrotDefenseGame({
 
   const scoreRef = useRef(score);
   const comboRef = useRef(combo);
+  const maxComboRef = useRef(maxCombo);
   const phaseRef = useRef(phase);
   const playAreaSizeRef = useRef(playAreaSize);
   const phase1SlotsRef = useRef(phase1Slots);
   const phase2EntitiesRef = useRef(phase2Entities);
+  const pendingPhase2EntitiesRef = useRef<Phase2Entity[]>([]);
   const statsRef = useRef(stats);
   const onFinishRef = useRef(onFinish);
   const phaseTimeoutRef = useRef<number | null>(null);
@@ -86,6 +112,10 @@ export function useCarrotDefenseGame({
   useEffect(() => {
     comboRef.current = combo;
   }, [combo]);
+
+  useEffect(() => {
+    maxComboRef.current = maxCombo;
+  }, [maxCombo]);
 
   useEffect(() => {
     phaseRef.current = phase;
@@ -141,6 +171,7 @@ export function useCarrotDefenseGame({
   function resetField() {
     setPhase1Slots(createEmptyPhase1Slots());
     setPhase2Entities([]);
+    pendingPhase2EntitiesRef.current = [];
     clearTimer(comboResetTimeoutRef);
     setCombo(0);
   }
@@ -150,6 +181,9 @@ export function useCarrotDefenseGame({
       const timers = entityTimersRef.current.get(entityId) ?? [];
       timers.forEach((timerId) => window.clearTimeout(timerId));
       entityTimersRef.current.delete(entityId);
+      pendingPhase2EntitiesRef.current = pendingPhase2EntitiesRef.current.filter(
+        (entity) => entity.id !== entityId,
+      );
       return;
     }
 
@@ -157,6 +191,7 @@ export function useCarrotDefenseGame({
       timers.forEach((timerId) => window.clearTimeout(timerId));
     });
     entityTimersRef.current.clear();
+    pendingPhase2EntitiesRef.current = [];
   }
 
   function addEntityTimer(entityId: string, timerId: number) {
@@ -196,6 +231,9 @@ export function useCarrotDefenseGame({
   function removePhase2Entity(entityId: string) {
     setPhase2Entities((currentEntities) =>
       currentEntities.filter((entity) => entity.id !== entityId),
+    );
+    pendingPhase2EntitiesRef.current = pendingPhase2EntitiesRef.current.filter(
+      (entity) => entity.id !== entityId,
     );
     clearEntityTimers(entityId);
   }
@@ -365,7 +403,15 @@ export function useCarrotDefenseGame({
     );
     const baseNow = Date.now();
     const plannedEntities: Phase2Entity[] = [];
-    const occupiedEntities = [...phase2EntitiesRef.current];
+    const occupiedEntities = [
+      ...phase2EntitiesRef.current,
+      ...pendingPhase2EntitiesRef.current,
+    ];
+    const burstBounds = createPhase2BurstBounds(
+      PHASE2_CONFIG,
+      size,
+      randomRef.current,
+    );
 
     for (let index = 0; index < burstCount; index += 1) {
       const delay =
@@ -381,6 +427,10 @@ export function useCarrotDefenseGame({
         config: PHASE2_CONFIG,
         area: size,
         activeEntities: [...occupiedEntities, ...plannedEntities],
+        preferredBounds:
+          burstBounds.length > 0
+            ? burstBounds[index % burstBounds.length]
+            : undefined,
         rng: randomRef.current,
       });
 
@@ -395,6 +445,11 @@ export function useCarrotDefenseGame({
       return;
     }
 
+    pendingPhase2EntitiesRef.current = [
+      ...pendingPhase2EntitiesRef.current,
+      ...plannedEntities,
+    ];
+
     plannedEntities.forEach((entity, index) => {
       const delay = Math.max(0, entity.createdAt - baseNow);
 
@@ -403,6 +458,9 @@ export function useCarrotDefenseGame({
           return;
         }
 
+        pendingPhase2EntitiesRef.current = pendingPhase2EntitiesRef.current.filter(
+          (candidate) => candidate.id !== entity.id,
+        );
         setPhase2Entities((currentEntities) => [...currentEntities, entity]);
         schedulePhase2Entity(entity);
       }, delay);
@@ -420,6 +478,9 @@ export function useCarrotDefenseGame({
 
     setScore((currentScore) => currentScore + rabbitResult.scoreDelta);
     setCombo(rabbitResult.nextCombo);
+    setMaxCombo((currentMaxCombo) =>
+      Math.max(currentMaxCombo, rabbitResult.nextCombo),
+    );
     scheduleComboReset(rabbitResult.nextCombo);
     setStats((currentStats) => ({
       ...currentStats,
@@ -528,6 +589,7 @@ export function useCarrotDefenseGame({
   useEffect(() => {
     if (phase === "ready") {
       resetField();
+      setMaxCombo(0);
       clearEntityTimers();
       clearTimer(spawnLoopTimeoutRef);
       startCountdown(READY_CONFIG.durationMs, () => {
@@ -589,6 +651,7 @@ export function useCarrotDefenseGame({
       onFinishRef.current?.({
         score: scoreRef.current,
         combo: comboRef.current,
+        maxCombo: maxComboRef.current,
         stats: statsRef.current,
         finishedAt: new Date().toISOString(),
       });
@@ -609,25 +672,16 @@ export function useCarrotDefenseGame({
   let overlay: PhaseOverlayContent | null = null;
 
   if (phase === "ready") {
-    let title = "3";
-
-    if (timeRemainingMs <= 1_000) {
-      title = "START!";
-    } else if (timeRemainingMs <= 2_000) {
-      title = "1";
-    } else if (timeRemainingMs <= 3_000) {
-      title = "2";
-    }
-
     overlay = {
-      title,
+      title: getOverlayCountdownNumberLabel(timeRemainingMs),
       message: READY_CONFIG.message,
+      demoClick: true,
     };
   } else if (phase === "transition") {
     overlay = {
-      title: TRANSITION_CONFIG.title,
+      label: TRANSITION_CONFIG.title,
+      title: getTransitionOverlayTitle(timeRemainingMs),
       message: TRANSITION_CONFIG.message,
-      countdown: Math.max(1, Math.ceil(timeRemainingMs / 1000)),
     };
   } else if (phase === "finished") {
     overlay = {

@@ -49,3 +49,68 @@
     font: inherit;
   }
 }
+
+@keyframes infoHintPulse {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: translateY(0) scale(1);
+    box-shadow: 0 10px 22px rgba(58, 31, 8, 0.18);
+  }
+
+  50% {
+    opacity: 1;
+    transform: translateY(-1px) scale(1.04);
+    box-shadow: 0 14px 28px rgba(86, 44, 10, 0.28);
+  }
+}
+
+@keyframes overlayDemoHammer {
+  0%,
+  28%,
+  100% {
+    transform: translate(0, 0) rotate(-16deg) scale(1);
+  }
+
+  42% {
+    transform: translate(-8px, 6px) rotate(-42deg) scale(0.94);
+  }
+
+  58% {
+    transform: translate(-2px, 1px) rotate(-26deg) scale(0.98);
+  }
+}
+
+@keyframes overlayDemoTarget {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+
+  45% {
+    transform: translateY(3px) scale(0.96);
+  }
+
+  60% {
+    transform: translateY(-2px) scale(1.02);
+  }
+}
+
+@keyframes overlayDemoPing {
+  0%,
+  30%,
+  100% {
+    opacity: 0;
+    transform: translateX(-50%) scale(0.5);
+  }
+
+  42% {
+    opacity: 0.95;
+    transform: translateX(-50%) scale(1);
+  }
+
+  62% {
+    opacity: 0;
+    transform: translateX(-50%) scale(1.7);
+  }
+}

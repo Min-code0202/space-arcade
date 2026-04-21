@@ -97,14 +97,38 @@ export interface GameStats {
 export interface GameResult {
   score: number;
   combo: number;
+  maxCombo: number;
   stats: GameStats;
   finishedAt: string;
 }
 
+export interface EndMinigameMessage {
+  type: "END_MINIGAME";
+  payload: {
+    score: number;
+  };
+}
+
+export interface RankMinigameParticipant {
+  nickname: string;
+  rank: string;
+  score: number;
+}
+
+export interface RankMinigameMessage {
+  type: "RANK_MINIGAME";
+  payload: {
+    rank: string;
+    score: string;
+    participants: RankMinigameParticipant[];
+  };
+}
+
 export interface PhaseOverlayContent {
+  label?: string;
   title: string;
   message: string;
-  countdown?: number;
+  demoClick?: boolean;
 }
 
 export interface CarrotDefenseGameProps {

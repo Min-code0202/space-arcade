@@ -3,11 +3,11 @@ import type { Point } from "../types/game";
 
 function getSwingTransform(swingVariant: "a" | "b" | null) {
   if (swingVariant === "a") {
-    return "translate(-75%, -2%) rotate(-34deg) scale(0.92)";
+    return "translate(-79%, 2%) rotate(-42deg) scale(0.9)";
   }
 
   if (swingVariant === "b") {
-    return "translate(-77%, 0%) rotate(-30deg) scale(0.91)";
+    return "translate(-81%, 3%) rotate(-38deg) scale(0.89)";
   }
 
   return "translate(-58%, -34%) rotate(-18deg) scale(1)";
@@ -38,7 +38,7 @@ export function HammerCursor({
 
   return (
     <div
-      className="pointer-events-none fixed z-[999] w-[122px] transition-[transform,filter] duration-150 ease-out will-change-transform"
+      className="pointer-events-none fixed z-[999] w-[122px] transition-[transform,filter] duration-[50ms] ease-out will-change-transform"
       aria-hidden="true"
       style={{
         left: position.x,

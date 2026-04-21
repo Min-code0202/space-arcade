@@ -1,5 +1,5 @@
 function formatSeconds(timeRemainingMs: number): string {
-  return `${Math.max(0, Math.ceil(timeRemainingMs / 1000))}s`;
+  return `${Math.max(0, Math.ceil(timeRemainingMs / 1000))}초`;
 }
 
 export function GameHUD({

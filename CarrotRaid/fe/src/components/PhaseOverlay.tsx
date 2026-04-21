@@ -1,63 +1,185 @@
+import { GAME_ASSETS } from "../config/gameAssets";
 import type { PhaseOverlayContent } from "../types/game";
 
-const overlayBackground =
-  "radial-gradient(circle at 50% 18%, rgba(255, 244, 220, 0.18), transparent 28%), linear-gradient(180deg, rgba(54, 31, 12, 0.18), rgba(31, 17, 7, 0.34))";
 const overlayTitleOutline = "rgba(123,57,13,0.95)";
-const overlayCountdownOutline = "rgba(135,47,36,0.95)";
+const overlayPanelBackground =
+  "linear-gradient(180deg, rgba(255,248,235,0.86), rgba(244,232,208,0.8)), radial-gradient(circle at top, rgba(255,255,255,0.36), transparent 56%)";
+
+const OVERLAY_COUNTDOWN_TONES = [
+  {
+    textClass: "text-[#ffe7a8]",
+    outline: "rgba(167, 98, 20, 0.95)",
+    shadow: "rgba(94, 53, 10, 0.24)",
+  },
+  {
+    textClass: "text-[#ffd4e7]",
+    outline: "rgba(153, 56, 100, 0.95)",
+    shadow: "rgba(88, 24, 51, 0.22)",
+  },
+  {
+    textClass: "text-[#d4fff0]",
+    outline: "rgba(27, 108, 78, 0.95)",
+    shadow: "rgba(15, 62, 43, 0.22)",
+  },
+] as const;
+
+function buildOverlayTitleTextShadow(outline: string, shadow: string) {
+  return `-2px -2px 0 ${outline}, 0 -2px 0 ${outline}, 2px -2px 0 ${outline}, -2px 0 0 ${outline}, 2px 0 0 ${outline}, -2px 2px 0 ${outline}, 0 2px 0 ${outline}, 2px 2px 0 ${outline}, 0 7px 12px ${shadow}`;
+}
+
+function resolveCountdownTone(value: string) {
+  const numericValue = Number.parseInt(value, 10);
+
+  if (Number.isNaN(numericValue)) {
+    return null;
+  }
+
+  return OVERLAY_COUNTDOWN_TONES[
+    (numericValue * 7 + 1) % OVERLAY_COUNTDOWN_TONES.length
+  ];
+}
 
 export function PhaseOverlay({
   overlay,
+  anchorX,
 }: {
   overlay: PhaseOverlayContent | null;
+  anchorX?: number | null;
 }) {
   if (!overlay) {
     return null;
   }
 
+  const hasLabel = (overlay.label?.trim().length ?? 0) > 0;
+  const hasTitle = overlay.title.trim().length > 0;
+  const hasMessage = overlay.message.trim().length > 0;
+  const showMessageBeforeTitle = overlay.demoClick || hasLabel;
+  const countdownTone = resolveCountdownTone(overlay.title);
+  const baseTitleTextShadow = buildOverlayTitleTextShadow(
+    overlayTitleOutline,
+    "rgba(102,47,10,0.22)",
+  );
+  const countdownTitleTextShadow = countdownTone
+    ? buildOverlayTitleTextShadow(countdownTone.outline, countdownTone.shadow)
+    : baseTitleTextShadow;
+
   return (
-    <div
-      className="absolute inset-0 z-[5] grid overflow-hidden rounded-[inherit] place-items-center p-4"
-      aria-live="polite"
-      style={{ backgroundImage: overlayBackground }}
-    >
+    <div className="pointer-events-none fixed inset-0 z-[60]" aria-live="polite">
       <div
-        className="w-full max-w-[520px] overflow-visible rounded-[34px] border border-white/35 px-8 py-[34px] text-center text-[#6b340d]"
+        className="absolute left-1/2 top-1/2 w-[min(calc(100vw-2rem),540px)] -translate-x-1/2 -translate-y-1/2 px-4"
         style={{
-          background:
-            "linear-gradient(180deg, rgba(255,249,240,0.92), rgba(236,224,204,0.9))",
-          boxShadow:
-            "0 18px 40px rgba(41, 23, 8, 0.18), inset 0 1px 0 rgba(255,255,255,0.4)",
+          left: anchorX ? `${anchorX}px` : undefined,
         }}
       >
-        <h2
-          className="m-0 inline-block text-[clamp(2rem,4vw,3rem)] leading-[1.22] tracking-[0.05em] text-[#fff9dc]"
-          style={{
-            textShadow:
-              `-2px -2px 0 ${overlayTitleOutline}, 0 -2px 0 ${overlayTitleOutline}, 2px -2px 0 ${overlayTitleOutline}, -2px 0 0 ${overlayTitleOutline}, 2px 0 0 ${overlayTitleOutline}, -2px 2px 0 ${overlayTitleOutline}, 0 2px 0 ${overlayTitleOutline}, 2px 2px 0 ${overlayTitleOutline}, 0 7px 12px rgba(102,47,10,0.22)`,
-          }}
+        <div
+          className="w-full overflow-hidden rounded-[32px] border border-[#fff2d4]/45 px-8 py-[34px] text-center shadow-[0_24px_54px_rgba(52,29,9,0.24)] backdrop-blur-[3px]"
+          style={{ background: overlayPanelBackground }}
         >
-          {overlay.title}
-        </h2>
-        <p
-          className="mt-[14px] mb-0 text-[#6b340d]/85"
-          style={{ textShadow: "0 1px 0 rgba(255,255,255,0.3)" }}
-        >
-          {overlay.message}
-        </p>
-        {overlay.countdown ? (
-          <span
-            className="mt-5 inline-grid h-[76px] min-w-[76px] place-items-center rounded-full border-[3px] border-white/50 px-4 text-[1.8rem] font-extrabold text-[#fff8e6]"
-            style={{
-              background: "linear-gradient(180deg, #ff8b6b 0%, #ff5f5f 100%)",
-              boxShadow:
-                "0 10px 0 rgba(157,63,44,0.22), 0 16px 24px rgba(142,64,25,0.2)",
-              textShadow:
-                `-1px -1px 0 ${overlayCountdownOutline}, 0 -1px 0 ${overlayCountdownOutline}, 1px -1px 0 ${overlayCountdownOutline}, -1px 0 0 ${overlayCountdownOutline}, 1px 0 0 ${overlayCountdownOutline}, -1px 1px 0 ${overlayCountdownOutline}, 0 1px 0 ${overlayCountdownOutline}, 1px 1px 0 ${overlayCountdownOutline}, 0 6px 10px rgba(113,34,28,0.24)`,
-            }}
-          >
-            {overlay.countdown}
-          </span>
-        ) : null}
+          {hasLabel ? (
+            <h3
+              className="m-0 block text-[clamp(2rem,4vw,3rem)] leading-[1.08] tracking-[0.05em] text-[#fff9dc]"
+              style={{
+                textShadow: baseTitleTextShadow,
+              }}
+            >
+              {overlay.label}
+            </h3>
+          ) : null}
+          {overlay.demoClick ? (
+            <div
+              className={[
+                "mx-auto flex w-full max-w-[268px] items-end justify-center",
+                hasLabel ? "mt-4" : "mt-0",
+              ].join(" ")}
+            >
+              <div className="relative h-[136px] w-[186px]">
+                <div className="absolute left-1/2 bottom-0 h-[124px] w-[120px] -translate-x-1/2">
+                  <img
+                    src={GAME_ASSETS.hole}
+                    alt=""
+                    className="absolute inset-x-0 bottom-0 z-[1] block w-full select-none"
+                    draggable={false}
+                  />
+
+                  <div
+                    className="pointer-events-none absolute left-1/2 bottom-[11px] z-[2] h-[94px] w-[92px] -translate-x-1/2 overflow-hidden"
+                    style={{ clipPath: "inset(0 0 26px 0)" }}
+                  >
+                    <img
+                      src={GAME_ASSETS.characters.rabbit.normal}
+                      alt=""
+                      className="block w-full select-none animate-[overlayDemoTarget_1.1s_ease-in-out_infinite]"
+                      draggable={false}
+                    />
+                  </div>
+
+                  <img
+                    src={GAME_ASSETS.holeFront}
+                    alt=""
+                    className="absolute inset-x-0 bottom-0 z-[3] block w-full select-none"
+                    draggable={false}
+                  />
+                </div>
+
+                <img
+                  src={GAME_ASSETS.hammer}
+                  alt=""
+                  className="pointer-events-none absolute left-[122px] top-[18px] z-[3] block w-[98px] origin-[18%_86%] select-none animate-[overlayDemoHammer_1.1s_ease-in-out_infinite]"
+                  draggable={false}
+                />
+
+                <span
+                  className="pointer-events-none absolute left-1/2 top-[50px] z-[1] block h-[50px] w-[50px] -translate-x-1/2 rounded-full animate-[overlayDemoPing_1.1s_ease-out_infinite]"
+                  style={{
+                    background:
+                      "radial-gradient(circle, rgba(255,252,231,0.96) 0 20%, rgba(255,195,90,0.78) 21% 42%, rgba(255,134,68,0.22) 43% 70%, rgba(255,134,68,0) 71% 100%)",
+                  }}
+                />
+              </div>
+            </div>
+          ) : null}
+          {hasTitle && !showMessageBeforeTitle ? (
+            <h2
+              className={[
+                "m-0 block text-[clamp(2rem,4vw,3rem)] leading-[1.22] tracking-[0.05em]",
+                countdownTone?.textClass ?? "text-[#fff9dc]",
+                hasLabel ? "mt-2.5" : "",
+              ].join(" ")}
+              style={{
+                textShadow: countdownTitleTextShadow,
+              }}
+            >
+              {overlay.title}
+            </h2>
+          ) : null}
+          {hasMessage ? (
+            <p
+              className={[
+                "mb-0 text-[#6b340d]/85",
+                overlay.demoClick || hasLabel || hasTitle ? "mt-[14px]" : "mt-0",
+              ].join(" ")}
+              style={{
+                textShadow: "0 1px 0 rgba(255,255,255,0.28)",
+              }}
+            >
+              {overlay.message}
+            </p>
+          ) : null}
+          {hasTitle && showMessageBeforeTitle ? (
+            <h2
+              className={[
+                "m-0 block text-[clamp(2rem,4vw,3rem)] leading-[1.22] tracking-[0.05em]",
+                countdownTone?.textClass ?? "text-[#fff9dc]",
+                showMessageBeforeTitle ? "mt-[18px]" : hasLabel ? "mt-2.5" : "",
+              ].join(" ")}
+              style={{
+                textShadow: countdownTitleTextShadow,
+              }}
+            >
+              {overlay.title}
+            </h2>
+          ) : null}
+        </div>
       </div>
     </div>
   );

@@ -13,6 +13,7 @@ import { resolvePhase1EntitySize } from "./utils/phase1Layout";
 import type {
   CarrotDefenseGameProps,
   CharacterType,
+  EndMinigameMessage,
   GameResult,
   Point,
   Size,
@@ -74,7 +75,8 @@ type FloatingScore = {
 const COMBO_TONES: ComboTone[] = ["yellow", "orange", "pink", "mint"];
 const FLOATING_SCORE_EXIT_DELAY_MS = 620;
 const FLOATING_SCORE_REMOVE_DELAY_MS = 1_260;
-const FLOATING_SCORE_TRANSITION_CLASS = "transition-all duration-[420ms] ease-out";
+const FLOATING_SCORE_TRANSITION_CLASS =
+  "transition-all duration-[420ms] ease-out";
 const COMBO_TRANSITION_CLASS = "transition-all duration-[680ms] ease-out";
 const GAME_TITLE_OUTLINE = "rgba(88,54,32,0.82)";
 
@@ -160,6 +162,7 @@ export function CarrotDefenseGame({
 }: CarrotDefenseGameProps) {
   const playAreaRef = useRef<HTMLDivElement | null>(null);
   const [playAreaSize, setPlayAreaSize] = useState<Size>(DEFAULT_SIZE);
+  const [playAreaCenterX, setPlayAreaCenterX] = useState<number | null>(null);
   const [floatingScores, setFloatingScores] = useState<FloatingScore[]>([]);
   const floatingScoreIdRef = useRef(0);
   const floatingScoreTimersRef = useRef<number[]>([]);
@@ -169,6 +172,7 @@ export function CarrotDefenseGame({
   const playfieldPadding = isCompactPlayfield
     ? { horizontal: 14, top: 18, bottom: 18 }
     : { horizontal: 24, top: 24, bottom: 24 };
+  const phaseContentPaddingX = isCompactPlayfield ? 14 : 24;
   const playfieldSize = {
     width: Math.max(0, playAreaSize.width - playfieldPadding.horizontal * 2),
     height: Math.max(
@@ -176,19 +180,25 @@ export function CarrotDefenseGame({
       playAreaSize.height - playfieldPadding.top - playfieldPadding.bottom,
     ),
   };
+  const phase2SpawnAreaSize = {
+    width: Math.max(0, playfieldSize.width - phaseContentPaddingX * 2),
+    height: playfieldSize.height,
+  };
   const phase1EntitySize = resolvePhase1EntitySize(playfieldSize);
   const game = useCarrotDefenseGame({
-    playAreaSize: playfieldSize,
+    playAreaSize: phase2SpawnAreaSize,
     onFinish,
     seed,
   });
   const ranking = buildPreviewRanking(game.score);
   const myRanking = ranking.find((entry) => entry.isCurrentUser);
   const displayedRanking = buildDisplayedRanking(ranking);
+  const isCurrentUserTopThree =
+    (myRanking?.rank ?? Number.POSITIVE_INFINITY) <= 3;
   const isCurrentUserTopFive =
     (myRanking?.rank ?? Number.POSITIVE_INFINITY) <= 5;
-  const shouldAutoShowInfo =
-    game.phase === "ready" && game.timeRemainingMs > 1_000;
+  const showInfoHint = true;
+  const animateInfoHint = game.phase === "ready";
 
   useEffect(() => {
     const playArea = playAreaRef.current;
@@ -197,10 +207,12 @@ export function CarrotDefenseGame({
     }
 
     const updateSize = () => {
+      const rect = playArea.getBoundingClientRect();
       setPlayAreaSize({
         width: playArea.clientWidth,
         height: playArea.clientHeight,
       });
+      setPlayAreaCenterX(rect.left + rect.width / 2);
     };
 
     updateSize();
@@ -210,9 +222,13 @@ export function CarrotDefenseGame({
     });
 
     observer.observe(playArea);
+    window.addEventListener("resize", updateSize);
+    window.addEventListener("scroll", updateSize, true);
 
     return () => {
       observer.disconnect();
+      window.removeEventListener("resize", updateSize);
+      window.removeEventListener("scroll", updateSize, true);
     };
   }, []);
 
@@ -334,82 +350,89 @@ export function CarrotDefenseGame({
                 <h1
                   className="m-0 text-[clamp(2.5rem,4.6vw,4.8rem)] leading-[0.9] tracking-[-0.03em] text-[#fff7df]"
                   style={{
-                    textShadow:
-                      `-3px -3px 0 ${GAME_TITLE_OUTLINE}, 0 -3px 0 ${GAME_TITLE_OUTLINE}, 3px -3px 0 ${GAME_TITLE_OUTLINE}, -3px 0 0 ${GAME_TITLE_OUTLINE}, 3px 0 0 ${GAME_TITLE_OUTLINE}, -3px 3px 0 ${GAME_TITLE_OUTLINE}, 0 3px 0 ${GAME_TITLE_OUTLINE}, 3px 3px 0 ${GAME_TITLE_OUTLINE}, 0 10px 20px rgba(65,38,18,0.18)`,
+                    textShadow: `-3px -3px 0 ${GAME_TITLE_OUTLINE}, 0 -3px 0 ${GAME_TITLE_OUTLINE}, 3px -3px 0 ${GAME_TITLE_OUTLINE}, -3px 0 0 ${GAME_TITLE_OUTLINE}, 3px 0 0 ${GAME_TITLE_OUTLINE}, -3px 3px 0 ${GAME_TITLE_OUTLINE}, 0 3px 0 ${GAME_TITLE_OUTLINE}, 3px 3px 0 ${GAME_TITLE_OUTLINE}, 0 10px 20px rgba(65,38,18,0.18)`,
                   }}
                 >
                   {GAME_TITLE}
                 </h1>
 
-                <div className="group relative shrink-0">
-                  <button
-                    type="button"
-                    aria-label="점수 산정 안내"
-                    className={[
-                      "inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#fff0ca]/70 bg-[radial-gradient(circle_at_30%_30%,rgba(255,251,234,0.98),rgba(255,211,123,0.88))] text-[1.15rem] font-black text-[#714013] shadow-[0_10px_22px_rgba(67,36,10,0.22)] transition duration-200 hover:-translate-y-0.5 hover:scale-[1.03]",
-                      shouldAutoShowInfo
-                        ? "scale-[1.03] ring-2 ring-[#ffe6ab]/75 ring-offset-2 ring-offset-[#6b3b15]"
-                        : "",
-                    ].join(" ")}
-                  >
-                    i
-                  </button>
+                <div className="shrink-0">
+                  <div className="inline-flex items-center gap-2">
+                    <div className="group relative shrink-0">
+                      <button
+                        type="button"
+                        aria-label="점수 산정 안내"
+                        className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#fff0ca]/70 bg-[radial-gradient(circle_at_30%_30%,rgba(255,251,234,0.98),rgba(255,211,123,0.88))] text-[1.15rem] font-black text-[#714013] shadow-[0_10px_22px_rgba(67,36,10,0.22)] transition duration-200 hover:-translate-y-0.5 hover:scale-[1.03]"
+                      >
+                        i
+                      </button>
 
-                  <div
-                    className={[
-                      "pointer-events-none absolute left-full -top-2.5 z-40 ml-3 w-[min(92vw,580px)] translate-x-2 rounded-[20px] border border-[#ffe6bc]/55 bg-[linear-gradient(180deg,rgba(73,42,18,0.97),rgba(47,26,10,0.95))] p-4 text-left text-[#fff3d2] opacity-0 shadow-[0_22px_48px_rgba(34,18,6,0.34)] transition-all duration-200 group-hover:pointer-events-auto group-hover:translate-x-0 group-hover:opacity-100 max-[860px]:left-1/2 max-[860px]:top-full max-[860px]:w-[min(92vw,360px)] max-[860px]:ml-0 max-[860px]:mt-3 max-[860px]:-translate-x-1/2 max-[860px]:translate-y-2 max-[860px]:p-4 max-[860px]:group-hover:translate-y-0",
-                      shouldAutoShowInfo
-                        ? "pointer-events-auto translate-x-0 opacity-100"
-                        : "",
-                    ].join(" ")}
-                  >
-                    <div className="mt-2 grid grid-cols-2 gap-2 max-[860px]:grid-cols-1">
-                      {INFO_SCORE_GUIDE.map((section) => (
-                        <div
-                          key={section.id}
-                          className="rounded-[15px] border border-white/10 bg-white/6 px-3 pt-3 pb-2"
-                        >
-                          <strong className="block text-[0.9rem] leading-none text-center text-[#fff7df]">
-                            {section.title}
-                          </strong>
-                          <div className="mt-2 grid grid-cols-2">
-                            <div className="px-0 py-0.5 text-center">
-                              <img
-                                src={GAME_ASSETS.characters.rabbit.score}
-                                alt="rabbit"
-                                className="mx-auto h-20 w-20 object-contain drop-shadow-[0_12px_14px_rgba(86,49,12,0.22)]"
-                                draggable={false}
-                              />
-                              <strong className="mt-1 block text-[0.96rem] tracking-[-0.01em] text-[#ffe7a8]">
-                                {formatPointLabel(section.rabbitScore)}
+                      <div className="pointer-events-none absolute left-full -top-2.5 z-40 ml-3 w-[min(92vw,580px)] translate-x-2 rounded-[20px] border border-[#ffe6bc]/55 bg-[linear-gradient(180deg,rgba(73,42,18,0.97),rgba(47,26,10,0.95))] p-4 text-left text-[#fff3d2] opacity-0 shadow-[0_22px_48px_rgba(34,18,6,0.34)] transition-all duration-200 group-hover:pointer-events-auto group-hover:translate-x-0 group-hover:opacity-100 max-[860px]:left-1/2 max-[860px]:top-full max-[860px]:w-[min(92vw,360px)] max-[860px]:ml-0 max-[860px]:mt-3 max-[860px]:-translate-x-1/2 max-[860px]:translate-y-2 max-[860px]:p-4 max-[860px]:group-hover:translate-y-0">
+                        <div className="mt-2 grid grid-cols-2 gap-2 max-[860px]:grid-cols-1">
+                          {INFO_SCORE_GUIDE.map((section) => (
+                            <div
+                              key={section.id}
+                              className="rounded-[15px] border border-white/10 bg-white/6 px-3 pt-3 pb-2"
+                            >
+                              <strong className="block text-[0.9rem] leading-none text-[#fff7df]">
+                                {section.title}
                               </strong>
-                            </div>
+                              <div className="mt-3 grid grid-cols-2">
+                                <div className="px-0 py-0.5 text-center">
+                                  <img
+                                    src={GAME_ASSETS.characters.rabbit.score}
+                                    alt="rabbit"
+                                    className="mx-auto h-20 w-20 object-contain drop-shadow-[0_12px_14px_rgba(86,49,12,0.22)]"
+                                    draggable={false}
+                                  />
+                                  <strong className="mt-1 block text-[0.96rem] tracking-[-0.01em] text-[#ffe7a8]">
+                                    {formatPointLabel(section.rabbitScore)}
+                                  </strong>
+                                </div>
 
-                            <div className="px-0 py-0.5 text-center">
-                              <img
-                                src={GAME_ASSETS.characters.fox.score}
-                                alt="fox"
-                                className="mx-auto h-20 w-20 object-contain drop-shadow-[0_12px_14px_rgba(86,22,44,0.24)]"
-                                draggable={false}
-                              />
-                              <strong className="mt-1 block text-[0.96rem] tracking-[-0.01em] text-[#ffd0db]">
-                                {formatPointLabel(section.foxScore)}
-                              </strong>
+                                <div className="px-0 py-0.5 text-center">
+                                  <img
+                                    src={GAME_ASSETS.characters.fox.score}
+                                    alt="fox"
+                                    className="mx-auto h-20 w-20 object-contain drop-shadow-[0_12px_14px_rgba(86,22,44,0.24)]"
+                                    draggable={false}
+                                  />
+                                  <strong className="mt-1 block text-[0.96rem] tracking-[-0.01em] text-[#ffd0db]">
+                                    {formatPointLabel(section.foxScore)}
+                                  </strong>
+                                </div>
+                              </div>
                             </div>
-                          </div>
+                          ))}
                         </div>
-                      ))}
+
+                        <p className="mt-2.5 rounded-[14px] border border-[#ffe6bc]/20 bg-black/10 px-3.5 py-2.5 text-[0.77rem] leading-[1.4] text-[#f8e5ba]">
+                          {INFO_COMBO_GUIDE}
+                        </p>
+                      </div>
                     </div>
 
-                    <p className="mt-2.5 rounded-[14px] border border-[#ffe6bc]/20 bg-black/10 px-3.5 py-2.5 text-[0.77rem] leading-[1.4] text-[#f8e5ba]">
-                      {INFO_COMBO_GUIDE}
-                    </p>
+                    {showInfoHint ? (
+                      <div
+                        className={[
+                          "pointer-events-none relative ml-1 inline-flex items-center rounded-[14px] border border-[#ffe8bb]/42 bg-[linear-gradient(180deg,rgba(88,52,20,0.88),rgba(61,34,12,0.82))] px-3.5 py-2 text-[0.82rem] leading-none text-[#fff0c9] shadow-[0_8px_18px_rgba(48,25,8,0.16)]",
+                          animateInfoHint
+                            ? "animate-[infoHintPulse_1.15s_ease-in-out_infinite]"
+                            : "",
+                        ].join(" ")}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="absolute left-[-5px] top-1/2 h-[10px] w-[10px] -translate-y-1/2 rotate-45 border-b border-l border-[#ffe8bb]/42 bg-[rgba(73,42,18,0.9)]"
+                        />
+                        점수 산정 방식
+                      </div>
+                    ) : null}
                   </div>
                 </div>
               </div>
               <p className="mt-3 max-w-170 text-[0.98rem] leading-[1.55] text-[#fce3d2]">
-                당근을 훔치는 토끼를 잡으세요! 우리를 도와줄 여우는 잡으면
-                안돼요!
+                당근을 훔치는 토끼를 잡으세요! 여우는 잡으면 안돼요!
               </p>
             </div>
 
@@ -438,14 +461,18 @@ export function CarrotDefenseGame({
                   <strong
                     className={[
                       "text-[1.45rem]",
-                      isCurrentUserTopFive
-                        ? "text-[#d9fff0]"
-                        : "text-[#fff9d9]",
+                      isCurrentUserTopThree
+                        ? "text-[#fff0dd]"
+                        : isCurrentUserTopFive
+                          ? "text-[#d9fff0]"
+                          : "text-[#fff9d9]",
                     ].join(" ")}
                     style={{
-                      textShadow: isCurrentUserTopFive
-                        ? "-2px 0 0 rgba(20,88,60,0.92), 0 2px 0 rgba(20,88,60,0.92), 0 8px 18px rgba(10,44,31,0.2)"
-                        : "-2px 0 0 rgba(106,60,20,0.9), 0 2px 0 rgba(106,60,20,0.9)",
+                      textShadow: isCurrentUserTopThree
+                        ? "-2px 0 0 rgba(176,82,56,0.94), 0 2px 0 rgba(176,82,56,0.94), 0 8px 18px rgba(98,34,30,0.24)"
+                        : isCurrentUserTopFive
+                          ? "-2px 0 0 rgba(20,88,60,0.92), 0 2px 0 rgba(20,88,60,0.92), 0 8px 18px rgba(10,44,31,0.2)"
+                          : "-2px 0 0 rgba(106,60,20,0.9), 0 2px 0 rgba(106,60,20,0.9)",
                     }}
                   >
                     #{myRanking?.rank ?? "-"}
@@ -459,9 +486,11 @@ export function CarrotDefenseGame({
                       className={[
                         "grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-2 rounded-[14px] px-2.5 py-2",
                         entry.isCurrentUser
-                          ? isCurrentUserTopFive
-                            ? "bg-[linear-gradient(180deg,rgba(165,255,214,0.94),rgba(91,228,183,0.96))] text-[#0f5138]"
-                            : "bg-[linear-gradient(180deg,rgba(255,196,94,0.9),rgba(255,143,76,0.92))] text-[#5e2f0e]"
+                          ? isCurrentUserTopThree
+                            ? "bg-[linear-gradient(180deg,rgba(255,226,196,0.98),rgba(255,150,123,0.98))] text-[#71311f]"
+                            : isCurrentUserTopFive
+                              ? "bg-[linear-gradient(180deg,rgba(165,255,214,0.94),rgba(91,228,183,0.96))] text-[#0f5138]"
+                              : "bg-[linear-gradient(180deg,rgba(255,196,94,0.9),rgba(255,143,76,0.92))] text-[#5e2f0e]"
                           : "bg-white/10 text-[#fff4cf]",
                       ].join(" ")}
                     >
@@ -469,9 +498,11 @@ export function CarrotDefenseGame({
                         className={[
                           "inline-grid h-6 w-6 place-items-center rounded-full text-[0.72rem]",
                           entry.isCurrentUser
-                            ? isCurrentUserTopFive
-                              ? "bg-[#effff6]/72 text-[#17573d]"
-                              : "bg-[#fff8df]/60"
+                            ? isCurrentUserTopThree
+                              ? "bg-[#fff3ef]/82 text-[#944136]"
+                              : isCurrentUserTopFive
+                                ? "bg-[#effff6]/72 text-[#17573d]"
+                                : "bg-[#fff8df]/60"
                             : "bg-white/15",
                         ].join(" ")}
                       >
@@ -554,16 +585,16 @@ export function CarrotDefenseGame({
                           >
                             <div
                               className={[
-                                "text-[1.2rem] leading-none",
+                                "text-[1.55rem] leading-none",
                                 item.tone === "good"
                                   ? "text-[#ffe3a8]"
-                                  : "text-[#ffb3c4]",
+                                  : "text-[#ff5f57]",
                               ].join(" ")}
                               style={{
                                 textShadow:
                                   item.tone === "good"
                                     ? "-2px 0 0 rgba(115, 58, 18, 0.9), 0 2px 0 rgba(115, 58, 18, 0.9), 0 8px 18px rgba(59, 27, 8, 0.3)"
-                                    : "-2px 0 0 rgba(125, 39, 71, 0.9), 0 2px 0 rgba(125, 39, 71, 0.9), 0 8px 18px rgba(63, 16, 34, 0.3)",
+                                    : "-2px 0 0 rgba(146, 24, 24, 0.94), 0 2px 0 rgba(146, 24, 24, 0.94), 0 8px 18px rgba(88, 16, 16, 0.34)",
                               }}
                             >
                               {item.value > 0 ? `+${item.value}` : item.value}
@@ -611,7 +642,10 @@ export function CarrotDefenseGame({
                     })}
                   </div>
 
-                  <PhaseOverlay overlay={game.overlay} />
+                  <PhaseOverlay
+                    overlay={game.overlay}
+                    anchorX={playAreaCenterX}
+                  />
                 </div>
               </div>
             </div>
@@ -629,7 +663,9 @@ export function CarrotDefenseGame({
   );
 }
 
-export function createEndMinigamePayload(result: GameResult) {
+export function createEndMinigamePayload(
+  result: GameResult,
+): EndMinigameMessage {
   return {
     type: "END_MINIGAME" as const,
     payload: {

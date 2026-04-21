@@ -4,7 +4,7 @@ import type { RefObject } from "react";
 import type { Point } from "../types/game";
 
 const DEFAULT_POSITION: Point = { x: 0, y: 0 };
-const SWING_RESET_MS = 180;
+const SWING_RESET_MS = 90;
 type SwingVariant = "a" | "b" | null;
 
 export function useHammerCursor(containerRef: RefObject<HTMLElement | null>) {
