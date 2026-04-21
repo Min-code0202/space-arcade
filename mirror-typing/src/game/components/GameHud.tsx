@@ -20,28 +20,33 @@ export function GameHud({ currentRound, score, currentQuestionIndex, totalQuesti
 
   return (
     <section className="game-hud">
-      <div className="game-hud-row">
-        <div className="game-hud-chip">
+      <div className="game-hud-strip">
+        <div className="game-hud-segment">
           <span className="game-hud-label">ROUND</span>
-          <span className="game-hud-value">{currentRound}</span>
+          <span className="game-hud-value">{currentRound}/2</span>
         </div>
-        <div className="game-hud-chip">
+
+        <div className="game-hud-segment game-hud-segment-center">
           <span className="game-hud-label">SCORE</span>
           <span className="game-hud-value">{score}</span>
         </div>
-        <div className="game-hud-chip">
-          <span className="game-hud-label">STATE</span>
-          <span className={feedbackClass}>{feedbackText}</span>
-        </div>
-        <div className="game-hud-progress-meta">
-          <span>PROGRESS</span>
-          <span>
-            {Math.min(totalQuestions, currentQuestionIndex + 1)}/{totalQuestions}
-          </span>
+
+        <div className="game-hud-segment game-hud-progress-segment">
+          <div className="game-hud-progress-meta">
+            <span>PROGRESS</span>
+            <span>
+              {Math.min(totalQuestions, currentQuestionIndex + 1)}/{totalQuestions}
+            </span>
+          </div>
+          <div className="game-hud-progress-track">
+            <div className="game-hud-progress-fill" style={{ width: `${progress * 100}%` }} />
+          </div>
         </div>
       </div>
-      <div className="game-hud-progress-track">
-        <div className="game-hud-progress-fill" style={{ width: `${progress * 100}%` }} />
+
+      <div className="game-hud-feedback-row">
+        <span className="game-hud-feedback-label">STATE</span>
+        <span className={feedbackClass}>{feedbackText}</span>
       </div>
     </section>
   );

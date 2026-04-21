@@ -3,14 +3,13 @@ import { TutorialExampleBoard } from "./TutorialExampleBoard";
 
 type IntroTutorialOverlayProps = {
   countdown: number;
-  onStartNow: () => void;
 };
 
-export function IntroTutorialOverlay({ countdown, onStartNow }: IntroTutorialOverlayProps) {
+export function IntroTutorialOverlay({ countdown }: IntroTutorialOverlayProps) {
   return (
-    <section className="intro-layer" onClick={onStartNow}>
+    <section className="intro-layer">
       <div className="intro-dim" />
-      <article className="intro-panel" onClick={(event) => event.stopPropagation()}>
+      <article className="intro-panel">
         <div className="intro-header">
           <img src="/img/bat.gif" alt="집사 베르나르" className="intro-npc-image" />
           <div>
@@ -28,7 +27,7 @@ export function IntroTutorialOverlay({ countdown, onStartNow }: IntroTutorialOve
           <p>
             <CountdownTimer seconds={countdown} />초 뒤 자동 시작
           </p>
-          <p className="intro-enter-hint">Enter를 누르면 바로 시작</p>
+          <p className="intro-enter-hint">규칙 확인 중...</p>
         </div>
       </article>
     </section>

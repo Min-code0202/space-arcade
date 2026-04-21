@@ -9,6 +9,7 @@ import { useMirrorTypingGame } from "./game/hooks/useMirrorTypingGame";
 
 function App() {
   const [introCountdown, setIntroCountdown] = useState(5);
+  const [roundCountdown, setRoundCountdown] = useState(3);
 
   const {
     gamePhase,
@@ -49,25 +50,24 @@ function App() {
   }, [isIntro, startGame]);
 
   useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Enter") return;
-      if (isIntro) {
-        startGame();
-        return;
-      }
-      if (gamePhase === "round-clear") {
-        startNextRound();
-      }
-    };
-
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [gamePhase, isIntro, startGame, startNextRound]);
+    if (gamePhase !== "round-clear") return;
+    setRoundCountdown(3);
+    const timer = window.setInterval(() => {
+      setRoundCountdown((prev) => {
+        if (prev <= 1) {
+          startNextRound();
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [gamePhase, startNextRound]);
 
   if (isIntro) {
     return (
       <main className="mx-auto flex min-h-screen w-full max-w-[1080px] items-center px-4 py-8">
-        <IntroTutorialOverlay countdown={introCountdown} onStartNow={startGame} />
+        <IntroTutorialOverlay countdown={introCountdown} />
       </main>
     );
   }
@@ -96,9 +96,7 @@ function App() {
           visible={isNPCVisible && npcType === "round"}
           mode="main"
           title="집사 베르나르"
-          message={npcMessage}
-          buttonLabel="Round 2 시작 (Enter)"
-          onConfirm={startNextRound}
+          message={`${npcMessage}\n\n${roundCountdown}초 뒤 자동 시작됩니다.`}
         />
       </main>
     );
@@ -116,7 +114,13 @@ function App() {
         />
 
         <section className="game-stage">
-          <MirrorBoard currentRound={currentRound} word={currentWord} pattern={currentPattern} wordPosition={wordPosition} />
+        <MirrorBoard
+          currentRound={currentRound}
+          word={currentWord}
+          pattern={currentPattern}
+          wordPosition={wordPosition}
+          feedbackState={feedbackState}
+        />
           <InputPanel
             userInput={userInput}
             remainQuestions={remainQuestions}

@@ -23,7 +23,7 @@ export function InputPanel({ userInput, remainQuestions, onChange, onSubmit }: I
           autoFocus
         />
         <button type="submit" className="input-panel-submit">
-          제출
+          확인
         </button>
       </form>
       <p className="input-panel-meta">남은 문제 {remainQuestions}</p>

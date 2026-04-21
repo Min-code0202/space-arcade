@@ -7,17 +7,17 @@ type WordLayerProps = {
 };
 
 export function WordLayer({ text, wordPosition, visible, mirrorOffset, side }: WordLayerProps) {
+  if (!visible) return null;
+
   const anchorClass = side === "top" ? "mirror-word-anchor-top" : "mirror-word-anchor-bottom";
-  const realClass = side === "top" ? "mirror-word-real" : "mirror-word-real mirror-word-real-bottom";
+  const realClass = side === "top" ? "mirror-word-real mirror-word-source mirror-word-source-top" : "mirror-word-real mirror-word-real-bottom mirror-word-source mirror-word-source-bottom";
   const topStyle = side === "top" ? `calc(50% - ${mirrorOffset}px)` : `calc(50% + ${mirrorOffset}px)`;
 
   return (
-    <>
-      {visible ? (
-        <div className={anchorClass} style={{ left: `${wordPosition}%`, top: topStyle }}>
-          <span className={realClass}>{text}</span>
-        </div>
-      ) : null}
-    </>
+    <div className={anchorClass} style={{ left: `${wordPosition}%`, top: topStyle }}>
+      <span key={`${side}-${text}`} className={realClass}>
+        {text}
+      </span>
+    </div>
   );
 }
