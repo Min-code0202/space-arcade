@@ -21,6 +21,7 @@ import {
   createPhase2Entity,
 } from "../utils/spawnPhase2";
 import type {
+  BaseSpawnEntity,
   CarrotDefenseGameState,
   GamePhase,
   GameResult,
@@ -29,6 +30,7 @@ import type {
   Phase2Entity,
   PhaseOverlayContent,
   Size,
+  SpawnState,
 } from "../types/game";
 
 function createEmptyPhase1Slots(): Array<Phase1SlotEntity | null> {
@@ -100,6 +102,7 @@ export function useCarrotDefenseGame({
   const countdownIntervalRef = useRef<number | null>(null);
   const spawnLoopTimeoutRef = useRef<number | null>(null);
   const comboResetTimeoutRef = useRef<number | null>(null);
+  const entityLifecycleFrameRef = useRef<number | null>(null);
   const entityTimersRef = useRef<Map<string, number[]>>(new Map());
   const soundPlayerRef = useRef(createSoundPlayer(SOUND_ASSET_PATHS));
   const randomRef = useRef(createSeededRandom(seed));
@@ -151,6 +154,13 @@ export function useCarrotDefenseGame({
   function clearIntervalTimer(timerRef: MutableRefObject<number | null>) {
     if (timerRef.current !== null) {
       window.clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+  }
+
+  function clearAnimationFrameTimer(timerRef: MutableRefObject<number | null>) {
+    if (timerRef.current !== null) {
+      window.cancelAnimationFrame(timerRef.current);
       timerRef.current = null;
     }
   }
@@ -245,78 +255,120 @@ export function useCarrotDefenseGame({
     }));
   }
 
-  function schedulePhase1Entity(entity: Phase1SlotEntity) {
-    const visibleTimer = window.setTimeout(() => {
-      patchPhase1Entity(entity.id, (currentEntity) => ({
-        ...currentEntity,
-        state: "visible",
-      }));
-    }, ENTITY_ANIMATION_MS.spawning);
+  function resolvePassiveEntityState(
+    entity: BaseSpawnEntity,
+    now: number,
+  ): SpawnState | null {
+    const visibleAt = entity.createdAt + ENTITY_ANIMATION_MS.spawning;
+    const removeAt = entity.expiresAt + ENTITY_ANIMATION_MS.despawning;
 
-    const expireTimer = window.setTimeout(() => {
-      const currentEntity = phase1SlotsRef.current.find(
-        (candidate) => candidate?.id === entity.id,
-      );
+    if (now >= removeAt) {
+      return null;
+    }
 
-      if (!currentEntity || currentEntity.clicked) {
-        return;
-      }
+    if (now >= entity.expiresAt) {
+      return "despawning";
+    }
 
-      if (currentEntity.type === "rabbit") {
-        applyRabbitMiss();
-      }
+    if (now >= visibleAt) {
+      return "visible";
+    }
 
-      patchPhase1Entity(entity.id, (targetEntity) => ({
-        ...targetEntity,
-        state: "despawning",
-      }));
-
-      const removeTimer = window.setTimeout(() => {
-        removePhase1Entity(entity.id);
-      }, ENTITY_ANIMATION_MS.despawning);
-
-      addEntityTimer(entity.id, removeTimer);
-    }, entity.expiresAt - entity.createdAt);
-
-    addEntityTimer(entity.id, visibleTimer);
-    addEntityTimer(entity.id, expireTimer);
+    return "spawning";
   }
 
-  function schedulePhase2Entity(entity: Phase2Entity) {
-    const visibleTimer = window.setTimeout(() => {
-      patchPhase2Entity(entity.id, (currentEntity) => ({
-        ...currentEntity,
-        state: "visible",
+  function advancePhase1Entities(now: number) {
+    let missedRabbitCount = 0;
+
+    setPhase1Slots((currentSlots) => {
+      let changed = false;
+
+      const nextSlots = currentSlots.map((entity) => {
+        if (!entity || entity.clicked || entity.state === "hit") {
+          return entity;
+        }
+
+        const nextState = resolvePassiveEntityState(entity, now);
+
+        if (nextState === null) {
+          if (entity.type === "rabbit" && entity.state !== "despawning") {
+            missedRabbitCount += 1;
+          }
+          changed = true;
+          return null;
+        }
+
+        if (nextState !== entity.state) {
+          if (nextState === "despawning" && entity.type === "rabbit") {
+            missedRabbitCount += 1;
+          }
+          changed = true;
+          return {
+            ...entity,
+            state: nextState,
+          };
+        }
+
+        return entity;
+      });
+
+      return changed ? nextSlots : currentSlots;
+    });
+
+    if (missedRabbitCount > 0) {
+      setStats((currentStats) => ({
+        ...currentStats,
+        rabbitsMissed: currentStats.rabbitsMissed + missedRabbitCount,
       }));
-    }, ENTITY_ANIMATION_MS.spawning);
+    }
+  }
 
-    const expireTimer = window.setTimeout(() => {
-      const currentEntity = phase2EntitiesRef.current.find(
-        (candidate) => candidate.id === entity.id,
-      );
+  function advancePhase2Entities(now: number) {
+    let missedRabbitCount = 0;
 
-      if (!currentEntity || currentEntity.clicked) {
-        return;
-      }
+    setPhase2Entities((currentEntities) => {
+      let changed = false;
 
-      if (currentEntity.type === "rabbit") {
-        applyRabbitMiss();
-      }
+      const nextEntities = currentEntities.flatMap((entity) => {
+        if (entity.clicked || entity.state === "hit") {
+          return [entity];
+        }
 
-      patchPhase2Entity(entity.id, (targetEntity) => ({
-        ...targetEntity,
-        state: "despawning",
+        const nextState = resolvePassiveEntityState(entity, now);
+
+        if (nextState === null) {
+          if (entity.type === "rabbit" && entity.state !== "despawning") {
+            missedRabbitCount += 1;
+          }
+          changed = true;
+          return [];
+        }
+
+        if (nextState !== entity.state) {
+          if (nextState === "despawning" && entity.type === "rabbit") {
+            missedRabbitCount += 1;
+          }
+          changed = true;
+          return [
+            {
+              ...entity,
+              state: nextState,
+            },
+          ];
+        }
+
+        return [entity];
+      });
+
+      return changed ? nextEntities : currentEntities;
+    });
+
+    if (missedRabbitCount > 0) {
+      setStats((currentStats) => ({
+        ...currentStats,
+        rabbitsMissed: currentStats.rabbitsMissed + missedRabbitCount,
       }));
-
-      const removeTimer = window.setTimeout(() => {
-        removePhase2Entity(entity.id);
-      }, ENTITY_ANIMATION_MS.despawning);
-
-      addEntityTimer(entity.id, removeTimer);
-    }, entity.expiresAt - entity.createdAt);
-
-    addEntityTimer(entity.id, visibleTimer);
-    addEntityTimer(entity.id, expireTimer);
+    }
   }
 
   function startCountdown(durationMs: number, onExpire: () => void) {
@@ -388,7 +440,6 @@ export function useCarrotDefenseGame({
       nextSlots[entity.slotIndex] = entity;
       return nextSlots;
     });
-    schedulePhase1Entity(entity);
   }
 
   function spawnPhase2() {
@@ -462,7 +513,6 @@ export function useCarrotDefenseGame({
           (candidate) => candidate.id !== entity.id,
         );
         setPhase2Entities((currentEntities) => [...currentEntities, entity]);
-        schedulePhase2Entity(entity);
       }, delay);
 
       addEntityTimer(entity.id, spawnTimer);
@@ -587,6 +637,35 @@ export function useCarrotDefenseGame({
   }
 
   useEffect(() => {
+    clearAnimationFrameTimer(entityLifecycleFrameRef);
+
+    if (phase !== "phase1" && phase !== "phase2") {
+      return;
+    }
+
+    const tick = () => {
+      const now = Date.now();
+
+      if (phaseRef.current === "phase1") {
+        advancePhase1Entities(now);
+      } else if (phaseRef.current === "phase2") {
+        advancePhase2Entities(now);
+      } else {
+        entityLifecycleFrameRef.current = null;
+        return;
+      }
+
+      entityLifecycleFrameRef.current = window.requestAnimationFrame(tick);
+    };
+
+    entityLifecycleFrameRef.current = window.requestAnimationFrame(tick);
+
+    return () => {
+      clearAnimationFrameTimer(entityLifecycleFrameRef);
+    };
+  }, [phase]);
+
+  useEffect(() => {
     if (phase === "ready") {
       resetField();
       setMaxCombo(0);
@@ -643,6 +722,7 @@ export function useCarrotDefenseGame({
     clearTimer(phaseTimeoutRef);
     clearTimer(spawnLoopTimeoutRef);
     clearTimer(comboResetTimeoutRef);
+    clearAnimationFrameTimer(entityLifecycleFrameRef);
     clearEntityTimers();
     soundPlayerRef.current.play("gameEnd");
 
@@ -664,6 +744,7 @@ export function useCarrotDefenseGame({
       clearTimer(phaseTimeoutRef);
       clearTimer(spawnLoopTimeoutRef);
       clearTimer(comboResetTimeoutRef);
+      clearAnimationFrameTimer(entityLifecycleFrameRef);
       clearEntityTimers();
       soundPlayerRef.current.stopAll();
     };

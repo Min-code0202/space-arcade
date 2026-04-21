@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { GameHUD } from "./components/GameHUD";
 import { HammerCursor } from "./components/HammerCursor";
@@ -8,7 +8,6 @@ import { PhaseOverlay } from "./components/PhaseOverlay";
 import { GAME_ASSETS } from "./config/gameAssets";
 import { GAME_TITLE, SCORE_RULES } from "./config/gameConfig";
 import { useCarrotDefenseGame } from "./hooks/useCarrotDefenseGame";
-import { useHammerCursor } from "./hooks/useHammerCursor";
 import { resolvePhase1EntitySize } from "./utils/phase1Layout";
 import type {
   CarrotDefenseGameProps,
@@ -167,7 +166,12 @@ export function CarrotDefenseGame({
   const floatingScoreIdRef = useRef(0);
   const floatingScoreTimersRef = useRef<number[]>([]);
   const floatingScoreFramesRef = useRef<number[]>([]);
-  const hammerCursor = useHammerCursor(playAreaRef);
+  const phase1HitHandlerRef = useRef<
+    (entityId: string, point: Point, type: CharacterType) => void
+  >(() => {});
+  const phase2HitHandlerRef = useRef<
+    (entityId: string, point: Point, type: CharacterType) => void
+  >(() => {});
   const isCompactPlayfield = playAreaSize.width <= 860;
   const playfieldPadding = isCompactPlayfield
     ? { horizontal: 14, top: 18, bottom: 18 }
@@ -297,37 +301,47 @@ export function CarrotDefenseGame({
     floatingScoreTimersRef.current.push(exitTimer, removeTimer);
   }
 
-  function handlePhase1Hit(
-    entityId: string,
-    point: Point,
-    type: CharacterType,
-  ) {
-    const hitResult = game.hitPhase1Entity(entityId);
-    if (hitResult) {
-      const displayScore =
-        type === "rabbit"
-          ? SCORE_RULES.phase1.rabbitBase
-          : SCORE_RULES.phase1.foxPenalty;
+  useEffect(() => {
+    phase1HitHandlerRef.current = (entityId, point, type) => {
+      const hitResult = game.hitPhase1Entity(entityId);
+      if (hitResult) {
+        const displayScore =
+          type === "rabbit"
+            ? SCORE_RULES.phase1.rabbitBase
+            : SCORE_RULES.phase1.foxPenalty;
 
-      showFloatingScore(type, point, hitResult.nextCombo, displayScore);
-    }
-  }
+        showFloatingScore(type, point, hitResult.nextCombo, displayScore);
+      }
+    };
+  }, [game.hitPhase1Entity]);
 
-  function handlePhase2Hit(
-    entityId: string,
-    point: Point,
-    type: CharacterType,
-  ) {
-    const hitResult = game.hitPhase2Entity(entityId);
-    if (hitResult) {
-      const displayScore =
-        type === "rabbit"
-          ? SCORE_RULES.phase2.rabbitBase
-          : SCORE_RULES.phase2.foxPenalty;
+  useEffect(() => {
+    phase2HitHandlerRef.current = (entityId, point, type) => {
+      const hitResult = game.hitPhase2Entity(entityId);
+      if (hitResult) {
+        const displayScore =
+          type === "rabbit"
+            ? SCORE_RULES.phase2.rabbitBase
+            : SCORE_RULES.phase2.foxPenalty;
 
-      showFloatingScore(type, point, hitResult.nextCombo, displayScore);
-    }
-  }
+        showFloatingScore(type, point, hitResult.nextCombo, displayScore);
+      }
+    };
+  }, [game.hitPhase2Entity]);
+
+  const handlePhase1Hit = useCallback(
+    (entityId: string, point: Point, type: CharacterType) => {
+      phase1HitHandlerRef.current(entityId, point, type);
+    },
+    [],
+  );
+
+  const handlePhase2Hit = useCallback(
+    (entityId: string, point: Point, type: CharacterType) => {
+      phase2HitHandlerRef.current(entityId, point, type);
+    },
+    [],
+  );
 
   return (
     <div
@@ -653,12 +667,7 @@ export function CarrotDefenseGame({
         </div>
       </section>
 
-      <HammerCursor
-        position={hammerCursor.position}
-        isVisible={hammerCursor.isVisible}
-        swingVariant={hammerCursor.swingVariant}
-        impactCount={hammerCursor.impactCount}
-      />
+      <HammerCursor containerRef={playAreaRef} />
     </div>
   );
 }

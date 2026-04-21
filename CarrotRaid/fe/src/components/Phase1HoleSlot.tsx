@@ -1,3 +1,5 @@
+import { memo } from "react";
+
 import { GAME_ASSETS } from "../config/gameAssets";
 import { ENTITY_ANIMATION_MS } from "../config/gameConfig";
 import {
@@ -53,7 +55,7 @@ function getClipTransitionStyle(state: Phase1SlotEntity["state"]) {
   return { transitionDuration: BUTTON_STATE_DURATIONS[state] };
 }
 
-export function Phase1HoleSlot({
+function Phase1HoleSlotComponent({
   entity,
   onHit,
   entitySize,
@@ -160,3 +162,11 @@ export function Phase1HoleSlot({
     </div>
   );
 }
+
+export const Phase1HoleSlot = memo(
+  Phase1HoleSlotComponent,
+  (prevProps, nextProps) =>
+    prevProps.entity === nextProps.entity &&
+    prevProps.entitySize === nextProps.entitySize &&
+    prevProps.onHit === nextProps.onHit,
+);

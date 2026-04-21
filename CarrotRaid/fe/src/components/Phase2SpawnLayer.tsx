@@ -1,3 +1,5 @@
+import { memo } from "react";
+
 import { GAME_ASSETS } from "../config/gameAssets";
 import { ENTITY_ANIMATION_MS } from "../config/gameConfig";
 import {
@@ -58,7 +60,123 @@ function getClipTransitionStyle(state: Phase2Entity["state"]) {
   return { transitionDuration: BUTTON_STATE_DURATIONS[state] };
 }
 
-export function Phase2SpawnLayer({
+function Phase2SpawnEntityItem({
+  entity,
+  onEntityHit,
+}: {
+  entity: Phase2Entity;
+  onEntityHit: (entityId: string, point: Point, type: CharacterType) => void;
+}) {
+  const holeSize = getPhase2HoleSize(entity.size);
+  const buttonHeight = getPhase2ButtonHeight(entity.size);
+  const buttonBottom = getPhase2ButtonBottom(entity.size);
+  const spriteOffset = getPhase2SpriteOffset(entity.size);
+  const forgivingHitArea = getForgivingHitArea(
+    entity.size,
+    entity.size,
+    buttonHeight,
+    buttonBottom,
+  );
+
+  return (
+    <div
+      className={[
+        "absolute -translate-x-1/2 -translate-y-1/2 transition-opacity ease-out",
+        WRAPPER_STATE_CLASSES[entity.state],
+      ].join(" ")}
+      style={{
+        left: entity.position.x,
+        top: entity.position.y,
+        transitionDuration:
+          entity.state === "despawning" ? "180ms" : BUTTON_STATE_DURATIONS[entity.state],
+      }}
+    >
+      <button
+        type="button"
+        className={[
+          "absolute left-1/2 z-[4] -translate-x-1/2 border-0 bg-transparent p-0 transition-[transform,opacity] ease-out disabled:pointer-events-none",
+          BUTTON_STATE_CLASSES[entity.state],
+        ].join(" ")}
+        onClick={(event) => {
+          const container = event.currentTarget.parentElement;
+          if (!container) {
+            return;
+          }
+
+          onEntityHit(
+            entity.id,
+            getImpactPointFromContainer(container, buttonHeight, buttonBottom),
+            entity.type,
+          );
+        }}
+        disabled={entity.clicked}
+        aria-label={entity.type === "rabbit" ? "Hit rabbit" : "Hit fox"}
+        style={{
+          ...getButtonTransitionStyle(entity.state),
+          bottom: forgivingHitArea.bottom,
+          width: forgivingHitArea.width,
+          height: forgivingHitArea.height,
+        }}
+      />
+      <div
+        className={[
+          "pointer-events-none absolute left-1/2 z-[2] -translate-x-1/2 overflow-visible transition-[transform,opacity] ease-out",
+          BUTTON_STATE_CLASSES[entity.state],
+        ].join(" ")}
+        aria-hidden="true"
+        style={{
+          ...getButtonTransitionStyle(entity.state),
+          bottom: buttonBottom,
+          width: entity.size,
+          height: buttonHeight,
+        }}
+      >
+        <span
+          className="pointer-events-none absolute left-1/2 -translate-x-1/2 overflow-hidden transition-[clip-path] ease-out"
+          style={{
+            ...getClipTransitionStyle(entity.state),
+            top: -spriteOffset,
+            width: entity.size,
+            height: entity.size,
+            clipPath: `inset(0 0 ${getPhase2ClipInsetBottom(
+              entity.size,
+              entity.state,
+            )}px 0)`,
+          }}
+        >
+          <CharacterSprite
+            type={entity.type}
+            state={entity.state}
+            size={entity.size}
+          />
+        </span>
+      </div>
+      <img
+        className="pointer-events-none relative z-[1] block select-none"
+        src={GAME_ASSETS.hole}
+        alt=""
+        draggable={false}
+        style={{ width: holeSize }}
+      />
+      <img
+        className="pointer-events-none absolute bottom-0 left-0 z-[3] select-none"
+        src={GAME_ASSETS.holeFront}
+        alt=""
+        draggable={false}
+        style={{ width: holeSize }}
+      />
+    </div>
+  );
+}
+
+const MemoizedPhase2SpawnEntityItem = memo(
+  Phase2SpawnEntityItem,
+  (prevProps, nextProps) =>
+    prevProps.entity === nextProps.entity &&
+    prevProps.onEntityHit === nextProps.onEntityHit,
+);
+
+function Phase2SpawnLayerComponent({
   entities,
   onEntityHit,
 }: {
@@ -67,109 +185,20 @@ export function Phase2SpawnLayer({
 }) {
   return (
     <div className="relative z-[3] h-full w-full" aria-label="Phase 2 random spawns">
-      {entities.map((entity) => {
-        const holeSize = getPhase2HoleSize(entity.size);
-        const buttonHeight = getPhase2ButtonHeight(entity.size);
-        const buttonBottom = getPhase2ButtonBottom(entity.size);
-        const spriteOffset = getPhase2SpriteOffset(entity.size);
-        const forgivingHitArea = getForgivingHitArea(
-          entity.size,
-          entity.size,
-          buttonHeight,
-          buttonBottom,
-        );
-
-        return (
-          <div
-            key={entity.id}
-            className={[
-              "absolute -translate-x-1/2 -translate-y-1/2 transition-opacity ease-out",
-              WRAPPER_STATE_CLASSES[entity.state],
-            ].join(" ")}
-            style={{
-              left: entity.position.x,
-              top: entity.position.y,
-              transitionDuration:
-                entity.state === "despawning" ? "180ms" : BUTTON_STATE_DURATIONS[entity.state],
-            }}
-          >
-            <button
-              type="button"
-              className={[
-                "absolute left-1/2 z-[4] -translate-x-1/2 border-0 bg-transparent p-0 transition-[transform,opacity] ease-out disabled:pointer-events-none",
-                BUTTON_STATE_CLASSES[entity.state],
-              ].join(" ")}
-              onClick={(event) => {
-                const container = event.currentTarget.parentElement;
-                if (!container) {
-                  return;
-                }
-
-                onEntityHit(
-                  entity.id,
-                  getImpactPointFromContainer(container, buttonHeight, buttonBottom),
-                  entity.type,
-                );
-              }}
-              disabled={entity.clicked}
-              aria-label={entity.type === "rabbit" ? "Hit rabbit" : "Hit fox"}
-              style={{
-                ...getButtonTransitionStyle(entity.state),
-                bottom: forgivingHitArea.bottom,
-                width: forgivingHitArea.width,
-                height: forgivingHitArea.height,
-              }}
-            />
-            <div
-              className={[
-                "pointer-events-none absolute left-1/2 z-[2] -translate-x-1/2 overflow-visible transition-[transform,opacity] ease-out",
-                BUTTON_STATE_CLASSES[entity.state],
-              ].join(" ")}
-              aria-hidden="true"
-              style={{
-                ...getButtonTransitionStyle(entity.state),
-                bottom: buttonBottom,
-                width: entity.size,
-                height: buttonHeight,
-              }}
-            >
-              <span
-                className="pointer-events-none absolute left-1/2 -translate-x-1/2 overflow-hidden transition-[clip-path] ease-out"
-                style={{
-                  ...getClipTransitionStyle(entity.state),
-                  top: -spriteOffset,
-                  width: entity.size,
-                  height: entity.size,
-                  clipPath: `inset(0 0 ${getPhase2ClipInsetBottom(
-                    entity.size,
-                    entity.state,
-                  )}px 0)`,
-                }}
-              >
-                <CharacterSprite
-                  type={entity.type}
-                  state={entity.state}
-                  size={entity.size}
-                />
-              </span>
-            </div>
-            <img
-              className="pointer-events-none relative z-[1] block select-none"
-              src={GAME_ASSETS.hole}
-              alt=""
-              draggable={false}
-              style={{ width: holeSize }}
-            />
-            <img
-              className="pointer-events-none absolute bottom-0 left-0 z-[3] select-none"
-              src={GAME_ASSETS.holeFront}
-              alt=""
-              draggable={false}
-              style={{ width: holeSize }}
-            />
-          </div>
-        );
-      })}
+      {entities.map((entity) => (
+        <MemoizedPhase2SpawnEntityItem
+          key={entity.id}
+          entity={entity}
+          onEntityHit={onEntityHit}
+        />
+      ))}
     </div>
   );
 }
+
+export const Phase2SpawnLayer = memo(
+  Phase2SpawnLayerComponent,
+  (prevProps, nextProps) =>
+    prevProps.entities === nextProps.entities &&
+    prevProps.onEntityHit === nextProps.onEntityHit,
+);
