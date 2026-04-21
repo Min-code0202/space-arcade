@@ -1,5 +1,4 @@
-import { SCORE_RULES } from '../config/gameConfig';
-import { getComboBonus, getNextCombo, resetCombo } from './combo';
+import { getComboBonus, getNextCombo, resetCombo } from "./combo";
 
 export interface RabbitHitScoreResult {
   scoreDelta: number;
@@ -12,20 +11,24 @@ export interface FoxHitScoreResult {
   nextCombo: number;
 }
 
-export function scoreRabbitHit(currentCombo: number): RabbitHitScoreResult {
+export function scoreRabbitHit(
+  currentCombo: number,
+  rabbitBase: number,
+  includeComboBonus = true,
+): RabbitHitScoreResult {
   const nextCombo = getNextCombo(currentCombo);
-  const bonus = getComboBonus(nextCombo);
+  const bonus = includeComboBonus ? getComboBonus(nextCombo) : 0;
 
   return {
-    scoreDelta: SCORE_RULES.rabbitBase + bonus,
+    scoreDelta: rabbitBase + bonus,
     nextCombo,
     bonus,
   };
 }
 
-export function scoreFoxHit(): FoxHitScoreResult {
+export function scoreFoxHit(foxPenalty: number): FoxHitScoreResult {
   return {
-    scoreDelta: SCORE_RULES.foxPenalty,
+    scoreDelta: foxPenalty,
     nextCombo: resetCombo(),
   };
 }

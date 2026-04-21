@@ -8,6 +8,7 @@ import {
   PHASE1_CONFIG,
   PHASE2_CONFIG,
   READY_CONFIG,
+  SCORE_RULES,
   TRANSITION_CONFIG,
 } from "../config/gameConfig";
 import { createSoundPlayer } from "../utils/sound";
@@ -388,8 +389,12 @@ export function useCarrotDefenseGame({
     });
   }
 
-  function handleRabbitHit() {
-    const rabbitResult = scoreRabbitHit(comboRef.current);
+  function handleRabbitHit(rabbitBase: number, includeComboBonus = true) {
+    const rabbitResult = scoreRabbitHit(
+      comboRef.current,
+      rabbitBase,
+      includeComboBonus,
+    );
 
     setScore((currentScore) => currentScore + rabbitResult.scoreDelta);
     setCombo(rabbitResult.nextCombo);
@@ -401,8 +406,8 @@ export function useCarrotDefenseGame({
     return rabbitResult;
   }
 
-  function handleFoxHit() {
-    const foxResult = scoreFoxHit();
+  function handleFoxHit(foxPenalty: number) {
+    const foxResult = scoreFoxHit(foxPenalty);
 
     setScore((currentScore) =>
       Math.max(0, currentScore + foxResult.scoreDelta),
@@ -427,7 +432,9 @@ export function useCarrotDefenseGame({
     clearEntityTimers(entityId);
 
     const hitResult =
-      entity.type === "rabbit" ? handleRabbitHit() : handleFoxHit();
+      entity.type === "rabbit"
+        ? handleRabbitHit(SCORE_RULES.phase1.rabbitBase)
+        : handleFoxHit(SCORE_RULES.phase1.foxPenalty);
 
     patchPhase1Entity(entityId, (currentEntity) => ({
       ...currentEntity,
@@ -465,7 +472,9 @@ export function useCarrotDefenseGame({
     clearEntityTimers(entityId);
 
     const hitResult =
-      entity.type === "rabbit" ? handleRabbitHit() : handleFoxHit();
+      entity.type === "rabbit"
+        ? handleRabbitHit(SCORE_RULES.phase2.rabbitBase, false)
+        : handleFoxHit(SCORE_RULES.phase2.foxPenalty);
 
     patchPhase2Entity(entityId, (currentEntity) => ({
       ...currentEntity,

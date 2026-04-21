@@ -133,7 +133,12 @@ export function CarrotDefenseGame({
     };
   }, []);
 
-  function showFloatingScore(type: CharacterType, point: Point, combo: number) {
+  function showFloatingScore(
+    type: CharacterType,
+    point: Point,
+    combo: number,
+    scoreDelta: number,
+  ) {
     const playArea = playAreaRef.current;
     if (!playArea) {
       return;
@@ -142,14 +147,12 @@ export function CarrotDefenseGame({
     const rect = playArea.getBoundingClientRect();
     const id = floatingScoreIdRef.current++;
     const tone: FloatingScoreTone = type === "rabbit" ? "good" : "bad";
-    const displayValue =
-      type === "rabbit" ? SCORE_RULES.rabbitBase : SCORE_RULES.foxPenalty;
 
     setFloatingScores((current) => [
       ...current,
       {
         id,
-        value: displayValue,
+        value: scoreDelta,
         combo,
         x: point.x - rect.left,
         y: point.y - rect.top,
@@ -189,7 +192,12 @@ export function CarrotDefenseGame({
   ) {
     const hitResult = game.hitPhase1Entity(entityId);
     if (hitResult) {
-      showFloatingScore(type, point, hitResult.nextCombo);
+      const displayScore =
+        type === "rabbit"
+          ? SCORE_RULES.phase1.rabbitBase
+          : SCORE_RULES.phase1.foxPenalty;
+
+      showFloatingScore(type, point, hitResult.nextCombo, displayScore);
     }
   }
 
@@ -200,7 +208,7 @@ export function CarrotDefenseGame({
   ) {
     const hitResult = game.hitPhase2Entity(entityId);
     if (hitResult) {
-      showFloatingScore(type, point, hitResult.nextCombo);
+      showFloatingScore(type, point, hitResult.nextCombo, hitResult.scoreDelta);
     }
   }
 

@@ -69,6 +69,12 @@ export const HUD_PHASE_LABELS = {
 } as const;
 
 export const SCORE_RULES = {
-  rabbitBase: 10,
-  foxPenalty: -15,
+  phase1: {
+    rabbitBase: 10,
+    foxPenalty: -15,
+  },
+  phase2: {
+    rabbitBase: 15,
+    foxPenalty: -20,
+  },
 } as const;
