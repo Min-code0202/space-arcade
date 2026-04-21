@@ -17,8 +17,8 @@ public class WebSocketExceptionHandler {
     public static final String ERROR_CHANNEL = "/queue/errors/";
 
     @SendTo(ERROR_CHANNEL)
-    @MessageExceptionHandler(StompException.class)
-    protected ErrorResponse handleWebSocketException(final StompException e, StompHeaderAccessor accessor) {
+    @MessageExceptionHandler(WebSocketException.class)
+    protected ErrorResponse handleWebSocketException(final WebSocketException e, StompHeaderAccessor accessor) {
         BaseErrorType error = e.getErrorType();
         log.error("{} {} destination: {}", error.getMessage(), e.getMessage(), accessor.getDestination());
         return ErrorResponse.from(error);

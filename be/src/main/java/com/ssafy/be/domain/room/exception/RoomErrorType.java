@@ -5,6 +5,7 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 import org.springframework.http.HttpStatus;
 
+import static org.springframework.http.HttpStatus.*;
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
@@ -16,6 +17,7 @@ public enum RoomErrorType implements BaseErrorType {
     ROOM_NOT_WAITING(BAD_REQUEST, "ROOM_003", "대기 중인 방에만 참여할 수 있습니다."),
     ROOM_FULL(BAD_REQUEST, "ROOM_004", "방 인원이 모두 찼습니다."),
     ALREADY_JOINED_ROOM(BAD_REQUEST, "ROOM_005", "이미 참가한 방입니다."),
+    INVALID_ROOM_EVENT_TYPE(NOT_FOUND, "ROOM_006", "존재하지 않는 방 이벤트 타입입니다."),
     ;
 
     private final HttpStatus status;

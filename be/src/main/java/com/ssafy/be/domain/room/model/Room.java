@@ -11,7 +11,7 @@ public record Room(
         Long hostId,
         String title,
         int gameCount,
-        int currentGameIndex,
+        long currentGameIndex,
         RoomStatus status,
         int participantCount,
         LocalDateTime createdAt,
