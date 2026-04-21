@@ -6,6 +6,6 @@ import lombok.Getter;
 
 @Getter
 @AllArgsConstructor
-public class StompException extends RuntimeException {
+public class WebSocketException extends RuntimeException {
     private final BaseErrorType errorType;
 }

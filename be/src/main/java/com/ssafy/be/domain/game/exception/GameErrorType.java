@@ -11,8 +11,8 @@ import static org.springframework.http.HttpStatus.NOT_FOUND;
 @Getter
 @AllArgsConstructor
 public enum GameErrorType implements BaseErrorType {
-    INVALID_GAME_CONFIG(BAD_REQUEST, "GAME_001", "config JSON 형식이 올바르지 않습니다."),
-    GAME_NOT_FOUND(NOT_FOUND, "GAME_002", "게임을 찾을 수 없습니다."),
+    GAME_NOT_FOUND(NOT_FOUND, "GAME_001", "게임을 찾을 수 없습니다."),
+    INVALID_GAME_EVENT_TYPE(NOT_FOUND, "GAME_002", "현재 진행중인 게임에 포함되지 않는 이벤트 타입입니다."),
     ;
 
     private final HttpStatus status;

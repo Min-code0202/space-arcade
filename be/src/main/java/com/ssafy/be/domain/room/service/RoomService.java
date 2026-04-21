@@ -1,6 +1,8 @@
 package com.ssafy.be.domain.room.service;
 
 import com.ssafy.be.domain.game.entity.Game;
+import com.ssafy.be.domain.game.entity.type.GameType;
+import com.ssafy.be.domain.game.exception.GameErrorType;
 import com.ssafy.be.domain.game.repository.GameRepository;
 import com.ssafy.be.domain.room.dto.request.RoomCreateRequest;
 import com.ssafy.be.domain.room.dto.response.RoomCreateResponse;
@@ -94,5 +96,16 @@ public class RoomService {
 
         // 참여자수 증가
         roomRepository.updateParticipantCount(roomId, room.participantCount() + 1);
+    }
+
+    @Transactional(readOnly = true)
+    public GameType getCurrentGame(String roomId) {
+        Room room = roomRepository.findById(roomId)
+                .orElseThrow(() -> new BusinessException(RoomErrorType.ROOM_NOT_FOUND));
+
+        Game game = gameRepository.findById(room.currentGameIndex())
+                .orElseThrow(() -> new BusinessException(GameErrorType.GAME_NOT_FOUND));
+
+        return game.getType();
     }
 }
