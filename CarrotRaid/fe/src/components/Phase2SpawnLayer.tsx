@@ -48,16 +48,10 @@ function getButtonTransitionStyle(state: Phase2Entity["state"]) {
 }
 
 function getClipTransitionStyle(state: Phase2Entity["state"]) {
-  if (state === "hit") {
-    const lingerMs = 180;
-    const fadeMs = Math.max(160, ENTITY_ANIMATION_MS.hit - lingerMs);
-
-    return {
-      transition: `clip-path ${fadeMs}ms ease-out ${lingerMs}ms`,
-    };
-  }
-
-  return { transitionDuration: BUTTON_STATE_DURATIONS[state] };
+  void state;
+  return {
+    transition: "none",
+  };
 }
 
 function Phase2SpawnEntityItem({
@@ -132,7 +126,7 @@ function Phase2SpawnEntityItem({
         }}
       >
         <span
-          className="pointer-events-none absolute left-1/2 -translate-x-1/2 overflow-hidden transition-[clip-path] ease-out"
+          className="pointer-events-none absolute left-1/2 -translate-x-1/2 overflow-hidden"
           style={{
             ...getClipTransitionStyle(entity.state),
             top: -spriteOffset,

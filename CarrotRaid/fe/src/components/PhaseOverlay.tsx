@@ -23,6 +23,66 @@ const OVERLAY_COUNTDOWN_TONES = [
   },
 ] as const;
 
+const OVERLAY_DEMO_CARROTS = [
+  {
+    id: "carrot-1",
+    left: "50px",
+    top: "56px",
+    dx: -44,
+    dy: -34,
+    rotate: -32,
+    delay: "0ms",
+    size: 58,
+    variant: "burst",
+  },
+  {
+    id: "carrot-2",
+    left: "79px",
+    top: "42px",
+    dx: -10,
+    dy: -56,
+    rotate: 12,
+    delay: "30ms",
+    size: 56,
+    variant: "burst",
+  },
+  {
+    id: "carrot-3",
+    left: "104px",
+    top: "49px",
+    dx: 34,
+    dy: -42,
+    rotate: 26,
+    delay: "10ms",
+    size: 58,
+    variant: "burst",
+  },
+] as const;
+
+const OVERLAY_DEMO_PILE_CARROTS = [
+  {
+    id: "pile-1",
+    left: "34px",
+    top: "98px",
+    rotate: -28,
+    size: 48,
+  },
+  {
+    id: "pile-2",
+    left: "122px",
+    top: "101px",
+    rotate: 26,
+    size: 44,
+  },
+  {
+    id: "pile-3",
+    left: "74px",
+    top: "108px",
+    rotate: 8,
+    size: 40,
+  },
+] as const;
+
 function buildOverlayTitleTextShadow(outline: string, shadow: string) {
   return `-2px -2px 0 ${outline}, 0 -2px 0 ${outline}, 2px -2px 0 ${outline}, -2px 0 0 ${outline}, 2px 0 0 ${outline}, -2px 2px 0 ${outline}, 0 2px 0 ${outline}, 2px 2px 0 ${outline}, 0 7px 12px ${shadow}`;
 }
@@ -64,7 +124,10 @@ export function PhaseOverlay({
     : baseTitleTextShadow;
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-[60]" aria-live="polite">
+    <div
+      className="pointer-events-none fixed inset-0 z-[60]"
+      aria-live="polite"
+    >
       <div
         className="absolute left-1/2 top-1/2 w-[min(calc(100vw-2rem),540px)] -translate-x-1/2 -translate-y-1/2 px-4"
         style={{
@@ -72,7 +135,7 @@ export function PhaseOverlay({
         }}
       >
         <div
-          className="w-full overflow-hidden rounded-[32px] border border-[#fff2d4]/45 px-8 py-[34px] text-center shadow-[0_24px_54px_rgba(52,29,9,0.24)] backdrop-blur-[3px]"
+          className="w-full overflow-hidden rounded-[32px] border border-[#fff2d4]/45 px-8 py-[34px] text-center shadow-[0_24px_54px_rgba(52,29,9,0.24)]"
           style={{ background: overlayPanelBackground }}
         >
           {hasLabel ? (
@@ -93,6 +156,22 @@ export function PhaseOverlay({
               ].join(" ")}
             >
               <div className="relative h-[136px] w-[186px]">
+                {OVERLAY_DEMO_PILE_CARROTS.map((carrot) => (
+                  <img
+                    key={carrot.id}
+                    src={GAME_ASSETS.carrot}
+                    alt=""
+                    className="pointer-events-none absolute z-[1] block select-none opacity-95"
+                    draggable={false}
+                    style={{
+                      left: carrot.left,
+                      top: carrot.top,
+                      width: carrot.size,
+                      transform: `rotate(${carrot.rotate}deg)`,
+                    }}
+                  />
+                ))}
+
                 <div className="absolute left-1/2 bottom-0 h-[124px] w-[120px] -translate-x-1/2">
                   <img
                     src={GAME_ASSETS.hole}
@@ -128,6 +207,26 @@ export function PhaseOverlay({
                   draggable={false}
                 />
 
+                {OVERLAY_DEMO_CARROTS.map((carrot) => (
+                  <img
+                    key={carrot.id}
+                    src={GAME_ASSETS.carrot}
+                    alt=""
+                    className="pointer-events-none absolute z-[2] block select-none animate-[overlayDemoCarrot_1.1s_ease-out_infinite]"
+                    draggable={false}
+                    style={{
+                      left: carrot.left,
+                      top: carrot.top,
+                      width: carrot.size,
+                      transformOrigin: "50% 70%",
+                      animationDelay: carrot.delay,
+                      ["--overlay-demo-carrot-dx" as string]: `${carrot.dx}px`,
+                      ["--overlay-demo-carrot-dy" as string]: `${carrot.dy}px`,
+                      ["--overlay-demo-carrot-rotate" as string]: `${carrot.rotate}deg`,
+                    }}
+                  />
+                ))}
+
                 <span
                   className="pointer-events-none absolute left-1/2 top-[50px] z-[1] block h-[50px] w-[50px] -translate-x-1/2 rounded-full animate-[overlayDemoPing_1.1s_ease-out_infinite]"
                   style={{
@@ -156,7 +255,9 @@ export function PhaseOverlay({
             <p
               className={[
                 "mb-0 text-[#6b340d]/85",
-                overlay.demoClick || hasLabel || hasTitle ? "mt-[14px]" : "mt-0",
+                overlay.demoClick || hasLabel || hasTitle
+                  ? "mt-[14px]"
+                  : "mt-0",
               ].join(" ")}
               style={{
                 textShadow: "0 1px 0 rgba(255,255,255,0.28)",

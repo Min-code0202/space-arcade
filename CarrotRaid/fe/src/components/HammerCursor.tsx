@@ -23,10 +23,10 @@ function getSwingTransform(swingVariant: "a" | "b" | null) {
 
 function getSwingShadow(swingVariant: "a" | "b" | null) {
   if (swingVariant) {
-    return "drop-shadow(0 6px 12px rgba(0, 0, 0, 0.18))";
+    return "drop-shadow(0 3px 6px rgba(0, 0, 0, 0.12))";
   }
 
-  return "drop-shadow(0 14px 20px rgba(0, 0, 0, 0.28))";
+  return "drop-shadow(0 7px 10px rgba(0, 0, 0, 0.18))";
 }
 
 export function HammerCursor({

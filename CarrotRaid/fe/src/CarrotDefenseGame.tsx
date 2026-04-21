@@ -351,7 +351,7 @@ export function CarrotDefenseGame({
     >
       <section className="mx-auto grid w-full max-w-330 gap-4">
         <div
-          className="relative flex aspect-video flex-col gap-4 overflow-hidden rounded-4xl border border-white/25 p-4 shadow-[0_34px_88px_rgba(56,28,8,0.18)] md:p-5 max-[860px]:min-h-screen max-[860px]:aspect-auto"
+          className="relative flex aspect-video flex-col gap-4 overflow-hidden rounded-4xl border border-white/25 p-4 shadow-[0_20px_46px_rgba(56,28,8,0.14)] md:p-5 max-[860px]:min-h-screen max-[860px]:aspect-auto"
           style={{
             backgroundImage: `linear-gradient(rgba(66, 39, 16, 0.14), rgba(66, 39, 16, 0.08)), url(${GAME_ASSETS.background})`,
             backgroundPosition: "center",
@@ -376,12 +376,12 @@ export function CarrotDefenseGame({
                       <button
                         type="button"
                         aria-label="점수 산정 안내"
-                        className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#fff0ca]/70 bg-[radial-gradient(circle_at_30%_30%,rgba(255,251,234,0.98),rgba(255,211,123,0.88))] text-[1.15rem] font-black text-[#714013] shadow-[0_10px_22px_rgba(67,36,10,0.22)] transition duration-200 hover:-translate-y-0.5 hover:scale-[1.03]"
+                        className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#fff0ca]/70 bg-[radial-gradient(circle_at_30%_30%,rgba(255,251,234,0.98),rgba(255,211,123,0.88))] text-[1.15rem] font-black text-[#714013] shadow-[0_6px_14px_rgba(67,36,10,0.18)] transition duration-200 hover:-translate-y-0.5 hover:scale-[1.03]"
                       >
                         i
                       </button>
 
-                      <div className="pointer-events-none absolute left-full -top-2.5 z-40 ml-3 w-[min(92vw,580px)] translate-x-2 rounded-[20px] border border-[#ffe6bc]/55 bg-[linear-gradient(180deg,rgba(73,42,18,0.97),rgba(47,26,10,0.95))] p-4 text-left text-[#fff3d2] opacity-0 shadow-[0_22px_48px_rgba(34,18,6,0.34)] transition-all duration-200 group-hover:pointer-events-auto group-hover:translate-x-0 group-hover:opacity-100 max-[860px]:left-1/2 max-[860px]:top-full max-[860px]:w-[min(92vw,360px)] max-[860px]:ml-0 max-[860px]:mt-3 max-[860px]:-translate-x-1/2 max-[860px]:translate-y-2 max-[860px]:p-4 max-[860px]:group-hover:translate-y-0">
+                      <div className="pointer-events-none absolute left-full -top-2.5 z-40 ml-3 w-[min(92vw,580px)] translate-x-2 rounded-[20px] border border-[#ffe6bc]/55 bg-[linear-gradient(180deg,rgba(73,42,18,0.97),rgba(47,26,10,0.95))] p-4 text-left text-[#fff3d2] opacity-0 shadow-[0_14px_28px_rgba(34,18,6,0.24)] transition-all duration-200 group-hover:pointer-events-auto group-hover:translate-x-0 group-hover:opacity-100 max-[860px]:left-1/2 max-[860px]:top-full max-[860px]:w-[min(92vw,360px)] max-[860px]:ml-0 max-[860px]:mt-3 max-[860px]:-translate-x-1/2 max-[860px]:translate-y-2 max-[860px]:p-4 max-[860px]:group-hover:translate-y-0">
                         <div className="mt-2 grid grid-cols-2 gap-2 max-[860px]:grid-cols-1">
                           {INFO_SCORE_GUIDE.map((section) => (
                             <div
@@ -545,7 +545,7 @@ export function CarrotDefenseGame({
               <div className="flex h-full items-start justify-center">
                 <div
                   ref={playAreaRef}
-                  className="relative aspect-video h-full max-h-full w-full max-w-full cursor-none overflow-hidden rounded-[28px] shadow-[0_8px_18px_rgba(55,28,9,0.1)] **:cursor-none"
+                  className="relative aspect-video h-full max-h-full w-full max-w-full cursor-none overflow-hidden rounded-[28px] shadow-[0_5px_12px_rgba(55,28,9,0.08)] **:cursor-none"
                   style={{
                     width: "min(100%, calc(100% - 12px))",
                   }}

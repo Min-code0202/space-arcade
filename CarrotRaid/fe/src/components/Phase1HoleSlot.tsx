@@ -43,16 +43,10 @@ function getButtonTransitionStyle(state: Phase1SlotEntity["state"]) {
 }
 
 function getClipTransitionStyle(state: Phase1SlotEntity["state"]) {
-  if (state === "hit") {
-    const lingerMs = 180;
-    const fadeMs = Math.max(160, ENTITY_ANIMATION_MS.hit - lingerMs);
-
-    return {
-      transition: `clip-path ${fadeMs}ms ease-out ${lingerMs}ms`,
-    };
-  }
-
-  return { transitionDuration: BUTTON_STATE_DURATIONS[state] };
+  void state;
+  return {
+    transition: "none",
+  };
 }
 
 function Phase1HoleSlotComponent({
@@ -123,7 +117,7 @@ function Phase1HoleSlotComponent({
             }}
           >
             <span
-              className="pointer-events-none absolute left-1/2 -translate-x-1/2 overflow-hidden transition-[clip-path] ease-out"
+              className="pointer-events-none absolute left-1/2 -translate-x-1/2 overflow-hidden"
               style={{
                 ...getClipTransitionStyle(entity.state),
                 top: -spriteOffset,

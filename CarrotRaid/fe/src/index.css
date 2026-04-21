@@ -114,3 +114,33 @@
     transform: translateX(-50%) scale(1.7);
   }
 }
+
+@keyframes overlayDemoCarrot {
+  0%,
+  34%,
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) rotate(0deg) scale(0.72);
+  }
+
+  42% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(-8deg) scale(0.98);
+  }
+
+  62% {
+    opacity: 1;
+    transform:
+      translate3d(var(--overlay-demo-carrot-dx), var(--overlay-demo-carrot-dy), 0)
+      rotate(var(--overlay-demo-carrot-rotate))
+      scale(1);
+  }
+
+  82% {
+    opacity: 0;
+    transform:
+      translate3d(calc(var(--overlay-demo-carrot-dx) * 1.18), calc(var(--overlay-demo-carrot-dy) * 1.14 + 8px), 0)
+      rotate(calc(var(--overlay-demo-carrot-rotate) + 18deg))
+      scale(0.88);
+  }
+}
