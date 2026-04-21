@@ -2,6 +2,8 @@ import type { PhaseOverlayContent } from "../types/game";
 
 const overlayBackground =
   "radial-gradient(circle at 50% 18%, rgba(255, 244, 220, 0.18), transparent 28%), linear-gradient(180deg, rgba(54, 31, 12, 0.18), rgba(31, 17, 7, 0.34))";
+const overlayTitleOutline = "rgba(123,57,13,0.95)";
+const overlayCountdownOutline = "rgba(135,47,36,0.95)";
 
 export function PhaseOverlay({
   overlay,
@@ -28,10 +30,10 @@ export function PhaseOverlay({
         }}
       >
         <h2
-          className="m-0 inline-block overflow-visible px-[0.04em] pt-[0.18em] text-[clamp(2rem,4vw,3rem)] leading-[1.22] tracking-[0.05em] text-[#fff9dc]"
+          className="m-0 inline-block text-[clamp(2rem,4vw,3rem)] leading-[1.22] tracking-[0.05em] text-[#fff9dc]"
           style={{
             textShadow:
-              "-3px 0 0 rgba(123,57,13,0.95), 0 3px 0 rgba(123,57,13,0.95), 3px 0 0 rgba(123,57,13,0.95), 0 6px 12px rgba(102,47,10,0.22)",
+              `-2px -2px 0 ${overlayTitleOutline}, 0 -2px 0 ${overlayTitleOutline}, 2px -2px 0 ${overlayTitleOutline}, -2px 0 0 ${overlayTitleOutline}, 2px 0 0 ${overlayTitleOutline}, -2px 2px 0 ${overlayTitleOutline}, 0 2px 0 ${overlayTitleOutline}, 2px 2px 0 ${overlayTitleOutline}, 0 7px 12px rgba(102,47,10,0.22)`,
           }}
         >
           {overlay.title}
@@ -50,7 +52,7 @@ export function PhaseOverlay({
               boxShadow:
                 "0 10px 0 rgba(157,63,44,0.22), 0 16px 24px rgba(142,64,25,0.2)",
               textShadow:
-                "-2px 0 0 rgba(135,47,36,0.95), 0 2px 0 rgba(135,47,36,0.95), 2px 0 0 rgba(135,47,36,0.95)",
+                `-1px -1px 0 ${overlayCountdownOutline}, 0 -1px 0 ${overlayCountdownOutline}, 1px -1px 0 ${overlayCountdownOutline}, -1px 0 0 ${overlayCountdownOutline}, 1px 0 0 ${overlayCountdownOutline}, -1px 1px 0 ${overlayCountdownOutline}, 0 1px 0 ${overlayCountdownOutline}, 1px 1px 0 ${overlayCountdownOutline}, 0 6px 10px rgba(113,34,28,0.24)`,
             }}
           >
             {overlay.countdown}

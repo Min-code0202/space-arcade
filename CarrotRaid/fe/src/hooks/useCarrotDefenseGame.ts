@@ -526,11 +526,10 @@ export function useCarrotDefenseGame({
   }
 
   useEffect(() => {
-    resetField();
-    clearEntityTimers();
-    clearTimer(spawnLoopTimeoutRef);
-
     if (phase === "ready") {
+      resetField();
+      clearEntityTimers();
+      clearTimer(spawnLoopTimeoutRef);
       startCountdown(READY_CONFIG.durationMs, () => {
         setPhase("phase1");
       });
@@ -538,6 +537,9 @@ export function useCarrotDefenseGame({
     }
 
     if (phase === "phase1") {
+      resetField();
+      clearEntityTimers();
+      clearTimer(spawnLoopTimeoutRef);
       startCountdown(PHASE1_CONFIG.durationMs, () => {
         setPhase("transition");
       });
@@ -550,6 +552,9 @@ export function useCarrotDefenseGame({
     }
 
     if (phase === "transition") {
+      resetField();
+      clearEntityTimers();
+      clearTimer(spawnLoopTimeoutRef);
       soundPlayerRef.current.play("phaseTransition");
       startCountdown(TRANSITION_CONFIG.durationMs, () => {
         setPhase("phase2");
@@ -558,6 +563,9 @@ export function useCarrotDefenseGame({
     }
 
     if (phase === "phase2") {
+      resetField();
+      clearEntityTimers();
+      clearTimer(spawnLoopTimeoutRef);
       startCountdown(PHASE2_CONFIG.durationMs, () => {
         setPhase("finished");
       });

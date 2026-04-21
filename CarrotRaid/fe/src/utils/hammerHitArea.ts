@@ -1,7 +1,8 @@
 import type { Point } from "../types/game";
 
-const HAMMER_HITBOX_EXTRA_WIDTH_RATIO = 0.34;
-const HAMMER_HITBOX_EXTRA_HEIGHT_RATIO = 0.32;
+const HAMMER_HITBOX_EXTRA_WIDTH_RATIO = 0.2;
+const HAMMER_HITBOX_EXTRA_HEIGHT_RATIO = 0.12;
+const HAMMER_HITBOX_BOTTOM_LIFT_RATIO = 0.12;
 
 export function getForgivingHitArea(
   entitySize: number,
@@ -11,11 +12,12 @@ export function getForgivingHitArea(
 ) {
   const extraWidth = Math.round(entitySize * HAMMER_HITBOX_EXTRA_WIDTH_RATIO);
   const extraHeight = Math.round(entitySize * HAMMER_HITBOX_EXTRA_HEIGHT_RATIO);
+  const bottomLift = Math.round(entitySize * HAMMER_HITBOX_BOTTOM_LIFT_RATIO);
 
   return {
     width: buttonWidth + extraWidth,
     height: buttonHeight + extraHeight,
-    bottom: Math.max(0, buttonBottom - Math.round(extraHeight / 2)),
+    bottom: buttonBottom + bottomLift,
   };
 }
 

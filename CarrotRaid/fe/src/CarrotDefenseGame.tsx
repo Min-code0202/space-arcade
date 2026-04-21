@@ -76,6 +76,7 @@ const FLOATING_SCORE_EXIT_DELAY_MS = 620;
 const FLOATING_SCORE_REMOVE_DELAY_MS = 1_260;
 const FLOATING_SCORE_TRANSITION_CLASS = "transition-all duration-[420ms] ease-out";
 const COMBO_TRANSITION_CLASS = "transition-all duration-[680ms] ease-out";
+const GAME_TITLE_OUTLINE = "rgba(88,54,32,0.82)";
 
 const COMBO_TONE_STYLES: Record<
   ComboTone,
@@ -334,7 +335,7 @@ export function CarrotDefenseGame({
                   className="m-0 text-[clamp(2.5rem,4.6vw,4.8rem)] leading-[0.9] tracking-[-0.03em] text-[#fff7df]"
                   style={{
                     textShadow:
-                      "-3px 0 0 rgba(88,54,32,0.82), 0 3px 0 rgba(88,54,32,0.82), 3px 0 0 rgba(88,54,32,0.82), 0 10px 20px rgba(65,38,18,0.18)",
+                      `-3px -3px 0 ${GAME_TITLE_OUTLINE}, 0 -3px 0 ${GAME_TITLE_OUTLINE}, 3px -3px 0 ${GAME_TITLE_OUTLINE}, -3px 0 0 ${GAME_TITLE_OUTLINE}, 3px 0 0 ${GAME_TITLE_OUTLINE}, -3px 3px 0 ${GAME_TITLE_OUTLINE}, 0 3px 0 ${GAME_TITLE_OUTLINE}, 3px 3px 0 ${GAME_TITLE_OUTLINE}, 0 10px 20px rgba(65,38,18,0.18)`,
                   }}
                 >
                   {GAME_TITLE}
