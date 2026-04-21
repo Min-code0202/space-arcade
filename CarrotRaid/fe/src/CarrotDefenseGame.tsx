@@ -72,6 +72,10 @@ type FloatingScore = {
 };
 
 const COMBO_TONES: ComboTone[] = ["yellow", "orange", "pink", "mint"];
+const FLOATING_SCORE_EXIT_DELAY_MS = 620;
+const FLOATING_SCORE_REMOVE_DELAY_MS = 1_260;
+const FLOATING_SCORE_TRANSITION_CLASS = "transition-all duration-[420ms] ease-out";
+const COMBO_TRANSITION_CLASS = "transition-all duration-[680ms] ease-out";
 
 const COMBO_TONE_STYLES: Record<
   ComboTone,
@@ -267,11 +271,11 @@ export function CarrotDefenseGame({
           item.id === id ? { ...item, stage: "exit" } : item,
         ),
       );
-    }, 360);
+    }, FLOATING_SCORE_EXIT_DELAY_MS);
 
     const removeTimer = window.setTimeout(() => {
       setFloatingScores((current) => current.filter((item) => item.id !== id));
-    }, 760);
+    }, FLOATING_SCORE_REMOVE_DELAY_MS);
 
     floatingScoreTimersRef.current.push(exitTimer, removeTimer);
   }
@@ -538,7 +542,8 @@ export function CarrotDefenseGame({
                         <div key={item.id} className="absolute left-0 top-0">
                           <div
                             className={[
-                              "absolute left-0 top-0 -translate-x-1/2 text-center tracking-[0.02em] transition-all duration-300 ease-out",
+                              "absolute left-0 top-0 -translate-x-1/2 text-center tracking-[0.02em]",
+                              FLOATING_SCORE_TRANSITION_CLASS,
                               scoreStageClass,
                             ].join(" ")}
                             style={{
@@ -567,7 +572,8 @@ export function CarrotDefenseGame({
                           {item.combo > 0 ? (
                             <div
                               className={[
-                                "absolute left-0 top-0 whitespace-nowrap transition-all duration-500 ease-out",
+                                "absolute left-0 top-0 whitespace-nowrap",
+                                COMBO_TRANSITION_CLASS,
                                 comboStageClass,
                               ].join(" ")}
                               style={{
