@@ -7,3 +7,15 @@
   font-weight: normal;
   font-display: swap;
 }
+
+@theme {
+  --font-joseon: "JoseonPalace", serif;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    font-family: var(--font-joseon);
+  }
+}
