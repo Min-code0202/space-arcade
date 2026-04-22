@@ -114,7 +114,7 @@ const ROUND_RULES: RoundRule[] = [
   {
     round: 2,
     label: "Round 2 - Reflection World",
-    speedMs: 3800,
+    speedMs: 4700,
     minLength: 2,
     maxLength: 3,
     count: 10,
