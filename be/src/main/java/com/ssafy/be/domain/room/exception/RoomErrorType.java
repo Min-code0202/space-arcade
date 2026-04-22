@@ -20,6 +20,7 @@ public enum RoomErrorType implements BaseErrorType {
     ROOM_EVENT_FORBIDDEN(FORBIDDEN, "ROOM_007", "해당 방 이벤트를 수행할 권한이 없습니다."),
     ROOM_GAME_INDEX_NOT_FOUND(NOT_FOUND, "ROOM_008", "해당 인덱스의 방 게임이 존재하지 않습니다."),
     ROOM_GAME_INDEX_ENDED(BAD_REQUEST, "ROOM_009", "진행할 다음 게임이 존재하지 않습니다."),
+    ROOM_NOT_PLAYING(BAD_REQUEST, "ROOM_010", "게임중인 방 상태가 아닙니다"),
     ;
 
     private final HttpStatus status;
