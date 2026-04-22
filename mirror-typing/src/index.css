@@ -872,7 +872,7 @@ input {
 }
 
 .game-stage {
-  margin-top: 8px;
+  margin-top: 12px;
   position: relative;
   border-radius: 16px;
   border: 1px solid rgba(160, 187, 205, 0.28);
@@ -884,14 +884,14 @@ input {
 }
 
 .mirror-board {
-  min-height: clamp(560px, 60vh, 700px);
+  min-height: clamp(580px, 64vh, 760px);
   border-radius: 16px 16px 0 0;
   border: 0;
   box-shadow: none;
 }
 
 .mirror-board-bg {
-  filter: saturate(0.85) brightness(0.68);
+  background: linear-gradient(to bottom, rgba(4, 8, 14, 0.58), rgba(3, 6, 11, 0.78));
 }
 
 .mirror-board-vignette {
@@ -901,23 +901,49 @@ input {
 }
 
 .mirror-world {
-  min-height: clamp(250px, 30vh, 340px);
+  min-height: clamp(255px, 31vh, 360px);
   padding: 14px 20px;
   display: flex;
+  position: relative;
+  overflow: hidden;
+  background: transparent;
 }
 
 .mirror-world-top {
   align-items: flex-end;
+  border-bottom: 1px solid rgba(184, 224, 242, 0.12);
 }
 
 .mirror-world-bottom {
   align-items: flex-start;
+  border-top: 1px solid rgba(184, 224, 242, 0.12);
+}
+
+.mirror-world-bg {
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(to bottom, rgba(7, 14, 25, 0.38), rgba(4, 8, 15, 0.62)), url("/img/castle.png");
+  background-size: cover;
+  background-position: center;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.mirror-world-bg-bottom {
+  transform: scaleY(-1);
+  transform-origin: center center;
+  filter: saturate(0.9) brightness(0.9);
 }
 
 .mirror-world-label {
-  font-size: 11px;
-  letter-spacing: 0.2em;
-  color: rgba(194, 216, 232, 0.66);
+  position: relative;
+  z-index: 6;
+  font-size: 13px;
+  letter-spacing: 0.22em;
+  color: rgba(215, 233, 246, 0.8);
+  text-shadow:
+    0 0 8px rgba(140, 206, 245, 0.32),
+    0 0 20px rgba(140, 206, 245, 0.16);
 }
 
 .mirror-word-source {
@@ -986,8 +1012,8 @@ input {
 }
 
 .mirror-core {
-  height: 64px;
-  top: calc(50% - 32px);
+  height: 74px;
+  top: calc(50% - 37px);
 }
 
 .mirror-core-glow {
@@ -1066,10 +1092,9 @@ input {
 }
 
 .input-panel {
-  margin-top: 0;
-  border: 0;
-  border-top: 1px solid rgba(157, 185, 203, 0.24);
-  border-radius: 0 0 16px 16px;
+  margin-top: 8px;
+  border: 1px solid rgba(157, 185, 203, 0.24);
+  border-radius: 12px;
   padding: 10px 11px 8px;
   background: rgba(7, 12, 20, 0.86);
 }
@@ -1756,7 +1781,7 @@ input {
 }
 
 .butler-wing {
-  flex: 0 0 450px;
+  flex: 0 0 500px;
   min-height: 118px;
   padding: 4px 8px 0 0;
 }
@@ -1773,7 +1798,7 @@ input {
 
 .butler-wing .npc-hint-layer {
   position: relative;
-  min-height: 112px;
+  min-height: 128px;
   display: flex;
   flex-direction: row;
   align-items: center;
@@ -1787,8 +1812,8 @@ input {
 
 .butler-arch {
   position: relative;
-  width: 96px;
-  height: 96px;
+  width: 120px;
+  height: 120px;
   flex-shrink: 0;
   overflow: visible;
 }
@@ -1896,12 +1921,12 @@ input {
 
 .butler-wing .npc-tooltip-hint {
   position: relative;
-  min-width: 300px;
-  max-width: 320px;
+  min-width: 320px;
+  max-width: 350px;
   width: auto;
   margin-top: 0;
-  padding: 7px 10px;
-  min-height: 78px;
+  padding: 8px 11px;
+  min-height: 86px;
   border-radius: 12px;
   border: 1px solid rgba(208, 214, 226, 0.52);
   background: rgba(7, 10, 17, 0.8);
@@ -1987,23 +2012,23 @@ input {
   }
 
   .butler-wing {
-    flex: 0 0 330px;
+    flex: 0 0 360px;
     gap: 8px;
   }
 
   .butler-wing .npc-hint-layer {
-    min-height: 102px;
+    min-height: 112px;
   }
 
   .butler-arch {
-    width: 82px;
-    height: 82px;
+    width: 96px;
+    height: 96px;
   }
 
   .butler-wing .npc-tooltip-hint {
-    min-width: 190px;
-    max-width: 220px;
-    min-height: 72px;
+    min-width: 210px;
+    max-width: 240px;
+    min-height: 78px;
     padding: 8px 10px;
     font-size: clamp(12px, 1.85vw, 13px);
     line-height: 1.36;
@@ -2014,20 +2039,20 @@ input {
   }
 
   .mirror-board {
-    min-height: clamp(410px, 49vh, 490px);
+    min-height: clamp(470px, 55vh, 580px);
   }
 
   .mirror-world {
-    min-height: clamp(186px, 22vh, 236px);
+    min-height: clamp(206px, 24vh, 270px);
   }
 }
 
 @media (max-height: 800px) {
   .mirror-board {
-    min-height: clamp(560px, 64vh, 680px);
+    min-height: clamp(520px, 61vh, 660px);
   }
 
   .mirror-world {
-    min-height: clamp(248px, 29vh, 330px);
+    min-height: clamp(232px, 28vh, 320px);
   }
 }

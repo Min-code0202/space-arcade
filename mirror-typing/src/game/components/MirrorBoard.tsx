@@ -37,6 +37,7 @@ export function MirrorBoard({ currentRound, word, pattern, wordPosition, feedbac
       ) : null}
 
       <div className="mirror-world mirror-world-top">
+        <div className="mirror-world-bg mirror-world-bg-top" />
         <div className="mirror-world-label">REAL WORLD</div>
       </div>
 
@@ -50,6 +51,7 @@ export function MirrorBoard({ currentRound, word, pattern, wordPosition, feedbac
       </div>
 
       <div className="mirror-world mirror-world-bottom">
+        <div className="mirror-world-bg mirror-world-bg-bottom" />
         <div className="mirror-world-label">REFLECTION WORLD</div>
       </div>
 
