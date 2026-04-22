@@ -6,6 +6,12 @@ import lombok.RequiredArgsConstructor;
 @Getter
 @RequiredArgsConstructor
 public enum RoomEventType {
+    GAME_START("방 전체 게임 시작"),
+    MINI_GAME_START("각 게임 모듈 시작"),
+
+    // MZ TYPING
+    TYPING_START("타이핑 시작"),
+    TYPING_END("타이핑 종료")
     GAME_START("게임 시작"),
     MINI_GAME_START("미니 게임 시작"),
     ROOM_JOINED("ROOM_JOINED", "방 참가"),

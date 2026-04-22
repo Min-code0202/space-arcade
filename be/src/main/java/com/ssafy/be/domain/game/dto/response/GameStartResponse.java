@@ -19,7 +19,9 @@ public record GameStartResponse(
         String config,
         String author
 ) {
-    public static GameStartResponse of(Game game, long currentGameIndex, int totalGameCount, LocalDateTime startedAt, LocalDateTime serverNow) {
+    public static GameStartResponse of(Game game, long currentGameIndex, int totalGameCount) {
+        LocalDateTime serverNow = LocalDateTime.now();
+
         return GameStartResponse.builder()
                 .currentGameOrder(currentGameIndex + 1)
                 .totalGameCount(totalGameCount)
@@ -28,7 +30,7 @@ public record GameStartResponse(
                 .title(game.getTitle())
                 .description(game.getDescription())
                 .estimatedSeconds(game.getEstimatedSeconds())
-                .timer(TimerDto.of(game.getEstimatedSeconds(), serverNow, startedAt))
+                .timer(TimerDto.of(game.getEstimatedSeconds(), serverNow, serverNow))
                 .config(game.getConfig())
                 .author(game.getAuthor())
                 .build();
