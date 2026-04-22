@@ -1,56 +1,78 @@
 package com.ssafy.be.domain.game.service;
 
-import com.ssafy.be.domain.game.dto.request.GameCreateRequest;
-import com.ssafy.be.domain.game.dto.request.GameUpdateRequest;
-import com.ssafy.be.domain.game.dto.response.GameCreateResponse;
-import com.ssafy.be.domain.game.dto.response.GameDetailResponse;
+import com.ssafy.be.domain.game.dto.response.GameStartResponse;
 import com.ssafy.be.domain.game.entity.Game;
 import com.ssafy.be.domain.game.exception.GameErrorType;
 import com.ssafy.be.domain.game.repository.GameRepository;
+import com.ssafy.be.domain.room.exception.RoomErrorType;
+import com.ssafy.be.domain.room.model.Room;
+import com.ssafy.be.domain.room.repository.RoomGamesRepository;
+import com.ssafy.be.domain.room.repository.RoomRepository;
+import com.ssafy.be.domain.room.scheduler.RoomScheduler;
 import com.ssafy.be.global.exception.BusinessException;
+import com.ssafy.be.global.websocket.dto.RoomPublishTask;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
+
+import static com.ssafy.be.global.websocket.publisher.type.DestType.BROADCAST;
+import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.MINI_GAME_START;
+
+/**
+ * 각 게임 흐름 제어 서비스
+ */
 @RequiredArgsConstructor
 @Service
 public class GameService {
+    private final RoomRepository roomRepository;
+    private final RoomGamesRepository roomGamesRepository;
     private final GameRepository gameRepository;
+    private final GameFlowRouter gameFlowRouter;
+    private final RoomScheduler roomScheduler;
 
-    @Transactional
-    public GameCreateResponse createGame(GameCreateRequest request) {
-        Game game = gameRepository.save(request.toEntity());
-        return GameCreateResponse.of(game.getId());
-    }
+    public RoomPublishTask startGame(String roomId) {
+        Room room = roomRepository.findById(roomId)
+                .orElseThrow(() -> new BusinessException(RoomErrorType.ROOM_NOT_FOUND));
 
-    @Transactional(readOnly = true)
-    public GameDetailResponse getGameDetail(Long gameId) {
+        validatePlayingState(room);
+
+        int nextGameIndex = room.currentGameIndex() + 1;
+        validateNextGameIndex(room, nextGameIndex);
+
+        Long gameId = roomGamesRepository.findByIndex(roomId, nextGameIndex)
+                .orElseThrow(() -> new BusinessException(RoomErrorType.ROOM_GAME_INDEX_NOT_FOUND));
+
         Game game = gameRepository.findById(gameId)
                 .orElseThrow(() -> new BusinessException(GameErrorType.GAME_NOT_FOUND));
 
-        return GameDetailResponse.of(game);
-    }
+        // 현재 게임 인덱스 변경
+        roomRepository.updateCurrentGameIndex(roomId, nextGameIndex);
 
-    @Transactional
-    public void updateGame(Long gameId, GameUpdateRequest request) {
-        Game game = gameRepository.findById(gameId)
-                .orElseThrow(() -> new BusinessException(GameErrorType.GAME_NOT_FOUND));
+        // 미니게임 얘약
+        roomScheduler.scheduleTask(
+                roomId,
+                3,
+                () -> gameFlowRouter.start(roomId, game.getType())
+        );
 
-        game.update(
-                request.type(),
-                request.title(),
-                request.description(),
-                request.estimatedSeconds(),
-                request.config().toString(),
-                request.author()
+        return RoomPublishTask.of(
+                BROADCAST,
+                MINI_GAME_START,
+                roomId,
+                null,
+                GameStartResponse.of(game, nextGameIndex, room.gameCount())
         );
     }
 
-    @Transactional
-    public void deleteGame(Long gameId) {
-        Game game = gameRepository.findById(gameId)
-                .orElseThrow(() -> new BusinessException(GameErrorType.GAME_NOT_FOUND));
+    private void validateNextGameIndex(Room room, int nextGameIndex) {
+        if (room.isGameIndexEnded(nextGameIndex)) {
+            throw new BusinessException(RoomErrorType.ROOM_GAME_INDEX_ENDED);
+        }
+    }
 
-        gameRepository.delete(game);
+    private void validatePlayingState(Room room) {
+        if (!room.isPlaying()) {
+            throw new BusinessException(RoomErrorType.ROOM_NOT_PLAYING);
+        }
     }
 }
