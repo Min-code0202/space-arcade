@@ -959,7 +959,7 @@ input {
 }
 
 .mirror-word-real {
-  font-size: clamp(44px, 6.2vw, 66px);
+  font-size: clamp(50px, 6.8vw, 78px);
   opacity: 0.96;
   text-shadow:
     0 0 14px rgba(125, 206, 255, 0.52),
@@ -973,6 +973,7 @@ input {
 }
 
 .mirror-word-reflection {
+  font-size: clamp(44px, 6.1vw, 68px);
   opacity: 0.8;
   filter: blur(0.45px);
   color: rgba(222, 241, 255, 0.96);
