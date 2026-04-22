@@ -113,6 +113,7 @@ export interface DisciplePose {
   y: number;
   rotation: number;
   fallVelocity: number;
+  fallAngularVelocity: number;
   state: DiscipleState;
   stateSince: number;
 }

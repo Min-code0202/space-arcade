@@ -147,6 +147,7 @@ function createDisciplePose(
     y: basePlatform.y + basePlatform.height + PLUM_BLOSSOM_WORLD.playerLift,
     rotation: 0,
     fallVelocity: 0,
+    fallAngularVelocity: 0,
     state: "idle",
     stateSince: time,
   };
@@ -266,6 +267,7 @@ function createInitialRuntime(
       y: 0,
       rotation: 0,
       fallVelocity: 0,
+      fallAngularVelocity: 0,
       state: "idle",
       stateSince: createdAt,
     },
@@ -507,6 +509,7 @@ function resolveFailure(
   runtime.disciple.stateSince = time;
   runtime.disciple.rotation = 0;
   runtime.disciple.fallVelocity = 520;
+  runtime.disciple.fallAngularVelocity = (activePlatform.velocityX ?? 0) >= 0 ? 200 : -200;
 }
 
 function getAccuracyPopupX(
@@ -745,7 +748,7 @@ function updateDisciple(
   } else if (runtime.disciple.state === "falling") {
     runtime.disciple.fallVelocity += PLUM_BLOSSOM_WORLD.gravity * deltaSeconds;
     runtime.disciple.y -= runtime.disciple.fallVelocity * deltaSeconds;
-    runtime.disciple.rotation = 0;
+    runtime.disciple.rotation += runtime.disciple.fallAngularVelocity * deltaSeconds;
   }
 }
 
