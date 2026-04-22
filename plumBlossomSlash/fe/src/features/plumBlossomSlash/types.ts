@@ -95,6 +95,10 @@ export interface ActivePlatformMotionState {
   focusY: number;
 }
 
+export interface DiscipleMotionState extends DisciplePose {
+  focusY: number;
+}
+
 export interface CenterBanner {
   id: string;
   title: string;
@@ -123,7 +127,6 @@ export interface RankingParticipant {
 }
 
 export interface ReadyDisplay {
-  title: string;
   subtitle: string;
   countdownText: string;
 }

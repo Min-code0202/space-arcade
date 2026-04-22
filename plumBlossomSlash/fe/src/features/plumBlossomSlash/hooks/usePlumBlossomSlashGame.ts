@@ -23,8 +23,10 @@ import {
 } from "../utils";
 import type {
   AccuracyTier,
+  ActivePlatformMotionState,
   CenterBanner,
   CutPieceEntity,
+  DiscipleMotionState,
   DisciplePose,
   FloatingText,
   PetalParticle,
@@ -67,6 +69,33 @@ interface GameRuntime {
   rank: number;
   rankingBoard: RankingParticipant[];
   result: PlumBlossomSlashResult | null;
+}
+
+function getActivePlatformMotionState(
+  runtime: GameRuntime,
+): ActivePlatformMotionState | null {
+  if (!runtime.activePlatform) {
+    return null;
+  }
+
+  return {
+    id: runtime.activePlatform.id,
+    state: runtime.activePlatform.state,
+    centerX: runtime.activePlatform.centerX,
+    y: runtime.activePlatform.y,
+    width: runtime.activePlatform.width,
+    height: runtime.activePlatform.height,
+    textureOffset: runtime.activePlatform.textureOffset,
+    textureSpan: runtime.activePlatform.textureSpan,
+    focusY: runtime.focusY,
+  };
+}
+
+function getDiscipleMotionState(runtime: GameRuntime): DiscipleMotionState {
+  return {
+    ...runtime.disciple,
+    focusY: runtime.focusY,
+  };
 }
 
 function nowMs() {
@@ -180,6 +209,13 @@ function syncBestRun(runtime: GameRuntime) {
   runtime.bestFloor = runtime.floor;
   runtime.bestLastSuccessAt = runtime.lastSuccessAt;
   updateRankingState(runtime);
+}
+
+function restartAttempt(runtime: GameRuntime, time: number) {
+  const sessionEndsAt = runtime.sessionEndsAt;
+  resetAttemptState(runtime, time, "playing");
+  runtime.sessionEndsAt = sessionEndsAt;
+  spawnActivePlatform(runtime, time);
 }
 
 function finalizeSession(runtime: GameRuntime) {
@@ -469,7 +505,8 @@ function resolveFailure(
   runtime.resolveUntil = null;
   runtime.disciple.state = "falling";
   runtime.disciple.stateSince = time;
-  runtime.disciple.fallVelocity = 120;
+  runtime.disciple.rotation = 0;
+  runtime.disciple.fallVelocity = 520;
 }
 
 function getAccuracyPopupX(
@@ -706,13 +743,9 @@ function updateDisciple(
     runtime.disciple.state = "idle";
     runtime.disciple.stateSince = time;
   } else if (runtime.disciple.state === "falling") {
-    runtime.disciple.fallVelocity -= PLUM_BLOSSOM_WORLD.gravity * deltaSeconds;
-    runtime.disciple.y += runtime.disciple.fallVelocity * deltaSeconds;
-    runtime.disciple.rotation = clamp(
-      runtime.disciple.rotation + 140 * deltaSeconds,
-      0,
-      28,
-    );
+    runtime.disciple.fallVelocity += PLUM_BLOSSOM_WORLD.gravity * deltaSeconds;
+    runtime.disciple.y -= runtime.disciple.fallVelocity * deltaSeconds;
+    runtime.disciple.rotation = 0;
   }
 }
 
@@ -795,7 +828,11 @@ function stepRuntime(runtime: GameRuntime, time: number, deltaSeconds: number) {
     time >= runtime.resultAt
   ) {
     syncBestRun(runtime);
-    finalizeSession(runtime);
+    if (runtime.sessionEndsAt && time < runtime.sessionEndsAt) {
+      restartAttempt(runtime, time);
+    } else {
+      finalizeSession(runtime);
+    }
   }
 }
 
@@ -807,12 +844,22 @@ export function usePlumBlossomSlashGame({
   const runtimeRef = useRef<GameRuntime>(
     createInitialRuntime(playerName, rankingSeed, nowMs()),
   );
+  const activePlatformMotionRef = useRef<ActivePlatformMotionState | null>(
+    getActivePlatformMotionState(runtimeRef.current),
+  );
+  const discipleMotionRef = useRef<DiscipleMotionState>(
+    getDiscipleMotionState(runtimeRef.current),
+  );
   const [snapshot, setSnapshot] = useState<PlumBlossomSlashSnapshot>(() =>
     makeSnapshot(runtimeRef.current, nowMs()),
   );
   const finishNotifiedRef = useRef(false);
 
   const refreshSnapshot = useEffectEvent((time: number) => {
+    activePlatformMotionRef.current = getActivePlatformMotionState(
+      runtimeRef.current,
+    );
+    discipleMotionRef.current = getDiscipleMotionState(runtimeRef.current);
     setSnapshot(makeSnapshot(runtimeRef.current, time));
   });
 
@@ -844,6 +891,8 @@ export function usePlumBlossomSlashGame({
       const deltaSeconds = Math.min((time - previousTime) / 1000, 1 / 24);
       previousTime = time;
       stepRuntime(runtime, time, deltaSeconds);
+      activePlatformMotionRef.current = getActivePlatformMotionState(runtime);
+      discipleMotionRef.current = getDiscipleMotionState(runtime);
       refreshSnapshot(time);
       animationFrame = window.requestAnimationFrame(frame);
     };
@@ -868,6 +917,8 @@ export function usePlumBlossomSlashGame({
   return {
     snapshot,
     handleSlash,
+    activePlatformMotionRef,
+    discipleMotionRef,
   };
 }
 

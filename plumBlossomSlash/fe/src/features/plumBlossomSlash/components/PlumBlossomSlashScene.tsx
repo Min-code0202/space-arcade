@@ -1,7 +1,10 @@
-import type { CSSProperties } from "react";
+import { memo, useEffect, useRef } from "react";
+import type { CSSProperties, MutableRefObject, RefObject } from "react";
 import { PLUM_BLOSSOM_ASSETS } from "../assets";
 import { PLUM_BLOSSOM_WORLD } from "../config";
 import type {
+  ActivePlatformMotionState,
+  DiscipleMotionState,
   DisciplePose,
   FloatingText,
   PetalParticle,
@@ -17,28 +20,6 @@ function toScenePositionY(y: number) {
   return `${(y / PLUM_BLOSSOM_WORLD.height) * 100}%`;
 }
 
-function getPlayerFrame(disciple: DisciplePose, timeReference: number) {
-  const elapsed = timeReference - disciple.stateSince;
-  const readyCutoff = PLUM_BLOSSOM_WORLD.discipleSlashReadyDuration;
-  const startCutoff = readyCutoff + PLUM_BLOSSOM_WORLD.discipleSlashStartDuration;
-  if (disciple.state === "slash") {
-    if (elapsed < readyCutoff) {
-      return PLUM_BLOSSOM_ASSETS.slashReady;
-    }
-    if (elapsed < startCutoff) {
-      return PLUM_BLOSSOM_ASSETS.slashStart;
-    }
-    return PLUM_BLOSSOM_ASSETS.slashMain;
-  }
-  if (disciple.state === "recover") {
-    return PLUM_BLOSSOM_ASSETS.slashFinish;
-  }
-  if (disciple.state === "falling") {
-    return PLUM_BLOSSOM_ASSETS.slashMain;
-  }
-  return PLUM_BLOSSOM_ASSETS.playerIdle;
-}
-
 function platformStyle(platform: PlatformEntity): CSSProperties {
   return {
     left: toScenePositionX(platform.centerX),
@@ -49,7 +30,10 @@ function platformStyle(platform: PlatformEntity): CSSProperties {
 }
 
 function floatingTextStyle(text: FloatingText): CSSProperties {
-  const progress = Math.min((performance.now() - text.createdAt) / text.duration, 1);
+  const progress = Math.min(
+    (performance.now() - text.createdAt) / text.duration,
+    1,
+  );
   return {
     left: toScenePositionX(text.x),
     bottom: toScenePositionY(text.y),
@@ -59,24 +43,17 @@ function floatingTextStyle(text: FloatingText): CSSProperties {
 }
 
 function petalStyle(petal: PetalParticle): CSSProperties {
-  const progress = Math.min((performance.now() - petal.createdAt) / petal.duration, 1);
+  const progress = Math.min(
+    (performance.now() - petal.createdAt) / petal.duration,
+    1,
+  );
   return {
     left: toScenePositionX(petal.x),
     bottom: toScenePositionY(petal.y),
     width: `${(petal.size / PLUM_BLOSSOM_WORLD.width) * 100}%`,
-    height: `${((petal.size / PLUM_BLOSSOM_WORLD.width) * 100) * 1.4}%`,
+    height: `${(petal.size / PLUM_BLOSSOM_WORLD.width) * 100 * 1.4}%`,
     opacity: 1 - progress,
     transform: `translate(-50%, 0) rotate(${petal.rotation}deg)`,
-  };
-}
-
-function discipleStyle(disciple: DisciplePose): CSSProperties {
-  return {
-    left: toScenePositionX(disciple.x),
-    bottom: toScenePositionY(disciple.y),
-    width: `${(PLUM_BLOSSOM_WORLD.playerWidth / PLUM_BLOSSOM_WORLD.width) * 100}%`,
-    height: `${(PLUM_BLOSSOM_WORLD.playerHeight / PLUM_BLOSSOM_WORLD.height) * 100}%`,
-    transform: `translate(-50%, 0) rotate(${disciple.rotation}deg)`,
   };
 }
 
@@ -112,17 +89,198 @@ function BambooPlatform({
   );
 }
 
+function resolveDiscipleFrame(motion: DisciplePose, now: number) {
+  const elapsed = now - motion.stateSince;
+  if (motion.state === "slash") {
+    if (elapsed < PLUM_BLOSSOM_WORLD.discipleSlashReadyDuration) {
+      return PLUM_BLOSSOM_ASSETS.slashReady;
+    }
+    if (
+      elapsed <
+      PLUM_BLOSSOM_WORLD.discipleSlashReadyDuration +
+        PLUM_BLOSSOM_WORLD.discipleSlashStartDuration
+    ) {
+      return PLUM_BLOSSOM_ASSETS.slashStart;
+    }
+    return PLUM_BLOSSOM_ASSETS.slashMain;
+  }
+  if (motion.state === "recover") {
+    return PLUM_BLOSSOM_ASSETS.slashFinish;
+  }
+  if (motion.state === "falling") {
+    return PLUM_BLOSSOM_ASSETS.slashMain;
+  }
+  return PLUM_BLOSSOM_ASSETS.playerIdle;
+}
+
+const ImperativeMotionLayer = memo(function ImperativeMotionLayer({
+  activeMotionRef,
+  discipleMotionRef,
+  viewportRef,
+}: {
+  activeMotionRef: MutableRefObject<ActivePlatformMotionState | null>;
+  discipleMotionRef: MutableRefObject<DiscipleMotionState>;
+  viewportRef: RefObject<HTMLDivElement | null>;
+}) {
+  const platformRef = useRef<HTMLDivElement | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const imageRef = useRef<HTMLImageElement | null>(null);
+  const viewportSizeRef = useRef({ width: 0, height: 0 });
+
+  useEffect(() => {
+    const viewportNode = viewportRef.current;
+    if (!viewportNode) {
+      return;
+    }
+
+    const updateViewportSize = () => {
+      viewportSizeRef.current = {
+        width: viewportNode.clientWidth,
+        height: viewportNode.clientHeight,
+      };
+    };
+
+    updateViewportSize();
+
+    const observer = new ResizeObserver(() => {
+      updateViewportSize();
+    });
+    observer.observe(viewportNode);
+
+    return () => {
+      observer.disconnect();
+    };
+  }, [viewportRef]);
+
+  useEffect(() => {
+    let animationFrame = 0;
+
+    const update = () => {
+      const platformNode = platformRef.current;
+      const discipleNode = containerRef.current;
+      const imageNode = imageRef.current;
+      const activeMotion = activeMotionRef.current;
+      const discipleMotion = discipleMotionRef.current;
+      const { width, height } = viewportSizeRef.current;
+
+      if (
+        !platformNode ||
+        !discipleNode ||
+        !imageNode ||
+        width <= 0 ||
+        height <= 0
+      ) {
+        animationFrame = window.requestAnimationFrame(update);
+        return;
+      }
+
+      if (activeMotion) {
+        const platformWidth =
+          (activeMotion.width / PLUM_BLOSSOM_WORLD.width) * width;
+        const platformHeight =
+          (activeMotion.height / PLUM_BLOSSOM_WORLD.height) * height;
+        const x =
+          (activeMotion.centerX / PLUM_BLOSSOM_WORLD.width) * width -
+          platformWidth / 2;
+        const bottom =
+          ((activeMotion.y - activeMotion.focusY) / PLUM_BLOSSOM_WORLD.height) *
+          height;
+        const y =
+          height -
+          bottom -
+          platformHeight +
+          (activeMotion.state === "spawning" ? 18 : 0);
+
+        platformNode.style.width = `${platformWidth}px`;
+        platformNode.style.height = `${platformHeight}px`;
+        platformNode.style.opacity =
+          activeMotion.state === "spawning" ? "0" : "1";
+        platformNode.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+      } else {
+        platformNode.style.opacity = "0";
+      }
+
+      const playerWidth =
+        (PLUM_BLOSSOM_WORLD.playerWidth / PLUM_BLOSSOM_WORLD.width) * width;
+      const playerHeight =
+        (PLUM_BLOSSOM_WORLD.playerHeight / PLUM_BLOSSOM_WORLD.height) * height;
+      const discipleX =
+        (discipleMotion.x / PLUM_BLOSSOM_WORLD.width) * width - playerWidth / 2;
+      const discipleBottom =
+        ((discipleMotion.y - discipleMotion.focusY) /
+          PLUM_BLOSSOM_WORLD.height) *
+        height;
+      const discipleY = height - discipleBottom - playerHeight;
+
+      discipleNode.style.width = `${playerWidth}px`;
+      discipleNode.style.height = `${playerHeight}px`;
+      discipleNode.style.transform = `translate3d(${discipleX}px, ${discipleY}px, 0) rotate(${discipleMotion.rotation}deg)`;
+      discipleNode.style.filter =
+        discipleMotion.state === "slash"
+          ? "drop-shadow(0 0 14px rgba(255,255,255,0.26)) drop-shadow(0 0 24px rgba(255,153,206,0.34))"
+          : "drop-shadow(0 12px 18px rgba(13,7,12,0.42))";
+      imageNode.src = resolveDiscipleFrame(discipleMotion, performance.now());
+
+      animationFrame = window.requestAnimationFrame(update);
+    };
+
+    animationFrame = window.requestAnimationFrame(update);
+    return () => {
+      window.cancelAnimationFrame(animationFrame);
+    };
+  }, [activeMotionRef, discipleMotionRef]);
+
+  return (
+    <>
+      <div
+        ref={platformRef}
+        className="pointer-events-none absolute left-0 top-0 z-[3] overflow-hidden rounded-[2px] shadow-[0_0_12px_rgba(255,231,196,0.14),0_6px_12px_rgba(46,31,20,0.18)] [will-change:transform]"
+        style={{
+          opacity: 0,
+          transform: "translate3d(-9999px, -9999px, 0)",
+          transition: "opacity 120ms ease-out",
+        }}
+      >
+        <img
+          className="pointer-events-none absolute inset-0 h-full w-full select-none object-fill"
+          src={PLUM_BLOSSOM_ASSETS.platform}
+          alt=""
+          draggable={false}
+        />
+      </div>
+      <div
+        ref={containerRef}
+        className="pointer-events-none absolute left-0 top-0 z-[5] origin-bottom [will-change:transform]"
+        style={{
+          transform: "translate3d(-9999px, -9999px, 0)",
+        }}
+      >
+        <img
+          ref={imageRef}
+          className="h-full w-full select-none object-contain"
+          src={PLUM_BLOSSOM_ASSETS.playerIdle}
+          alt=""
+          draggable={false}
+        />
+      </div>
+    </>
+  );
+});
+
 interface PlumBlossomSlashSceneProps {
   snapshot: PlumBlossomSlashSnapshot;
   onSlash: () => void;
+  activePlatformMotionRef: MutableRefObject<ActivePlatformMotionState | null>;
+  discipleMotionRef: MutableRefObject<DiscipleMotionState>;
 }
 
 export function PlumBlossomSlashScene({
   snapshot,
   onSlash,
+  activePlatformMotionRef,
+  discipleMotionRef,
 }: PlumBlossomSlashSceneProps) {
-  const timeReference = performance.now();
-  const playerFrame = getPlayerFrame(snapshot.disciple, timeReference);
+  const viewportRef = useRef<HTMLDivElement | null>(null);
   const flashClass =
     snapshot.flashTone === "perfect"
       ? "bg-[radial-gradient(circle_at_50%_35%,rgba(255,255,255,0.78),rgba(255,184,213,0.32),transparent_60%)]"
@@ -130,24 +288,11 @@ export function PlumBlossomSlashScene({
         ? "bg-[linear-gradient(180deg,rgba(255,118,118,0.18),rgba(35,4,4,0.52))]"
         : "";
   const worldTransform = `translate3d(0, ${(snapshot.focusY / PLUM_BLOSSOM_WORLD.height) * 100}%, 0)`;
-  const visiblePlatformFloor = snapshot.focusY - PLUM_BLOSSOM_WORLD.platformHeight * 6;
+  const visiblePlatformFloor =
+    snapshot.focusY - PLUM_BLOSSOM_WORLD.platformHeight * 6;
   const visiblePlatforms = snapshot.platforms.filter(
     (platform) => platform.y + platform.height >= visiblePlatformFloor,
   );
-  const activePlatform =
-    snapshot.activePlatform &&
-    snapshot.activePlatform.y + snapshot.activePlatform.height >= visiblePlatformFloor
-      ? snapshot.activePlatform
-      : null;
-  const activePlatformStyle =
-    activePlatform?.state === "spawning"
-      ? {
-          opacity: 0,
-          transform: "translate(-50%, 2.5%)",
-          transition: "opacity 120ms ease-out, transform 120ms ease-out",
-        }
-      : undefined;
-
   return (
     <button
       className="relative aspect-video w-full overflow-hidden rounded-[24px] border border-white/15 text-left shadow-[inset_0_0_0_1px_rgba(255,255,255,0.16)] outline-none sm:rounded-[30px]"
@@ -165,7 +310,7 @@ export function PlumBlossomSlashScene({
         className={`pointer-events-none absolute inset-0 transition-opacity duration-150 ${flashClass}`}
         style={{ opacity: snapshot.flashProgress }}
       />
-      <div className="absolute inset-0">
+      <div ref={viewportRef} className="absolute inset-0">
         <div
           className="absolute inset-0 [will-change:transform]"
           style={{ transform: worldTransform }}
@@ -173,14 +318,6 @@ export function PlumBlossomSlashScene({
           {visiblePlatforms.map((platform) => (
             <BambooPlatform key={platform.id} platform={platform} />
           ))}
-
-          {activePlatform ? (
-            <BambooPlatform
-              platform={activePlatform}
-              highlight
-              style={activePlatformStyle}
-            />
-          ) : null}
 
           {snapshot.petals.map((petal) => (
             <span
@@ -204,12 +341,12 @@ export function PlumBlossomSlashScene({
                       : text.accent === "normal"
                         ? "text-[#ffe0ef]"
                         : text.tone === "score"
-                ? "text-[#fff7d3]"
-                : text.tone === "failure"
-                  ? "text-[#ffd0d0]"
-                  : text.tone === "realm"
-                    ? "text-white"
-                    : "text-[#ffd9ea]",
+                          ? "text-[#fff7d3]"
+                          : text.tone === "failure"
+                            ? "text-[#ffd0d0]"
+                            : text.tone === "realm"
+                              ? "text-white"
+                              : "text-[#ffd9ea]",
               ].join(" ")}
               style={floatingTextStyle(text)}
             >
@@ -236,19 +373,12 @@ export function PlumBlossomSlashScene({
               ) : null}
             </div>
           ))}
-
-          <div
-            className={[
-              "pointer-events-none absolute z-[5] origin-bottom [filter:drop-shadow(0_12px_18px_rgba(13,7,12,0.42))]",
-              snapshot.disciple.state === "slash"
-                ? "[filter:drop-shadow(0_0_14px_rgba(255,255,255,0.26))_drop-shadow(0_0_24px_rgba(255,153,206,0.34))]"
-                : "",
-            ].join(" ")}
-            style={discipleStyle(snapshot.disciple)}
-          >
-            <img className="h-full w-full select-none object-contain" src={playerFrame} alt="" draggable={false} />
-          </div>
         </div>
+        <ImperativeMotionLayer
+          activeMotionRef={activePlatformMotionRef}
+          discipleMotionRef={discipleMotionRef}
+          viewportRef={viewportRef}
+        />
       </div>
     </button>
   );

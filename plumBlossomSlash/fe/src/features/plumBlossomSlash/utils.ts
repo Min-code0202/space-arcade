@@ -1,4 +1,4 @@
-import {
+﻿import {
   DEFAULT_RANKING_SEED,
   DIFFICULTY_TIERS,
   PLUM_BLOSSOM_WORLD,
@@ -90,15 +90,10 @@ export function getCurrentRealm(floor: number): RealmName {
 
 export function getReadyDisplay(remainingMs: number): ReadyDisplay {
   if (remainingMs <= 1000) {
-    return {
-      title: READY_SEQUENCE.title,
-      subtitle: READY_SEQUENCE.subtitle,
-      countdownText: "출검",
-    };
+    return { subtitle: READY_SEQUENCE.subtitle, countdownText: "시작!" };
   }
 
   return {
-    title: READY_SEQUENCE.title,
     subtitle: READY_SEQUENCE.subtitle,
     countdownText: String(Math.ceil(remainingMs / 1000) - 1),
   };

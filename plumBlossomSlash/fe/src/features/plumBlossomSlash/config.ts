@@ -55,8 +55,7 @@ export const SCORE_RULES = {
 
 export const READY_SEQUENCE = {
   totalDuration: 4000,
-  title: "",
-  subtitle: "심법을 가다듬어라",
+  subtitle: "호흡을 가다듬으세요!",
 } as const;
 
 export const STAGE_LINES = [

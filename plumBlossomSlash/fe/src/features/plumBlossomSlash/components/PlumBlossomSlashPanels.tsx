@@ -226,7 +226,6 @@ export const PlumBlossomSlashOverlays = memo(
       prev.snapshot.result === next.snapshot.result &&
       prev.snapshot.readyDisplay.countdownText ===
         next.snapshot.readyDisplay.countdownText &&
-      prev.snapshot.readyDisplay.title === next.snapshot.readyDisplay.title &&
       prev.snapshot.readyDisplay.subtitle ===
         next.snapshot.readyDisplay.subtitle
     );
@@ -246,10 +245,6 @@ function PlumBlossomSlashResultCard({
       <strong className="text-[clamp(1.5rem,2vw,2.4rem)] font-semibold text-rose-50">
         당신의 경지는... [{result.realm}]
       </strong>
-
-      <p className="text-sm text-rose-50/72">
-        공통 플랫폼 결과 전송을 기다리는 중입니다.
-      </p>
     </div>
   );
 }
