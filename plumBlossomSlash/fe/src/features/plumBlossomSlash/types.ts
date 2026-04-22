@@ -36,6 +36,8 @@ export interface PlatformEntity {
   y: number;
   width: number;
   height: number;
+  textureOffset: number;
+  textureSpan: number;
   createdAt: number;
   velocityX?: number;
 }
@@ -66,6 +68,7 @@ export interface FloatingText {
   title: string;
   subtitle?: string;
   tone: "score" | "accuracy" | "failure" | "realm";
+  accent?: AccuracyTier;
   createdAt: number;
   duration: number;
 }
@@ -87,6 +90,8 @@ export interface ActivePlatformMotionState {
   y: number;
   width: number;
   height: number;
+  textureOffset: number;
+  textureSpan: number;
   focusY: number;
 }
 

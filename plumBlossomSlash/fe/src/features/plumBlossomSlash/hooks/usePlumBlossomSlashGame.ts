@@ -95,6 +95,8 @@ function getActivePlatformMotionState(runtime: GameRuntime): ActivePlatformMotio
     y: runtime.activePlatform.y,
     width: runtime.activePlatform.width,
     height: runtime.activePlatform.height,
+    textureOffset: runtime.activePlatform.textureOffset,
+    textureSpan: runtime.activePlatform.textureSpan,
     focusY: runtime.focusY,
   };
 }
@@ -119,6 +121,8 @@ function createBasePlatform(now: number): PlatformEntity {
     y: PLUM_BLOSSOM_WORLD.baseY,
     width: PLUM_BLOSSOM_WORLD.basePlatformWidth,
     height: PLUM_BLOSSOM_WORLD.platformHeight,
+    textureOffset: 0,
+    textureSpan: 1,
     createdAt: now,
   };
 }
@@ -320,6 +324,8 @@ function spawnActivePlatform(runtime: GameRuntime, time: number) {
     y: topPlatform.y + topPlatform.height,
     width,
     height: PLUM_BLOSSOM_WORLD.platformHeight,
+    textureOffset: topPlatform.textureOffset,
+    textureSpan: topPlatform.textureSpan,
     createdAt: time,
     velocityX: getMovementSpeed(runtime.floor) * direction,
   };
@@ -334,6 +340,7 @@ function spawnFloatingText(
   subtitle: string | undefined,
   tone: FloatingText["tone"],
   duration = 920,
+  accent?: AccuracyTier,
 ) {
   runtime.floatingTexts.push({
     id: nextEntityId("float"),
@@ -342,6 +349,7 @@ function spawnFloatingText(
     title,
     subtitle,
     tone,
+    accent,
     createdAt: nowMs(),
     duration,
   });
@@ -390,6 +398,10 @@ function createCutPiece(
       y: activePlatform.y,
       width: cutWidth,
       height: activePlatform.height,
+      textureOffset:
+        activePlatform.textureOffset +
+        activePlatform.textureSpan * ((overlapRight - activeLeft) / activePlatform.width),
+      textureSpan: activePlatform.textureSpan * (cutWidth / activePlatform.width),
       createdAt: time,
       rotation: 0,
       angularVelocity: 80 + Math.random() * 90,
@@ -411,6 +423,8 @@ function createCutPiece(
     y: activePlatform.y,
     width: cutWidth,
     height: activePlatform.height,
+    textureOffset: activePlatform.textureOffset,
+    textureSpan: activePlatform.textureSpan * (cutWidth / activePlatform.width),
     createdAt: time,
     rotation: 0,
     angularVelocity: -(80 + Math.random() * 90),
@@ -480,10 +494,16 @@ function resolveSlash(runtime: GameRuntime, time: number) {
 
   let resolvedWidth = overlapWidth;
   let resolvedCenterX = (overlapLeft + overlapRight) / 2;
+  let resolvedTextureOffset =
+    activePlatform.textureOffset +
+    activePlatform.textureSpan * ((overlapLeft - activeLeft) / activePlatform.width);
+  let resolvedTextureSpan = activePlatform.textureSpan * (overlapWidth / activePlatform.width);
 
   if (accuracyTier === "perfect") {
     resolvedWidth = previousPlatform.width;
     resolvedCenterX = previousPlatform.centerX;
+    resolvedTextureOffset = previousPlatform.textureOffset;
+    resolvedTextureSpan = previousPlatform.textureSpan;
     runtime.flashTone = "perfect";
     runtime.flashUntil = time + PLUM_BLOSSOM_WORLD.perfectFlashDuration;
   }
@@ -496,6 +516,8 @@ function resolveSlash(runtime: GameRuntime, time: number) {
     y: previousPlatform.y + previousPlatform.height,
     width: resolvedWidth,
     height: activePlatform.height,
+    textureOffset: resolvedTextureOffset,
+    textureSpan: resolvedTextureSpan,
     createdAt: time,
   };
 
@@ -519,6 +541,8 @@ function resolveSlash(runtime: GameRuntime, time: number) {
     accuracyLabel,
     getAccuracyBonus(accuracyTier) > 0 ? `+${getAccuracyBonus(accuracyTier)}` : undefined,
     accuracyTier === "perfect" ? "realm" : "accuracy",
+    1450,
+    accuracyTier,
   );
   const milestone = REALM_MILESTONES.find((entry) => entry.floor === runtime.floor);
   if (milestone) {

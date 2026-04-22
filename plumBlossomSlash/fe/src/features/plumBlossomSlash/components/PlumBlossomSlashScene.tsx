@@ -82,6 +82,14 @@ function discipleStyle(disciple: DisciplePose): CSSProperties {
   };
 }
 
+function getPlatformImageStyle(textureOffset: number, textureSpan: number): CSSProperties {
+  const safeSpan = Math.max(textureSpan, 0.0001);
+  return {
+    left: `${-(textureOffset / safeSpan) * 100}%`,
+    width: `${100 / safeSpan}%`,
+  };
+}
+
 function BambooPlatform({
   platform,
   highlight = false,
@@ -105,10 +113,11 @@ function BambooPlatform({
       }}
     >
       <img
-        className="pointer-events-none absolute inset-0 h-full w-full select-none object-fill"
+        className="pointer-events-none absolute top-0 h-full select-none object-fill"
         src={PLUM_BLOSSOM_ASSETS.platform}
         alt=""
         draggable={false}
+        style={getPlatformImageStyle(platform.textureOffset, platform.textureSpan)}
       />
     </div>
   );
@@ -122,16 +131,18 @@ const ImperativeActivePlatform = memo(function ImperativeActivePlatform({
   viewportRef: RefObject<HTMLDivElement | null>;
 }) {
   const platformRef = useRef<HTMLDivElement | null>(null);
+  const imageRef = useRef<HTMLImageElement | null>(null);
 
   useEffect(() => {
     let animationFrame = 0;
 
     const update = () => {
       const platformNode = platformRef.current;
+      const imageNode = imageRef.current;
       const viewportNode = viewportRef.current;
       const motion = motionRef.current;
 
-      if (!platformNode || !viewportNode || !motion) {
+      if (!platformNode || !imageNode || !viewportNode || !motion) {
         if (platformNode) {
           platformNode.style.opacity = "0";
         }
@@ -151,6 +162,8 @@ const ImperativeActivePlatform = memo(function ImperativeActivePlatform({
       platformNode.style.height = `${platformHeight}px`;
       platformNode.style.opacity = motion.state === "spawning" ? "0" : "1";
       platformNode.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+      imageNode.style.left = `${-(motion.textureOffset / Math.max(motion.textureSpan, 0.0001)) * 100}%`;
+      imageNode.style.width = `${100 / Math.max(motion.textureSpan, 0.0001)}%`;
 
       animationFrame = window.requestAnimationFrame(update);
     };
@@ -172,10 +185,12 @@ const ImperativeActivePlatform = memo(function ImperativeActivePlatform({
       }}
     >
       <img
-        className="pointer-events-none absolute inset-0 h-full w-full select-none object-fill"
+        ref={imageRef}
+        className="pointer-events-none absolute top-0 h-full select-none object-fill"
         src={PLUM_BLOSSOM_ASSETS.platform}
         alt=""
         draggable={false}
+        style={{ left: "0%", width: "100%" }}
       />
     </div>
   );
@@ -248,11 +263,19 @@ export function PlumBlossomSlashScene({
               key={text.id}
               className={[
                 "pointer-events-none absolute z-[6] flex flex-col items-center gap-0.5 text-center [text-shadow:0_4px_10px_rgba(23,10,20,0.45)]",
-                text.tone === "score"
-                  ? "text-[#fff7d3]"
-                  : text.tone === "failure"
-                    ? "text-[#ffd0d0]"
-                    : text.tone === "realm"
+                text.accent === "perfect"
+                  ? "text-[#ff4f9f]"
+                  : text.accent === "great"
+                    ? "text-[#ff7eb8]"
+                    : text.accent === "good"
+                      ? "text-[#ffb8da]"
+                      : text.accent === "normal"
+                        ? "text-[#ffe0ef]"
+                        : text.tone === "score"
+                ? "text-[#fff7d3]"
+                : text.tone === "failure"
+                  ? "text-[#ffd0d0]"
+                  : text.tone === "realm"
                     ? "text-white"
                     : "text-[#ffd9ea]",
               ].join(" ")}
