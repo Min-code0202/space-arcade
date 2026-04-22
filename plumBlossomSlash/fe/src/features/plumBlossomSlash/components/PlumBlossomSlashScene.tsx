@@ -1,14 +1,15 @@
-import type { CSSProperties } from "react";
+import { memo, useEffect, useRef } from "react";
+import type { CSSProperties, MutableRefObject, RefObject } from "react";
 import { PLUM_BLOSSOM_ASSETS } from "../assets";
 import { PLUM_BLOSSOM_WORLD } from "../config";
 import type {
+  ActivePlatformMotionState,
   CutPieceEntity,
   DisciplePose,
   FloatingText,
   PetalParticle,
   PlatformEntity,
   PlumBlossomSlashSnapshot,
-  SlashEffect,
 } from "../types";
 
 function toScenePositionX(x: number) {
@@ -79,17 +80,6 @@ function petalStyle(petal: PetalParticle, focusY: number): CSSProperties {
   };
 }
 
-function slashStyle(slashEffect: SlashEffect, focusY: number): CSSProperties {
-  const progress = Math.min((performance.now() - slashEffect.createdAt) / slashEffect.duration, 1);
-  return {
-    left: toScenePositionX(slashEffect.x),
-    bottom: toScenePositionY(slashEffect.y, focusY),
-    height: `${(slashEffect.height / PLUM_BLOSSOM_WORLD.height) * 100}%`,
-    opacity: 1 - progress,
-    transform: `translate(-50%, ${18 * progress - 14}px) scaleY(${0.25 + progress * 0.85})`,
-  };
-}
-
 function discipleStyle(disciple: DisciplePose, focusY: number): CSSProperties {
   return {
     left: toScenePositionX(disciple.x),
@@ -117,7 +107,7 @@ function BambooPlatform({
         "absolute -translate-x-1/2 overflow-hidden rounded-full",
         "bg-[linear-gradient(180deg,rgba(220,255,165,0.9),rgba(111,149,62,0.95)),linear-gradient(90deg,rgba(32,53,20,0.55),rgba(255,255,255,0.1),rgba(35,64,20,0.7))]",
         highlight
-          ? "shadow-[inset_0_0_0_1px_rgba(255,249,213,0.68),inset_0_-8px_16px_rgba(40,106,38,0.34),0_0_32px_rgba(249,255,193,0.24)] motion-safe:animate-pulse"
+          ? "shadow-[inset_0_0_0_1px_rgba(255,249,213,0.68),inset_0_-8px_16px_rgba(40,106,38,0.34),0_0_32px_rgba(249,255,193,0.24)]"
           : "shadow-[inset_0_0_0_1px_rgba(225,255,182,0.42),inset_0_-8px_16px_rgba(32,76,24,0.34),0_12px_26px_rgba(6,12,5,0.35)]",
       ].join(" ")}
       style={{
@@ -132,14 +122,84 @@ function BambooPlatform({
   );
 }
 
+const ImperativeActivePlatform = memo(function ImperativeActivePlatform({
+  motionRef,
+  viewportRef,
+}: {
+  motionRef: MutableRefObject<ActivePlatformMotionState | null>;
+  viewportRef: RefObject<HTMLDivElement | null>;
+}) {
+  const platformRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    let animationFrame = 0;
+
+    const update = () => {
+      const platformNode = platformRef.current;
+      const viewportNode = viewportRef.current;
+      const motion = motionRef.current;
+
+      if (!platformNode || !viewportNode || !motion) {
+        if (platformNode) {
+          platformNode.style.opacity = "0";
+        }
+        animationFrame = window.requestAnimationFrame(update);
+        return;
+      }
+
+      const width = viewportNode.clientWidth;
+      const height = viewportNode.clientHeight;
+      const platformWidth = (motion.width / PLUM_BLOSSOM_WORLD.width) * width;
+      const platformHeight = (motion.height / PLUM_BLOSSOM_WORLD.height) * height;
+      const x = (motion.centerX / PLUM_BLOSSOM_WORLD.width) * width - platformWidth / 2;
+      const bottom = ((motion.y - motion.focusY) / PLUM_BLOSSOM_WORLD.height) * height;
+      const y = height - bottom - platformHeight + (motion.state === "spawning" ? 18 : 0);
+
+      platformNode.style.width = `${platformWidth}px`;
+      platformNode.style.height = `${platformHeight}px`;
+      platformNode.style.opacity = motion.state === "spawning" ? "0" : "1";
+      platformNode.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+
+      animationFrame = window.requestAnimationFrame(update);
+    };
+
+    animationFrame = window.requestAnimationFrame(update);
+    return () => {
+      window.cancelAnimationFrame(animationFrame);
+    };
+  }, [motionRef, viewportRef]);
+
+  return (
+    <div
+      ref={platformRef}
+      className="pointer-events-none absolute left-0 top-0 overflow-hidden rounded-full bg-[linear-gradient(180deg,rgba(220,255,165,0.94),rgba(111,149,62,0.98)),linear-gradient(90deg,rgba(32,53,20,0.55),rgba(255,255,255,0.1),rgba(35,64,20,0.7))] shadow-[inset_0_0_0_1px_rgba(255,249,213,0.68),inset_0_-8px_16px_rgba(40,106,38,0.34),0_0_32px_rgba(249,255,193,0.24)] [will-change:transform] motion-safe:animate-pulse"
+      style={{
+        opacity: 0,
+        transform: "translate3d(-9999px, -9999px, 0)",
+        transition: "opacity 120ms ease-out",
+      }}
+    >
+      <span className="absolute inset-y-[18%] left-[24%] w-px bg-[rgba(28,78,25,0.34)]" />
+      <span className="absolute inset-y-[18%] left-[58%] w-px bg-[rgba(28,78,25,0.34)]" />
+      <span className="absolute inset-y-[18%] left-[78%] w-px bg-[rgba(28,78,25,0.34)]" />
+    </div>
+  );
+});
+
 interface PlumBlossomSlashSceneProps {
   snapshot: PlumBlossomSlashSnapshot;
   onSlash: () => void;
+  activePlatformMotionRef: MutableRefObject<ActivePlatformMotionState | null>;
 }
 
-export function PlumBlossomSlashScene({ snapshot, onSlash }: PlumBlossomSlashSceneProps) {
+export function PlumBlossomSlashScene({
+  snapshot,
+  onSlash,
+  activePlatformMotionRef,
+}: PlumBlossomSlashSceneProps) {
   const timeReference = performance.now();
   const playerFrame = getPlayerFrame(snapshot.disciple, timeReference);
+  const viewportRef = useRef<HTMLDivElement | null>(null);
   const flashClass =
     snapshot.flashTone === "perfect"
       ? "bg-[radial-gradient(circle_at_50%_35%,rgba(255,255,255,0.78),rgba(255,184,213,0.32),transparent_60%)]"
@@ -169,23 +229,12 @@ export function PlumBlossomSlashScene({ snapshot, onSlash }: PlumBlossomSlashSce
         <span className="text-sm text-rose-50/76">{snapshot.subtitle}</span>
       </div>
 
-      <div className="absolute inset-0">
+      <div ref={viewportRef} className="absolute inset-0">
         {snapshot.platforms.map((platform) => (
           <BambooPlatform key={platform.id} platform={platform} focusY={snapshot.focusY} />
         ))}
 
-        {snapshot.activePlatform ? (
-          <BambooPlatform
-            platform={snapshot.activePlatform}
-            focusY={snapshot.focusY}
-            highlight
-            style={{
-              opacity: snapshot.activePlatform.state === "spawning" ? 0 : 1,
-              transform: `translateX(-50%) translateY(${snapshot.activePlatform.state === "spawning" ? 18 : 0}px)`,
-              transition: "transform 120ms ease-out, opacity 120ms ease-out",
-            }}
-          />
-        ) : null}
+        <ImperativeActivePlatform motionRef={activePlatformMotionRef} viewportRef={viewportRef} />
 
         {snapshot.cutPieces.map((piece) => (
           <div
@@ -205,20 +254,6 @@ export function PlumBlossomSlashScene({ snapshot, onSlash }: PlumBlossomSlashSce
             style={petalStyle(petal, snapshot.focusY)}
           />
         ))}
-
-        {snapshot.slashEffect ? (
-          <div
-            className={[
-              "pointer-events-none absolute rounded-full shadow-[0_0_18px_rgba(255,255,255,0.78),0_0_44px_rgba(255,177,216,0.46)]",
-              snapshot.slashEffect.tone === "perfect"
-                ? "w-3 bg-[linear-gradient(180deg,rgba(255,255,255,0.06),rgba(255,255,255,1),rgba(255,126,170,0.32))]"
-                : snapshot.slashEffect.tone === "failure"
-                  ? "w-[9px] bg-[linear-gradient(180deg,rgba(255,228,228,0.04),rgba(255,180,180,0.95),rgba(255,81,81,0.18))]"
-                  : "w-[9px] bg-[linear-gradient(180deg,rgba(255,255,255,0.04),rgba(255,255,255,1),rgba(255,207,228,0.2))]",
-            ].join(" ")}
-            style={slashStyle(snapshot.slashEffect, snapshot.focusY)}
-          />
-        ) : null}
 
         {snapshot.floatingTexts.map((text) => (
           <div

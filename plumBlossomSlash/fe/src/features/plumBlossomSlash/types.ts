@@ -80,6 +80,16 @@ export interface SlashEffect {
   tone: "normal" | "perfect" | "failure";
 }
 
+export interface ActivePlatformMotionState {
+  id: string;
+  state: PlatformState;
+  centerX: number;
+  y: number;
+  width: number;
+  height: number;
+  focusY: number;
+}
+
 export interface CenterBanner {
   id: string;
   title: string;

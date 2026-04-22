@@ -9,11 +9,11 @@ export const PLUM_BLOSSOM_WORLD = {
   basePlatformWidth: 320,
   activeSpawnInset: 156,
   activeFadeDuration: 120,
-  slashEffectDuration: 180,
-  discipleSlashReadyDuration: 110,
-  discipleSlashStartDuration: 110,
-  discipleSlashMainDuration: 150,
-  discipleSlashFinishDuration: 170,
+  slashEffectDuration: 260,
+  discipleSlashReadyDuration: 180,
+  discipleSlashStartDuration: 180,
+  discipleSlashMainDuration: 220,
+  discipleSlashFinishDuration: 260,
   settleDuration: 140,
   perfectFlashDuration: 180,
   failureDuration: 780,
@@ -70,7 +70,13 @@ export const DIFFICULTY_TIERS = [
   { minFloor: 0, maxFloor: 9, speedMin: 260, speedMax: 300, spawnDelay: 260 },
   { minFloor: 10, maxFloor: 24, speedMin: 300, speedMax: 360, spawnDelay: 230 },
   { minFloor: 25, maxFloor: 49, speedMin: 360, speedMax: 430, spawnDelay: 200 },
-  { minFloor: 50, maxFloor: Number.POSITIVE_INFINITY, speedMin: 430, speedMax: 520, spawnDelay: 200 },
+  {
+    minFloor: 50,
+    maxFloor: Number.POSITIVE_INFINITY,
+    speedMin: 430,
+    speedMax: 520,
+    spawnDelay: 200,
+  },
 ] as const;
 
 export const REALM_THRESHOLDS: Array<{ minFloor: number; realm: RealmName }> = [
@@ -91,7 +97,11 @@ export const REALM_MILESTONES = [
   { floor: 50, title: "초절정의 경지", subtitle: "꽃잎조차 검로를 따라온다" },
   { floor: 70, title: "화경의 문턱", subtitle: "자하의 기운이 몸을 감싼다" },
   { floor: 90, title: "현경의 기세", subtitle: "일검일화의 경지가 열린다" },
-  { floor: 120, title: "생사경에 이르렀다", subtitle: "매화 아래 검심이 완성된다" },
+  {
+    floor: 120,
+    title: "생사경에 이르렀다",
+    subtitle: "매화 아래 검심이 완성된다",
+  },
 ] as const;
 
 export const DEFAULT_RANKING_SEED: RankingParticipant[] = [
@@ -105,7 +115,7 @@ export const DEFAULT_RANKING_SEED: RankingParticipant[] = [
 ];
 
 export const TOOLTIP_COPY = {
-  intro: "이십사수매화검법으로 대나무 정확히 베어 쌓아 올리십시오.",
+  intro: "이십사수매화검법으로 대나무를 정확히 베어 쌓아 올리십시오.",
   detail: "완벽한 일검은 매화만개 판정을 받아 너비 손실 없이 이어집니다.",
   failure: "현재 대나무와 새 대나무의 겹친 영역이 0이면 즉시 수련 종료",
 } as const;
