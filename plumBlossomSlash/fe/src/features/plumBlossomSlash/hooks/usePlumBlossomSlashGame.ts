@@ -1,5 +1,6 @@
 import { startTransition, useEffect, useEffectEvent, useRef, useState } from "react";
 import {
+  GAME_SESSION,
   PLUM_BLOSSOM_WORLD,
   READY_SEQUENCE,
   REALM_MILESTONES,
@@ -44,6 +45,7 @@ interface GameRuntime {
   score: number;
   floor: number;
   readyEndsAt: number;
+  sessionEndsAt: number | null;
   focusY: number;
   platforms: PlatformEntity[];
   activePlatform: PlatformEntity | null;
@@ -58,8 +60,11 @@ interface GameRuntime {
   nextSpawnAt: number | null;
   resolveUntil: number | null;
   gameOverAt: number | null;
-  resultAt: number | null;
+  retryAt: number | null;
   lastSuccessAt: number;
+  bestScore: number;
+  bestFloor: number;
+  bestLastSuccessAt: number;
   spawnDirection: 1 | -1;
   rank: number;
   rankingBoard: RankingParticipant[];
@@ -97,9 +102,9 @@ function getActivePlatformMotionState(runtime: GameRuntime): ActivePlatformMotio
 function updateRankingState(runtime: GameRuntime) {
   runtime.rankingBoard = buildRankingBoard(
     runtime.rankingSeed,
-    runtime.score,
-    runtime.floor,
-    runtime.lastSuccessAt,
+    runtime.bestScore,
+    runtime.bestFloor,
+    runtime.bestLastSuccessAt,
     runtime.playerName,
   );
   runtime.rank = runtime.rankingBoard.findIndex((entry) => entry.isCurrentPlayer) + 1;
@@ -118,12 +123,91 @@ function createBasePlatform(now: number): PlatformEntity {
   };
 }
 
+function createDisciplePose(basePlatform: PlatformEntity, time: number): DisciplePose {
+  return {
+    x: basePlatform.centerX + PLUM_BLOSSOM_WORLD.playerDepthOffset,
+    y: basePlatform.y + basePlatform.height + PLUM_BLOSSOM_WORLD.playerLift,
+    rotation: 0,
+    fallVelocity: 0,
+    state: "idle",
+    stateSince: time,
+  };
+}
+
+function resetAttemptState(runtime: GameRuntime, time: number, status: GameRuntime["status"]) {
+  const basePlatform = createBasePlatform(time);
+  runtime.status = status;
+  runtime.score = 0;
+  runtime.floor = 0;
+  runtime.focusY = 0;
+  runtime.platforms = [basePlatform];
+  runtime.activePlatform = null;
+  runtime.cutPieces = [];
+  runtime.petals = [];
+  runtime.floatingTexts = [];
+  runtime.slashEffect = null;
+  runtime.centerBanner = null;
+  runtime.disciple = createDisciplePose(basePlatform, time);
+  runtime.flashTone = null;
+  runtime.flashUntil = 0;
+  runtime.nextSpawnAt = null;
+  runtime.resolveUntil = null;
+  runtime.gameOverAt = null;
+  runtime.retryAt = null;
+  runtime.lastSuccessAt = 0;
+  runtime.spawnDirection = 1;
+  runtime.result = null;
+  runtime.readyEndsAt = status === "ready" ? time + READY_SEQUENCE.totalDuration : time;
+}
+
+function isRunBetter(score: number, floor: number, lastSuccessAt: number, runtime: GameRuntime) {
+  if (score !== runtime.bestScore) {
+    return score > runtime.bestScore;
+  }
+  if (floor !== runtime.bestFloor) {
+    return floor > runtime.bestFloor;
+  }
+  return lastSuccessAt > runtime.bestLastSuccessAt;
+}
+
+function syncBestRun(runtime: GameRuntime) {
+  if (!isRunBetter(runtime.score, runtime.floor, runtime.lastSuccessAt, runtime)) {
+    return;
+  }
+
+  runtime.bestScore = runtime.score;
+  runtime.bestFloor = runtime.floor;
+  runtime.bestLastSuccessAt = runtime.lastSuccessAt;
+  updateRankingState(runtime);
+}
+
+function finalizeSession(runtime: GameRuntime) {
+  runtime.status = "result";
+  runtime.activePlatform = null;
+  runtime.resolveUntil = null;
+  runtime.retryAt = null;
+  runtime.centerBanner = null;
+  runtime.flashTone = null;
+  runtime.result = {
+    score: runtime.bestScore,
+    floor: runtime.bestFloor,
+    realm: getCurrentRealm(runtime.bestFloor),
+    lastSuccessAt: runtime.bestLastSuccessAt,
+    platformPayload: {
+      type: "END_MINIGAME",
+      payload: {
+        score: runtime.bestScore,
+      },
+    },
+  };
+  updateRankingState(runtime);
+}
+
 function createInitialRuntime(
   playerName: string,
   rankingSeed: PlumBlossomSlashModuleProps["rankingSeed"],
   createdAt: number,
 ): GameRuntime {
-  const basePlatform = createBasePlatform(createdAt);
   const runtime: GameRuntime = {
     playerName,
     rankingSeed,
@@ -131,8 +215,9 @@ function createInitialRuntime(
     score: 0,
     floor: 0,
     readyEndsAt: createdAt + READY_SEQUENCE.totalDuration,
+    sessionEndsAt: null,
     focusY: 0,
-    platforms: [basePlatform],
+    platforms: [],
     activePlatform: null,
     cutPieces: [],
     petals: [],
@@ -140,8 +225,8 @@ function createInitialRuntime(
     slashEffect: null,
     centerBanner: null,
     disciple: {
-      x: basePlatform.centerX + PLUM_BLOSSOM_WORLD.playerDepthOffset,
-      y: basePlatform.y + basePlatform.height + PLUM_BLOSSOM_WORLD.playerLift,
+      x: 0,
+      y: 0,
       rotation: 0,
       fallVelocity: 0,
       state: "idle",
@@ -152,14 +237,18 @@ function createInitialRuntime(
     nextSpawnAt: null,
     resolveUntil: null,
     gameOverAt: null,
-    resultAt: null,
+    retryAt: null,
     lastSuccessAt: 0,
+    bestScore: 0,
+    bestFloor: 0,
+    bestLastSuccessAt: 0,
     spawnDirection: 1,
     rank: 1,
     rankingBoard: [],
     result: null,
   };
 
+  resetAttemptState(runtime, createdAt, "ready");
   updateRankingState(runtime);
   return runtime;
 }
@@ -171,12 +260,18 @@ function makeSnapshot(runtime: GameRuntime, time: number): PlumBlossomSlashSnaps
       : 0;
 
   const realm = getCurrentRealm(runtime.floor);
+  const bestRealm = getCurrentRealm(runtime.bestFloor);
+  const timeLeftMs = runtime.sessionEndsAt ? Math.max(runtime.sessionEndsAt - time, 0) : GAME_SESSION.durationMs;
   return {
     status: runtime.status,
     score: runtime.score,
     floor: runtime.floor,
     realm,
+    bestScore: runtime.bestScore,
+    bestFloor: runtime.bestFloor,
+    bestRealm,
     rank: runtime.rank,
+    timeLeftMs,
     readyDisplay: getReadyDisplay(Math.max(runtime.readyEndsAt - time, 0)),
     subtitle: runtime.status === "gameOver" ? "오늘의 검로가 흐트러졌다" : "화산파의 심법으로 대나무를 이어라",
     statusLine: runtime.status === "gameOver" ? getFailureLine(runtime.floor) : getStatusLine(runtime.floor),
@@ -327,7 +422,7 @@ function createCutPiece(
 function resolveFailure(runtime: GameRuntime, time: number, activePlatform: PlatformEntity) {
   runtime.status = "gameOver";
   runtime.gameOverAt = time;
-  runtime.resultAt = time + PLUM_BLOSSOM_WORLD.failureDuration;
+  runtime.retryAt = time + GAME_SESSION.retryDelayMs;
   runtime.flashTone = "failure";
   runtime.flashUntil = time + PLUM_BLOSSOM_WORLD.failureDuration * 0.45;
   runtime.centerBanner = {
@@ -345,19 +440,6 @@ function resolveFailure(runtime: GameRuntime, time: number, activePlatform: Plat
   runtime.disciple.stateSince = time;
   runtime.disciple.fallVelocity = 120;
   spawnFloatingText(runtime, activePlatform.centerX, activePlatform.y + 56, getFailureLine(runtime.floor), undefined, "failure", 1100);
-  runtime.result = {
-    score: runtime.score,
-    floor: runtime.floor,
-    realm: getCurrentRealm(runtime.floor),
-    lastSuccessAt: runtime.lastSuccessAt,
-    platformPayload: {
-      type: "END_MINIGAME",
-      payload: {
-        score: runtime.score,
-      },
-    },
-  };
-  updateRankingState(runtime);
 }
 
 function resolveSlash(runtime: GameRuntime, time: number) {
@@ -414,7 +496,7 @@ function resolveSlash(runtime: GameRuntime, time: number) {
   runtime.floor += 1;
   runtime.lastSuccessAt = time;
   runtime.score += SCORE_RULES.baseScore + getAccuracyBonus(accuracyTier);
-  updateRankingState(runtime);
+  syncBestRun(runtime);
   runtime.nextSpawnAt = time + getSpawnDelay(runtime.floor);
   runtime.activePlatform = null;
   runtime.resolveUntil = time + PLUM_BLOSSOM_WORLD.settleDuration;
@@ -550,6 +632,7 @@ function stepRuntime(runtime: GameRuntime, time: number, deltaSeconds: number) {
   if (runtime.status === "ready") {
     if (time >= runtime.readyEndsAt) {
       runtime.status = "playing";
+      runtime.sessionEndsAt = time + GAME_SESSION.durationMs;
       runtime.centerBanner = null;
       spawnActivePlatform(runtime, time);
     }
@@ -577,8 +660,14 @@ function stepRuntime(runtime: GameRuntime, time: number, deltaSeconds: number) {
     }
   }
 
-  if (runtime.status === "gameOver" && runtime.resultAt && time >= runtime.resultAt) {
-    runtime.status = "result";
+  if (runtime.sessionEndsAt && time >= runtime.sessionEndsAt) {
+    finalizeSession(runtime);
+    return;
+  }
+
+  if (runtime.status === "gameOver" && runtime.retryAt && time >= runtime.retryAt) {
+    resetAttemptState(runtime, time, "playing");
+    spawnActivePlatform(runtime, time);
   }
 }
 

@@ -6,6 +6,28 @@ import type {
   RankingParticipant,
 } from "../types";
 
+function formatTimeLeft(timeLeftMs: number) {
+  const totalSeconds = Math.max(0, Math.ceil(timeLeftMs / 1000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+}
+
+function StatCard({
+  label,
+  value,
+}: {
+  label: string;
+  value: string | number;
+}) {
+  return (
+    <div className="flex flex-col gap-1 rounded-2xl bg-white/6 px-4 py-3.5">
+      <span className="text-[0.82rem] text-rose-50/72">{label}</span>
+      <strong className="text-[1.42rem] text-rose-50">{value}</strong>
+    </div>
+  );
+}
+
 export const PlumBlossomSlashHud = memo(
   function PlumBlossomSlashHud({
     snapshot,
@@ -13,33 +35,20 @@ export const PlumBlossomSlashHud = memo(
     snapshot: PlumBlossomSlashSnapshot;
   }) {
     return (
-      <aside className="absolute right-4 top-[clamp(5.75rem,9vw,8.25rem)] z-20 flex min-w-[188px] flex-col gap-3 rounded-[22px] border border-white/20 bg-[rgba(18,10,18,0.5)] p-4 backdrop-blur-[14px]">
-        <div className="flex flex-col gap-1 rounded-2xl bg-white/6 px-4 py-3.5">
-          <span className="text-[0.82rem] text-rose-50/72">현재 점수</span>
-          <strong className="text-[1.42rem] text-rose-50">
-            {snapshot.score}
-          </strong>
-        </div>
-        <div className="flex flex-col gap-1 rounded-2xl bg-white/6 px-4 py-3.5">
-          <span className="text-[0.82rem] text-rose-50/72">도달 층수</span>
-          <strong className="text-[1.42rem] text-rose-50">
-            {snapshot.floor}층
-          </strong>
-        </div>
-        <div className="flex flex-col gap-1 rounded-2xl bg-white/6 px-4 py-3.5">
-          <span className="text-[0.82rem] text-rose-50/72">현재 경지</span>
-          <strong className="text-[1.42rem] text-rose-50">
-            {snapshot.realm}
-          </strong>
-        </div>
+      <aside className="absolute right-4 top-[clamp(5.75rem,9vw,8.25rem)] z-20 grid min-w-[248px] grid-cols-2 gap-3 rounded-[22px] border border-white/20 bg-[rgba(18,10,18,0.5)] p-4 backdrop-blur-[14px]">
+        <StatCard label="Time Left" value={formatTimeLeft(snapshot.timeLeftMs)} />
+        <StatCard label="Current Score" value={snapshot.score} />
+        <StatCard label="Best Score" value={snapshot.bestScore} />
+        <StatCard label="Best Floor" value={`${snapshot.bestFloor}F`} />
       </aside>
     );
   },
   (prev, next) => {
     return (
+      prev.snapshot.timeLeftMs === next.snapshot.timeLeftMs &&
       prev.snapshot.score === next.snapshot.score &&
-      prev.snapshot.floor === next.snapshot.floor &&
-      prev.snapshot.realm === next.snapshot.realm
+      prev.snapshot.bestScore === next.snapshot.bestScore &&
+      prev.snapshot.bestFloor === next.snapshot.bestFloor
     );
   },
 );
@@ -72,9 +81,9 @@ export const PlumBlossomSlashRanking = memo(
     return (
       <aside className="absolute left-4 top-1/2 z-20 flex w-[262px] -translate-y-1/2 flex-col gap-3 rounded-[22px] border border-white/20 bg-[rgba(18,10,18,0.5)] p-4 backdrop-blur-[14px]">
         <div className="inline-flex items-center gap-2 text-[0.78rem] font-bold uppercase tracking-[0.18em] text-rose-200 before:h-px before:w-8 before:bg-current before:opacity-60 before:content-['']">
-          실시간 수련 랭킹
+          Ranking
         </div>
-        <p className="text-sm text-rose-50/74">내 순위 {snapshot.rank}위</p>
+        <p className="text-sm text-rose-50/74">Best run rank: {snapshot.rank}</p>
         <ol className="flex list-none flex-col gap-2 p-0">
           {rankingBoard.map((participant) => (
             <RankingRow
@@ -112,7 +121,7 @@ export const PlumBlossomSlashInfo = memo(
         <button
           className="h-10 w-10 rounded-full bg-[linear-gradient(180deg,rgba(255,222,234,0.26),rgba(255,184,215,0.12))] text-lg font-bold text-rose-50 shadow-[inset_0_0_0_1px_rgba(255,234,242,0.34)] transition-transform duration-150 hover:-translate-y-0.5"
           type="button"
-          aria-label="점수 규칙 보기"
+          aria-label="Game info"
         >
           i
         </button>
@@ -126,21 +135,17 @@ export const PlumBlossomSlashInfo = memo(
           ].join(" ")}
         >
           <div className="inline-flex items-center gap-2 text-[0.78rem] font-bold uppercase tracking-[0.18em] text-rose-200 before:h-px before:w-8 before:bg-current before:opacity-60 before:content-['']">
-            점수 규칙
+            Rule
           </div>
-          <p className="text-sm leading-6 text-rose-50/82">
-            {TOOLTIP_COPY.intro}
-          </p>
+          <p className="text-sm leading-6 text-rose-50/82">{TOOLTIP_COPY.intro}</p>
           <div className="grid grid-cols-[42px_1fr] items-center gap-3">
             <div className="relative h-[42px] w-[42px] rounded-2xl bg-white/8">
               <div className="absolute inset-y-2 left-[15px] w-3 rounded-full bg-[linear-gradient(180deg,#d9f09b,#6e9238)]" />
               <div className="absolute inset-y-[14px] left-[21px] w-px bg-[rgba(36,83,24,0.6)]" />
             </div>
             <div>
-              <strong className="block text-sm text-rose-50">적층 성공</strong>
-              <span className="block text-sm text-rose-50/75">
-                +{SCORE_RULES.baseScore}점
-              </span>
+              <strong className="block text-sm text-rose-50">Stack Success</strong>
+              <span className="block text-sm text-rose-50/75">+{SCORE_RULES.baseScore}</span>
             </div>
           </div>
           <div className="grid grid-cols-[42px_1fr] items-center gap-3">
@@ -149,11 +154,9 @@ export const PlumBlossomSlashInfo = memo(
               <div className="absolute bottom-[9px] left-[12px] h-[5px] w-[18px] rounded-full bg-[rgba(255,196,221,0.82)]" />
             </div>
             <div>
-              <strong className="block text-sm text-rose-50">
-                정확도 보너스
-              </strong>
+              <strong className="block text-sm text-rose-50">Accuracy Bonus</strong>
               <span className="block text-sm text-rose-50/75">
-                매화만개 +8 / 매화점점 +5 / 낙화유흔 +2
+                Perfect +8 / Great +5 / Good +2
               </span>
             </div>
           </div>
@@ -163,15 +166,11 @@ export const PlumBlossomSlashInfo = memo(
               <div className="absolute inset-[17px] rounded-full bg-[#ffd26a]" />
             </div>
             <div>
-              <strong className="block text-sm text-rose-50">실패 조건</strong>
-              <span className="block text-sm text-rose-50/75">
-                {TOOLTIP_COPY.failure}
-              </span>
+              <strong className="block text-sm text-rose-50">Fail Condition</strong>
+              <span className="block text-sm text-rose-50/75">{TOOLTIP_COPY.failure}</span>
             </div>
           </div>
-          <p className="border-t border-white/15 pt-3 text-sm leading-6 text-rose-50/82">
-            {TOOLTIP_COPY.detail}
-          </p>
+          <p className="border-t border-white/15 pt-3 text-sm leading-6 text-rose-50/82">{TOOLTIP_COPY.detail}</p>
         </div>
       </div>
     );
@@ -202,6 +201,13 @@ export const PlumBlossomSlashOverlays = memo(
             <p className="m-0 text-sm text-rose-50/78 sm:text-base">
               {snapshot.readyDisplay.subtitle}
             </p>
+          </div>
+        ) : null}
+
+        {snapshot.status === "gameOver" ? (
+          <div className="pointer-events-none absolute left-1/2 top-1/2 z-20 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-1 rounded-[24px] border border-white/15 bg-[rgba(17,10,17,0.56)] px-5 py-4 text-center backdrop-blur-[12px]">
+            <strong className="text-lg text-rose-50">Attempt Failed</strong>
+            <span className="text-sm text-rose-50/76">Resetting stance for the next run...</span>
           </div>
         ) : null}
 
@@ -252,32 +258,26 @@ function PlumBlossomSlashResultCard({
   return (
     <div className="absolute left-1/2 top-1/2 z-30 flex w-[min(520px,calc(100%-32px))] -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-3 rounded-[28px] border border-white/20 bg-[rgba(17,10,17,0.68)] px-6 py-6 text-center backdrop-blur-[12px]">
       <span className="text-[0.84rem] uppercase tracking-[0.22em] text-rose-200">
-        수련 종료
+        Session Complete
       </span>
       <strong className="text-[clamp(1.5rem,2vw,2.4rem)] font-semibold text-rose-50">
-        당신의 경지는... [{result.realm}]
+        Best Realm: [{result.realm}]
       </strong>
       <p className="m-0 text-sm text-rose-50/78 sm:text-base">
-        매화 아래 다시 검을 들어라
+        The ranking uses your best score within the one-minute session.
       </p>
       <dl className="grid w-full grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="rounded-[18px] bg-white/6 px-3 py-3.5">
-          <dt className="text-[0.8rem] text-rose-50/72">최종 점수</dt>
-          <dd className="mt-1.5 text-xl font-bold text-rose-50">
-            {result.score}
-          </dd>
+          <dt className="text-[0.8rem] text-rose-50/72">Best Score</dt>
+          <dd className="mt-1.5 text-xl font-bold text-rose-50">{result.score}</dd>
         </div>
         <div className="rounded-[18px] bg-white/6 px-3 py-3.5">
-          <dt className="text-[0.8rem] text-rose-50/72">도달 층수</dt>
-          <dd className="mt-1.5 text-xl font-bold text-rose-50">
-            {result.floor}층
-          </dd>
+          <dt className="text-[0.8rem] text-rose-50/72">Best Floor</dt>
+          <dd className="mt-1.5 text-xl font-bold text-rose-50">{result.floor}F</dd>
         </div>
         <div className="rounded-[18px] bg-white/6 px-3 py-3.5">
-          <dt className="text-[0.8rem] text-rose-50/72">도달 경지</dt>
-          <dd className="mt-1.5 text-xl font-bold text-rose-50">
-            {result.realm}
-          </dd>
+          <dt className="text-[0.8rem] text-rose-50/72">Realm</dt>
+          <dd className="mt-1.5 text-xl font-bold text-rose-50">{result.realm}</dd>
         </div>
       </dl>
       <button
@@ -285,7 +285,7 @@ function PlumBlossomSlashResultCard({
         type="button"
         onClick={onRestart}
       >
-        다시 수련하기
+        Restart Session
       </button>
     </div>
   );

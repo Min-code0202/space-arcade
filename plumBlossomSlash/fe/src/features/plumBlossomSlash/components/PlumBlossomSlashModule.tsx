@@ -27,8 +27,7 @@ export function PlumBlossomSlashModule(props: PlumBlossomSlashModuleProps) {
               매화일섬
             </h1>
             <p className="mt-1 text-[0.82rem] leading-5 text-rose-50/76 sm:text-sm sm:leading-6">
-              클릭 타이밍으로 대나무를 이어 올려 이십사수매화검법의 경지를
-              높이십시오
+              대나무를 베어 올려 이십사수매화검법의 경지를 높이십시오
             </p>
           </div>
 

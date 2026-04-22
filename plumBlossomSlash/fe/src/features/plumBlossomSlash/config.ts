@@ -27,6 +27,11 @@ export const PLUM_BLOSSOM_WORLD = {
   petalGravity: 540,
 } as const;
 
+export const GAME_SESSION = {
+  durationMs: 60000,
+  retryDelayMs: 720,
+} as const;
+
 export const SCORE_RULES = {
   baseScore: 10,
   perfectThreshold: 0.98,
@@ -67,15 +72,15 @@ export const FAILURE_LINES = [
 ] as const;
 
 export const DIFFICULTY_TIERS = [
-  { minFloor: 0, maxFloor: 9, speedMin: 360, speedMax: 420, spawnDelay: 240 },
-  { minFloor: 10, maxFloor: 24, speedMin: 420, speedMax: 500, spawnDelay: 220 },
-  { minFloor: 25, maxFloor: 49, speedMin: 500, speedMax: 590, spawnDelay: 190 },
+  { minFloor: 0, maxFloor: 9, speedMin: 460, speedMax: 540, spawnDelay: 220 },
+  { minFloor: 10, maxFloor: 24, speedMin: 540, speedMax: 630, spawnDelay: 195 },
+  { minFloor: 25, maxFloor: 49, speedMin: 630, speedMax: 730, spawnDelay: 170 },
   {
     minFloor: 50,
     maxFloor: Number.POSITIVE_INFINITY,
-    speedMin: 590,
-    speedMax: 690,
-    spawnDelay: 180,
+    speedMin: 730,
+    speedMax: 840,
+    spawnDelay: 155,
   },
 ] as const;
 
