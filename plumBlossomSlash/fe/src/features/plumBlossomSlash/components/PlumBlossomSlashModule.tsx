@@ -9,17 +9,12 @@ import { usePlumBlossomSlashGame } from "../hooks/usePlumBlossomSlashGame";
 import type { PlumBlossomSlashModuleProps } from "../types";
 
 export function PlumBlossomSlashModule(props: PlumBlossomSlashModuleProps) {
-  const { snapshot, handleSlash, restart, activePlatformMotionRef } =
-    usePlumBlossomSlashGame(props);
+  const { snapshot, handleSlash } = usePlumBlossomSlashGame(props);
 
   return (
     <section className="mx-auto w-full max-w-[1600px]">
       <div className="relative aspect-video w-full overflow-hidden rounded-[24px] border border-white/15 bg-[linear-gradient(180deg,rgba(255,252,255,0.12),rgba(255,255,255,0.02)),rgba(23,14,23,0.72)] shadow-[0_28px_90px_rgba(8,6,12,0.42)] backdrop-blur-[18px] sm:rounded-[30px] lg:rounded-[36px]">
-        <PlumBlossomSlashScene
-          snapshot={snapshot}
-          onSlash={handleSlash}
-          activePlatformMotionRef={activePlatformMotionRef}
-        />
+        <PlumBlossomSlashScene snapshot={snapshot} onSlash={handleSlash} />
 
         <header className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-start justify-between gap-4 p-4 sm:p-6 lg:p-8">
           <div className="max-w-[min(42vw,560px)] rounded-[22px] border border-white/10 bg-[linear-gradient(180deg,rgba(19,10,19,0.58),rgba(19,10,19,0.28))] px-4 py-3 shadow-[0_18px_36px_rgba(10,6,12,0.24)] backdrop-blur-[10px] sm:px-5">
@@ -38,7 +33,7 @@ export function PlumBlossomSlashModule(props: PlumBlossomSlashModuleProps) {
 
         <PlumBlossomSlashRanking snapshot={snapshot} />
         <PlumBlossomSlashHud snapshot={snapshot} />
-        <PlumBlossomSlashOverlays snapshot={snapshot} onRestart={restart} />
+        <PlumBlossomSlashOverlays snapshot={snapshot} />
       </div>
     </section>
   );

@@ -31,12 +31,10 @@ export const PlumBlossomSlashHud = memo(
     return (
       <aside className="absolute right-4 top-[clamp(5.75rem,9vw,8.25rem)] z-20 grid min-w-[248px] grid-cols-2 gap-3 rounded-[22px] border border-white/20 bg-[rgba(18,10,18,0.5)] p-4 backdrop-blur-[14px]">
         <StatCard
-          label="Time Left"
+          label="남은 시간"
           value={formatTimeLeft(snapshot.timeLeftMs)}
         />
-        <StatCard label="Current Score" value={snapshot.score} />
-        <StatCard label="Best Score" value={snapshot.bestScore} />
-        <StatCard label="Best Floor" value={`${snapshot.bestFloor}F`} />
+        <StatCard label="현재 점수" value={snapshot.score} />
       </aside>
     );
   },
@@ -78,11 +76,9 @@ export const PlumBlossomSlashRanking = memo(
     return (
       <aside className="absolute left-4 top-1/2 z-20 flex w-[262px] -translate-y-1/2 flex-col gap-3 rounded-[22px] border border-white/20 bg-[rgba(18,10,18,0.5)] p-4 backdrop-blur-[14px]">
         <div className="inline-flex items-center gap-2 text-[0.78rem] font-bold uppercase tracking-[0.18em] text-rose-200 before:h-px before:w-8 before:bg-current before:opacity-60 before:content-['']">
-          Ranking
+          실시간 랭킹
         </div>
-        <p className="text-sm text-rose-50/74">
-          Best run rank: {snapshot.rank}
-        </p>
+        <p className="text-sm text-rose-50/74">현재 {snapshot.rank}위</p>
         <ol className="flex list-none flex-col gap-2 p-0">
           {rankingBoard.map((participant) => (
             <RankingRow
@@ -181,18 +177,13 @@ export const PlumBlossomSlashInfo = memo(
 export const PlumBlossomSlashOverlays = memo(
   function PlumBlossomSlashOverlays({
     snapshot,
-    onRestart,
   }: {
     snapshot: PlumBlossomSlashSnapshot;
-    onRestart: () => void;
   }) {
     return (
       <>
         {snapshot.status === "ready" ? (
           <div className="pointer-events-none absolute left-1/2 top-1/2 z-20 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-2 rounded-[28px] border border-white/20 bg-[rgba(17,10,17,0.52)] px-6 py-5 text-center backdrop-blur-[12px]">
-            <span className="text-[0.84rem] uppercase tracking-[0.22em] text-rose-200">
-              {snapshot.readyDisplay.title}
-            </span>
             <strong className="text-[clamp(2.2rem,5vw,4.6rem)] font-semibold text-rose-50">
               {snapshot.readyDisplay.countdownText}
             </strong>
@@ -204,10 +195,8 @@ export const PlumBlossomSlashOverlays = memo(
 
         {snapshot.status === "gameOver" ? (
           <div className="pointer-events-none absolute left-1/2 top-1/2 z-20 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-1 rounded-[24px] border border-white/15 bg-[rgba(17,10,17,0.56)] px-5 py-4 text-center backdrop-blur-[12px]">
-            <strong className="text-lg text-rose-50">Attempt Failed</strong>
-            <span className="text-sm text-rose-50/76">
-              Resetting stance for the next run...
-            </span>
+            <strong className="text-lg text-rose-50">실패</strong>
+            <span className="text-sm text-rose-50/76">다시 시작합니다...</span>
           </div>
         ) : null}
 
@@ -225,17 +214,13 @@ export const PlumBlossomSlashOverlays = memo(
         ) : null}
 
         {snapshot.status === "result" && snapshot.result ? (
-          <PlumBlossomSlashResultCard
-            result={snapshot.result}
-            onRestart={onRestart}
-          />
+          <PlumBlossomSlashResultCard result={snapshot.result} />
         ) : null}
       </>
     );
   },
   (prev, next) => {
     return (
-      prev.onRestart === next.onRestart &&
       prev.snapshot.status === next.snapshot.status &&
       prev.snapshot.centerBanner === next.snapshot.centerBanner &&
       prev.snapshot.result === next.snapshot.result &&
@@ -250,49 +235,21 @@ export const PlumBlossomSlashOverlays = memo(
 
 function PlumBlossomSlashResultCard({
   result,
-  onRestart,
 }: {
   result: PlumBlossomSlashResult;
-  onRestart: () => void;
 }) {
   return (
     <div className="absolute left-1/2 top-1/2 z-30 flex w-[min(520px,calc(100%-32px))] -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-3 rounded-[28px] border border-white/20 bg-[rgba(17,10,17,0.68)] px-6 py-6 text-center backdrop-blur-[12px]">
-      <span className="text-[0.84rem] uppercase tracking-[0.22em] text-rose-200">
-        Session Complete
+      <span className="text-[1.84rem] uppercase tracking-[0.22em] text-rose-200">
+        게임 종료
       </span>
       <strong className="text-[clamp(1.5rem,2vw,2.4rem)] font-semibold text-rose-50">
-        Best Realm: [{result.realm}]
+        당신의 경지는... [{result.realm}]
       </strong>
-      <p className="m-0 text-sm text-rose-50/78 sm:text-base">
-        The ranking uses your best score within the one-minute session.
+
+      <p className="text-sm text-rose-50/72">
+        공통 플랫폼 결과 전송을 기다리는 중입니다.
       </p>
-      <dl className="grid w-full grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="rounded-[18px] bg-white/6 px-3 py-3.5">
-          <dt className="text-[0.8rem] text-rose-50/72">Best Score</dt>
-          <dd className="mt-1.5 text-xl font-bold text-rose-50">
-            {result.score}
-          </dd>
-        </div>
-        <div className="rounded-[18px] bg-white/6 px-3 py-3.5">
-          <dt className="text-[0.8rem] text-rose-50/72">Best Floor</dt>
-          <dd className="mt-1.5 text-xl font-bold text-rose-50">
-            {result.floor}F
-          </dd>
-        </div>
-        <div className="rounded-[18px] bg-white/6 px-3 py-3.5">
-          <dt className="text-[0.8rem] text-rose-50/72">Realm</dt>
-          <dd className="mt-1.5 text-xl font-bold text-rose-50">
-            {result.realm}
-          </dd>
-        </div>
-      </dl>
-      <button
-        className="rounded-full bg-[linear-gradient(180deg,#ffd0e3,#f291bd)] px-6 py-3.5 font-extrabold text-[#341320] shadow-[0_12px_24px_rgba(242,145,189,0.24)] transition-transform duration-150 hover:-translate-y-0.5"
-        type="button"
-        onClick={onRestart}
-      >
-        Restart Session
-      </button>
     </div>
   );
 }

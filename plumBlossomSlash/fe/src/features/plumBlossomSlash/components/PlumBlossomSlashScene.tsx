@@ -1,9 +1,7 @@
-import { memo, useEffect, useRef } from "react";
-import type { CSSProperties, MutableRefObject, RefObject } from "react";
+import type { CSSProperties } from "react";
 import { PLUM_BLOSSOM_ASSETS } from "../assets";
 import { PLUM_BLOSSOM_WORLD } from "../config";
 import type {
-  ActivePlatformMotionState,
   DisciplePose,
   FloatingText,
   PetalParticle,
@@ -82,14 +80,6 @@ function discipleStyle(disciple: DisciplePose): CSSProperties {
   };
 }
 
-function getPlatformImageStyle(textureOffset: number, textureSpan: number): CSSProperties {
-  const safeSpan = Math.max(textureSpan, 0.0001);
-  return {
-    left: `${-(textureOffset / safeSpan) * 100}%`,
-    width: `${100 / safeSpan}%`,
-  };
-}
-
 function BambooPlatform({
   platform,
   highlight = false,
@@ -102,10 +92,10 @@ function BambooPlatform({
   return (
     <div
       className={[
-        "absolute -translate-x-1/2 overflow-hidden rounded-full",
+        "absolute -translate-x-1/2 overflow-hidden rounded-[2px]",
         highlight
-          ? "shadow-[0_0_14px_rgba(249,255,193,0.14),0_8px_14px_rgba(6,12,5,0.16)]"
-          : "shadow-[0_6px_12px_rgba(6,12,5,0.14)]",
+          ? "shadow-[0_0_12px_rgba(255,231,196,0.14),0_6px_12px_rgba(46,31,20,0.18)]"
+          : "shadow-[0_4px_10px_rgba(46,31,20,0.16)]",
       ].join(" ")}
       style={{
         ...platformStyle(platform),
@@ -113,103 +103,26 @@ function BambooPlatform({
       }}
     >
       <img
-        className="pointer-events-none absolute top-0 h-full select-none object-fill"
+        className="pointer-events-none absolute inset-0 h-full w-full select-none object-fill"
         src={PLUM_BLOSSOM_ASSETS.platform}
         alt=""
         draggable={false}
-        style={getPlatformImageStyle(platform.textureOffset, platform.textureSpan)}
       />
     </div>
   );
 }
 
-const ImperativeActivePlatform = memo(function ImperativeActivePlatform({
-  motionRef,
-  viewportRef,
-}: {
-  motionRef: MutableRefObject<ActivePlatformMotionState | null>;
-  viewportRef: RefObject<HTMLDivElement | null>;
-}) {
-  const platformRef = useRef<HTMLDivElement | null>(null);
-  const imageRef = useRef<HTMLImageElement | null>(null);
-
-  useEffect(() => {
-    let animationFrame = 0;
-
-    const update = () => {
-      const platformNode = platformRef.current;
-      const imageNode = imageRef.current;
-      const viewportNode = viewportRef.current;
-      const motion = motionRef.current;
-
-      if (!platformNode || !imageNode || !viewportNode || !motion) {
-        if (platformNode) {
-          platformNode.style.opacity = "0";
-        }
-        animationFrame = window.requestAnimationFrame(update);
-        return;
-      }
-
-      const width = viewportNode.clientWidth;
-      const height = viewportNode.clientHeight;
-      const platformWidth = (motion.width / PLUM_BLOSSOM_WORLD.width) * width;
-      const platformHeight = (motion.height / PLUM_BLOSSOM_WORLD.height) * height;
-      const x = (motion.centerX / PLUM_BLOSSOM_WORLD.width) * width - platformWidth / 2;
-      const bottom = (motion.y / PLUM_BLOSSOM_WORLD.height) * height;
-      const y = height - bottom - platformHeight + (motion.state === "spawning" ? 18 : 0);
-
-      platformNode.style.width = `${platformWidth}px`;
-      platformNode.style.height = `${platformHeight}px`;
-      platformNode.style.opacity = motion.state === "spawning" ? "0" : "1";
-      platformNode.style.transform = `translate3d(${x}px, ${y}px, 0)`;
-      imageNode.style.left = `${-(motion.textureOffset / Math.max(motion.textureSpan, 0.0001)) * 100}%`;
-      imageNode.style.width = `${100 / Math.max(motion.textureSpan, 0.0001)}%`;
-
-      animationFrame = window.requestAnimationFrame(update);
-    };
-
-    animationFrame = window.requestAnimationFrame(update);
-    return () => {
-      window.cancelAnimationFrame(animationFrame);
-    };
-  }, [motionRef, viewportRef]);
-
-  return (
-    <div
-      ref={platformRef}
-      className="pointer-events-none absolute left-0 top-0 overflow-hidden rounded-full shadow-[0_0_14px_rgba(249,255,193,0.14),0_8px_14px_rgba(6,12,5,0.16)] [will-change:transform]"
-      style={{
-        opacity: 0,
-        transform: "translate3d(-9999px, -9999px, 0)",
-        transition: "opacity 120ms ease-out",
-      }}
-    >
-      <img
-        ref={imageRef}
-        className="pointer-events-none absolute top-0 h-full select-none object-fill"
-        src={PLUM_BLOSSOM_ASSETS.platform}
-        alt=""
-        draggable={false}
-        style={{ left: "0%", width: "100%" }}
-      />
-    </div>
-  );
-});
-
 interface PlumBlossomSlashSceneProps {
   snapshot: PlumBlossomSlashSnapshot;
   onSlash: () => void;
-  activePlatformMotionRef: MutableRefObject<ActivePlatformMotionState | null>;
 }
 
 export function PlumBlossomSlashScene({
   snapshot,
   onSlash,
-  activePlatformMotionRef,
 }: PlumBlossomSlashSceneProps) {
   const timeReference = performance.now();
   const playerFrame = getPlayerFrame(snapshot.disciple, timeReference);
-  const viewportRef = useRef<HTMLDivElement | null>(null);
   const flashClass =
     snapshot.flashTone === "perfect"
       ? "bg-[radial-gradient(circle_at_50%_35%,rgba(255,255,255,0.78),rgba(255,184,213,0.32),transparent_60%)]"
@@ -221,6 +134,19 @@ export function PlumBlossomSlashScene({
   const visiblePlatforms = snapshot.platforms.filter(
     (platform) => platform.y + platform.height >= visiblePlatformFloor,
   );
+  const activePlatform =
+    snapshot.activePlatform &&
+    snapshot.activePlatform.y + snapshot.activePlatform.height >= visiblePlatformFloor
+      ? snapshot.activePlatform
+      : null;
+  const activePlatformStyle =
+    activePlatform?.state === "spawning"
+      ? {
+          opacity: 0,
+          transform: "translate(-50%, 2.5%)",
+          transition: "opacity 120ms ease-out, transform 120ms ease-out",
+        }
+      : undefined;
 
   return (
     <button
@@ -239,7 +165,7 @@ export function PlumBlossomSlashScene({
         className={`pointer-events-none absolute inset-0 transition-opacity duration-150 ${flashClass}`}
         style={{ opacity: snapshot.flashProgress }}
       />
-      <div ref={viewportRef} className="absolute inset-0">
+      <div className="absolute inset-0">
         <div
           className="absolute inset-0 [will-change:transform]"
           style={{ transform: worldTransform }}
@@ -248,7 +174,13 @@ export function PlumBlossomSlashScene({
             <BambooPlatform key={platform.id} platform={platform} />
           ))}
 
-          <ImperativeActivePlatform motionRef={activePlatformMotionRef} viewportRef={viewportRef} />
+          {activePlatform ? (
+            <BambooPlatform
+              platform={activePlatform}
+              highlight
+              style={activePlatformStyle}
+            />
+          ) : null}
 
           {snapshot.petals.map((petal) => (
             <span

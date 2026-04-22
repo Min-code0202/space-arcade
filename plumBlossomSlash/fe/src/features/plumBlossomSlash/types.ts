@@ -152,7 +152,6 @@ export interface PlumBlossomSlashSnapshot {
   rank: number;
   timeLeftMs: number;
   readyDisplay: ReadyDisplay;
-  subtitle: string;
   statusLine: string;
   tooltipForcedOpen: boolean;
   focusY: number;

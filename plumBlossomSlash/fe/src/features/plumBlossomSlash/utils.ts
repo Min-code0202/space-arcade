@@ -1,7 +1,6 @@
 import {
   DEFAULT_RANKING_SEED,
   DIFFICULTY_TIERS,
-  FAILURE_LINES,
   PLUM_BLOSSOM_WORLD,
   READY_SEQUENCE,
   REALM_THRESHOLDS,
@@ -32,8 +31,9 @@ export function lerp(current: number, target: number, amount: number) {
 
 export function getDifficultyForFloor(floor: number) {
   return (
-    DIFFICULTY_TIERS.find((tier) => floor >= tier.minFloor && floor <= tier.maxFloor) ??
-    DIFFICULTY_TIERS[DIFFICULTY_TIERS.length - 1]
+    DIFFICULTY_TIERS.find(
+      (tier) => floor >= tier.minFloor && floor <= tier.maxFloor,
+    ) ?? DIFFICULTY_TIERS[DIFFICULTY_TIERS.length - 1]
   );
 }
 
@@ -43,7 +43,11 @@ export function getMovementSpeed(floor: number) {
     return tier.speedMax;
   }
 
-  const progress = clamp((floor - tier.minFloor) / Math.max(tier.maxFloor - tier.minFloor, 1), 0, 1);
+  const progress = clamp(
+    (floor - tier.minFloor) / Math.max(tier.maxFloor - tier.minFloor, 1),
+    0,
+    1,
+  );
   return lerp(tier.speedMin, tier.speedMax, progress);
 }
 
@@ -104,10 +108,6 @@ export function getStatusLine(floor: number) {
   return STAGE_LINES[floor % STAGE_LINES.length];
 }
 
-export function getFailureLine(floor: number) {
-  return FAILURE_LINES[floor % FAILURE_LINES.length];
-}
-
 export function getCurrentRank(
   seed: RankingParticipant[] | undefined,
   score: number,
@@ -115,7 +115,13 @@ export function getCurrentRank(
   lastSuccessAt: number,
   playerName: string,
 ) {
-  const board = buildRankingBoard(seed, score, floor, lastSuccessAt, playerName);
+  const board = buildRankingBoard(
+    seed,
+    score,
+    floor,
+    lastSuccessAt,
+    playerName,
+  );
   return board.findIndex((entry) => entry.isCurrentPlayer) + 1;
 }
 
@@ -126,13 +132,16 @@ export function buildRankingBoard(
   lastSuccessAt: number,
   playerName: string,
 ) {
-  const merged = [...(seed ?? DEFAULT_RANKING_SEED), {
-    nickname: playerName,
-    score,
-    floor,
-    lastSuccessAt,
-    isCurrentPlayer: true,
-  }];
+  const merged = [
+    ...(seed ?? DEFAULT_RANKING_SEED),
+    {
+      nickname: playerName,
+      score,
+      floor,
+      lastSuccessAt,
+      isCurrentPlayer: true,
+    },
+  ];
 
   return merged
     .sort((a, b) => {
@@ -155,6 +164,9 @@ export function getPlatformBounds(width: number) {
   const halfWidth = width / 2;
   return {
     minX: PLUM_BLOSSOM_WORLD.activeSpawnInset + halfWidth,
-    maxX: PLUM_BLOSSOM_WORLD.width - PLUM_BLOSSOM_WORLD.activeSpawnInset - halfWidth,
+    maxX:
+      PLUM_BLOSSOM_WORLD.width -
+      PLUM_BLOSSOM_WORLD.activeSpawnInset -
+      halfWidth,
   };
 }

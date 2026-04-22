@@ -6,14 +6,14 @@ export const PLUM_BLOSSOM_WORLD = {
   aspectRatio: 16 / 9,
   baseY: 78,
   platformHeight: 38,
-  basePlatformWidth: 208,
+  basePlatformWidth: 164,
   activeSpawnInset: 220,
   activeFadeDuration: 120,
   slashEffectDuration: 260,
-  discipleSlashReadyDuration: 180,
-  discipleSlashStartDuration: 180,
-  discipleSlashMainDuration: 220,
-  discipleSlashFinishDuration: 260,
+  discipleSlashReadyDuration: 140,
+  discipleSlashStartDuration: 140,
+  discipleSlashMainDuration: 180,
+  discipleSlashFinishDuration: 210,
   settleDuration: 140,
   perfectFlashDuration: 180,
   failureDuration: 780,
@@ -29,7 +29,7 @@ export const PLUM_BLOSSOM_WORLD = {
 
 export const GAME_SESSION = {
   durationMs: 60000,
-  retryDelayMs: 720,
+  gameOverHoldMs: 1200,
 } as const;
 
 export const SCORE_RULES = {
@@ -55,7 +55,7 @@ export const SCORE_RULES = {
 
 export const READY_SEQUENCE = {
   totalDuration: 4000,
-  title: "자하신공 운기",
+  title: "",
   subtitle: "심법을 가다듬어라",
 } as const;
 
@@ -65,22 +65,28 @@ export const STAGE_LINES = [
   "꽃잎이 검기를 따른다",
 ] as const;
 
-export const FAILURE_LINES = [
-  "검로가 끊겼다",
-  "수련 실패",
-  "발검이 빗나갔다",
-] as const;
-
 export const DIFFICULTY_TIERS = [
-  { minFloor: 0, maxFloor: 9, speedMin: 460, speedMax: 540, spawnDelay: 220 },
-  { minFloor: 10, maxFloor: 24, speedMin: 540, speedMax: 630, spawnDelay: 195 },
-  { minFloor: 25, maxFloor: 49, speedMin: 630, speedMax: 730, spawnDelay: 170 },
+  { minFloor: 0, maxFloor: 9, speedMin: 700, speedMax: 920, spawnDelay: 195 },
+  {
+    minFloor: 10,
+    maxFloor: 24,
+    speedMin: 920,
+    speedMax: 1080,
+    spawnDelay: 172,
+  },
+  {
+    minFloor: 25,
+    maxFloor: 49,
+    speedMin: 1080,
+    speedMax: 1280,
+    spawnDelay: 152,
+  },
   {
     minFloor: 50,
     maxFloor: Number.POSITIVE_INFINITY,
-    speedMin: 730,
-    speedMax: 840,
-    spawnDelay: 155,
+    speedMin: 1280,
+    speedMax: 1500,
+    spawnDelay: 138,
   },
 ] as const;
 
@@ -110,16 +116,16 @@ export const REALM_MILESTONES = [
 ] as const;
 
 export const DEFAULT_RANKING_SEED: RankingParticipant[] = [
-  { nickname: "청운", score: 428, floor: 37, lastSuccessAt: 15500 },
-  { nickname: "소연", score: 364, floor: 31, lastSuccessAt: 14900 },
-  { nickname: "백린", score: 296, floor: 24, lastSuccessAt: 13800 },
-  { nickname: "유진", score: 252, floor: 21, lastSuccessAt: 13300 },
-  { nickname: "설화", score: 216, floor: 18, lastSuccessAt: 12800 },
-  { nickname: "도윤", score: 178, floor: 15, lastSuccessAt: 12100 },
-  { nickname: "아린", score: 142, floor: 12, lastSuccessAt: 11200 },
+  { nickname: "청명", score: 428, floor: 37, lastSuccessAt: 15500 },
+  { nickname: "유설", score: 364, floor: 31, lastSuccessAt: 14900 },
+  { nickname: "백운", score: 296, floor: 24, lastSuccessAt: 13800 },
+  { nickname: "홍매", score: 252, floor: 21, lastSuccessAt: 13300 },
+  { nickname: "검로", score: 216, floor: 18, lastSuccessAt: 12800 },
+  { nickname: "설화", score: 178, floor: 15, lastSuccessAt: 12100 },
+  { nickname: "유진", score: 142, floor: 12, lastSuccessAt: 11200 },
 ];
 
 export const TOOLTIP_COPY = {
-  intro: "이십사수매화검법으로 대나무를 정확히 베어 쌓아 올리십시오.",
+  intro: "이십사수매화검법으로 목재 발판을 정확히 베어 쌓아 올리십시오.",
   detail: "완벽한 일검은 매화만개 판정을 받아 너비 손실 없이 이어집니다.",
 } as const;
