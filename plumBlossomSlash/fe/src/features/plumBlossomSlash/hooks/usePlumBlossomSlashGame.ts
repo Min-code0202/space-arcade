@@ -442,6 +442,13 @@ function resolveFailure(runtime: GameRuntime, time: number, activePlatform: Plat
   spawnFloatingText(runtime, activePlatform.centerX, activePlatform.y + 56, getFailureLine(runtime.floor), undefined, "failure", 1100);
 }
 
+function getAccuracyPopupX(activePlatform: PlatformEntity, previousPlatform: PlatformEntity) {
+  const incomingFromRight = (activePlatform.velocityX ?? 0) < 0;
+  const sideOffset = Math.max(previousPlatform.width * 0.95, 220);
+  const targetX = previousPlatform.centerX + (incomingFromRight ? sideOffset : -sideOffset);
+  return clamp(targetX, 160, PLUM_BLOSSOM_WORLD.width - 160);
+}
+
 function resolveSlash(runtime: GameRuntime, time: number) {
   const activePlatform = runtime.activePlatform;
   const previousPlatform = getTopPlatform(runtime);
@@ -503,11 +510,12 @@ function resolveSlash(runtime: GameRuntime, time: number) {
   setDiscipleAbove(runtime, stackedPlatform, time);
 
   const accuracyLabel = getAccuracyLabel(accuracyTier);
+  const accuracyPopupX = getAccuracyPopupX(activePlatform, previousPlatform);
   spawnFloatingText(runtime, resolvedCenterX, stackedPlatform.y + 38, `+${SCORE_RULES.baseScore}`, undefined, "score");
   spawnFloatingText(
     runtime,
-    resolvedCenterX,
-    stackedPlatform.y + 76,
+    accuracyPopupX,
+    stackedPlatform.y + 92,
     accuracyLabel,
     getAccuracyBonus(accuracyTier) > 0 ? `+${getAccuracyBonus(accuracyTier)}` : undefined,
     accuracyTier === "perfect" ? "realm" : "accuracy",
@@ -532,15 +540,21 @@ function updateActivePlatform(runtime: GameRuntime, deltaSeconds: number, time: 
   }
 
   const bounds = getPlatformBounds(activePlatform.width);
-  const velocityX = activePlatform.velocityX ?? 0;
-  activePlatform.centerX += velocityX * deltaSeconds;
+  const span = bounds.maxX - bounds.minX;
+  if (span > 0) {
+    let nextCenterX = activePlatform.centerX + (activePlatform.velocityX ?? 0) * deltaSeconds;
 
-  if (velocityX > 0 && activePlatform.centerX >= bounds.maxX) {
-    activePlatform.centerX = bounds.maxX;
-    activePlatform.velocityX = -Math.abs(velocityX);
-  } else if (velocityX < 0 && activePlatform.centerX <= bounds.minX) {
-    activePlatform.centerX = bounds.minX;
-    activePlatform.velocityX = Math.abs(velocityX);
+    while (nextCenterX > bounds.maxX || nextCenterX < bounds.minX) {
+      if (nextCenterX > bounds.maxX) {
+        nextCenterX = bounds.maxX - (nextCenterX - bounds.maxX);
+        activePlatform.velocityX = -Math.abs(activePlatform.velocityX ?? 0);
+      } else if (nextCenterX < bounds.minX) {
+        nextCenterX = bounds.minX + (bounds.minX - nextCenterX);
+        activePlatform.velocityX = Math.abs(activePlatform.velocityX ?? 0);
+      }
+    }
+
+    activePlatform.centerX = nextCenterX;
   }
 
   if (

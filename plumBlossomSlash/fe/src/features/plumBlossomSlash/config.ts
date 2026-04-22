@@ -122,5 +122,4 @@ export const DEFAULT_RANKING_SEED: RankingParticipant[] = [
 export const TOOLTIP_COPY = {
   intro: "이십사수매화검법으로 대나무를 정확히 베어 쌓아 올리십시오.",
   detail: "완벽한 일검은 매화만개 판정을 받아 너비 손실 없이 이어집니다.",
-  failure: "현재 대나무와 새 대나무의 겹친 영역이 0이면 즉시 수련 종료",
 } as const;
