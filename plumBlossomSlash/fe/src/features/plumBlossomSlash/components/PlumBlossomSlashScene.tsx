@@ -223,11 +223,6 @@ export function PlumBlossomSlashScene({
         className={`pointer-events-none absolute inset-0 transition-opacity duration-150 ${flashClass}`}
         style={{ opacity: snapshot.flashProgress }}
       />
-      <div className="pointer-events-none absolute left-6 top-4 z-10 flex flex-col gap-1">
-        <span className="text-base font-bold text-rose-50">{snapshot.statusLine}</span>
-        <span className="text-sm text-rose-50/76">{snapshot.subtitle}</span>
-      </div>
-
       <div ref={viewportRef} className="absolute inset-0">
         {snapshot.platforms.map((platform) => (
           <BambooPlatform key={platform.id} platform={platform} focusY={snapshot.focusY} />

@@ -453,12 +453,12 @@ function updateActivePlatform(runtime: GameRuntime, deltaSeconds: number, time: 
   const velocityX = activePlatform.velocityX ?? 0;
   activePlatform.centerX += velocityX * deltaSeconds;
 
-  // Keep a single travel direction per platform and wrap at the edge.
-  // This feels cleaner for timing-based play than reflecting at the bounds.
-  if (velocityX > 0 && activePlatform.centerX > bounds.maxX) {
-    activePlatform.centerX = bounds.minX;
-  } else if (velocityX < 0 && activePlatform.centerX < bounds.minX) {
+  if (velocityX > 0 && activePlatform.centerX >= bounds.maxX) {
     activePlatform.centerX = bounds.maxX;
+    activePlatform.velocityX = -Math.abs(velocityX);
+  } else if (velocityX < 0 && activePlatform.centerX <= bounds.minX) {
+    activePlatform.centerX = bounds.minX;
+    activePlatform.velocityX = Math.abs(velocityX);
   }
 
   if (

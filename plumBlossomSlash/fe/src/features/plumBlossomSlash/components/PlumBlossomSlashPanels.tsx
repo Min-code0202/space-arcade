@@ -13,7 +13,7 @@ export const PlumBlossomSlashHud = memo(
     snapshot: PlumBlossomSlashSnapshot;
   }) {
     return (
-      <aside className="absolute right-4 top-4 z-20 flex min-w-[188px] flex-col gap-3 rounded-[22px] border border-white/20 bg-[rgba(18,10,18,0.5)] p-4 backdrop-blur-[14px] max-[920px]:static max-[920px]:min-w-0">
+      <aside className="absolute right-4 top-[clamp(5.75rem,9vw,8.25rem)] z-20 flex min-w-[188px] flex-col gap-3 rounded-[22px] border border-white/20 bg-[rgba(18,10,18,0.5)] p-4 backdrop-blur-[14px]">
         <div className="flex flex-col gap-1 rounded-2xl bg-white/6 px-4 py-3.5">
           <span className="text-[0.82rem] text-rose-50/72">현재 점수</span>
           <strong className="text-[1.42rem] text-rose-50">
@@ -70,7 +70,7 @@ export const PlumBlossomSlashRanking = memo(
     const rankingBoard = useDeferredValue(snapshot.rankingBoard);
 
     return (
-      <aside className="absolute left-4 top-4 z-20 flex w-[min(262px,calc(100%-32px))] flex-col gap-3 rounded-[22px] border border-white/20 bg-[rgba(18,10,18,0.5)] p-4 backdrop-blur-[14px] max-[920px]:static max-[920px]:w-full">
+      <aside className="absolute left-4 top-1/2 z-20 flex w-[262px] -translate-y-1/2 flex-col gap-3 rounded-[22px] border border-white/20 bg-[rgba(18,10,18,0.5)] p-4 backdrop-blur-[14px]">
         <div className="inline-flex items-center gap-2 text-[0.78rem] font-bold uppercase tracking-[0.18em] text-rose-200 before:h-px before:w-8 before:bg-current before:opacity-60 before:content-['']">
           실시간 수련 랭킹
         </div>
