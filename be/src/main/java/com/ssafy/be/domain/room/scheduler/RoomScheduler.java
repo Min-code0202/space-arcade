@@ -1,4 +1,4 @@
-package com.ssafy.be.domain.game.service;
+package com.ssafy.be.domain.room.scheduler;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
