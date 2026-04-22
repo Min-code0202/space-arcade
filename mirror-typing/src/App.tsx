@@ -1,16 +1,13 @@
-import { useEffect, useState } from "react";
 import { GameHud } from "./game/components/GameHud";
 import { InputPanel } from "./game/components/InputPanel";
 import { IntroTutorialOverlay } from "./game/components/IntroTutorialOverlay";
 import { MirrorBoard } from "./game/components/MirrorBoard";
 import { NPCContainer } from "./game/components/NPCContainer";
 import { ResultScreen } from "./game/components/ResultScreen";
+import { usePhaseCountdown } from "./game/hooks/usePhaseCountdown";
 import { useMirrorTypingGame } from "./game/hooks/useMirrorTypingGame";
 
 function App() {
-  const [introCountdown, setIntroCountdown] = useState(5);
-  const [roundCountdown, setRoundCountdown] = useState(3);
-
   const {
     gamePhase,
     currentRound,
@@ -39,35 +36,17 @@ function App() {
     judgeAnswer
   } = useMirrorTypingGame();
 
-  useEffect(() => {
-    if (!isIntro) return;
-    setIntroCountdown(5);
-    const timer = window.setInterval(() => {
-      setIntroCountdown((prev) => {
-        if (prev <= 1) {
-          startGame();
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [isIntro, startGame]);
+  const introCountdown = usePhaseCountdown({
+    enabled: isIntro,
+    seconds: 5,
+    onComplete: startGame
+  });
 
-  useEffect(() => {
-    if (gamePhase !== "round-clear") return;
-    setRoundCountdown(3);
-    const timer = window.setInterval(() => {
-      setRoundCountdown((prev) => {
-        if (prev <= 1) {
-          startNextRound();
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [gamePhase, startNextRound]);
+  const roundCountdown = usePhaseCountdown({
+    enabled: gamePhase === "round-clear",
+    seconds: 3,
+    onComplete: startNextRound
+  });
 
   if (isIntro) {
     return (
