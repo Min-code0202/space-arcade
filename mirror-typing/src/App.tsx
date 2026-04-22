@@ -30,6 +30,7 @@ function App() {
     npcMessage,
     npcType,
     npcReaction,
+    npcDialogCycle,
     scoreGainFlash,
     setUserInput,
     startGame,
@@ -70,7 +71,7 @@ function App() {
 
   if (isIntro) {
     return (
-      <main className="mx-auto flex min-h-screen w-full max-w-[1080px] items-center px-4 py-8">
+      <main className="mx-auto flex min-h-screen w-full max-w-[1320px] items-center px-4 py-8">
         <IntroTutorialOverlay countdown={introCountdown} />
       </main>
     );
@@ -78,7 +79,7 @@ function App() {
 
   if (gamePhase === "result") {
     return (
-      <main className="mx-auto flex min-h-screen w-full max-w-[1080px] items-center px-4 py-8">
+      <main className="mx-auto flex min-h-screen w-full max-w-[1320px] items-center px-4 py-8">
         <ResultScreen score={score} onRestart={restartGame} />
       </main>
     );
@@ -86,8 +87,8 @@ function App() {
 
   if (gamePhase === "round-clear") {
     return (
-      <main className="mx-auto min-h-screen w-full max-w-[1080px] px-4 py-6">
-        <section className="mx-auto flex w-full max-w-[920px] flex-col gap-2">
+      <main className="mx-auto min-h-screen w-full max-w-[1320px] px-4 py-6">
+        <section className="mx-auto flex w-full max-w-[1180px] flex-col gap-2">
           <GameHud
             currentRound={currentRound}
             score={score}
@@ -102,24 +103,39 @@ function App() {
           visible={isNPCVisible && npcType === "round"}
           mode="main"
           title="집사 베르나르"
-          message={`${npcMessage}\n\n${roundCountdown}초 뒤 자동 시작됩니다.`}
+          message={`${npcMessage}\n\n${roundCountdown}초 후 다음 라운드가 시작됩니다.`}
         />
       </main>
     );
   }
 
   return (
-    <main className="mx-auto min-h-screen w-full max-w-[1080px] px-4 py-5">
-      <section className="mx-auto flex w-full max-w-[920px] flex-col gap-2">
-        <GameHud
-          currentRound={currentRound}
-          score={score}
-            currentQuestionIndex={currentQuestionIndex}
-            totalQuestions={totalQuestions}
-            feedbackState={feedbackState}
-            timeLeftRatio={timeLeftRatio}
-            scoreGainFlash={scoreGainFlash}
-          />
+    <main className="mx-auto min-h-screen w-full max-w-[1320px] px-4 py-5">
+      <section className="game-layout mx-auto flex w-full max-w-[1180px] flex-col gap-3">
+        <div className="top-command-row">
+          <aside className="butler-wing">
+            <NPCContainer
+              visible={isNPCVisible && npcType === "hint"}
+              mode="hint"
+              message={npcMessage}
+              reaction={npcReaction}
+              speaking={isNPCVisible && npcType === "hint"}
+              cycleKey={npcDialogCycle}
+              dimSpeech={userInput.length > 0}
+            />
+          </aside>
+          <div className="hud-wing">
+            <GameHud
+              currentRound={currentRound}
+              score={score}
+              currentQuestionIndex={currentQuestionIndex}
+              totalQuestions={totalQuestions}
+              feedbackState={feedbackState}
+              timeLeftRatio={timeLeftRatio}
+              scoreGainFlash={scoreGainFlash}
+            />
+          </div>
+        </div>
 
         <section className="game-stage">
           <MirrorBoard
@@ -140,8 +156,6 @@ function App() {
           />
         </section>
       </section>
-
-      <NPCContainer visible={isNPCVisible && npcType === "hint"} mode="hint" message={npcMessage} reaction={npcReaction} />
     </main>
   );
 }

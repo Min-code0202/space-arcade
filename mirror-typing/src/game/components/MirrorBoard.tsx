@@ -17,7 +17,7 @@ export function MirrorBoard({ currentRound, word, pattern, wordPosition, feedbac
   const sourceSide = isRound1 ? "top" : "bottom";
   const reflectionSide = isRound1 ? "bottom" : "top";
   const truthWorldClass = isRound1 ? "mirror-board-truth-top" : "mirror-board-truth-bottom";
-  const mirrorOffset = 84;
+  const mirrorOffset = 82;
   const mirrorBoost = Math.max(0, 1 - Math.abs(wordPosition - 50) / 50);
   const feedbackClass =
     feedbackState === "correct" ? "mirror-board-correct" : feedbackState === "wrong" ? "mirror-board-wrong" : "";

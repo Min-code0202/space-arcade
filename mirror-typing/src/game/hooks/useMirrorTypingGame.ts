@@ -1,23 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { BUTLER_DIALOG } from "../constants/butlerDialog";
 import { createRoundSet } from "../data/rounds";
 import type { FeedbackState, GamePhase, InputMatchState, NPCReaction, NPCType, RoundData, WordPattern } from "../types";
-import { getExpectedInput } from "../utils/rules";
 import { createSeededRandom, getKstMinuteSeed, pickOneWithRng } from "../utils/random";
+import { getExpectedInput } from "../utils/rules";
 
 const FEEDBACK_MS = 360;
 const TICK_MS = 40;
-const HINT_DURATION_MS = 1700;
 const REACTION_MS = 640;
 const SCORE_FLOAT_MS = 1000;
 const SCORE_BASE = 10;
 const SCORE_TIME_WEIGHT = 10;
-
-const round2EntryMessage =
-  "…조심하십시오, 손님.\n이제 당신은 거울 속 세계에 발을 들였습니다.\n이번에는 아래가 진실입니다.";
-
-const reflectionHints = ["그대로입니다, 손님.", "거울이 진실을 말하고 있습니다."];
-const noReflectionHints = ["허상입니다. 거꾸로 입력하십시오.", "비치지 않습니다… 뒤집어야 합니다."];
-const round2Hints = ["이번엔 아래를 보셔야 합니다.", "진실은 아래에 있습니다."];
 
 export function useMirrorTypingGame() {
   const [sessionSeed, setSessionSeed] = useState<number>(getKstMinuteSeed());
@@ -39,6 +32,7 @@ export function useMirrorTypingGame() {
   const [npcMessage, setNpcMessage] = useState("");
   const [npcType, setNpcType] = useState<NPCType>("intro");
   const [npcReaction, setNpcReaction] = useState<NPCReaction>("idle");
+  const [npcDialogCycle, setNpcDialogCycle] = useState(0);
 
   const startedAtRef = useRef<number>(0);
   const lockRef = useRef(false);
@@ -48,16 +42,17 @@ export function useMirrorTypingGame() {
   const scoreFlashKeyRef = useRef(0);
   const rngRef = useRef(createSeededRandom(sessionSeed));
   const wrongStreakRef = useRef(0);
-  const previousPatternRef = useRef<WordPattern | null>(null);
 
   const roundData = roundSet[currentRound - 1];
   const totalQuestions = roundData.questions.length;
   const remainQuestions = Math.max(0, totalQuestions - currentQuestionIndex);
   const currentQuestion = useMemo(() => roundData.questions[currentQuestionIndex], [roundData.questions, currentQuestionIndex]);
+
   const expectedInput = useMemo(
     () => (currentQuestion ? getExpectedInput(currentRound, currentQuestion.word, currentQuestion.pattern) : ""),
     [currentQuestion, currentRound]
   );
+
   const inputMatchState = useMemo<InputMatchState>(() => {
     if (userInput.length === 0) return "idle";
     return expectedInput.startsWith(userInput) ? "match" : "mismatch";
@@ -84,16 +79,21 @@ export function useMirrorTypingGame() {
     }
   }, []);
 
-  const triggerScoreGainFlash = useCallback(
-    (value: number) => {
-      clearScoreFlashTimer();
-      scoreFlashKeyRef.current += 1;
-      setScoreGainFlash({ key: scoreFlashKeyRef.current, value });
-      scoreFlashTimerRef.current = window.setTimeout(() => {
-        setScoreGainFlash(null);
-      }, SCORE_FLOAT_MS);
+  const showNPC = useCallback(
+    (type: NPCType, message: string, durationMs?: number) => {
+      clearHintTimer();
+      setNpcType(type);
+      setNpcMessage(message);
+      setNpcDialogCycle((prev) => prev + 1);
+      setIsNPCVisible(true);
+      if (type === "hint") return;
+      if (durationMs && durationMs > 0) {
+        hintTimerRef.current = window.setTimeout(() => {
+          setIsNPCVisible(false);
+        }, durationMs);
+      }
     },
-    [clearScoreFlashTimer]
+    [clearHintTimer]
   );
 
   const triggerReaction = useCallback(
@@ -107,29 +107,16 @@ export function useMirrorTypingGame() {
     [clearReactionTimer]
   );
 
-  const showNPC = useCallback(
-    (type: NPCType, message: string, durationMs?: number) => {
-      clearHintTimer();
-      setNpcType(type);
-      setNpcMessage(message);
-      setIsNPCVisible(true);
-      if (durationMs && durationMs > 0) {
-        hintTimerRef.current = window.setTimeout(() => {
-          setIsNPCVisible(false);
-        }, durationMs);
-      }
+  const triggerScoreGainFlash = useCallback(
+    (value: number) => {
+      clearScoreFlashTimer();
+      scoreFlashKeyRef.current += 1;
+      setScoreGainFlash({ key: scoreFlashKeyRef.current, value });
+      scoreFlashTimerRef.current = window.setTimeout(() => {
+        setScoreGainFlash(null);
+      }, SCORE_FLOAT_MS);
     },
-    [clearHintTimer]
-  );
-
-  const buildHintMessage = useCallback(
-    (round: 1 | 2, pattern: WordPattern): string => {
-      if (round === 2 && rngRef.current() < 0.55) return pickOneWithRng(round2Hints, rngRef.current) ?? "";
-      return pattern === "with-reflection"
-        ? (pickOneWithRng(reflectionHints, rngRef.current) ?? "")
-        : (pickOneWithRng(noReflectionHints, rngRef.current) ?? "");
-    },
-    []
+    [clearScoreFlashTimer]
   );
 
   const moveNext = useCallback(() => {
@@ -139,7 +126,7 @@ export function useMirrorTypingGame() {
 
       if (currentRound === 1) {
         setGamePhase("round-clear");
-        showNPC("round", round2EntryMessage);
+        showNPC("round", BUTLER_DIALOG.round2);
       } else {
         setGamePhase("result");
         setIsNPCVisible(false);
@@ -159,19 +146,17 @@ export function useMirrorTypingGame() {
     const gainedScore = SCORE_BASE + Math.round(remainingTime * SCORE_TIME_WEIGHT);
     setScore((prev) => prev + gainedScore);
     triggerScoreGainFlash(gainedScore);
+    showNPC("hint", pickOneWithRng([...BUTLER_DIALOG.success], rngRef.current) ?? BUTLER_DIALOG.success[0]);
     wrongStreakRef.current = 0;
     triggerReaction("happy");
-  }, [calcRemainingTimeRatio, triggerReaction, triggerScoreGainFlash]);
+  }, [calcRemainingTimeRatio, showNPC, triggerReaction, triggerScoreGainFlash]);
 
   const handleFailedAnswer = useCallback(() => {
     triggerReaction("sad");
+    showNPC("hint", pickOneWithRng([...BUTLER_DIALOG.fail], rngRef.current) ?? BUTLER_DIALOG.fail[0]);
     wrongStreakRef.current += 1;
-    if (!currentQuestion) return;
-    if (wrongStreakRef.current >= 2) {
-      showNPC("hint", buildHintMessage(currentRound, currentQuestion.pattern), HINT_DURATION_MS);
-      wrongStreakRef.current = 0;
-    }
-  }, [buildHintMessage, currentQuestion, currentRound, showNPC, triggerReaction]);
+    if (wrongStreakRef.current >= 2) wrongStreakRef.current = 0;
+  }, [showNPC, triggerReaction]);
 
   const startNextRound = useCallback(() => {
     if (gamePhase !== "round-clear") return;
@@ -188,10 +173,10 @@ export function useMirrorTypingGame() {
     setTimeLeftRatio(1);
     setNpcReaction("idle");
     setScoreGainFlash(null);
-    previousPatternRef.current = null;
     wrongStreakRef.current = 0;
     lockRef.current = false;
-    setIsNPCVisible(false);
+    setNpcType("hint");
+    setIsNPCVisible(true);
     setGamePhase("playing");
   }, [clearHintTimer, clearReactionTimer, clearScoreFlashTimer, gamePhase]);
 
@@ -238,10 +223,10 @@ export function useMirrorTypingGame() {
     setTimeLeftRatio(1);
     setNpcReaction("idle");
     setScoreGainFlash(null);
-    previousPatternRef.current = null;
     wrongStreakRef.current = 0;
     lockRef.current = false;
-  }, [clearHintTimer, clearReactionTimer, clearScoreFlashTimer]);
+    showNPC("hint", BUTLER_DIALOG.start);
+  }, [clearHintTimer, clearReactionTimer, clearScoreFlashTimer, showNPC]);
 
   const restartGame = useCallback(() => {
     clearHintTimer();
@@ -264,7 +249,6 @@ export function useMirrorTypingGame() {
     setNpcType("intro");
     setNpcReaction("idle");
     setScoreGainFlash(null);
-    previousPatternRef.current = null;
     wrongStreakRef.current = 0;
     lockRef.current = false;
   }, [clearHintTimer, clearReactionTimer, clearScoreFlashTimer, sessionSeed]);
@@ -278,14 +262,7 @@ export function useMirrorTypingGame() {
     setTimeLeftRatio(1);
     startedAtRef.current = performance.now();
 
-    const isPatternChanged = previousPatternRef.current !== null && previousPatternRef.current !== currentQuestion.pattern;
-    const shouldShowByChance = rngRef.current() < 0.3;
-    previousPatternRef.current = currentQuestion.pattern;
-
-    if (isPatternChanged || shouldShowByChance) {
-      showNPC("hint", buildHintMessage(currentRound, currentQuestion.pattern), HINT_DURATION_MS);
-    }
-  }, [buildHintMessage, currentQuestion, currentRound, gamePhase, showNPC]);
+  }, [currentQuestion, gamePhase]);
 
   useEffect(() => {
     if (gamePhase !== "playing" || !currentQuestion) return;
@@ -331,6 +308,7 @@ export function useMirrorTypingGame() {
     npcMessage,
     npcType,
     npcReaction,
+    npcDialogCycle,
     scoreGainFlash,
     setUserInput,
     startGame,
