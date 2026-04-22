@@ -162,14 +162,15 @@ input {
   font-size: clamp(36px, 5vw, 52px);
   font-weight: 900;
   letter-spacing: 0.04em;
-  color: rgba(213, 237, 255, 0.72);
+  color: rgba(224, 243, 255, 0.92);
+  -webkit-text-stroke: 1px rgba(241, 250, 255, 0.28);
   text-shadow:
-    0 0 10px rgba(124, 200, 247, 0.24),
-    0 0 18px rgba(124, 200, 247, 0.14);
+    0 0 12px rgba(145, 212, 255, 0.36),
+    0 0 26px rgba(145, 212, 255, 0.2);
   transform: scaleY(-1);
   transform-origin: center center;
-  opacity: 0.52;
-  filter: blur(0.5px);
+  opacity: 0.72;
+  filter: blur(0.35px);
   -webkit-mask-image: linear-gradient(to bottom, rgba(255, 255, 255, 0.96) 0%, rgba(255, 255, 255, 0.66) 48%, rgba(255, 255, 255, 0.18) 78%, rgba(255, 255, 255, 0) 100%);
   mask-image: linear-gradient(to bottom, rgba(255, 255, 255, 0.96) 0%, rgba(255, 255, 255, 0.66) 48%, rgba(255, 255, 255, 0.18) 78%, rgba(255, 255, 255, 0) 100%);
   white-space: nowrap;
@@ -186,7 +187,7 @@ input {
 .mirror-word-reflection-ghost {
   position: absolute;
   left: 50%;
-  top: 52%;
+  top: 50%;
   transform: translate(-50%, -50%) scaleY(-1);
   font-size: clamp(36px, 5vw, 52px);
   font-weight: 900;
@@ -749,6 +750,8 @@ input {
 
 .game-hud-segment-center {
   justify-content: center;
+  position: relative;
+  overflow: visible;
 }
 
 .game-hud-label {
@@ -762,6 +765,23 @@ input {
   font-size: 14px;
   font-weight: 900;
   color: rgba(221, 238, 248, 0.94);
+}
+
+.game-hud-score-value {
+  min-width: 28px;
+  text-align: right;
+}
+
+.game-hud-score-float {
+  position: absolute;
+  right: -2px;
+  top: -12px;
+  font-size: 12px;
+  font-weight: 900;
+  color: #8dffbf;
+  text-shadow: 0 0 10px rgba(141, 255, 191, 0.5);
+  pointer-events: none;
+  animation: score-float-up 760ms ease-out forwards;
 }
 
 .game-hud-progress-segment {
@@ -856,9 +876,7 @@ input {
 }
 
 .mirror-word-echo {
-  animation:
-    word-enter-echo 340ms ease-out,
-    reflection-shimmer 2.2s ease-in-out infinite;
+  will-change: transform, filter, opacity;
 }
 
 .mirror-word-source-bottom {
@@ -882,10 +900,11 @@ input {
 .mirror-word-reflection {
   opacity: 0.8;
   filter: blur(0.45px);
-  color: rgba(188, 226, 255, 0.94);
+  color: rgba(222, 241, 255, 0.96);
+  -webkit-text-stroke: 1px rgba(240, 250, 255, 0.24);
   text-shadow:
-    0 0 12px rgba(132, 196, 238, 0.34),
-    0 0 24px rgba(132, 196, 238, 0.2);
+    0 0 14px rgba(134, 201, 245, 0.42),
+    0 0 28px rgba(134, 201, 245, 0.24);
   -webkit-mask-image: linear-gradient(to bottom, rgba(255, 255, 255, 0.96) 0%, rgba(255, 255, 255, 0.78) 58%, rgba(255, 255, 255, 0.4) 86%, rgba(255, 255, 255, 0.1) 100%);
   mask-image: linear-gradient(to bottom, rgba(255, 255, 255, 0.96) 0%, rgba(255, 255, 255, 0.78) 58%, rgba(255, 255, 255, 0.4) 86%, rgba(255, 255, 255, 0.1) 100%);
 }
@@ -897,6 +916,10 @@ input {
 
 .mirror-board-round-1 .mirror-word-echo-bottom {
   opacity: 0.82;
+  animation:
+    word-enter-echo 320ms ease-out both,
+    reflection-shimmer 2.2s ease-in-out infinite,
+    reflection-wave-flipped 2.9s ease-in-out infinite;
 }
 
 .mirror-board-round-2 .mirror-word-source-bottom {
@@ -907,6 +930,10 @@ input {
 .mirror-board-round-2 .mirror-word-echo-top {
   opacity: 0.76;
   filter: blur(0.62px);
+  animation:
+    word-enter 320ms ease-out both,
+    reflection-shimmer 2.2s ease-in-out infinite,
+    reflection-wave-normal 2.9s ease-in-out infinite;
 }
 
 .mirror-core {
@@ -1011,9 +1038,14 @@ input {
 
 .npc-tooltip-hint {
   max-width: 230px;
-  padding: 7px 9px;
+  padding: 7px 10px;
   font-size: 12px;
-  line-height: 1.35;
+  line-height: 1.4;
+  border-radius: 9px;
+  border: 1px solid rgba(146, 176, 197, 0.2);
+  background: rgba(8, 15, 25, 0.74);
+  backdrop-filter: blur(2px);
+  box-shadow: 0 8px 18px rgba(2, 8, 16, 0.42);
 }
 
 @keyframes word-enter {
@@ -1058,6 +1090,41 @@ input {
   50% {
     filter: blur(0.58px) saturate(1.08);
     letter-spacing: 0.042em;
+  }
+}
+
+@keyframes score-float-up {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.9);
+  }
+  20% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-16px) scale(1.02);
+  }
+}
+
+@keyframes reflection-wave-flipped {
+  0%,
+  100% {
+    transform: scaleY(-1) translateY(0);
+  }
+  50% {
+    transform: scaleY(-1) translateY(2px);
+  }
+}
+
+@keyframes reflection-wave-normal {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2px);
   }
 }
 
@@ -1183,5 +1250,328 @@ input {
 @media (max-width: 768px) {
   .game-hud-strip {
     grid-template-columns: 1fr;
+  }
+}
+
+/* ===== Cognitive Feedback Upgrades ===== */
+
+.mirror-board-truth-top .mirror-world-top,
+.mirror-board-truth-bottom .mirror-world-bottom {
+  position: relative;
+  filter: brightness(1.2) saturate(1.08);
+  box-shadow:
+    inset 0 0 0 1px rgba(197, 238, 255, 0.4),
+    inset 0 0 24px rgba(118, 211, 255, 0.26);
+}
+
+.mirror-board-truth-top .mirror-world-top::after,
+.mirror-board-truth-bottom .mirror-world-bottom::after {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  border-radius: 12px;
+  border: 1px solid rgba(162, 224, 255, 0.5);
+  pointer-events: none;
+  box-shadow:
+    0 0 16px rgba(124, 216, 255, 0.34),
+    0 0 34px rgba(124, 216, 255, 0.22);
+  animation: truth-glow-pulse 2.2s ease-in-out infinite;
+}
+
+.mirror-core-ripple {
+  position: absolute;
+  left: 18%;
+  right: 18%;
+  height: 26px;
+  border-radius: 999px;
+  border: 1px solid rgba(156, 226, 255, 0.62);
+  opacity: 0;
+  pointer-events: none;
+  filter: blur(0.2px);
+}
+
+.mirror-core-ripple-up {
+  top: 12px;
+  animation: mirror-ripple-up 2.2s ease-out infinite;
+}
+
+.mirror-core-ripple-down {
+  top: 28px;
+  animation: mirror-ripple-down 2.2s ease-out infinite 0.42s;
+}
+
+.mirror-empty-state {
+  position: absolute;
+  left: 50%;
+  z-index: 18;
+  width: min(34vw, 290px);
+  height: 130px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.mirror-empty-state-top {
+  top: calc(50% - 148px);
+}
+
+.mirror-empty-state-bottom {
+  top: calc(50% + 18px);
+}
+
+.mirror-empty-fog {
+  position: absolute;
+  inset: 20px 0;
+  border-radius: 999px;
+  background:
+    radial-gradient(circle at 35% 45%, rgba(18, 21, 30, 0.9) 0%, rgba(18, 21, 30, 0.08) 58%),
+    radial-gradient(circle at 65% 55%, rgba(6, 8, 14, 0.88) 0%, rgba(6, 8, 14, 0.06) 60%);
+  filter: blur(8px);
+  animation: empty-fog-drift 3.2s ease-in-out infinite;
+}
+
+.mirror-shard {
+  position: absolute;
+  display: block;
+  width: 24px;
+  height: 12px;
+  clip-path: polygon(10% 0%, 100% 32%, 72% 100%, 0% 58%);
+  background: linear-gradient(to right, rgba(176, 223, 255, 0.5), rgba(101, 158, 194, 0.18));
+  box-shadow: 0 0 12px rgba(126, 199, 241, 0.24);
+  opacity: 0.72;
+}
+
+.mirror-shard-1 {
+  left: 17%;
+  top: 34%;
+  animation: shard-float-1 2.6s ease-in-out infinite;
+}
+
+.mirror-shard-2 {
+  left: 34%;
+  top: 18%;
+  animation: shard-float-2 3.1s ease-in-out infinite;
+}
+
+.mirror-shard-3 {
+  left: 58%;
+  top: 44%;
+  animation: shard-float-3 2.9s ease-in-out infinite;
+}
+
+.mirror-shard-4 {
+  left: 78%;
+  top: 26%;
+  animation: shard-float-2 3.4s ease-in-out infinite reverse;
+}
+
+.input-panel-field {
+  transition:
+    color 120ms ease,
+    border-color 130ms ease,
+    box-shadow 130ms ease;
+}
+
+.input-panel-field-mismatch {
+  color: #ff9ea6;
+  border-color: rgba(255, 102, 123, 0.68);
+}
+
+.input-panel-field-wrong {
+  border-color: rgba(255, 86, 109, 0.94);
+  box-shadow:
+    0 0 0 2px rgba(255, 104, 126, 0.24),
+    0 0 16px rgba(255, 85, 108, 0.35);
+  animation: input-shake 220ms ease-in-out, input-wrong-flash 360ms ease-out;
+}
+
+.npc-sprite-happy {
+  animation: npc-happy-bounce 460ms ease-out 2;
+}
+
+.npc-sprite-sad {
+  animation: npc-sad-shake 300ms ease-in-out 2;
+}
+
+.game-hud-time-meta {
+  margin-top: 3px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: rgba(184, 205, 219, 0.72);
+  display: flex;
+  justify-content: space-between;
+}
+
+.game-hud-time-track {
+  --time-left-hue: 120;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(180, 203, 218, 0.14);
+  overflow: hidden;
+  margin-top: 4px;
+}
+
+.game-hud-time-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: hsl(var(--time-left-hue) 90% 52%);
+  box-shadow: 0 0 10px hsl(var(--time-left-hue) 80% 52% / 0.38);
+  transition:
+    width 80ms linear,
+    background-color 120ms linear,
+    box-shadow 120ms linear;
+}
+
+.game-hud-time-track-danger .game-hud-time-fill {
+  animation: time-critical-pulse 360ms ease-in-out infinite alternate;
+}
+
+@keyframes truth-glow-pulse {
+  0%,
+  100% {
+    opacity: 0.74;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes mirror-ripple-up {
+  0% {
+    opacity: 0;
+    transform: scale(0.78) translateY(0);
+  }
+  32% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.2) translateY(-30px);
+  }
+}
+
+@keyframes mirror-ripple-down {
+  0% {
+    opacity: 0;
+    transform: scale(0.78) translateY(0);
+  }
+  32% {
+    opacity: 0.5;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.2) translateY(30px);
+  }
+}
+
+@keyframes empty-fog-drift {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: translateX(-3px) scale(0.98);
+  }
+  50% {
+    opacity: 0.8;
+    transform: translateX(3px) scale(1.02);
+  }
+}
+
+@keyframes shard-float-1 {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(-8deg);
+  }
+  50% {
+    transform: translate(-2px, -5px) rotate(-2deg);
+  }
+}
+
+@keyframes shard-float-2 {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(6deg);
+  }
+  50% {
+    transform: translate(2px, -4px) rotate(14deg);
+  }
+}
+
+@keyframes shard-float-3 {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(4deg);
+  }
+  50% {
+    transform: translate(-3px, 4px) rotate(-6deg);
+  }
+}
+
+@keyframes input-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-5px);
+  }
+  40% {
+    transform: translateX(4px);
+  }
+  60% {
+    transform: translateX(-3px);
+  }
+  80% {
+    transform: translateX(2px);
+  }
+}
+
+@keyframes input-wrong-flash {
+  0% {
+    box-shadow:
+      0 0 0 0 rgba(255, 81, 104, 0.4),
+      0 0 0 rgba(255, 81, 104, 0);
+  }
+  100% {
+    box-shadow:
+      0 0 0 2px rgba(255, 81, 104, 0.2),
+      0 0 16px rgba(255, 81, 104, 0.28);
+  }
+}
+
+@keyframes npc-happy-bounce {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  30% {
+    transform: translateY(-7px);
+  }
+  60% {
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes npc-sad-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-4px);
+  }
+  50% {
+    transform: translateX(4px);
+  }
+  80% {
+    transform: translateX(-2px);
+  }
+}
+
+@keyframes time-critical-pulse {
+  from {
+    filter: brightness(0.96);
+  }
+  to {
+    filter: brightness(1.2);
   }
 }

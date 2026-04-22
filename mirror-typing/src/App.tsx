@@ -21,12 +21,16 @@ function App() {
     userInput,
     feedbackState,
     wordPosition,
+    timeLeftRatio,
+    inputMatchState,
     totalQuestions,
     remainQuestions,
     isIntro,
     isNPCVisible,
     npcMessage,
     npcType,
+    npcReaction,
+    scoreGainFlash,
     setUserInput,
     startGame,
     startNextRound,
@@ -90,6 +94,8 @@ function App() {
             currentQuestionIndex={currentQuestionIndex}
             totalQuestions={totalQuestions}
             feedbackState={feedbackState}
+            timeLeftRatio={timeLeftRatio}
+            scoreGainFlash={scoreGainFlash}
           />
         </section>
         <NPCContainer
@@ -108,29 +114,33 @@ function App() {
         <GameHud
           currentRound={currentRound}
           score={score}
-          currentQuestionIndex={currentQuestionIndex}
-          totalQuestions={totalQuestions}
-          feedbackState={feedbackState}
-        />
+            currentQuestionIndex={currentQuestionIndex}
+            totalQuestions={totalQuestions}
+            feedbackState={feedbackState}
+            timeLeftRatio={timeLeftRatio}
+            scoreGainFlash={scoreGainFlash}
+          />
 
         <section className="game-stage">
-        <MirrorBoard
-          currentRound={currentRound}
-          word={currentWord}
-          pattern={currentPattern}
-          wordPosition={wordPosition}
-          feedbackState={feedbackState}
-        />
+          <MirrorBoard
+            currentRound={currentRound}
+            word={currentWord}
+            pattern={currentPattern}
+            wordPosition={wordPosition}
+            feedbackState={feedbackState}
+          />
           <InputPanel
             userInput={userInput}
             remainQuestions={remainQuestions}
+            feedbackState={feedbackState}
+            inputMatchState={inputMatchState}
             onChange={setUserInput}
             onSubmit={() => judgeAnswer(userInput)}
           />
         </section>
       </section>
 
-      <NPCContainer visible={isNPCVisible && npcType === "hint"} mode="hint" message={npcMessage} />
+      <NPCContainer visible={isNPCVisible && npcType === "hint"} mode="hint" message={npcMessage} reaction={npcReaction} />
     </main>
   );
 }

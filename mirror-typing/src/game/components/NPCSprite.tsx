@@ -1,8 +1,12 @@
+import type { NPCReaction } from "../types";
+
 type NPCSpriteProps = {
   size: "large" | "small";
+  reaction?: NPCReaction;
 };
 
-export function NPCSprite({ size }: NPCSpriteProps) {
-  const className = size === "large" ? "npc-sprite npc-sprite-large" : "npc-sprite npc-sprite-small";
-  return <img src="/img/bat.gif" alt="베르나르" className={className} />;
+export function NPCSprite({ size, reaction = "idle" }: NPCSpriteProps) {
+  const sizeClass = size === "large" ? "npc-sprite npc-sprite-large" : "npc-sprite npc-sprite-small";
+  const reactionClass = reaction === "idle" ? "" : `npc-sprite-${reaction}`;
+  return <img src="/img/bat.gif" alt="Bernard" className={`${sizeClass} ${reactionClass}`.trim()} />;
 }

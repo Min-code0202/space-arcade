@@ -1,11 +1,25 @@
+import type { FeedbackState, InputMatchState } from "../types";
+
 type InputPanelProps = {
   userInput: string;
   remainQuestions: number;
+  feedbackState: FeedbackState;
+  inputMatchState: InputMatchState;
   onChange: (value: string) => void;
   onSubmit: () => void;
 };
 
-export function InputPanel({ userInput, remainQuestions, onChange, onSubmit }: InputPanelProps) {
+export function InputPanel({ userInput, remainQuestions, feedbackState, inputMatchState, onChange, onSubmit }: InputPanelProps) {
+  const placeholder = "거울의 문장을 되돌려라...";
+
+  const fieldClass = [
+    "input-panel-field",
+    feedbackState === "wrong" ? "input-panel-field-wrong" : "",
+    inputMatchState === "mismatch" ? "input-panel-field-mismatch" : ""
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   return (
     <section className="input-panel">
       <form
@@ -18,15 +32,15 @@ export function InputPanel({ userInput, remainQuestions, onChange, onSubmit }: I
         <input
           value={userInput}
           onChange={(event) => onChange(event.target.value)}
-          placeholder="단어를 입력하고 Enter"
-          className="input-panel-field"
+          placeholder={placeholder}
+          className={fieldClass}
           autoFocus
         />
         <button type="submit" className="input-panel-submit">
-          확인
+          Enter
         </button>
       </form>
-      <p className="input-panel-meta">남은 문제 {remainQuestions}</p>
+      <p className="input-panel-meta">Remaining words: {remainQuestions}</p>
     </section>
   );
 }

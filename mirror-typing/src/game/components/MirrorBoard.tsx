@@ -15,13 +15,17 @@ export function MirrorBoard({ currentRound, word, pattern, wordPosition, feedbac
   const isRound1 = currentRound === 1;
   const sourceSide = isRound1 ? "top" : "bottom";
   const reflectionSide = isRound1 ? "bottom" : "top";
-  const mirrorOffset = 82;
+  const truthWorldClass = isRound1 ? "mirror-board-truth-top" : "mirror-board-truth-bottom";
+  const mirrorOffset = 84;
   const mirrorBoost = Math.max(0, 1 - Math.abs(wordPosition - 50) / 50);
   const feedbackClass =
     feedbackState === "correct" ? "mirror-board-correct" : feedbackState === "wrong" ? "mirror-board-wrong" : "";
 
   return (
-    <section className={`mirror-board mirror-board-round-${currentRound} ${feedbackClass}`.trim()} style={{ ["--mirror-boost" as string]: `${mirrorBoost}` }}>
+    <section
+      className={`mirror-board mirror-board-round-${currentRound} ${truthWorldClass} ${feedbackClass}`.trim()}
+      style={{ ["--mirror-boost" as string]: `${mirrorBoost}` }}
+    >
       <div className="mirror-board-bg" />
       <div className="mirror-board-vignette" />
       <div className="mirror-board-feedback-flash" />
@@ -34,6 +38,8 @@ export function MirrorBoard({ currentRound, word, pattern, wordPosition, feedbac
         <div className="mirror-core-glow" />
         <div className="mirror-core-line" />
         <div className="mirror-core-distortion" />
+        <div className="mirror-core-ripple mirror-core-ripple-up" />
+        <div className="mirror-core-ripple mirror-core-ripple-down" />
         <div className="mirror-core-title">MIRROR GATE</div>
       </div>
 
@@ -50,7 +56,17 @@ export function MirrorBoard({ currentRound, word, pattern, wordPosition, feedbac
         side={reflectionSide}
         distorted={!isRound1}
         flipped={isRound1}
+        enterDelayMs={100}
       />
+      {!hasReflection ? (
+        <div className={`mirror-empty-state mirror-empty-state-${reflectionSide}`} aria-hidden>
+          <div className="mirror-empty-fog" />
+          <span className="mirror-shard mirror-shard-1" />
+          <span className="mirror-shard mirror-shard-2" />
+          <span className="mirror-shard mirror-shard-3" />
+          <span className="mirror-shard mirror-shard-4" />
+        </div>
+      ) : null}
     </section>
   );
 }

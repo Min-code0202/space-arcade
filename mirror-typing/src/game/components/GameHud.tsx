@@ -6,11 +6,18 @@ type GameHudProps = {
   currentQuestionIndex: number;
   totalQuestions: number;
   feedbackState: FeedbackState;
+  timeLeftRatio: number;
+  scoreGainFlash: number | null;
 };
 
-export function GameHud({ currentRound, score, currentQuestionIndex, totalQuestions, feedbackState }: GameHudProps) {
-  const progress = totalQuestions > 0 ? Math.min(1, currentQuestionIndex / totalQuestions) : 0;
-  const feedbackText = feedbackState === "correct" ? "정답" : feedbackState === "wrong" ? "오답" : "대기";
+const clamp01 = (value: number): number => Math.max(0, Math.min(1, value));
+
+export function GameHud({ currentRound, score, currentQuestionIndex, totalQuestions, feedbackState, timeLeftRatio, scoreGainFlash }: GameHudProps) {
+  const stageProgress = totalQuestions > 0 ? Math.min(1, currentQuestionIndex / totalQuestions) : 0;
+  const safeTimeLeftRatio = clamp01(timeLeftRatio);
+  const timeHue = Math.round(8 + safeTimeLeftRatio * 112);
+
+  const feedbackText = feedbackState === "correct" ? "CORRECT" : feedbackState === "wrong" ? "WRONG" : "READY";
   const feedbackClass =
     feedbackState === "correct"
       ? "game-hud-feedback game-hud-feedback-correct"
@@ -28,7 +35,12 @@ export function GameHud({ currentRound, score, currentQuestionIndex, totalQuesti
 
         <div className="game-hud-segment game-hud-segment-center">
           <span className="game-hud-label">SCORE</span>
-          <span className="game-hud-value">{score}</span>
+          <span className="game-hud-value game-hud-score-value">{score}</span>
+          {scoreGainFlash !== null ? (
+            <span key={`score-gain-${scoreGainFlash}-${score}`} className="game-hud-score-float">
+              +{scoreGainFlash}
+            </span>
+          ) : null}
         </div>
 
         <div className="game-hud-segment game-hud-progress-segment">
@@ -39,7 +51,18 @@ export function GameHud({ currentRound, score, currentQuestionIndex, totalQuesti
             </span>
           </div>
           <div className="game-hud-progress-track">
-            <div className="game-hud-progress-fill" style={{ width: `${progress * 100}%` }} />
+            <div className="game-hud-progress-fill" style={{ width: `${stageProgress * 100}%` }} />
+          </div>
+
+          <div className="game-hud-time-meta">
+            <span>TIME LEFT</span>
+            <span>{Math.round(safeTimeLeftRatio * 100)}%</span>
+          </div>
+          <div
+            className={`game-hud-time-track ${safeTimeLeftRatio < 0.32 ? "game-hud-time-track-danger" : ""}`}
+            style={{ ["--time-left-hue" as string]: `${timeHue}` }}
+          >
+            <div className="game-hud-time-fill" style={{ width: `${safeTimeLeftRatio * 100}%` }} />
           </div>
         </div>
       </div>
