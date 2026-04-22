@@ -1,4 +1,5 @@
 import background from "../../assets/background.png";
+import platform from "../../assets/platform.png";
 import player1 from "../../assets/player1.png";
 import player2 from "../../assets/player2.png";
 import player3 from "../../assets/player3.png";
@@ -7,6 +8,7 @@ import player5 from "../../assets/player5.png";
 
 export const PLUM_BLOSSOM_ASSETS = {
   background,
+  platform,
   playerIdle: player1,
   slashReady: player2,
   slashStart: player3,

@@ -339,27 +339,12 @@ function resolveFailure(runtime: GameRuntime, time: number, activePlatform: Plat
     duration: PLUM_BLOSSOM_WORLD.failureDuration,
   };
   runtime.slashEffect = null;
-  runtime.cutPieces.push({
-    id: nextEntityId("miss"),
-    kind: "cutPiece",
-    state: "missed",
-    centerX: activePlatform.centerX,
-    y: activePlatform.y,
-    width: activePlatform.width,
-    height: activePlatform.height,
-    createdAt: time,
-    rotation: 0,
-    angularVelocity: activePlatform.centerX > getTopPlatform(runtime).centerX ? 120 : -120,
-    velocityX: activePlatform.centerX > getTopPlatform(runtime).centerX ? 120 : -120,
-    velocityY: 30,
-  });
   runtime.activePlatform = null;
   runtime.resolveUntil = null;
   runtime.disciple.state = "falling";
   runtime.disciple.stateSince = time;
   runtime.disciple.fallVelocity = 120;
   spawnFloatingText(runtime, activePlatform.centerX, activePlatform.y + 56, getFailureLine(runtime.floor), undefined, "failure", 1100);
-  spawnPetals(runtime, activePlatform.centerX, activePlatform.y + 46, 16, 1.2);
   runtime.result = {
     score: runtime.score,
     floor: runtime.floor,
@@ -435,14 +420,6 @@ function resolveSlash(runtime: GameRuntime, time: number) {
   runtime.resolveUntil = time + PLUM_BLOSSOM_WORLD.settleDuration;
   setDiscipleAbove(runtime, stackedPlatform, time);
 
-  const cutPiece =
-    accuracyTier === "perfect"
-      ? null
-      : createCutPiece(activePlatform, overlapLeft, overlapRight, time);
-  if (cutPiece) {
-    runtime.cutPieces.push(cutPiece);
-  }
-
   const accuracyLabel = getAccuracyLabel(accuracyTier);
   spawnFloatingText(runtime, resolvedCenterX, stackedPlatform.y + 38, `+${SCORE_RULES.baseScore}`, undefined, "score");
   spawnFloatingText(
@@ -453,8 +430,6 @@ function resolveSlash(runtime: GameRuntime, time: number) {
     getAccuracyBonus(accuracyTier) > 0 ? `+${getAccuracyBonus(accuracyTier)}` : undefined,
     accuracyTier === "perfect" ? "realm" : "accuracy",
   );
-  spawnPetals(runtime, resolvedCenterX, stackedPlatform.y + 24, accuracyTier === "perfect" ? 18 : 10, accuracyTier === "perfect" ? 1.35 : 1);
-
   const milestone = REALM_MILESTONES.find((entry) => entry.floor === runtime.floor);
   if (milestone) {
     runtime.centerBanner = {

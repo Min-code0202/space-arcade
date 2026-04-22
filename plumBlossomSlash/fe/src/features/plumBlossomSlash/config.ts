@@ -7,7 +7,7 @@ export const PLUM_BLOSSOM_WORLD = {
   baseY: 78,
   platformHeight: 34,
   basePlatformWidth: 320,
-  activeSpawnInset: 156,
+  activeSpawnInset: 260,
   activeFadeDuration: 120,
   slashEffectDuration: 260,
   discipleSlashReadyDuration: 180,
@@ -67,15 +67,15 @@ export const FAILURE_LINES = [
 ] as const;
 
 export const DIFFICULTY_TIERS = [
-  { minFloor: 0, maxFloor: 9, speedMin: 260, speedMax: 300, spawnDelay: 260 },
-  { minFloor: 10, maxFloor: 24, speedMin: 300, speedMax: 360, spawnDelay: 230 },
-  { minFloor: 25, maxFloor: 49, speedMin: 360, speedMax: 430, spawnDelay: 200 },
+  { minFloor: 0, maxFloor: 9, speedMin: 360, speedMax: 420, spawnDelay: 240 },
+  { minFloor: 10, maxFloor: 24, speedMin: 420, speedMax: 500, spawnDelay: 220 },
+  { minFloor: 25, maxFloor: 49, speedMin: 500, speedMax: 590, spawnDelay: 190 },
   {
     minFloor: 50,
     maxFloor: Number.POSITIVE_INFINITY,
-    speedMin: 430,
-    speedMax: 520,
-    spawnDelay: 200,
+    speedMin: 590,
+    speedMax: 690,
+    spawnDelay: 180,
   },
 ] as const;
 

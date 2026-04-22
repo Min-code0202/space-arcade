@@ -4,7 +4,6 @@ import { PLUM_BLOSSOM_ASSETS } from "../assets";
 import { PLUM_BLOSSOM_WORLD } from "../config";
 import type {
   ActivePlatformMotionState,
-  CutPieceEntity,
   DisciplePose,
   FloatingText,
   PetalParticle,
@@ -48,13 +47,6 @@ function platformStyle(platform: PlatformEntity, focusY: number): CSSProperties 
     bottom: toScenePositionY(platform.y, focusY),
     width: `${(platform.width / PLUM_BLOSSOM_WORLD.width) * 100}%`,
     height: `${(platform.height / PLUM_BLOSSOM_WORLD.height) * 100}%`,
-  };
-}
-
-function cutPieceStyle(piece: CutPieceEntity, focusY: number): CSSProperties {
-  return {
-    ...platformStyle(piece, focusY),
-    transform: `translateX(-50%) rotate(${piece.rotation}deg)`,
   };
 }
 
@@ -105,19 +97,22 @@ function BambooPlatform({
     <div
       className={[
         "absolute -translate-x-1/2 overflow-hidden rounded-full",
-        "bg-[linear-gradient(180deg,rgba(220,255,165,0.9),rgba(111,149,62,0.95)),linear-gradient(90deg,rgba(32,53,20,0.55),rgba(255,255,255,0.1),rgba(35,64,20,0.7))]",
         highlight
-          ? "shadow-[inset_0_0_0_1px_rgba(255,249,213,0.68),inset_0_-8px_16px_rgba(40,106,38,0.34),0_0_32px_rgba(249,255,193,0.24)]"
-          : "shadow-[inset_0_0_0_1px_rgba(225,255,182,0.42),inset_0_-8px_16px_rgba(32,76,24,0.34),0_12px_26px_rgba(6,12,5,0.35)]",
+          ? "shadow-[0_0_32px_rgba(249,255,193,0.24),0_14px_28px_rgba(6,12,5,0.28)]"
+          : "shadow-[0_12px_26px_rgba(6,12,5,0.35)]",
       ].join(" ")}
       style={{
         ...platformStyle(platform, focusY),
         ...style,
       }}
     >
-      <span className="absolute inset-y-[18%] left-[24%] w-px bg-[rgba(28,78,25,0.34)]" />
-      <span className="absolute inset-y-[18%] left-[58%] w-px bg-[rgba(28,78,25,0.34)]" />
-      <span className="absolute inset-y-[18%] left-[78%] w-px bg-[rgba(28,78,25,0.34)]" />
+      <img
+        className="pointer-events-none absolute inset-0 h-full w-full select-none object-fill"
+        src={PLUM_BLOSSOM_ASSETS.platform}
+        alt=""
+        draggable={false}
+      />
+      <span className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(255,255,255,0.1),transparent_24%,rgba(35,16,10,0.08)_75%,rgba(16,8,5,0.16))]" />
     </div>
   );
 }
@@ -172,16 +167,20 @@ const ImperativeActivePlatform = memo(function ImperativeActivePlatform({
   return (
     <div
       ref={platformRef}
-      className="pointer-events-none absolute left-0 top-0 overflow-hidden rounded-full bg-[linear-gradient(180deg,rgba(220,255,165,0.94),rgba(111,149,62,0.98)),linear-gradient(90deg,rgba(32,53,20,0.55),rgba(255,255,255,0.1),rgba(35,64,20,0.7))] shadow-[inset_0_0_0_1px_rgba(255,249,213,0.68),inset_0_-8px_16px_rgba(40,106,38,0.34),0_0_32px_rgba(249,255,193,0.24)] [will-change:transform] motion-safe:animate-pulse"
+      className="pointer-events-none absolute left-0 top-0 overflow-hidden rounded-full shadow-[0_0_32px_rgba(249,255,193,0.24),0_14px_28px_rgba(6,12,5,0.28)] [will-change:transform]"
       style={{
         opacity: 0,
         transform: "translate3d(-9999px, -9999px, 0)",
         transition: "opacity 120ms ease-out",
       }}
     >
-      <span className="absolute inset-y-[18%] left-[24%] w-px bg-[rgba(28,78,25,0.34)]" />
-      <span className="absolute inset-y-[18%] left-[58%] w-px bg-[rgba(28,78,25,0.34)]" />
-      <span className="absolute inset-y-[18%] left-[78%] w-px bg-[rgba(28,78,25,0.34)]" />
+      <img
+        className="pointer-events-none absolute inset-0 h-full w-full select-none object-fill"
+        src={PLUM_BLOSSOM_ASSETS.platform}
+        alt=""
+        draggable={false}
+      />
+      <span className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(255,255,255,0.1),transparent_24%,rgba(35,16,10,0.08)_75%,rgba(16,8,5,0.16))]" />
     </div>
   );
 });
@@ -235,17 +234,6 @@ export function PlumBlossomSlashScene({
         ))}
 
         <ImperativeActivePlatform motionRef={activePlatformMotionRef} viewportRef={viewportRef} />
-
-        {snapshot.cutPieces.map((piece) => (
-          <div
-            key={piece.id}
-            className="absolute overflow-hidden rounded-full bg-[linear-gradient(180deg,rgba(220,255,165,0.84),rgba(111,149,62,0.88))] opacity-90 saturate-75 shadow-[inset_0_0_0_1px_rgba(225,255,182,0.34),0_12px_26px_rgba(6,12,5,0.3)]"
-            style={cutPieceStyle(piece, snapshot.focusY)}
-          >
-            <span className="absolute inset-y-[18%] left-[24%] w-px bg-[rgba(28,78,25,0.34)]" />
-            <span className="absolute inset-y-[18%] left-[58%] w-px bg-[rgba(28,78,25,0.34)]" />
-          </div>
-        ))}
 
         {snapshot.petals.map((petal) => (
           <span
