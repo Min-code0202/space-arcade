@@ -1,0 +1,160 @@
+import {
+  DEFAULT_RANKING_SEED,
+  DIFFICULTY_TIERS,
+  FAILURE_LINES,
+  PLUM_BLOSSOM_WORLD,
+  READY_SEQUENCE,
+  REALM_THRESHOLDS,
+  SCORE_RULES,
+  STAGE_LINES,
+} from "./config";
+import type {
+  AccuracyTier,
+  RankingParticipant,
+  RealmName,
+  ReadyDisplay,
+} from "./types";
+
+let entityId = 0;
+
+export function nextEntityId(prefix: string) {
+  entityId += 1;
+  return `${prefix}-${entityId}`;
+}
+
+export function clamp(value: number, min: number, max: number) {
+  return Math.min(Math.max(value, min), max);
+}
+
+export function lerp(current: number, target: number, amount: number) {
+  return current + (target - current) * amount;
+}
+
+export function getDifficultyForFloor(floor: number) {
+  return (
+    DIFFICULTY_TIERS.find((tier) => floor >= tier.minFloor && floor <= tier.maxFloor) ??
+    DIFFICULTY_TIERS[DIFFICULTY_TIERS.length - 1]
+  );
+}
+
+export function getMovementSpeed(floor: number) {
+  const tier = getDifficultyForFloor(floor);
+  if (!Number.isFinite(tier.maxFloor)) {
+    return tier.speedMax;
+  }
+
+  const progress = clamp((floor - tier.minFloor) / Math.max(tier.maxFloor - tier.minFloor, 1), 0, 1);
+  return lerp(tier.speedMin, tier.speedMax, progress);
+}
+
+export function getSpawnDelay(floor: number) {
+  return getDifficultyForFloor(floor).spawnDelay;
+}
+
+export function getAccuracyTier(ratio: number): AccuracyTier {
+  if (ratio >= SCORE_RULES.perfectThreshold) {
+    return "perfect";
+  }
+  if (ratio >= SCORE_RULES.greatThreshold) {
+    return "great";
+  }
+  if (ratio >= SCORE_RULES.goodThreshold) {
+    return "good";
+  }
+  if (ratio > 0) {
+    return "normal";
+  }
+  return "miss";
+}
+
+export function getAccuracyBonus(tier: AccuracyTier) {
+  return SCORE_RULES.bonuses[tier];
+}
+
+export function getAccuracyLabel(tier: AccuracyTier) {
+  return SCORE_RULES.labels[tier];
+}
+
+export function getCurrentRealm(floor: number): RealmName {
+  return REALM_THRESHOLDS.reduce((realm, entry) => {
+    if (floor >= entry.minFloor) {
+      return entry.realm;
+    }
+    return realm;
+  }, REALM_THRESHOLDS[0].realm);
+}
+
+export function getReadyDisplay(remainingMs: number): ReadyDisplay {
+  if (remainingMs <= 1000) {
+    return {
+      title: READY_SEQUENCE.title,
+      subtitle: READY_SEQUENCE.subtitle,
+      countdownText: "출검",
+    };
+  }
+
+  return {
+    title: READY_SEQUENCE.title,
+    subtitle: READY_SEQUENCE.subtitle,
+    countdownText: String(Math.ceil(remainingMs / 1000) - 1),
+  };
+}
+
+export function getStatusLine(floor: number) {
+  return STAGE_LINES[floor % STAGE_LINES.length];
+}
+
+export function getFailureLine(floor: number) {
+  return FAILURE_LINES[floor % FAILURE_LINES.length];
+}
+
+export function getCurrentRank(
+  seed: RankingParticipant[] | undefined,
+  score: number,
+  floor: number,
+  lastSuccessAt: number,
+  playerName: string,
+) {
+  const board = buildRankingBoard(seed, score, floor, lastSuccessAt, playerName);
+  return board.findIndex((entry) => entry.isCurrentPlayer) + 1;
+}
+
+export function buildRankingBoard(
+  seed: RankingParticipant[] | undefined,
+  score: number,
+  floor: number,
+  lastSuccessAt: number,
+  playerName: string,
+) {
+  const merged = [...(seed ?? DEFAULT_RANKING_SEED), {
+    nickname: playerName,
+    score,
+    floor,
+    lastSuccessAt,
+    isCurrentPlayer: true,
+  }];
+
+  return merged
+    .sort((a, b) => {
+      if (b.score !== a.score) {
+        return b.score - a.score;
+      }
+      if (b.floor !== a.floor) {
+        return b.floor - a.floor;
+      }
+      return b.lastSuccessAt - a.lastSuccessAt;
+    })
+    .slice(0, 8)
+    .map((entry, index) => ({
+      ...entry,
+      rank: index + 1,
+    }));
+}
+
+export function getPlatformBounds(width: number) {
+  const halfWidth = width / 2;
+  return {
+    minX: PLUM_BLOSSOM_WORLD.activeSpawnInset + halfWidth,
+    maxX: PLUM_BLOSSOM_WORLD.width - PLUM_BLOSSOM_WORLD.activeSpawnInset - halfWidth,
+  };
+}
