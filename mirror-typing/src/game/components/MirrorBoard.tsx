@@ -8,9 +8,10 @@ type MirrorBoardProps = {
   pattern: WordPattern;
   wordPosition: number;
   feedbackState: FeedbackState;
+  scoreGainFlash: { key: number; value: number } | null;
 };
 
-export function MirrorBoard({ currentRound, word, pattern, wordPosition, feedbackState }: MirrorBoardProps) {
+export function MirrorBoard({ currentRound, word, pattern, wordPosition, feedbackState, scoreGainFlash }: MirrorBoardProps) {
   const hasReflection = pattern === "with-reflection";
   const isRound1 = currentRound === 1;
   const sourceSide = isRound1 ? "top" : "bottom";
@@ -29,6 +30,11 @@ export function MirrorBoard({ currentRound, word, pattern, wordPosition, feedbac
       <div className="mirror-board-bg" />
       <div className="mirror-board-vignette" />
       <div className="mirror-board-feedback-flash" />
+      {scoreGainFlash ? (
+        <div key={`board-score-float-${scoreGainFlash.key}`} className="mirror-score-float">
+          +{scoreGainFlash.value}
+        </div>
+      ) : null}
 
       <div className="mirror-world mirror-world-top">
         <div className="mirror-world-label">REAL WORLD</div>

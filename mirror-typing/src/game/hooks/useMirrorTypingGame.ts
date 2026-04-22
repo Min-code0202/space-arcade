@@ -8,7 +8,7 @@ const FEEDBACK_MS = 360;
 const TICK_MS = 40;
 const HINT_DURATION_MS = 1700;
 const REACTION_MS = 640;
-const SCORE_FLOAT_MS = 760;
+const SCORE_FLOAT_MS = 1000;
 const SCORE_BASE = 10;
 const SCORE_TIME_WEIGHT = 10;
 
@@ -32,7 +32,7 @@ export function useMirrorTypingGame() {
   const [feedbackState, setFeedbackState] = useState<FeedbackState>("idle");
   const [wordPosition, setWordPosition] = useState(100);
   const [timeLeftRatio, setTimeLeftRatio] = useState(1);
-  const [scoreGainFlash, setScoreGainFlash] = useState<number | null>(null);
+  const [scoreGainFlash, setScoreGainFlash] = useState<{ key: number; value: number } | null>(null);
 
   const [isIntro, setIsIntro] = useState(true);
   const [isNPCVisible, setIsNPCVisible] = useState(false);
@@ -45,6 +45,7 @@ export function useMirrorTypingGame() {
   const hintTimerRef = useRef<number | null>(null);
   const reactionTimerRef = useRef<number | null>(null);
   const scoreFlashTimerRef = useRef<number | null>(null);
+  const scoreFlashKeyRef = useRef(0);
   const rngRef = useRef(createSeededRandom(sessionSeed));
   const wrongStreakRef = useRef(0);
   const previousPatternRef = useRef<WordPattern | null>(null);
@@ -86,7 +87,8 @@ export function useMirrorTypingGame() {
   const triggerScoreGainFlash = useCallback(
     (value: number) => {
       clearScoreFlashTimer();
-      setScoreGainFlash(value);
+      scoreFlashKeyRef.current += 1;
+      setScoreGainFlash({ key: scoreFlashKeyRef.current, value });
       scoreFlashTimerRef.current = window.setTimeout(() => {
         setScoreGainFlash(null);
       }, SCORE_FLOAT_MS);

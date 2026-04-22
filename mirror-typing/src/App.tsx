@@ -128,6 +128,7 @@ function App() {
             pattern={currentPattern}
             wordPosition={wordPosition}
             feedbackState={feedbackState}
+            scoreGainFlash={scoreGainFlash}
           />
           <InputPanel
             userInput={userInput}

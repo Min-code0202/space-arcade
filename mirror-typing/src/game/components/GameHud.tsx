@@ -7,7 +7,7 @@ type GameHudProps = {
   totalQuestions: number;
   feedbackState: FeedbackState;
   timeLeftRatio: number;
-  scoreGainFlash: number | null;
+  scoreGainFlash: { key: number; value: number } | null;
 };
 
 const clamp01 = (value: number): number => Math.max(0, Math.min(1, value));
@@ -33,12 +33,12 @@ export function GameHud({ currentRound, score, currentQuestionIndex, totalQuesti
           <span className="game-hud-value">{currentRound}/2</span>
         </div>
 
-        <div className="game-hud-segment game-hud-segment-center">
-          <span className="game-hud-label">SCORE</span>
+        <div className="game-hud-segment game-hud-segment-center game-hud-score-segment">
+          <span className="game-hud-label game-hud-score-label">SCORE</span>
           <span className="game-hud-value game-hud-score-value">{score}</span>
           {scoreGainFlash !== null ? (
-            <span key={`score-gain-${scoreGainFlash}-${score}`} className="game-hud-score-float">
-              +{scoreGainFlash}
+            <span key={`score-gain-${scoreGainFlash.key}`} className="game-hud-score-float">
+              +{scoreGainFlash.value}
             </span>
           ) : null}
         </div>
