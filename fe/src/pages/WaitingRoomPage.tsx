@@ -23,7 +23,7 @@ export default function WaitingRoomPage() {
   const [joined, setJoined] = useState(false)
   const navigatingToGame = useRef(false)
 
-  const authHeader = token ? { Authorization: `Bearer ${token}` } : {}
+  const authHeader: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {}
 
   // 방 입장 REST
   useEffect(() => {

@@ -21,6 +21,9 @@ services:
     build:
       context: ./fe
       dockerfile: Dockerfile
+      args:
+        VITE_API_URL: https://k14d104.p.ssafy.io
+        VITE_WS_URL: wss://k14d104.p.ssafy.io/ws-connect
     container_name: fe
     restart: always
     ports:

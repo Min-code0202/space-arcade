@@ -3,7 +3,7 @@ FROM eclipse-temurin:17-jdk-jammy AS build
 WORKDIR /app
 COPY gradlew .
 COPY gradle gradle
-RUN chmod +x gradlew
+RUN chmod +x gradlew && sed -i 's/\r$//' gradlew
 COPY build.gradle settings.gradle ./
 COPY src src
 RUN ./gradlew build -x test --no-daemon
