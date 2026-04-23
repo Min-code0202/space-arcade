@@ -40,7 +40,7 @@ export function PlumBlossomSlashModule(props: PlumBlossomSlashModuleProps) {
               <img
                 src={PLUM_BLOSSOM_ASSETS.logo}
                 alt="매화일섬 로고"
-                className="relative h-[clamp(4rem,7vw,6rem)] w-auto object-contain"
+                className="relative h-[clamp(3rem,5.5vw,4.75rem)] w-auto object-contain"
                 draggable={false}
               />
             </div>

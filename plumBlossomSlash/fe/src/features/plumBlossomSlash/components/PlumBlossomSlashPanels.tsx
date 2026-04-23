@@ -1,4 +1,4 @@
-import { memo, useDeferredValue, useState } from "react";
+import { Fragment, memo, useDeferredValue, useState } from "react";
 import { SCORE_RULES, TOOLTIP_COPY } from "../config";
 import type {
   PlumBlossomSlashResult,
@@ -76,12 +76,12 @@ export const PlumBlossomSlashRanking = memo(
     const rankingBoard = useDeferredValue(snapshot.rankingBoard);
 
     return (
-      <aside className="absolute left-4 top-1/2 z-20 flex w-[262px] -translate-y-1/2 flex-col gap-3 rounded-[14px] border border-[rgba(217,182,122,0.4)] bg-[linear-gradient(180deg,rgba(46,30,24,0.88),rgba(24,16,14,0.94))] p-4 shadow-[0_8px_28px_rgba(8,4,2,0.55),inset_0_0_0_1px_rgba(217,182,122,0.1)] backdrop-blur-[8px]">
+      <aside className="absolute left-4 top-[54%] z-20 flex w-[248px] -translate-y-1/2 flex-col gap-2 rounded-[14px] border border-[rgba(217,182,122,0.4)] bg-[linear-gradient(180deg,rgba(46,30,24,0.88),rgba(24,16,14,0.94))] p-3 shadow-[0_8px_28px_rgba(8,4,2,0.55),inset_0_0_0_1px_rgba(217,182,122,0.1)] backdrop-blur-[8px]">
         <div className="inline-flex items-center justify-center gap-3 text-base font-semibold tracking-[0.2em] text-[#d9b67a] before:h-px before:flex-1 before:bg-current before:opacity-50 before:content-[''] after:h-px after:flex-1 after:bg-current after:opacity-50 after:content-['']">
           매화록
         </div>
         <p className="text-sm text-[#cbb88e]">현재 {snapshot.rank}위</p>
-        <ol className="flex list-none flex-col gap-2 p-0">
+        <ol className="flex list-none flex-col gap-1.5 p-0">
           {rankingBoard.map((participant) => (
             <RankingRow
               key={`${participant.nickname}-${participant.rank}`}
@@ -163,10 +163,6 @@ export const PlumBlossomSlashInfo = memo(
               </span>
             </div>
           </div>
-
-          <p className="border-t border-[rgba(217,182,122,0.2)] pt-4 text-base leading-7 text-[#cbb88e]">
-            {TOOLTIP_COPY.detail}
-          </p>
         </div>
       </div>
     );

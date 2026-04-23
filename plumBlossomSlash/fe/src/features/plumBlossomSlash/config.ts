@@ -117,15 +117,14 @@ export const REALM_MILESTONES = [
 
 export const DEFAULT_RANKING_SEED: RankingParticipant[] = [
   { nickname: "청명", score: 428, floor: 37, lastSuccessAt: 15500 },
-  { nickname: "유설", score: 364, floor: 31, lastSuccessAt: 14900 },
-  { nickname: "백운", score: 296, floor: 24, lastSuccessAt: 13800 },
+  { nickname: "백천", score: 364, floor: 31, lastSuccessAt: 14900 },
+  { nickname: "유설", score: 296, floor: 24, lastSuccessAt: 13800 },
   { nickname: "홍매", score: 252, floor: 21, lastSuccessAt: 13300 },
-  { nickname: "검로", score: 216, floor: 18, lastSuccessAt: 12800 },
-  { nickname: "설화", score: 178, floor: 15, lastSuccessAt: 12100 },
-  { nickname: "유진", score: 142, floor: 12, lastSuccessAt: 11200 },
+  { nickname: "예찬이", score: 216, floor: 18, lastSuccessAt: 12800 },
+  { nickname: "매화", score: 178, floor: 15, lastSuccessAt: 12100 },
+  { nickname: "진", score: 142, floor: 12, lastSuccessAt: 11200 },
 ];
 
 export const TOOLTIP_COPY = {
-  intro: "이십사수매화검법으로 목재 발판을 정확히 베어 쌓아 올리십시오.",
-  detail: "완벽한 일검은 매화만리향 판정을 받아 너비 손실 없이 이어집니다.",
+  intro: "이십사수매화검법으로 목재 발판을 정확히 베어 쌓아 올리십시오",
 } as const;

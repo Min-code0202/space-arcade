@@ -117,7 +117,7 @@ export function getCurrentRank(
     lastSuccessAt,
     playerName,
   );
-  return board.findIndex((entry) => entry.isCurrentPlayer) + 1;
+  return board.find((entry) => entry.isCurrentPlayer)?.rank ?? 0;
 }
 
 export function buildRankingBoard(
@@ -138,7 +138,7 @@ export function buildRankingBoard(
     },
   ];
 
-  return merged
+  const fullySorted = merged
     .sort((a, b) => {
       if (b.score !== a.score) {
         return b.score - a.score;
@@ -148,11 +148,19 @@ export function buildRankingBoard(
       }
       return b.lastSuccessAt - a.lastSuccessAt;
     })
-    .slice(0, 8)
     .map((entry, index) => ({
       ...entry,
       rank: index + 1,
     }));
+
+  const topFive = fullySorted.slice(0, 5);
+  const currentPlayer = fullySorted.find((entry) => entry.isCurrentPlayer);
+
+  if (currentPlayer && currentPlayer.rank > 5) {
+    return [...topFive, currentPlayer];
+  }
+
+  return topFive;
 }
 
 export function getPlatformBounds(

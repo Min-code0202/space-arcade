@@ -121,7 +121,7 @@ function updateRankingState(runtime: GameRuntime) {
     runtime.playerName,
   );
   runtime.rank =
-    runtime.rankingBoard.findIndex((entry) => entry.isCurrentPlayer) + 1;
+    runtime.rankingBoard.find((entry) => entry.isCurrentPlayer)?.rank ?? 0;
 }
 
 function createBasePlatform(now: number): PlatformEntity {
@@ -367,7 +367,7 @@ function spawnActivePlatform(runtime: GameRuntime, time: number) {
   const width = topPlatform.width;
   const bounds = getPlatformBounds(width, topPlatform.centerX);
   const widthRatio = Math.max(
-    0.5,
+    0.7,
     Math.min(1, width / PLUM_BLOSSOM_WORLD.basePlatformWidth),
   );
   runtime.spawnDirection = direction;
