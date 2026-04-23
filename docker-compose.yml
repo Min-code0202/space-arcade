@@ -12,8 +12,10 @@ services:
     environment:
       - SPRING_PROFILES_ACTIVE=prod
       - REDIS_HOST=redis
+      - DATABASE_HOST=mysql
     depends_on:
       - redis
+      - mysql
     networks:
       - app-network
 
@@ -28,6 +30,22 @@ services:
     restart: always
     ports:
       - "3000:80"
+    networks:
+      - app-network
+
+  mysql:
+    image: mysql:8.0
+    container_name: mysql
+    restart: always
+    ports:
+      - "3306:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DATABASE_PASSWORD}
+      MYSQL_DATABASE: ${DATABASE_NAME}
+      MYSQL_USER: ${DATABASE_USER}
+      MYSQL_PASSWORD: ${DATABASE_PASSWORD}
+    volumes:
+      - mysql_data:/var/lib/mysql
     networks:
       - app-network
 
@@ -56,6 +74,9 @@ services:
       - fe
     networks:
       - app-network
+
+volumes:
+  mysql_data:
 
 networks:
   app-network:
