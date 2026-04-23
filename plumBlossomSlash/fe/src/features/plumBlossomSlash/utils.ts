@@ -56,14 +56,20 @@ export function getSpawnDelay(floor: number) {
 }
 
 export function getAccuracyTier(ratio: number): AccuracyTier {
-  if (ratio >= SCORE_RULES.perfectThreshold) {
-    return "perfect";
+  if (ratio >= SCORE_RULES.manrihyangThreshold) {
+    return "manrihyang";
   }
-  if (ratio >= SCORE_RULES.greatThreshold) {
-    return "great";
+  if (ratio >= SCORE_RULES.bunbunThreshold) {
+    return "bunbun";
   }
-  if (ratio >= SCORE_RULES.goodThreshold) {
-    return "good";
+  if (ratio >= SCORE_RULES.jeomjeomThreshold) {
+    return "jeomjeom";
+  }
+  if (ratio >= SCORE_RULES.mangaeThreshold) {
+    return "mangae";
+  }
+  if (ratio >= SCORE_RULES.rakrakThreshold) {
+    return "rakrak";
   }
   if (ratio > 0) {
     return "normal";

@@ -16,7 +16,14 @@ export type PlatformKind =
 
 export type DiscipleState = "idle" | "slash" | "recover" | "falling";
 
-export type AccuracyTier = "perfect" | "great" | "good" | "normal" | "miss";
+export type AccuracyTier =
+  | "manrihyang"
+  | "bunbun"
+  | "jeomjeom"
+  | "mangae"
+  | "rakrak"
+  | "normal"
+  | "miss";
 
 export type RealmName =
   | "삼류"
@@ -95,6 +102,10 @@ export interface ActivePlatformMotionState {
   textureOffset: number;
   textureSpan: number;
   focusY: number;
+  createdAt: number;
+  velocityX: number;
+  boundsMinX: number;
+  boundsMaxX: number;
 }
 
 export interface DiscipleMotionState extends DisciplePose {

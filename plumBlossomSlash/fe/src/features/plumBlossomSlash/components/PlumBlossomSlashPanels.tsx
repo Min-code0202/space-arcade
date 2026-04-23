@@ -13,11 +13,28 @@ function formatTimeLeft(timeLeftMs: number) {
   return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
 }
 
-function StatCard({ label, value }: { label: string; value: string | number }) {
+function HudStat({
+  label,
+  value,
+  accent = false,
+}: {
+  label: string;
+  value: string | number;
+  accent?: boolean;
+}) {
   return (
-    <div className="flex flex-col gap-1 rounded-[10px] border border-[rgba(217,182,122,0.18)] bg-[rgba(38,24,18,0.55)] px-4 py-3.5">
-      <span className="text-[0.82rem] text-[#cbb88e]">{label}</span>
-      <strong className="text-[1.42rem] font-semibold text-[#f5e8d0]">
+    <div className="flex min-w-[88px] flex-col items-center gap-1.5">
+      <span className="text-[0.72rem] font-medium tracking-[0.28em] text-[#cbb88e]">
+        {label}
+      </span>
+      <strong
+        className={[
+          "font-mono text-[2rem] font-bold leading-none tabular-nums",
+          accent
+            ? "text-[#d9b67a] [text-shadow:0_0_14px_rgba(217,182,122,0.6),0_2px_4px_rgba(0,0,0,0.5)]"
+            : "text-[#f5e8d0] [text-shadow:0_2px_6px_rgba(0,0,0,0.6)]",
+        ].join(" ")}
+      >
         {value}
       </strong>
     </div>
@@ -31,12 +48,10 @@ export const PlumBlossomSlashHud = memo(
     snapshot: PlumBlossomSlashSnapshot;
   }) {
     return (
-      <aside className="absolute right-4 top-[clamp(5.75rem,9vw,8.25rem)] z-20 grid min-w-[248px] grid-cols-2 gap-3 rounded-[14px] border border-[rgba(217,182,122,0.4)] bg-[linear-gradient(180deg,rgba(46,30,24,0.88),rgba(24,16,14,0.94))] p-4 shadow-[0_8px_28px_rgba(8,4,2,0.55),inset_0_0_0_1px_rgba(217,182,122,0.1)] backdrop-blur-[8px]">
-        <StatCard
-          label="남은 시간"
-          value={formatTimeLeft(snapshot.timeLeftMs)}
-        />
-        <StatCard label="현재 점수" value={snapshot.score} />
+      <aside className="absolute right-4 top-[clamp(5.75rem,9vw,8.25rem)] z-20 flex items-center gap-5 rounded-[14px] border border-[rgba(217,182,122,0.5)] bg-[linear-gradient(180deg,rgba(46,30,24,0.92),rgba(24,16,14,0.96))] px-6 py-4 shadow-[0_10px_30px_rgba(8,4,2,0.6),inset_0_0_0_1px_rgba(217,182,122,0.15)]">
+        <HudStat label="시간" value={formatTimeLeft(snapshot.timeLeftMs)} />
+        <div className="h-14 w-px bg-[linear-gradient(180deg,transparent,rgba(217,182,122,0.5),transparent)]" />
+        <HudStat label="점수" value={snapshot.score} accent />
       </aside>
     );
   },
@@ -78,7 +93,7 @@ export const PlumBlossomSlashRanking = memo(
     return (
       <aside className="absolute left-4 top-[54%] z-20 flex w-[248px] -translate-y-1/2 flex-col gap-2 rounded-[14px] border border-[rgba(217,182,122,0.4)] bg-[linear-gradient(180deg,rgba(46,30,24,0.88),rgba(24,16,14,0.94))] p-3 shadow-[0_8px_28px_rgba(8,4,2,0.55),inset_0_0_0_1px_rgba(217,182,122,0.1)] backdrop-blur-[8px]">
         <div className="inline-flex items-center justify-center gap-3 text-base font-semibold tracking-[0.2em] text-[#d9b67a] before:h-px before:flex-1 before:bg-current before:opacity-50 before:content-[''] after:h-px after:flex-1 after:bg-current after:opacity-50 after:content-['']">
-          매화록
+          실시간 랭킹
         </div>
         <p className="text-sm text-[#cbb88e]">현재 {snapshot.rank}위</p>
         <ol className="flex list-none flex-col gap-1.5 p-0">
@@ -137,31 +152,21 @@ export const PlumBlossomSlashInfo = memo(
           <p className="text-base leading-7 text-[#cbb88e]">
             {TOOLTIP_COPY.intro}
           </p>
-          <div className="grid grid-cols-[52px_1fr] items-center gap-4">
-            <div className="relative h-[52px] w-[52px] rounded-[10px] border border-[rgba(217,182,122,0.2)] bg-[rgba(38,24,18,0.65)]">
-              <div className="absolute inset-y-2 left-[19px] w-3.5 rounded-full bg-[linear-gradient(180deg,#d9f09b,#6e9238)]" />
-              <div className="absolute inset-y-[16px] left-[26px] w-px bg-[rgba(36,83,24,0.6)]" />
-            </div>
-            <div>
-              <strong className="block text-lg text-[#f5e8d0]">적층 성공</strong>
-              <span className="block text-base text-[#cbb88e]">
-                +{SCORE_RULES.baseScore}
-              </span>
-            </div>
+          <div>
+            <strong className="block text-lg text-[#f5e8d0]">적층 성공</strong>
+            <span className="block text-base text-[#cbb88e]">
+              +{SCORE_RULES.baseScore}
+            </span>
           </div>
-          <div className="grid grid-cols-[52px_1fr] items-center gap-4">
-            <div className="relative h-[52px] w-[52px] rounded-[10px] border border-[rgba(217,182,122,0.2)] bg-[rgba(38,24,18,0.65)]">
-              <div className="absolute left-[24px] top-[9px] h-9 w-1 rounded-full bg-[linear-gradient(180deg,rgba(255,255,255,0.5),white,rgba(255,166,208,0.4))]" />
-              <div className="absolute bottom-[11px] left-[15px] h-[6px] w-[22px] rounded-full bg-[rgba(255,196,221,0.82)]" />
-            </div>
-            <div>
-              <strong className="block text-lg text-[#f5e8d0]">
-                정확도 보너스
-              </strong>
-              <span className="block text-base text-[#cbb88e]">
-                매화만리향 +8 / 매화점점 +5 / 매화락락 +2
-              </span>
-            </div>
+          <div>
+            <strong className="block text-lg text-[#f5e8d0]">
+              정확도 보너스
+            </strong>
+            <span className="block text-base leading-7 text-[#cbb88e]">
+              매화만리향 +10 / 매화분분 +8 / 매화점점 +6
+              <br />
+              매화만개 +4 / 매화락락 +2
+            </span>
           </div>
         </div>
       </div>
@@ -193,7 +198,9 @@ export const PlumBlossomSlashOverlays = memo(
 
         {snapshot.status === "gameOver" ? (
           <div className="pointer-events-none absolute left-1/2 top-1/2 z-20 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-1 rounded-[14px] border border-[rgba(160,24,40,0.55)] bg-[linear-gradient(180deg,rgba(46,30,24,0.88),rgba(28,16,14,0.94))] px-5 py-4 text-center shadow-[0_8px_28px_rgba(8,4,2,0.55),inset_0_0_0_1px_rgba(160,24,40,0.3)] backdrop-blur-[8px]">
-            <strong className="text-lg font-semibold text-[#a01828]">실패</strong>
+            <strong className="text-lg font-semibold text-[#a01828]">
+              실패
+            </strong>
             <span className="text-sm text-[#cbb88e]">다시 시작합니다...</span>
           </div>
         ) : null}
@@ -241,7 +248,10 @@ function PlumBlossomSlashResultCard({
         게임 종료
       </span>
       <strong className="text-[clamp(1.5rem,2vw,2.4rem)] font-semibold text-[#f5e8d0]">
-        당신의 경지는... <span className="text-[#a01828]">[{result.realm}]</span>
+        당신의 경지는...{" "}
+        <span className="text-[#d9b67a] [text-shadow:0_0_18px_rgba(217,182,122,0.55),0_2px_6px_rgba(0,0,0,0.5)]">
+          「{result.realm}」
+        </span>
       </strong>
     </div>
   );

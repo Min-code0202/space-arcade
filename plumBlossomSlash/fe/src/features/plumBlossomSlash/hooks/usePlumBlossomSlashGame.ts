@@ -89,6 +89,10 @@ function getActivePlatformMotionState(
     textureOffset: runtime.activePlatform.textureOffset,
     textureSpan: runtime.activePlatform.textureSpan,
     focusY: runtime.focusY,
+    createdAt: runtime.activePlatform.createdAt,
+    velocityX: runtime.activePlatform.velocityX ?? 0,
+    boundsMinX: runtime.activePlatform.boundsMinX ?? 0,
+    boundsMaxX: runtime.activePlatform.boundsMaxX ?? 0,
   };
 }
 
@@ -367,7 +371,7 @@ function spawnActivePlatform(runtime: GameRuntime, time: number) {
   const width = topPlatform.width;
   const bounds = getPlatformBounds(width, topPlatform.centerX);
   const widthRatio = Math.max(
-    0.7,
+    0.5,
     Math.min(1, width / PLUM_BLOSSOM_WORLD.basePlatformWidth),
   );
   runtime.spawnDirection = direction;
@@ -519,6 +523,36 @@ function resolveFailure(
   runtime.disciple.fallAngularVelocity = (activePlatform.velocityX ?? 0) >= 0 ? 200 : -200;
 }
 
+function syncActivePlatformAt(platform: PlatformEntity, time: number) {
+  const speed = Math.abs(platform.velocityX ?? 0);
+  if (
+    platform.boundsMinX === undefined ||
+    platform.boundsMaxX === undefined ||
+    speed <= 0
+  ) {
+    return;
+  }
+  const span = platform.boundsMaxX - platform.boundsMinX;
+  if (span <= 0) return;
+
+  const halfDuration = (span / speed) * 1000;
+  const fullCycle = halfDuration * 2;
+  const elapsed = time - platform.createdAt;
+  const cycle = ((elapsed % fullCycle) + fullCycle) % fullCycle;
+  const isFirstHalf = cycle < halfDuration;
+  const phaseProgress = isFirstHalf
+    ? cycle / halfDuration
+    : 1 - (cycle - halfDuration) / halfDuration;
+
+  const startsAtMinX = (platform.velocityX ?? 0) > 0;
+  platform.centerX = startsAtMinX
+    ? platform.boundsMinX + phaseProgress * span
+    : platform.boundsMaxX - phaseProgress * span;
+
+  const movingPositive = startsAtMinX === isFirstHalf;
+  platform.velocityX = speed * (movingPositive ? 1 : -1);
+}
+
 function getAccuracyPopupX(
   activePlatform: PlatformEntity,
   previousPlatform: PlatformEntity,
@@ -537,6 +571,7 @@ function resolveSlash(runtime: GameRuntime, time: number) {
     return;
   }
 
+  syncActivePlatformAt(activePlatform, time);
   activePlatform.state = "resolving";
   runtime.resolveUntil = time + PLUM_BLOSSOM_WORLD.settleDuration;
   runtime.disciple.state = "slash";
@@ -569,7 +604,7 @@ function resolveSlash(runtime: GameRuntime, time: number) {
   let resolvedTextureSpan =
     activePlatform.textureSpan * (overlapWidth / activePlatform.width);
 
-  if (accuracyTier === "perfect") {
+  if (accuracyTier === "manrihyang") {
     resolvedWidth = previousPlatform.width;
     resolvedCenterX = previousPlatform.centerX;
     resolvedTextureOffset = previousPlatform.textureOffset;
@@ -611,18 +646,20 @@ function resolveSlash(runtime: GameRuntime, time: number) {
     undefined,
     "score",
   );
-  spawnFloatingText(
-    runtime,
-    accuracyPopupX,
-    stackedPlatform.y + 92,
-    accuracyLabel,
-    getAccuracyBonus(accuracyTier) > 0
-      ? `+${getAccuracyBonus(accuracyTier)}`
-      : undefined,
-    accuracyTier === "perfect" ? "realm" : "accuracy",
-    1450,
-    accuracyTier,
-  );
+  if (accuracyTier !== "normal") {
+    spawnFloatingText(
+      runtime,
+      accuracyPopupX,
+      stackedPlatform.y + 92,
+      accuracyLabel,
+      getAccuracyBonus(accuracyTier) > 0
+        ? `+${getAccuracyBonus(accuracyTier)}`
+        : undefined,
+      accuracyTier === "manrihyang" ? "realm" : "accuracy",
+      1450,
+      accuracyTier,
+    );
+  }
   const milestone = REALM_MILESTONES.find(
     (entry) => entry.floor === runtime.floor,
   );
@@ -640,33 +677,12 @@ function resolveSlash(runtime: GameRuntime, time: number) {
 
 function updateActivePlatform(
   runtime: GameRuntime,
-  deltaSeconds: number,
+  _deltaSeconds: number,
   time: number,
 ) {
   const activePlatform = runtime.activePlatform;
   if (!activePlatform) {
     return;
-  }
-
-  const bounds =
-    activePlatform.boundsMinX !== undefined &&
-    activePlatform.boundsMaxX !== undefined
-      ? { minX: activePlatform.boundsMinX, maxX: activePlatform.boundsMaxX }
-      : getPlatformBounds(activePlatform.width);
-  const span = bounds.maxX - bounds.minX;
-  if (span > 0) {
-    let nextCenterX =
-      activePlatform.centerX + (activePlatform.velocityX ?? 0) * deltaSeconds;
-
-    if (nextCenterX > bounds.maxX) {
-      nextCenterX = bounds.maxX;
-      activePlatform.velocityX = -Math.abs(activePlatform.velocityX ?? 0);
-    } else if (nextCenterX < bounds.minX) {
-      nextCenterX = bounds.minX;
-      activePlatform.velocityX = Math.abs(activePlatform.velocityX ?? 0);
-    }
-
-    activePlatform.centerX = nextCenterX;
   }
 
   if (

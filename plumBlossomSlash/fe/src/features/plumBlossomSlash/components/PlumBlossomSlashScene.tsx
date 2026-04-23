@@ -65,13 +65,19 @@ function BambooPlatform({
   highlight?: boolean;
   style?: CSSProperties;
 }) {
+  const span = platform.textureSpan > 0 ? platform.textureSpan : 1;
+  const sizeX = (100 / span).toFixed(3);
+  const positionX =
+    span < 1 ? ((platform.textureOffset / (1 - span)) * 100).toFixed(3) : "0";
+
   return (
     <div
       className="absolute -translate-x-1/2"
       style={{
         ...platformStyle(platform),
         backgroundImage: `url(${PLUM_BLOSSOM_ASSETS.platform})`,
-        backgroundSize: "100% 100%",
+        backgroundSize: `${sizeX}% 100%`,
+        backgroundPosition: `${positionX}% center`,
         backgroundRepeat: "no-repeat",
         ...style,
       }}
@@ -114,6 +120,7 @@ const ImperativeMotionLayer = memo(function ImperativeMotionLayer({
   viewportRef: RefObject<HTMLDivElement | null>;
   renderTickRef: MutableRefObject<(() => void) | null>;
 }) {
+  const platformWrapperRef = useRef<HTMLDivElement | null>(null);
   const platformRef = useRef<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const imageRef = useRef<HTMLImageElement | null>(null);
@@ -148,13 +155,18 @@ const ImperativeMotionLayer = memo(function ImperativeMotionLayer({
     let lastPlatformWidth = -1;
     let lastPlatformHeight = -1;
     let lastPlatformOpacity = "";
-    let lastPlatformTransform = "";
+    let lastWrapperTransform = "";
     let lastPlayerWidth = -1;
     let lastPlayerHeight = -1;
     let lastDiscipleTransform = "";
     let lastDiscipleSrc = "";
 
+    let currentAnimation: Animation | null = null;
+    let animatedPlatformId: string | null = null;
+    let animatedViewportWidth = 0;
+
     const update = () => {
+      const wrapperNode = platformWrapperRef.current;
       const platformNode = platformRef.current;
       const discipleNode = containerRef.current;
       const imageNode = imageRef.current;
@@ -163,6 +175,7 @@ const ImperativeMotionLayer = memo(function ImperativeMotionLayer({
       const { width, height } = viewportSizeRef.current;
 
       if (
+        !wrapperNode ||
         !platformNode ||
         !discipleNode ||
         !imageNode ||
@@ -177,13 +190,16 @@ const ImperativeMotionLayer = memo(function ImperativeMotionLayer({
           (activeMotion.width / PLUM_BLOSSOM_WORLD.width) * width;
         const platformHeight =
           (activeMotion.height / PLUM_BLOSSOM_WORLD.height) * height;
-        const x =
-          (activeMotion.centerX / PLUM_BLOSSOM_WORLD.width) * width -
+        const minXPx =
+          (activeMotion.boundsMinX / PLUM_BLOSSOM_WORLD.width) * width -
+          platformWidth / 2;
+        const maxXPx =
+          (activeMotion.boundsMaxX / PLUM_BLOSSOM_WORLD.width) * width -
           platformWidth / 2;
         const bottom =
           ((activeMotion.y - activeMotion.focusY) / PLUM_BLOSSOM_WORLD.height) *
           height;
-        const y =
+        const wrapperY =
           height -
           bottom -
           platformHeight +
@@ -197,19 +213,75 @@ const ImperativeMotionLayer = memo(function ImperativeMotionLayer({
           platformNode.style.height = `${platformHeight}px`;
           lastPlatformHeight = platformHeight;
         }
+
         const opacity = activeMotion.state === "spawning" ? "0" : "1";
         if (opacity !== lastPlatformOpacity) {
           platformNode.style.opacity = opacity;
           lastPlatformOpacity = opacity;
         }
-        const transform = `translate3d(${x}px, ${y}px, 0)`;
-        if (transform !== lastPlatformTransform) {
-          platformNode.style.transform = transform;
-          lastPlatformTransform = transform;
+
+        const wrapperTransform = `translate3d(0, ${wrapperY}px, 0)`;
+        if (wrapperTransform !== lastWrapperTransform) {
+          wrapperNode.style.transform = wrapperTransform;
+          lastWrapperTransform = wrapperTransform;
         }
-      } else if (lastPlatformOpacity !== "0") {
-        platformNode.style.opacity = "0";
-        lastPlatformOpacity = "0";
+
+        const needsNewAnimation =
+          activeMotion.id !== animatedPlatformId ||
+          width !== animatedViewportWidth;
+
+        if (needsNewAnimation) {
+          currentAnimation?.cancel();
+
+          const textureSpan =
+            activeMotion.textureSpan > 0 ? activeMotion.textureSpan : 1;
+          const bgSizeX = (100 / textureSpan).toFixed(3);
+          const bgPositionX =
+            textureSpan < 1
+              ? ((activeMotion.textureOffset / (1 - textureSpan)) * 100).toFixed(3)
+              : "0";
+          platformNode.style.backgroundSize = `${bgSizeX}% 100%`;
+          platformNode.style.backgroundPosition = `${bgPositionX}% center`;
+
+          const speed = Math.abs(activeMotion.velocityX);
+          const spanWorld = activeMotion.boundsMaxX - activeMotion.boundsMinX;
+
+          if (speed > 0 && spanWorld > 0) {
+            const halfDurationMs = (spanWorld / speed) * 1000;
+            const startsAtMinX = activeMotion.velocityX > 0;
+
+            currentAnimation = platformNode.animate(
+              [
+                { transform: `translate3d(${minXPx}px, 0, 0)` },
+                { transform: `translate3d(${maxXPx}px, 0, 0)` },
+              ],
+              {
+                duration: halfDurationMs,
+                iterations: Infinity,
+                direction: startsAtMinX ? "alternate" : "alternate-reverse",
+                easing: "linear",
+              },
+            );
+
+            const elapsed = performance.now() - activeMotion.createdAt;
+            if (elapsed > 0 && currentAnimation) {
+              currentAnimation.currentTime = elapsed;
+            }
+          }
+
+          animatedPlatformId = activeMotion.id;
+          animatedViewportWidth = width;
+        }
+      } else {
+        if (currentAnimation) {
+          currentAnimation.cancel();
+          currentAnimation = null;
+          animatedPlatformId = null;
+        }
+        if (lastPlatformOpacity !== "0") {
+          platformNode.style.opacity = "0";
+          lastPlatformOpacity = "0";
+        }
       }
 
       const playerWidth =
@@ -255,16 +327,24 @@ const ImperativeMotionLayer = memo(function ImperativeMotionLayer({
   return (
     <>
       <div
-        ref={platformRef}
+        ref={platformWrapperRef}
         className="pointer-events-none absolute left-0 top-0 z-[3] [will-change:transform]"
         style={{
-          opacity: 0,
-          transform: "translate3d(-9999px, -9999px, 0)",
-          backgroundImage: `url(${PLUM_BLOSSOM_ASSETS.platform})`,
-          backgroundSize: "100% 100%",
-          backgroundRepeat: "no-repeat",
+          transform: "translate3d(0, -9999px, 0)",
         }}
-      />
+      >
+        <div
+          ref={platformRef}
+          className="absolute left-0 top-0 [will-change:transform]"
+          style={{
+            opacity: 0,
+            transform: "translate3d(0, 0, 0)",
+            backgroundImage: `url(${PLUM_BLOSSOM_ASSETS.platform})`,
+            backgroundSize: "100% 100%",
+            backgroundRepeat: "no-repeat",
+          }}
+        />
+      </div>
       <div
         ref={containerRef}
         className="pointer-events-none absolute left-0 top-0 z-[5] origin-bottom"
@@ -351,21 +431,25 @@ export function PlumBlossomSlashScene({
               key={text.id}
               className={[
                 "pointer-events-none absolute z-[6] flex flex-col items-center gap-0.5 text-center [text-shadow:0_4px_10px_rgba(23,10,20,0.45)]",
-                text.accent === "perfect"
-                  ? "text-[#e88aac]"
-                  : text.accent === "great"
-                    ? "text-[#f0a8c2]"
-                    : text.accent === "good"
-                      ? "text-[#f6c4d6]"
-                      : text.accent === "normal"
-                        ? "text-[#fbdfeb]"
-                        : text.tone === "score"
-                          ? "text-[#fff7d3]"
-                          : text.tone === "failure"
-                            ? "text-[#ffd0d0]"
-                            : text.tone === "realm"
-                              ? "text-white"
-                              : "text-[#ffd9ea]",
+                text.accent === "manrihyang"
+                  ? "text-[#d4537a]"
+                  : text.accent === "bunbun"
+                    ? "text-[#e88aac]"
+                    : text.accent === "jeomjeom"
+                      ? "text-[#f0a8c2]"
+                      : text.accent === "mangae"
+                        ? "text-[#f6c4d6]"
+                        : text.accent === "rakrak"
+                          ? "text-[#fbdfeb]"
+                          : text.accent === "normal"
+                            ? "text-[#cbb88e]"
+                            : text.tone === "score"
+                              ? "text-[#fff7d3]"
+                              : text.tone === "failure"
+                                ? "text-[#ffd0d0]"
+                                : text.tone === "realm"
+                                  ? "text-white"
+                                  : "text-[#ffd9ea]",
               ].join(" ")}
               style={floatingTextStyle(text)}
             >

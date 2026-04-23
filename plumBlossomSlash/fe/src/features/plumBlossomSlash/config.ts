@@ -34,21 +34,27 @@ export const GAME_SESSION = {
 
 export const SCORE_RULES = {
   baseScore: 10,
-  perfectThreshold: 0.98,
-  greatThreshold: 0.9,
-  goodThreshold: 0.75,
+  manrihyangThreshold: 0.97,
+  bunbunThreshold: 0.9,
+  jeomjeomThreshold: 0.8,
+  mangaeThreshold: 0.6,
+  rakrakThreshold: 0.4,
   bonuses: {
-    perfect: 8,
-    great: 5,
-    good: 2,
+    manrihyang: 10,
+    bunbun: 8,
+    jeomjeom: 6,
+    mangae: 4,
+    rakrak: 2,
     normal: 0,
     miss: 0,
   } satisfies Record<AccuracyTier, number>,
   labels: {
-    perfect: "매화만리향",
-    great: "매화점점",
-    good: "매화락락",
-    normal: "매화접무",
+    manrihyang: "매화만리향",
+    bunbun: "매화분분",
+    jeomjeom: "매화점점",
+    mangae: "매화만개",
+    rakrak: "매화락락",
+    normal: "일반 절단",
     miss: "수련 실패",
   } satisfies Record<AccuracyTier, string>,
 } as const;
@@ -65,34 +71,34 @@ export const STAGE_LINES = [
 ] as const;
 
 export const DIFFICULTY_TIERS = [
-  { minFloor: 0, maxFloor: 5, speedMin: 470, speedMax: 590, spawnDelay: 200 },
+  { minFloor: 0, maxFloor: 5, speedMin: 400, speedMax: 500, spawnDelay: 215 },
   {
     minFloor: 6,
     maxFloor: 15,
-    speedMin: 590,
-    speedMax: 770,
-    spawnDelay: 180,
+    speedMin: 500,
+    speedMax: 650,
+    spawnDelay: 195,
   },
   {
     minFloor: 16,
     maxFloor: 26,
-    speedMin: 770,
-    speedMax: 980,
-    spawnDelay: 165,
+    speedMin: 650,
+    speedMax: 830,
+    spawnDelay: 175,
   },
   {
     minFloor: 27,
     maxFloor: 40,
-    speedMin: 980,
-    speedMax: 1260,
-    spawnDelay: 150,
+    speedMin: 830,
+    speedMax: 1070,
+    spawnDelay: 160,
   },
   {
     minFloor: 41,
     maxFloor: Number.POSITIVE_INFINITY,
-    speedMin: 1260,
-    speedMax: 1610,
-    spawnDelay: 140,
+    speedMin: 1070,
+    speedMax: 1370,
+    spawnDelay: 150,
   },
 ] as const;
 
@@ -119,10 +125,10 @@ export const DEFAULT_RANKING_SEED: RankingParticipant[] = [
   { nickname: "청명", score: 428, floor: 37, lastSuccessAt: 15500 },
   { nickname: "백천", score: 364, floor: 31, lastSuccessAt: 14900 },
   { nickname: "유설", score: 296, floor: 24, lastSuccessAt: 13800 },
-  { nickname: "홍매", score: 252, floor: 21, lastSuccessAt: 13300 },
   { nickname: "예찬이", score: 216, floor: 18, lastSuccessAt: 12800 },
   { nickname: "매화", score: 178, floor: 15, lastSuccessAt: 12100 },
   { nickname: "진", score: 142, floor: 12, lastSuccessAt: 11200 },
+  { nickname: "바보", score: 112, floor: 10, lastSuccessAt: 10000 },
 ];
 
 export const TOOLTIP_COPY = {
