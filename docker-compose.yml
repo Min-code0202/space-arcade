@@ -1,0 +1,59 @@
+services:
+  be:
+    build:
+      context: ./be
+      dockerfile: Dockerfile
+    container_name: be
+    restart: always
+    ports:
+      - "8080:8080"
+    env_file:
+      - ./be/.env
+    environment:
+      - SPRING_PROFILES_ACTIVE=prod
+      - REDIS_HOST=redis
+    depends_on:
+      - redis
+    networks:
+      - app-network
+
+  fe:
+    build:
+      context: ./fe
+      dockerfile: Dockerfile
+    container_name: fe
+    restart: always
+    ports:
+      - "3000:80"
+    networks:
+      - app-network
+
+  redis:
+    image: redis:alpine
+    container_name: redis
+    restart: always
+    ports:
+      - "6379:6379"
+    networks:
+      - app-network
+
+  nginx:
+    image: nginx:alpine
+    container_name: nginx
+    restart: always
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./docker/nginx/conf.d:/etc/nginx/conf.d
+      - ./docker/nginx/certbot/conf:/etc/letsencrypt
+      - ./docker/nginx/certbot/www:/var/www/certbot
+    depends_on:
+      - be
+      - fe
+    networks:
+      - app-network
+
+networks:
+  app-network:
+    driver: bridge
