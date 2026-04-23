@@ -59,7 +59,6 @@ function petalStyle(petal: PetalParticle): CSSProperties {
 
 function BambooPlatform({
   platform,
-  highlight = false,
   style,
 }: {
   platform: PlatformEntity;
@@ -68,24 +67,15 @@ function BambooPlatform({
 }) {
   return (
     <div
-      className={[
-        "absolute -translate-x-1/2 overflow-hidden rounded-[2px]",
-        highlight
-          ? "shadow-[0_0_12px_rgba(255,231,196,0.14),0_6px_12px_rgba(46,31,20,0.18)]"
-          : "shadow-[0_4px_10px_rgba(46,31,20,0.16)]",
-      ].join(" ")}
+      className="absolute -translate-x-1/2"
       style={{
         ...platformStyle(platform),
+        backgroundImage: `url(${PLUM_BLOSSOM_ASSETS.platform})`,
+        backgroundSize: "100% 100%",
+        backgroundRepeat: "no-repeat",
         ...style,
       }}
-    >
-      <img
-        className="pointer-events-none absolute inset-0 h-full w-full select-none object-fill"
-        src={PLUM_BLOSSOM_ASSETS.platform}
-        alt=""
-        draggable={false}
-      />
-    </div>
+    />
   );
 }
 
@@ -117,10 +107,12 @@ const ImperativeMotionLayer = memo(function ImperativeMotionLayer({
   activeMotionRef,
   discipleMotionRef,
   viewportRef,
+  renderTickRef,
 }: {
   activeMotionRef: MutableRefObject<ActivePlatformMotionState | null>;
   discipleMotionRef: MutableRefObject<DiscipleMotionState>;
   viewportRef: RefObject<HTMLDivElement | null>;
+  renderTickRef: MutableRefObject<(() => void) | null>;
 }) {
   const platformRef = useRef<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -153,7 +145,14 @@ const ImperativeMotionLayer = memo(function ImperativeMotionLayer({
   }, [viewportRef]);
 
   useEffect(() => {
-    let animationFrame = 0;
+    let lastPlatformWidth = -1;
+    let lastPlatformHeight = -1;
+    let lastPlatformOpacity = "";
+    let lastPlatformTransform = "";
+    let lastPlayerWidth = -1;
+    let lastPlayerHeight = -1;
+    let lastDiscipleTransform = "";
+    let lastDiscipleSrc = "";
 
     const update = () => {
       const platformNode = platformRef.current;
@@ -170,7 +169,6 @@ const ImperativeMotionLayer = memo(function ImperativeMotionLayer({
         width <= 0 ||
         height <= 0
       ) {
-        animationFrame = window.requestAnimationFrame(update);
         return;
       }
 
@@ -191,13 +189,27 @@ const ImperativeMotionLayer = memo(function ImperativeMotionLayer({
           platformHeight +
           (activeMotion.state === "spawning" ? 18 : 0);
 
-        platformNode.style.width = `${platformWidth}px`;
-        platformNode.style.height = `${platformHeight}px`;
-        platformNode.style.opacity =
-          activeMotion.state === "spawning" ? "0" : "1";
-        platformNode.style.transform = `translate3d(${x}px, ${y}px, 0)`;
-      } else {
+        if (platformWidth !== lastPlatformWidth) {
+          platformNode.style.width = `${platformWidth}px`;
+          lastPlatformWidth = platformWidth;
+        }
+        if (platformHeight !== lastPlatformHeight) {
+          platformNode.style.height = `${platformHeight}px`;
+          lastPlatformHeight = platformHeight;
+        }
+        const opacity = activeMotion.state === "spawning" ? "0" : "1";
+        if (opacity !== lastPlatformOpacity) {
+          platformNode.style.opacity = opacity;
+          lastPlatformOpacity = opacity;
+        }
+        const transform = `translate3d(${x}px, ${y}px, 0)`;
+        if (transform !== lastPlatformTransform) {
+          platformNode.style.transform = transform;
+          lastPlatformTransform = transform;
+        }
+      } else if (lastPlatformOpacity !== "0") {
         platformNode.style.opacity = "0";
+        lastPlatformOpacity = "0";
       }
 
       const playerWidth =
@@ -212,45 +224,50 @@ const ImperativeMotionLayer = memo(function ImperativeMotionLayer({
         height;
       const discipleY = height - discipleBottom - playerHeight;
 
-      discipleNode.style.width = `${playerWidth}px`;
-      discipleNode.style.height = `${playerHeight}px`;
-      discipleNode.style.transform = `translate3d(${discipleX}px, ${discipleY}px, 0) rotate(${discipleMotion.rotation}deg)`;
-      discipleNode.style.filter =
-        discipleMotion.state === "slash"
-          ? "drop-shadow(0 0 14px rgba(255,255,255,0.26)) drop-shadow(0 0 24px rgba(255,153,206,0.34))"
-          : "drop-shadow(0 12px 18px rgba(13,7,12,0.42))";
-      imageNode.src = resolveDiscipleFrame(discipleMotion, performance.now());
-
-      animationFrame = window.requestAnimationFrame(update);
+      if (playerWidth !== lastPlayerWidth) {
+        discipleNode.style.width = `${playerWidth}px`;
+        lastPlayerWidth = playerWidth;
+      }
+      if (playerHeight !== lastPlayerHeight) {
+        discipleNode.style.height = `${playerHeight}px`;
+        lastPlayerHeight = playerHeight;
+      }
+      const discipleTransform = `translate3d(${discipleX}px, ${discipleY}px, 0) rotate(${discipleMotion.rotation}deg)`;
+      if (discipleTransform !== lastDiscipleTransform) {
+        discipleNode.style.transform = discipleTransform;
+        lastDiscipleTransform = discipleTransform;
+      }
+      const nextSrc = resolveDiscipleFrame(discipleMotion, performance.now());
+      if (nextSrc !== lastDiscipleSrc) {
+        imageNode.src = nextSrc;
+        lastDiscipleSrc = nextSrc;
+      }
     };
 
-    animationFrame = window.requestAnimationFrame(update);
+    renderTickRef.current = update;
     return () => {
-      window.cancelAnimationFrame(animationFrame);
+      if (renderTickRef.current === update) {
+        renderTickRef.current = null;
+      }
     };
-  }, [activeMotionRef, discipleMotionRef]);
+  }, [activeMotionRef, discipleMotionRef, renderTickRef]);
 
   return (
     <>
       <div
         ref={platformRef}
-        className="pointer-events-none absolute left-0 top-0 z-[3] overflow-hidden rounded-[2px] shadow-[0_0_12px_rgba(255,231,196,0.14),0_6px_12px_rgba(46,31,20,0.18)] [will-change:transform]"
+        className="pointer-events-none absolute left-0 top-0 z-[3] [will-change:transform]"
         style={{
           opacity: 0,
           transform: "translate3d(-9999px, -9999px, 0)",
-          transition: "opacity 120ms ease-out",
+          backgroundImage: `url(${PLUM_BLOSSOM_ASSETS.platform})`,
+          backgroundSize: "100% 100%",
+          backgroundRepeat: "no-repeat",
         }}
-      >
-        <img
-          className="pointer-events-none absolute inset-0 h-full w-full select-none object-fill"
-          src={PLUM_BLOSSOM_ASSETS.platform}
-          alt=""
-          draggable={false}
-        />
-      </div>
+      />
       <div
         ref={containerRef}
-        className="pointer-events-none absolute left-0 top-0 z-[5] origin-bottom [will-change:transform]"
+        className="pointer-events-none absolute left-0 top-0 z-[5] origin-bottom"
         style={{
           transform: "translate3d(-9999px, -9999px, 0)",
         }}
@@ -272,6 +289,7 @@ interface PlumBlossomSlashSceneProps {
   onSlash: () => void;
   activePlatformMotionRef: MutableRefObject<ActivePlatformMotionState | null>;
   discipleMotionRef: MutableRefObject<DiscipleMotionState>;
+  renderTickRef: MutableRefObject<(() => void) | null>;
 }
 
 export function PlumBlossomSlashScene({
@@ -279,6 +297,7 @@ export function PlumBlossomSlashScene({
   onSlash,
   activePlatformMotionRef,
   discipleMotionRef,
+  renderTickRef,
 }: PlumBlossomSlashSceneProps) {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const flashClass =
@@ -333,13 +352,13 @@ export function PlumBlossomSlashScene({
               className={[
                 "pointer-events-none absolute z-[6] flex flex-col items-center gap-0.5 text-center [text-shadow:0_4px_10px_rgba(23,10,20,0.45)]",
                 text.accent === "perfect"
-                  ? "text-[#ff4f9f]"
+                  ? "text-[#e88aac]"
                   : text.accent === "great"
-                    ? "text-[#ff7eb8]"
+                    ? "text-[#f0a8c2]"
                     : text.accent === "good"
-                      ? "text-[#ffb8da]"
+                      ? "text-[#f6c4d6]"
                       : text.accent === "normal"
-                        ? "text-[#ffe0ef]"
+                        ? "text-[#fbdfeb]"
                         : text.tone === "score"
                           ? "text-[#fff7d3]"
                           : text.tone === "failure"
@@ -378,6 +397,7 @@ export function PlumBlossomSlashScene({
           activeMotionRef={activePlatformMotionRef}
           discipleMotionRef={discipleMotionRef}
           viewportRef={viewportRef}
+          renderTickRef={renderTickRef}
         />
       </div>
     </button>

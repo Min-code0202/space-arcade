@@ -40,6 +40,8 @@ export interface PlatformEntity {
   textureSpan: number;
   createdAt: number;
   velocityX?: number;
+  boundsMinX?: number;
+  boundsMaxX?: number;
 }
 
 export interface CutPieceEntity extends PlatformEntity {

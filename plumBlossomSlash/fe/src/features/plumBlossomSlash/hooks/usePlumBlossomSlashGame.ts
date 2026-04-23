@@ -1,4 +1,5 @@
 ﻿import { useEffect, useEffectEvent, useRef, useState } from "react";
+import type { RefObject } from "react";
 import {
   GAME_SESSION,
   PLUM_BLOSSOM_WORLD,
@@ -364,7 +365,11 @@ function spawnActivePlatform(runtime: GameRuntime, time: number) {
   const topPlatform = getTopPlatform(runtime);
   const direction = (runtime.spawnDirection * -1) as 1 | -1;
   const width = topPlatform.width;
-  const bounds = getPlatformBounds(width);
+  const bounds = getPlatformBounds(width, topPlatform.centerX);
+  const widthRatio = Math.max(
+    0.5,
+    Math.min(1, width / PLUM_BLOSSOM_WORLD.basePlatformWidth),
+  );
   runtime.spawnDirection = direction;
   runtime.activePlatform = {
     id: nextEntityId("active"),
@@ -377,7 +382,9 @@ function spawnActivePlatform(runtime: GameRuntime, time: number) {
     textureOffset: topPlatform.textureOffset,
     textureSpan: topPlatform.textureSpan,
     createdAt: time,
-    velocityX: getMovementSpeed(runtime.floor) * direction,
+    velocityX: getMovementSpeed(runtime.floor) * direction * widthRatio,
+    boundsMinX: bounds.minX,
+    boundsMaxX: bounds.maxX,
   };
   runtime.nextSpawnAt = null;
 }
@@ -641,20 +648,22 @@ function updateActivePlatform(
     return;
   }
 
-  const bounds = getPlatformBounds(activePlatform.width);
+  const bounds =
+    activePlatform.boundsMinX !== undefined &&
+    activePlatform.boundsMaxX !== undefined
+      ? { minX: activePlatform.boundsMinX, maxX: activePlatform.boundsMaxX }
+      : getPlatformBounds(activePlatform.width);
   const span = bounds.maxX - bounds.minX;
   if (span > 0) {
     let nextCenterX =
       activePlatform.centerX + (activePlatform.velocityX ?? 0) * deltaSeconds;
 
-    while (nextCenterX > bounds.maxX || nextCenterX < bounds.minX) {
-      if (nextCenterX > bounds.maxX) {
-        nextCenterX = bounds.maxX - (nextCenterX - bounds.maxX);
-        activePlatform.velocityX = -Math.abs(activePlatform.velocityX ?? 0);
-      } else if (nextCenterX < bounds.minX) {
-        nextCenterX = bounds.minX + (bounds.minX - nextCenterX);
-        activePlatform.velocityX = Math.abs(activePlatform.velocityX ?? 0);
-      }
+    if (nextCenterX > bounds.maxX) {
+      nextCenterX = bounds.maxX;
+      activePlatform.velocityX = -Math.abs(activePlatform.velocityX ?? 0);
+    } else if (nextCenterX < bounds.minX) {
+      nextCenterX = bounds.minX;
+      activePlatform.velocityX = Math.abs(activePlatform.velocityX ?? 0);
     }
 
     activePlatform.centerX = nextCenterX;
@@ -843,7 +852,10 @@ export function usePlumBlossomSlashGame({
   onFinish,
   playerName = "나",
   rankingSeed,
-}: PlumBlossomSlashModuleProps) {
+  renderTickRef,
+}: PlumBlossomSlashModuleProps & {
+  renderTickRef?: RefObject<(() => void) | null>;
+}) {
   const runtimeRef = useRef<GameRuntime>(
     createInitialRuntime(playerName, rankingSeed, nowMs()),
   );
@@ -888,6 +900,8 @@ export function usePlumBlossomSlashGame({
   useEffect(() => {
     let animationFrame = 0;
     let previousTime = nowMs();
+    let lastSnapshotAt = 0;
+    const SNAPSHOT_INTERVAL = 1000 / 30;
 
     const frame = (time: number) => {
       const runtime = runtimeRef.current;
@@ -896,7 +910,11 @@ export function usePlumBlossomSlashGame({
       stepRuntime(runtime, time, deltaSeconds);
       activePlatformMotionRef.current = getActivePlatformMotionState(runtime);
       discipleMotionRef.current = getDiscipleMotionState(runtime);
-      refreshSnapshot(time);
+      renderTickRef?.current?.();
+      if (time - lastSnapshotAt >= SNAPSHOT_INTERVAL) {
+        refreshSnapshot(time);
+        lastSnapshotAt = time;
+      }
       animationFrame = window.requestAnimationFrame(frame);
     };
 

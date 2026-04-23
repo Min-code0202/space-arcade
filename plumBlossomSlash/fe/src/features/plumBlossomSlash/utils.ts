@@ -155,13 +155,35 @@ export function buildRankingBoard(
     }));
 }
 
-export function getPlatformBounds(width: number) {
-  const halfWidth = width / 2;
-  return {
-    minX: PLUM_BLOSSOM_WORLD.activeSpawnInset + halfWidth,
-    maxX:
-      PLUM_BLOSSOM_WORLD.width -
-      PLUM_BLOSSOM_WORLD.activeSpawnInset -
-      halfWidth,
-  };
+export function getPlatformBounds(
+  width: number,
+  centerX: number = PLUM_BLOSSOM_WORLD.width / 2,
+) {
+  const baseWidth = PLUM_BLOSSOM_WORLD.basePlatformWidth;
+  const baseHalfWidth = baseWidth / 2;
+  const worldMinX = PLUM_BLOSSOM_WORLD.activeSpawnInset + baseHalfWidth;
+  const worldMaxX =
+    PLUM_BLOSSOM_WORLD.width -
+    PLUM_BLOSSOM_WORLD.activeSpawnInset -
+    baseHalfWidth;
+  const fullSpan = worldMaxX - worldMinX;
+
+  const widthRatio = Math.max(0.5, Math.min(1, width / baseWidth));
+  const scaledSpan = fullSpan * widthRatio;
+
+  let minX = centerX - scaledSpan / 2;
+  let maxX = centerX + scaledSpan / 2;
+
+  if (minX < worldMinX) {
+    const shift = worldMinX - minX;
+    minX += shift;
+    maxX += shift;
+  }
+  if (maxX > worldMaxX) {
+    const shift = maxX - worldMaxX;
+    minX -= shift;
+    maxX -= shift;
+  }
+
+  return { minX, maxX };
 }
