@@ -6,19 +6,23 @@ import type { Point } from "../types/game";
 
 const DEFAULT_POSITION: Point = { x: 0, y: 0 };
 const SWING_RESET_MS = 120;
-const SWING_ATTACK_TRANSITION = "transform 58ms cubic-bezier(0.2, 0.9, 0.28, 1), filter 58ms ease-out";
-const SWING_RETURN_TRANSITION = "transform 124ms cubic-bezier(0.16, 0.84, 0.32, 1), filter 124ms ease-out";
+const SWING_ATTACK_TRANSITION =
+  "transform 58ms cubic-bezier(0.2, 0.9, 0.28, 1), filter 58ms ease-out";
+const SWING_RETURN_TRANSITION =
+  "transform 124ms cubic-bezier(0.16, 0.84, 0.32, 1), filter 124ms ease-out";
+const HAMMER_HEAD_ORIGIN = "58% 34%";
+const HAMMER_BASE_TRANSLATE = "translate(-58%, -34%)";
 
 function getSwingTransform(swingVariant: "a" | "b" | null) {
   if (swingVariant === "a") {
-    return "translate(-79%, 2%) rotate(-42deg) scale(0.9)";
+    return `${HAMMER_BASE_TRANSLATE} rotate(-48deg) scale(0.94)`;
   }
 
   if (swingVariant === "b") {
-    return "translate(-81%, 3%) rotate(-38deg) scale(0.89)";
+    return `${HAMMER_BASE_TRANSLATE} rotate(-44deg) scale(0.93)`;
   }
 
-  return "translate(-58%, -34%) rotate(-18deg) scale(1)";
+  return `${HAMMER_BASE_TRANSLATE} rotate(-18deg) scale(1)`;
 }
 
 function getSwingShadow(swingVariant: "a" | "b" | null) {
@@ -192,6 +196,7 @@ export function HammerCursor({
         visibility: "hidden",
         transition: SWING_RETURN_TRANSITION,
         transform: getSwingTransform(null),
+        transformOrigin: HAMMER_HEAD_ORIGIN,
         filter: getSwingShadow(null),
       }}
     >

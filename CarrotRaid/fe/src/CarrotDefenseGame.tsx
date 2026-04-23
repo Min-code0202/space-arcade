@@ -7,11 +7,12 @@ import { Phase2SpawnLayer } from "./components/Phase2SpawnLayer";
 import { PhaseOverlay } from "./components/PhaseOverlay";
 import { RankingBoard } from "./components/RankingBoard";
 import { GAME_ASSETS } from "./config/gameAssets";
-import { GAME_TITLE, SCORE_RULES } from "./config/gameConfig";
+import { GAME_TITLE, PHASE2_CONFIG, SCORE_RULES } from "./config/gameConfig";
 import { useCarrotDefenseGame } from "./hooks/useCarrotDefenseGame";
 import { useMinigameRanking } from "./hooks/useMinigameRanking";
 import { useMinigameSocketBridge } from "./hooks/useMinigameSocketBridge";
 import { resolvePhase1EntitySize } from "./utils/phase1Layout";
+import { resolvePhase2GridEntitySize } from "./utils/phase2Layout";
 import type {
   CarrotDefenseGameProps,
   CharacterType,
@@ -153,6 +154,11 @@ export function CarrotDefenseGame({
     height: playfieldSize.height,
   };
   const phase1EntitySize = resolvePhase1EntitySize(playfieldSize);
+  const phase2EntitySize = resolvePhase2GridEntitySize(
+    phase2SpawnAreaSize,
+    PHASE2_CONFIG.rows,
+    PHASE2_CONFIG.columns,
+  );
   const transport = useMinigameSocketBridge({
     socket: socket ?? null,
   });
@@ -289,8 +295,9 @@ export function CarrotDefenseGame({
     phase1HitHandlerRef.current = (entityId, point, type) => {
       const hitResult = game.hitPhase1Entity(entityId);
       if (hitResult) {
-        const displayScore =
-          type === "rabbit"
+        const displayScore = hitResult.isGolden
+          ? SCORE_RULES.goldenRabbitBase
+          : type === "rabbit"
             ? SCORE_RULES.phase1.rabbitBase
             : SCORE_RULES.phase1.foxPenalty;
 
@@ -303,8 +310,9 @@ export function CarrotDefenseGame({
     phase2HitHandlerRef.current = (entityId, point, type) => {
       const hitResult = game.hitPhase2Entity(entityId);
       if (hitResult) {
-        const displayScore =
-          type === "rabbit"
+        const displayScore = hitResult.isGolden
+          ? SCORE_RULES.goldenRabbitBase
+          : type === "rabbit"
             ? SCORE_RULES.phase2.rabbitBase
             : SCORE_RULES.phase2.foxPenalty;
 
@@ -491,6 +499,7 @@ export function CarrotDefenseGame({
                       <Phase2SpawnLayer
                         entities={game.phase2Entities}
                         onEntityHit={handlePhase2Hit}
+                        entitySize={phase2EntitySize}
                       />
                     ) : null}
                   </div>

@@ -14,35 +14,40 @@ export const READY_CONFIG = {
 
 export const PHASE1_CONFIG: Phase1Config = {
   durationMs: 25_000,
-  spawnIntervalMs: { min: 300, max: 480 },
-  visibleDurationMs: 1_650,
+  spawnIntervalMs: { min: 340, max: 520 },
+  visibleDurationMs: [
+    { untilMs: 10_000, durationMs: 1_400 },
+    { untilMs: 20_000, durationMs: 850 },
+    { untilMs: Number.POSITIVE_INFINITY, durationMs: 700 },
+  ],
   rabbitProbability: 0.8,
   rows: 3,
   columns: 4,
+  spawnBurstCount: { min: 1, max: 1 },
+  maxActiveEntities: 3,
 };
 
 export const PHASE2_CONFIG: Phase2Config = {
   durationMs: 25_000,
   spawnIntervalMs: { min: 340, max: 560 },
-  visibleDurationMs: { min: 820, max: 3_600 },
+  visibleDurationMs: [
+    { untilMs: 10_000, durationMs: 1_700 },
+    { untilMs: 20_000, durationMs: 1_100 },
+    { untilMs: Number.POSITIVE_INFINITY, durationMs: 700 },
+  ],
   rabbitProbability: 0.65,
-  minDistance: 88,
-  maxSpawnAttempts: 52,
-  entitySize: 132,
-  spawnBurstCount: { min: 4, max: 7 },
+  rows: 3,
+  columns: 6,
+  spawnBurstCount: { min: 5, max: 8 },
   spawnBurstStaggerMs: { min: 35, max: 95 },
-  safePadding: {
-    top: 18,
-    right: 16,
-    bottom: 10,
-    left: 16,
-  },
+  maxActiveRabbits: 3,
+  maxActiveFoxes: 5,
 };
 
 export const TRANSITION_CONFIG: TransitionConfig = {
   durationMs: 6_000,
   title: "2라운드!",
-  message: "땅굴이 이동하고 토끼가 더 빨라집니다!",
+  message: "땅굴이 더 많아집니다!",
 };
 
 export const ENTITY_ANIMATION_MS = {
@@ -59,6 +64,15 @@ export const HOLE_SLOTS: HoleSlot[] = Array.from(
     index,
     row: Math.floor(index / PHASE1_CONFIG.columns),
     column: index % PHASE1_CONFIG.columns,
+  }),
+);
+
+export const PHASE2_HOLE_SLOTS: HoleSlot[] = Array.from(
+  { length: PHASE2_CONFIG.rows * PHASE2_CONFIG.columns },
+  (_, index) => ({
+    index,
+    row: Math.floor(index / PHASE2_CONFIG.columns),
+    column: index % PHASE2_CONFIG.columns,
   }),
 );
 
@@ -79,4 +93,14 @@ export const SCORE_RULES = {
     rabbitBase: 15,
     foxPenalty: -20,
   },
+  goldenRabbitBase: 100,
+} as const;
+
+export const GOLDEN_RABBIT_CONFIG = {
+  perRoundMin: 3,
+  perRoundMax: 4,
+  earliestOffsetMs: 1_500,
+  latestOffsetBeforeEndMs: 2_000,
+  phase1VisibleFactor: 0.8,
+  phase2VisibleDurationMs: 500,
 } as const;

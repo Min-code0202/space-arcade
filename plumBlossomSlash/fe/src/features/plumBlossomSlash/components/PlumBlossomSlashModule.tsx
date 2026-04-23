@@ -16,8 +16,8 @@ export function PlumBlossomSlashModule(props: PlumBlossomSlashModuleProps) {
     usePlumBlossomSlashGame({ ...props, renderTickRef });
 
   return (
-    <section className="mx-auto w-full max-w-[1600px]">
-      <div className="relative aspect-video w-full overflow-hidden rounded-[24px] border border-white/15 bg-[linear-gradient(180deg,rgba(255,252,255,0.12),rgba(255,255,255,0.02)),rgba(23,14,23,0.72)] shadow-[0_28px_90px_rgba(8,6,12,0.42)] backdrop-blur-[18px] sm:rounded-[30px] lg:rounded-[36px]">
+    <section className="mx-auto w-full max-w-[1280px]">
+      <div className="relative mx-auto aspect-video w-full max-h-[calc(100vh-80px)] overflow-hidden rounded-[24px] border border-white/15 bg-[linear-gradient(180deg,rgba(255,252,255,0.12),rgba(255,255,255,0.02)),rgba(23,14,23,0.72)] shadow-[0_28px_90px_rgba(8,6,12,0.42)] backdrop-blur-[18px] sm:rounded-[30px] lg:rounded-[36px]">
         <PlumBlossomSlashScene
           snapshot={snapshot}
           onSlash={handleSlash}
