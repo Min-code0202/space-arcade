@@ -496,7 +496,7 @@ export function CarrotDefenseGame({
                               황금 토끼
                             </strong>
                             <span className="mt-1 block text-[0.76rem] text-[#f8e5ba]">
-                              찰나에 등장!
+                              찰나에 등장! 역전을 노리세요!
                             </span>
                           </div>
                           <strong className="text-[1.1rem] tracking-[-0.01em] text-[#ffe066]">
@@ -623,16 +623,11 @@ export function CarrotDefenseGame({
                             : "translate-x-8 -translate-y-7 scale-[1.04] opacity-0";
 
                       const burstSize = item.isGolden ? 80 : 60;
-                      const haloGradient = item.isGolden
-                        ? "radial-gradient(circle, rgba(255,240,150,0.55) 0%, rgba(255,200,60,0.32) 38%, rgba(255,180,40,0.08) 68%, rgba(255,180,40,0) 100%)"
+                      const shockwaveGradient = item.isGolden
+                        ? "radial-gradient(circle, transparent 0 38%, rgba(255,225,120,0.9) 41% 50%, transparent 53% 100%)"
                         : item.tone === "good"
-                          ? "radial-gradient(circle, rgba(255,225,170,0.5) 0%, rgba(255,180,90,0.28) 38%, rgba(255,150,40,0.06) 68%, rgba(255,150,40,0) 100%)"
-                          : "radial-gradient(circle, rgba(255,190,180,0.5) 0%, rgba(255,90,80,0.28) 38%, rgba(220,40,40,0.06) 68%, rgba(220,40,40,0) 100%)";
-                      const burstGradient = item.isGolden
-                        ? "radial-gradient(circle, rgba(255,250,200,0.9) 0%, rgba(255,220,90,0.5) 34%, rgba(255,190,40,0.14) 66%, rgba(255,190,40,0) 100%)"
-                        : item.tone === "good"
-                          ? "radial-gradient(circle, rgba(255,245,210,0.85) 0%, rgba(255,190,100,0.42) 34%, rgba(255,150,40,0.1) 66%, rgba(255,150,40,0) 100%)"
-                          : "radial-gradient(circle, rgba(255,225,220,0.85) 0%, rgba(255,110,100,0.42) 34%, rgba(200,40,40,0.1) 66%, rgba(200,40,40,0) 100%)";
+                          ? "radial-gradient(circle, transparent 0 38%, rgba(200,160,100,0.85) 41% 50%, transparent 53% 100%)"
+                          : "radial-gradient(circle, transparent 0 38%, rgba(190,80,70,0.85) 41% 50%, transparent 53% 100%)";
                       const sparkleRadius = item.isGolden ? 44 : 32;
                       const sparkleDotSize = item.isGolden ? 7 : 5;
                       const sparkleColor = item.isGolden
@@ -665,30 +660,13 @@ export function CarrotDefenseGame({
                             style={{
                               left: item.x,
                               top: item.y,
-                              width: burstSize * 1.4,
-                              height: burstSize * 1.4,
+                              width: burstSize * 1.2,
+                              height: burstSize * 1.2,
                               borderRadius: "9999px",
-                              background: haloGradient,
-                              mixBlendMode: "screen",
+                              background: shockwaveGradient,
                               animation: item.isGolden
-                                ? "hammerImpactHalo 640ms cubic-bezier(0.16, 0.78, 0.32, 1) 1 forwards"
-                                : "hammerImpactHalo 500ms cubic-bezier(0.16, 0.78, 0.32, 1) 1 forwards",
-                            }}
-                          />
-                          <div
-                            aria-hidden="true"
-                            className="pointer-events-none absolute"
-                            style={{
-                              left: item.x,
-                              top: item.y,
-                              width: burstSize,
-                              height: burstSize,
-                              borderRadius: "9999px",
-                              background: burstGradient,
-                              mixBlendMode: "screen",
-                              animation: item.isGolden
-                                ? "hammerImpactBurst 500ms cubic-bezier(0.22, 0.85, 0.35, 1) 1 forwards"
-                                : "hammerImpactBurst 380ms cubic-bezier(0.22, 0.85, 0.35, 1) 1 forwards",
+                                ? "hammerImpactShockwave 360ms cubic-bezier(0.12, 0.9, 0.3, 1) 1 forwards"
+                                : "hammerImpactShockwave 300ms cubic-bezier(0.12, 0.9, 0.3, 1) 1 forwards",
                             }}
                           />
                           <div

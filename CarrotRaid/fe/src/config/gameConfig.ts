@@ -102,5 +102,5 @@ export const GOLDEN_RABBIT_CONFIG = {
   earliestOffsetMs: 1_500,
   latestOffsetBeforeEndMs: 2_000,
   phase1VisibleFactor: 0.8,
-  phase2VisibleDurationMs: 500,
+  phase2VisibleDurationMs: 620,
 } as const;

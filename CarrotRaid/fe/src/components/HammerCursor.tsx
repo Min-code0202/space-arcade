@@ -8,9 +8,7 @@ const DEFAULT_POSITION: Point = { x: 0, y: 0 };
 const HAMMER_HEAD_ORIGIN = "58% 34%";
 const HAMMER_BASE_TRANSFORM = "translate(-58%, -34%) rotate(-18deg) scale(1)";
 const BASE_SHADOW = "drop-shadow(0 7px 10px rgba(0, 0, 0, 0.18))";
-const MISS_ANIMATION = "hammerMissSwing 340ms cubic-bezier(0.22, 0.85, 0.3, 1) 1";
-const HIT_ANIMATION = "hammerHitImpact 540ms cubic-bezier(0.16, 1, 0.28, 1) 1";
-const PING_ANIMATION = "hammerHitFlash 340ms ease-out 1 forwards";
+const SWING_ANIMATION = "hammerMissSwing 340ms cubic-bezier(0.22, 0.85, 0.3, 1) 1";
 const MISS_DELAY_MS = 60;
 
 export const HAMMER_HIT_EVENT = "hammer:hit";
@@ -27,7 +25,6 @@ export function HammerCursor({
   containerRef: RefObject<HTMLElement | null>;
 }) {
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const pingRef = useRef<HTMLSpanElement | null>(null);
   const frameRef = useRef<number | null>(null);
   const latestPositionRef = useRef<Point>(DEFAULT_POSITION);
   const isInsideRef = useRef(false);
@@ -95,17 +92,6 @@ export function HammerCursor({
       currentRoot.style.animation = animation;
     }
 
-    function restartPing() {
-      const ping = pingRef.current;
-      if (!ping) {
-        return;
-      }
-
-      ping.style.animation = "none";
-      void ping.offsetWidth;
-      ping.style.animation = PING_ANIMATION;
-    }
-
     function handleMouseMove(event: MouseEvent) {
       latestPositionRef.current = {
         x: event.clientX,
@@ -134,10 +120,11 @@ export function HammerCursor({
       isInsideRef.current = true;
       scheduleApply();
 
+      playSwing(SWING_ANIMATION);
+
       cancelPendingMiss();
       missTimerRef.current = window.setTimeout(() => {
         missTimerRef.current = null;
-        playSwing(MISS_ANIMATION);
         window.dispatchEvent(
           new CustomEvent<HammerMissEventDetail>(HAMMER_MISS_EVENT, {
             detail: { x: clickX, y: clickY },
@@ -148,8 +135,6 @@ export function HammerCursor({
 
     function handleHammerHit() {
       cancelPendingMiss();
-      playSwing(HIT_ANIMATION);
-      restartPing();
     }
 
     function handleBlur() {
@@ -210,15 +195,6 @@ export function HammerCursor({
         alt=""
         className="block w-full select-none"
         draggable={false}
-      />
-      <span
-        ref={pingRef}
-        className="pointer-events-none absolute left-[56px] top-[30px] block h-[54px] w-[54px] rounded-full"
-        style={{
-          opacity: 0,
-          background:
-            "radial-gradient(circle, rgba(255,252,231,0.96) 0 18%, rgba(255,195,90,0.82) 19% 38%, rgba(255,167,54,0.24) 39% 66%, rgba(255,167,54,0) 67% 100%)",
-        }}
       />
     </div>
   );
