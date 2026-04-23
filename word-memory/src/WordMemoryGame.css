@@ -1,0 +1,336 @@
+/* =====================================================================
+   단어 외우기 게임 스타일
+   - 배경: 업로드된 고대 유적 이미지
+   - 비석: 돌 질감 + 새겨진 글씨
+   - 양피지: 따뜻한 베이지 톤
+   ===================================================================== */
+
+.wm-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 600px;
+  overflow: hidden;
+  font-family: 'Noto Serif KR', 'Cinzel', serif;
+  color: #f5e6c8;
+}
+
+/* ---------- 배경 ---------- */
+.wm-background {
+  position: absolute;
+  inset: 0;
+  /* background-image는 TS에서 import한 해시 경로로 주입됨 */
+  background-size: cover;
+  background-position: center;
+  image-rendering: pixelated; /* 픽셀 아트 느낌 보존 */
+  z-index: 0;
+}
+.wm-background::after {
+  /* 가독성용 어두운 오버레이 */
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+/* ---------- HUD ---------- */
+.wm-hud {
+  position: absolute;
+  top: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  display: flex;
+  gap: 20px;
+  align-items: center;
+  padding: 10px 24px;
+  background: rgba(20, 15, 10, 0.75);
+  border: 2px solid #c9a55c;
+  border-radius: 4px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.5);
+  font-size: 18px;
+  letter-spacing: 2px;
+}
+.wm-hud__phase {
+  color: #e8c674;
+  font-weight: bold;
+}
+.wm-hud__timer {
+  font-size: 28px;
+  color: #f5e6c8;
+  font-variant-numeric: tabular-nums; /* 숫자 폭 고정 → 시간 표시 흔들림 없음 */
+}
+.wm-hud--urgent {
+  border-color: #e04a3c;
+  animation: wm-pulse 0.6s ease-in-out infinite;
+}
+.wm-hud--urgent .wm-hud__timer {
+  color: #ff6b5b;
+}
+@keyframes wm-pulse {
+  0%, 100% { transform: translateX(-50%) scale(1); }
+  50% { transform: translateX(-50%) scale(1.05); }
+}
+
+/* ---------- 콘텐츠 영역 ---------- */
+.wm-content {
+  position: absolute;
+  inset: 80px 40px 40px 40px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ---------- 암기 단계: 비석 격자 ---------- */
+.wm-stele-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  grid-template-rows: repeat(6, 1fr);
+  gap: 8px;
+  width: 100%;
+  max-width: 900px;
+  padding: 24px;
+  background: linear-gradient(180deg, #8a7a5a 0%, #6b5b3d 100%);
+  border: 3px solid #2a1f10;
+  border-radius: 4px;
+  box-shadow:
+    inset 0 0 40px rgba(0, 0, 0, 0.4),
+    0 8px 24px rgba(0, 0, 0, 0.6);
+  /* 입력 차단 */
+  user-select: none;
+  pointer-events: none;
+}
+.wm-stele-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 56px;
+  padding: 8px;
+  background: rgba(60, 45, 25, 0.6);
+  border: 1px solid rgba(30, 20, 10, 0.8);
+  border-radius: 2px;
+  /* 돌 질감 */
+  box-shadow:
+    inset 0 1px 0 rgba(255, 220, 150, 0.15),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.3);
+}
+.wm-stele-text {
+  color: #2a1f10;
+  font-weight: bold;
+  font-size: 18px;
+  letter-spacing: 1px;
+  /* 새겨진 글씨 효과 */
+  text-shadow:
+    1px 1px 0 rgba(255, 220, 150, 0.3),
+    -1px -1px 0 rgba(0, 0, 0, 0.5);
+}
+
+/* ---------- 입력 단계: 양피지 ---------- */
+.wm-input-stage {
+  width: 100%;
+  max-width: 700px;
+  animation: wm-fade-in 0.4s ease-out;
+}
+@keyframes wm-fade-in {
+  from { opacity: 0; transform: translateY(20px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.wm-parchment {
+  padding: 32px;
+  background: linear-gradient(135deg, #f4e4bc 0%, #e8d19a 100%);
+  border: 2px solid #8b6f3a;
+  border-radius: 4px;
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.6),
+    inset 0 0 60px rgba(139, 111, 58, 0.15);
+  /* 양피지 질감 */
+  background-image:
+    linear-gradient(135deg, #f4e4bc 0%, #e8d19a 100%),
+    repeating-linear-gradient(
+      45deg,
+      transparent 0,
+      transparent 2px,
+      rgba(139, 111, 58, 0.03) 2px,
+      rgba(139, 111, 58, 0.03) 4px
+    );
+  color: #3d2a14;
+}
+
+.wm-input-row {
+  position: relative;
+  margin-bottom: 20px;
+}
+.wm-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 16px 20px;
+  background: rgba(255, 255, 255, 0.4);
+  border: 2px solid #8b6f3a;
+  border-radius: 2px;
+  font-family: inherit;
+  font-size: 22px;
+  color: #2a1f10;
+  outline: none;
+  transition: border-color 0.15s;
+}
+.wm-input:focus {
+  border-color: #4a3218;
+  background: rgba(255, 255, 255, 0.6);
+}
+
+.wm-feedback {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 6px 14px;
+  border-radius: 2px;
+  font-size: 14px;
+  font-weight: bold;
+  animation: wm-feedback-pop 0.15s ease-out;
+}
+@keyframes wm-feedback-pop {
+  from { opacity: 0; transform: translateY(-50%) scale(0.8); }
+  to { opacity: 1; transform: translateY(-50%) scale(1); }
+}
+.wm-feedback--correct {
+  background: #3d7a3d;
+  color: #f0f8e0;
+}
+.wm-feedback--wrong {
+  background: #a83838;
+  color: #fff;
+}
+.wm-feedback--duplicate {
+  background: #7a6530;
+  color: #fff;
+}
+
+/* ---------- 맞힌 단어 목록 ---------- */
+.wm-correct-list__header {
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px dashed #8b6f3a;
+  font-size: 14px;
+  color: #5a3f20;
+}
+.wm-correct-list__header strong {
+  font-size: 18px;
+  color: #2a1f10;
+}
+.wm-correct-list__items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-height: 200px;
+  overflow-y: auto;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.wm-correct-item {
+  padding: 4px 12px;
+  background: rgba(61, 122, 61, 0.15);
+  border: 1px solid #3d7a3d;
+  border-radius: 12px;
+  font-size: 14px;
+  color: #2a4a2a;
+  animation: wm-word-drop 0.25s ease-out;
+}
+@keyframes wm-word-drop {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ---------- 결과 화면 ---------- */
+.wm-result {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 48px 64px;
+  background: linear-gradient(135deg, #f4e4bc 0%, #e8d19a 100%);
+  border: 2px solid #8b6f3a;
+  border-radius: 4px;
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.6),
+    inset 0 0 60px rgba(139, 111, 58, 0.15);
+  color: #3d2a14;
+  text-align: center;
+  animation: wm-fade-in 0.5s ease-out;
+}
+.wm-result__label {
+  font-size: 16px;
+  letter-spacing: 4px;
+  color: #7a5a2a;
+  text-transform: uppercase;
+}
+.wm-result__score {
+  line-height: 1;
+}
+.wm-result__count {
+  font-size: 80px;
+  font-weight: bold;
+  color: #2a1f10;
+}
+.wm-result__total {
+  font-size: 32px;
+  color: #7a5a2a;
+}
+.wm-result__sub {
+  font-size: 18px;
+  color: #5a3f20;
+  letter-spacing: 1px;
+}
+
+/* ---------- 비석 붕괴 연출 ---------- */
+.wm-collapse-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  /* 핵심: 입력창 조작 방해 금지 */
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.wm-stone-chunk {
+  position: absolute;
+  top: 30%;
+  width: 40px;
+  height: 40px;
+  background: linear-gradient(135deg, #8a7a5a 0%, #5a4a2d 100%);
+  border: 1px solid #2a1f10;
+  box-shadow: inset 0 1px 0 rgba(255, 220, 150, 0.2);
+  animation: wm-stone-fall 1.5s ease-in forwards;
+}
+@keyframes wm-stone-fall {
+  0% {
+    transform: translateY(0) rotate(0deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(120vh) rotate(720deg);
+    opacity: 0;
+  }
+}
+
+.wm-dust-cloud {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 30%;
+  height: 40%;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(180, 160, 120, 0.6) 0%,
+    rgba(180, 160, 120, 0) 70%
+  );
+  animation: wm-dust 1.5s ease-out forwards;
+}
+@keyframes wm-dust {
+  0% { opacity: 0; transform: scale(0.5); }
+  30% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.5); }
+}
