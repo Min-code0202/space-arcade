@@ -1,7 +1,12 @@
 ﻿import { useCallback, useEffect, useRef, useState } from "react";
 
 import { GameHUD } from "./components/GameHUD";
-import { HammerCursor } from "./components/HammerCursor";
+import {
+  HAMMER_HIT_EVENT,
+  HAMMER_MISS_EVENT,
+  HammerCursor,
+  type HammerMissEventDetail,
+} from "./components/HammerCursor";
 import { Phase1HoleGrid } from "./components/Phase1HoleGrid";
 import { Phase2SpawnLayer } from "./components/Phase2SpawnLayer";
 import { PhaseOverlay } from "./components/PhaseOverlay";
@@ -60,7 +65,16 @@ type FloatingScore = {
   y: number;
   tone: FloatingScoreTone;
   stage: "enter" | "active" | "exit";
+  isGolden: boolean;
 };
+
+type MissPuff = {
+  id: number;
+  x: number;
+  y: number;
+};
+
+const MISS_PUFF_REMOVE_MS = 620;
 
 const COMBO_TONES: ComboTone[] = ["yellow", "orange", "pink", "mint"];
 const FLOATING_SCORE_EXIT_DELAY_MS = 620;
@@ -128,9 +142,12 @@ export function CarrotDefenseGame({
   const [playAreaSize, setPlayAreaSize] = useState<Size>(DEFAULT_SIZE);
   const [playAreaCenterX, setPlayAreaCenterX] = useState<number | null>(null);
   const [floatingScores, setFloatingScores] = useState<FloatingScore[]>([]);
+  const [missPuffs, setMissPuffs] = useState<MissPuff[]>([]);
   const floatingScoreIdRef = useRef(0);
   const floatingScoreTimersRef = useRef<number[]>([]);
   const floatingScoreFramesRef = useRef<number[]>([]);
+  const missPuffIdRef = useRef(0);
+  const missPuffTimersRef = useRef<number[]>([]);
   const phase1HitHandlerRef = useRef<
     (entityId: string, point: Point, type: CharacterType) => void
   >(() => {});
@@ -167,16 +184,14 @@ export function CarrotDefenseGame({
     onFinish: handleGameFinish,
     seed,
   });
-  const {
-    ranking,
-    handleSocketMessage,
-    flushScoreUpdate,
-  } = useMinigameRanking({
-    currentScore: game.score,
-    combo: game.combo,
-    nickname,
-    transport,
-  });
+  const { ranking, handleSocketMessage, flushScoreUpdate } = useMinigameRanking(
+    {
+      currentScore: game.score,
+      combo: game.combo,
+      nickname,
+      transport,
+    },
+  );
   const showInfoHint = true;
   const animateInfoHint = game.phase === "ready";
 
@@ -234,6 +249,38 @@ export function CarrotDefenseGame({
       floatingScoreFramesRef.current.forEach((frameId) => {
         window.cancelAnimationFrame(frameId);
       });
+      missPuffTimersRef.current.forEach((timerId) => {
+        window.clearTimeout(timerId);
+      });
+    };
+  }, []);
+
+  useEffect(() => {
+    function handleMiss(event: Event) {
+      const customEvent = event as CustomEvent<HammerMissEventDetail>;
+      if (!customEvent.detail) {
+        return;
+      }
+
+      const id = missPuffIdRef.current++;
+      setMissPuffs((current) => [
+        ...current,
+        {
+          id,
+          x: customEvent.detail.x,
+          y: customEvent.detail.y,
+        },
+      ]);
+
+      const removeTimer = window.setTimeout(() => {
+        setMissPuffs((current) => current.filter((puff) => puff.id !== id));
+      }, MISS_PUFF_REMOVE_MS);
+      missPuffTimersRef.current.push(removeTimer);
+    }
+
+    window.addEventListener(HAMMER_MISS_EVENT, handleMiss);
+    return () => {
+      window.removeEventListener(HAMMER_MISS_EVENT, handleMiss);
     };
   }, []);
 
@@ -242,6 +289,7 @@ export function CarrotDefenseGame({
     point: Point,
     combo: number,
     scoreDelta: number,
+    isGolden: boolean,
   ) {
     const playArea = playAreaRef.current;
     if (!playArea) {
@@ -253,6 +301,7 @@ export function CarrotDefenseGame({
     const tone: FloatingScoreTone = type === "rabbit" ? "good" : "bad";
     const comboTone = pickRandomComboTone();
 
+    void rect;
     setFloatingScores((current) => [
       ...current,
       {
@@ -260,10 +309,11 @@ export function CarrotDefenseGame({
         value: scoreDelta,
         combo,
         comboTone,
-        x: point.x - rect.left,
-        y: point.y - rect.top,
+        x: point.x,
+        y: point.y,
         tone,
         stage: "enter",
+        isGolden,
       },
     ]);
 
@@ -301,7 +351,14 @@ export function CarrotDefenseGame({
             ? SCORE_RULES.phase1.rabbitBase
             : SCORE_RULES.phase1.foxPenalty;
 
-        showFloatingScore(type, point, hitResult.nextCombo, displayScore);
+        showFloatingScore(
+          type,
+          point,
+          hitResult.nextCombo,
+          displayScore,
+          hitResult.isGolden,
+        );
+        window.dispatchEvent(new Event(HAMMER_HIT_EVENT));
       }
     };
   }, [game.hitPhase1Entity]);
@@ -316,7 +373,14 @@ export function CarrotDefenseGame({
             ? SCORE_RULES.phase2.rabbitBase
             : SCORE_RULES.phase2.foxPenalty;
 
-        showFloatingScore(type, point, hitResult.nextCombo, displayScore);
+        showFloatingScore(
+          type,
+          point,
+          hitResult.nextCombo,
+          displayScore,
+          hitResult.isGolden,
+        );
+        window.dispatchEvent(new Event(HAMMER_HIT_EVENT));
       }
     };
   }, [game.hitPhase2Entity]);
@@ -342,14 +406,9 @@ export function CarrotDefenseGame({
         .join(" ")}
     >
       <section className="mx-auto grid w-full max-w-330 gap-4">
-        <div
-          className="relative flex aspect-video flex-col gap-4 overflow-hidden rounded-4xl border border-white/25 p-4 shadow-[0_20px_46px_rgba(56,28,8,0.14)] md:p-5 max-[860px]:min-h-screen max-[860px]:aspect-auto"
-        >
+        <div className="relative flex aspect-video flex-col gap-4 overflow-hidden rounded-4xl border border-white/25 p-4 shadow-[0_20px_46px_rgba(56,28,8,0.14)] md:p-5 max-[860px]:min-h-screen max-[860px]:aspect-auto">
           <picture className="pointer-events-none absolute inset-0 z-0">
-            <source
-              srcSet={GAME_ASSETS.backgroundWebp}
-              type="image/webp"
-            />
+            <source srcSet={GAME_ASSETS.backgroundWebp} type="image/webp" />
             <img
               src={GAME_ASSETS.background}
               alt=""
@@ -419,6 +478,30 @@ export function CarrotDefenseGame({
                               </div>
                             </div>
                           ))}
+                        </div>
+
+                        <div className="mt-2 flex items-center gap-3 rounded-[15px] border border-[#ffd86a]/50 bg-[linear-gradient(90deg,rgba(255,210,80,0.18),rgba(255,170,40,0.12))] px-3 py-2">
+                          <img
+                            src={GAME_ASSETS.characters.rabbit.score}
+                            alt="golden rabbit"
+                            className="h-14 w-14 object-contain"
+                            style={{
+                              filter:
+                                "sepia(1) saturate(8) hue-rotate(8deg) brightness(1.32) drop-shadow(0 0 12px rgba(255, 232, 72, 0.9))",
+                            }}
+                            draggable={false}
+                          />
+                          <div className="flex-1 leading-tight">
+                            <strong className="block text-[0.92rem] text-[#fff2a0]">
+                              황금 토끼
+                            </strong>
+                            <span className="mt-1 block text-[0.76rem] text-[#f8e5ba]">
+                              찰나에 등장!
+                            </span>
+                          </div>
+                          <strong className="text-[1.1rem] tracking-[-0.01em] text-[#ffe066]">
+                            {formatPointLabel(SCORE_RULES.goldenRabbitBase)}
+                          </strong>
                         </div>
 
                         <p className="mt-2.5 rounded-[14px] border border-[#ffe6bc]/20 bg-black/10 px-3.5 py-2.5 text-[0.77rem] leading-[1.4] text-[#f8e5ba]">
@@ -504,7 +587,25 @@ export function CarrotDefenseGame({
                     ) : null}
                   </div>
 
-                  <div className="pointer-events-none absolute inset-0 z-6">
+                  <div className="pointer-events-none fixed inset-0 z-[998]">
+                    {missPuffs.map((puff) => (
+                      <div
+                        key={puff.id}
+                        aria-hidden="true"
+                        className="pointer-events-none absolute"
+                        style={{
+                          left: puff.x,
+                          top: puff.y,
+                          width: 58,
+                          height: 58,
+                          borderRadius: "9999px",
+                          border: "3px dashed rgba(210, 180, 130, 0.85)",
+                          boxShadow: "0 0 0 1px rgba(120, 90, 50, 0.18)",
+                          animation:
+                            "hammerMissBonk 440ms cubic-bezier(0.2, 0.85, 0.3, 1) 1 forwards",
+                        }}
+                      />
+                    ))}
                     {floatingScores.map((item) => {
                       const comboToneStyle = COMBO_TONE_STYLES[item.comboTone];
                       const scoreStageClass =
@@ -521,8 +622,91 @@ export function CarrotDefenseGame({
                             ? "translate-x-4 -translate-y-2 scale-100 opacity-100"
                             : "translate-x-8 -translate-y-7 scale-[1.04] opacity-0";
 
+                      const burstSize = item.isGolden ? 80 : 60;
+                      const haloGradient = item.isGolden
+                        ? "radial-gradient(circle, rgba(255,240,150,0.55) 0%, rgba(255,200,60,0.32) 38%, rgba(255,180,40,0.08) 68%, rgba(255,180,40,0) 100%)"
+                        : item.tone === "good"
+                          ? "radial-gradient(circle, rgba(255,225,170,0.5) 0%, rgba(255,180,90,0.28) 38%, rgba(255,150,40,0.06) 68%, rgba(255,150,40,0) 100%)"
+                          : "radial-gradient(circle, rgba(255,190,180,0.5) 0%, rgba(255,90,80,0.28) 38%, rgba(220,40,40,0.06) 68%, rgba(220,40,40,0) 100%)";
+                      const burstGradient = item.isGolden
+                        ? "radial-gradient(circle, rgba(255,250,200,0.9) 0%, rgba(255,220,90,0.5) 34%, rgba(255,190,40,0.14) 66%, rgba(255,190,40,0) 100%)"
+                        : item.tone === "good"
+                          ? "radial-gradient(circle, rgba(255,245,210,0.85) 0%, rgba(255,190,100,0.42) 34%, rgba(255,150,40,0.1) 66%, rgba(255,150,40,0) 100%)"
+                          : "radial-gradient(circle, rgba(255,225,220,0.85) 0%, rgba(255,110,100,0.42) 34%, rgba(200,40,40,0.1) 66%, rgba(200,40,40,0) 100%)";
+                      const sparkleRadius = item.isGolden ? 44 : 32;
+                      const sparkleDotSize = item.isGolden ? 7 : 5;
+                      const sparkleColor = item.isGolden
+                        ? "rgba(255, 240, 120, 0.98)"
+                        : item.tone === "good"
+                          ? "rgba(255, 220, 150, 0.95)"
+                          : "rgba(255, 150, 130, 0.95)";
+                      const sparkleFaintColor = item.isGolden
+                        ? "rgba(255, 230, 110, 0.82)"
+                        : item.tone === "good"
+                          ? "rgba(255, 200, 130, 0.78)"
+                          : "rgba(255, 130, 110, 0.78)";
+                      const sparkleFarRadius = Math.round(sparkleRadius * 1.35);
+                      const sparkleBoxShadow = [
+                        `${sparkleRadius}px 0 0 ${sparkleColor}`,
+                        `-${sparkleRadius}px 0 0 ${sparkleColor}`,
+                        `0 ${sparkleRadius}px 0 ${sparkleColor}`,
+                        `0 -${sparkleRadius}px 0 ${sparkleColor}`,
+                        `${sparkleFarRadius}px ${sparkleFarRadius}px 0 -1px ${sparkleFaintColor}`,
+                        `-${sparkleFarRadius}px ${sparkleFarRadius}px 0 -1px ${sparkleFaintColor}`,
+                        `${sparkleFarRadius}px -${sparkleFarRadius}px 0 -1px ${sparkleFaintColor}`,
+                        `-${sparkleFarRadius}px -${sparkleFarRadius}px 0 -1px ${sparkleFaintColor}`,
+                      ].join(", ");
+
                       return (
                         <div key={item.id} className="absolute left-0 top-0">
+                          <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute"
+                            style={{
+                              left: item.x,
+                              top: item.y,
+                              width: burstSize * 1.4,
+                              height: burstSize * 1.4,
+                              borderRadius: "9999px",
+                              background: haloGradient,
+                              mixBlendMode: "screen",
+                              animation: item.isGolden
+                                ? "hammerImpactHalo 640ms cubic-bezier(0.16, 0.78, 0.32, 1) 1 forwards"
+                                : "hammerImpactHalo 500ms cubic-bezier(0.16, 0.78, 0.32, 1) 1 forwards",
+                            }}
+                          />
+                          <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute"
+                            style={{
+                              left: item.x,
+                              top: item.y,
+                              width: burstSize,
+                              height: burstSize,
+                              borderRadius: "9999px",
+                              background: burstGradient,
+                              mixBlendMode: "screen",
+                              animation: item.isGolden
+                                ? "hammerImpactBurst 500ms cubic-bezier(0.22, 0.85, 0.35, 1) 1 forwards"
+                                : "hammerImpactBurst 380ms cubic-bezier(0.22, 0.85, 0.35, 1) 1 forwards",
+                            }}
+                          />
+                          <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute"
+                            style={{
+                              left: item.x,
+                              top: item.y,
+                              width: sparkleDotSize,
+                              height: sparkleDotSize,
+                              borderRadius: "9999px",
+                              background: "transparent",
+                              boxShadow: sparkleBoxShadow,
+                              animation: item.isGolden
+                                ? "hammerImpactSparkle 540ms cubic-bezier(0.2, 0.8, 0.32, 1) 1 forwards"
+                                : "hammerImpactSparkle 420ms cubic-bezier(0.2, 0.8, 0.32, 1) 1 forwards",
+                            }}
+                          />
                           <div
                             className={[
                               "absolute left-0 top-0 -translate-x-1/2 text-center tracking-[0.02em]",
@@ -536,14 +720,20 @@ export function CarrotDefenseGame({
                           >
                             <div
                               className={[
-                                "text-[1.55rem] leading-none",
-                                item.tone === "good"
-                                  ? "text-[#ffe3a8]"
-                                  : "text-[#ff5f57]",
+                                "leading-none",
+                                item.isGolden
+                                  ? "text-[1.9rem] font-black text-[#fff1a0]"
+                                  : [
+                                      "text-[1.55rem]",
+                                      item.tone === "good"
+                                        ? "text-[#ffe3a8]"
+                                        : "text-[#ff5f57]",
+                                    ].join(" "),
                               ].join(" ")}
                               style={{
-                                textShadow:
-                                  item.tone === "good"
+                                textShadow: item.isGolden
+                                  ? "-3px 0 0 rgba(120, 70, 0, 0.95), 0 3px 0 rgba(120, 70, 0, 0.95), 3px 0 0 rgba(120, 70, 0, 0.95), 0 0 24px rgba(255, 220, 80, 0.9), 0 10px 22px rgba(76, 44, 0, 0.4)"
+                                  : item.tone === "good"
                                     ? "-2px 0 0 rgba(115, 58, 18, 0.9), 0 2px 0 rgba(115, 58, 18, 0.9), 0 8px 18px rgba(59, 27, 8, 0.3)"
                                     : "-2px 0 0 rgba(146, 24, 24, 0.94), 0 2px 0 rgba(146, 24, 24, 0.94), 0 8px 18px rgba(88, 16, 16, 0.34)",
                               }}

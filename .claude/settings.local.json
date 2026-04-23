@@ -3,7 +3,8 @@
     "allow": [
       "Bash(npx tsc *)",
       "Bash(npx --prefix \"c:/Users/SSAFY/Desktop/D104/S14P31D104/CarrotRaid/fe\" tsc --noEmit -p \"c:/Users/SSAFY/Desktop/D104/S14P31D104/CarrotRaid/fe\")",
-      "Bash(npx vite *)"
+      "Bash(npx vite *)",
+      "Bash(awk 'BEGIN{RS=\"@keyframes\"} /hammerHitImpact/{print \"@keyframes\" $0; exit}' dist/assets/index-f_omXne_.css)"
     ]
   }
 }
