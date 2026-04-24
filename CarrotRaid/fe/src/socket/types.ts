@@ -64,3 +64,9 @@ export const CARROT_TYPES = {
   RANK_FINAL: "RANK_MINIGAME",
   ERROR: "CARROT_ERROR",
 } as const;
+
+export const CARROT_EVENT_TYPES = {
+  READY: "CARROT_READY",
+  SCORE_UPDATE: "CARROT_SCORE_UPDATE",
+  END: "CARROT_END_MINIGAME",
+} as const;

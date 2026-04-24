@@ -5,7 +5,7 @@
 | Item | Value |
 |------|-------|
 | Endpoint | `/ws-connect` |
-| Send | `/app/room/{roomId}/action` |
+| Send | `/app/room/{roomId}` |
 
 ### Subscribe Channels
 
@@ -17,7 +17,7 @@
 
 ---
 
-All events follow the structure: `{ "type": string, "payload": object | null }`
+All events follow the structure: `{ "eventType": string, "payload": object | null }`
 
 ---
 
@@ -28,7 +28,7 @@ All events follow the structure: `{ "type": string, "payload": object | null }`
 
 ```json
 {
-  "type": "ENTER_ROOM",
+  "eventType": "ENTER_ROOM",
   "payload": {
     "roomId": "123",
     "title": "드루와",
@@ -47,7 +47,7 @@ All events follow the structure: `{ "type": string, "payload": object | null }`
 
 ```json
 {
-  "type": "LEAVE_ROOM",
+  "eventType": "LEAVE_ROOM",
   "payload": {
     "roomId": "123"
   }
@@ -61,7 +61,7 @@ All events follow the structure: `{ "type": string, "payload": object | null }`
 
 ```json
 {
-  "type": "START_GAME",
+  "eventType": "START_GAME",
   "payload": null
 }
 ```
@@ -73,7 +73,7 @@ All events follow the structure: `{ "type": string, "payload": object | null }`
 
 ```json
 {
-  "type": "END_ROOM",
+  "eventType": "END_ROOM",
   "payload": {
     "title": "드루와",
     "rank": 1,
@@ -100,7 +100,7 @@ All events follow the structure: `{ "type": string, "payload": object | null }`
 
 ```json
 {
-  "type": "LOAD_MINIGAME",
+  "eventType": "LOAD_MINIGAME",
   "payload": {
     "roomId": "123"
   }
@@ -111,7 +111,7 @@ All events follow the structure: `{ "type": string, "payload": object | null }`
 
 ```json
 {
-  "type": "LOAD_MINIGAME",
+  "eventType": "LOAD_MINIGAME",
   "payload": {
     "gameId": "123",
     "version": null
@@ -126,7 +126,7 @@ All events follow the structure: `{ "type": string, "payload": object | null }`
 
 ```json
 {
-  "type": "START_MINIGAME",
+  "eventType": "START_MINIGAME",
   "payload": {
     "timer": {
       "durationSeconds": 30,
@@ -146,7 +146,7 @@ All events follow the structure: `{ "type": string, "payload": object | null }`
 
 ```json
 {
-  "type": "END_MINIGAME",
+  "eventType": "END_MINIGAME",
   "payload": {
     "score": 60
   }
@@ -160,7 +160,7 @@ All events follow the structure: `{ "type": string, "payload": object | null }`
 
 ```json
 {
-  "type": "RANK_MINIGAME",
+  "eventType": "RANK_MINIGAME",
   "payload": {
     "rank": 1,
     "score": 60,
@@ -186,7 +186,7 @@ All events follow the structure: `{ "type": string, "payload": object | null }`
 
 ```json
 {
-  "type": "RANK_GAME",
+  "eventType": "RANK_GAME",
   "payload": {
     "rank": 1,
     "score": 5100,

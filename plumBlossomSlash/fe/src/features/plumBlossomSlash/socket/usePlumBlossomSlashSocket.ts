@@ -3,6 +3,7 @@ import type { Client, IMessage } from "@stomp/stompjs";
 
 import { createPlumBlossomSlashClient } from "./socketClient";
 import {
+  BLOSSOM_EVENT_TYPES,
   BLOSSOM_TYPES,
   type BlossomRankingUpdatePayload,
   type BlossomScoreUpdatePayload,
@@ -16,7 +17,7 @@ import {
 const SCORE_SEND_INTERVAL_MS = 1000;
 
 function roomActionDest(roomId: string) {
-  return `/app/room/${roomId}/action`;
+  return `/app/room/${roomId}`;
 }
 
 function roomTopic(roomId: string) {
@@ -126,7 +127,7 @@ export function usePlumBlossomSlashSocket({
       client.publish({
         destination: roomActionDest(roomId),
         body: JSON.stringify({
-          type: BLOSSOM_TYPES.JOIN,
+          eventType: BLOSSOM_EVENT_TYPES.JOIN,
           payload: {},
         }),
       });
@@ -171,7 +172,7 @@ export function usePlumBlossomSlashSocket({
       client.publish({
         destination: roomActionDest(currentRoomId),
         body: JSON.stringify({
-          type: BLOSSOM_TYPES.SCORE_UPDATE,
+          eventType: BLOSSOM_EVENT_TYPES.SCORE_UPDATE,
           payload: pending,
         }),
       });
@@ -200,7 +201,7 @@ export function usePlumBlossomSlashSocket({
     client.publish({
       destination: roomActionDest(currentRoomId),
       body: JSON.stringify({
-        type: BLOSSOM_TYPES.END_MINIGAME,
+        eventType: BLOSSOM_EVENT_TYPES.END_MINIGAME,
         payload,
       }),
     });

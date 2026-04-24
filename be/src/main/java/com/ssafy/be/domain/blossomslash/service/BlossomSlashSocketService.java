@@ -28,6 +28,7 @@ import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.messaging.simp.SimpAttributesContextHolder;
 import org.springframework.stereotype.Service;
 
 import java.security.Principal;
@@ -73,6 +74,10 @@ public class BlossomSlashSocketService {
 
     private final ConcurrentHashMap<String, ScheduledFuture<?>> rankingTasks = new ConcurrentHashMap<>();
     private final ScheduledExecutorService rankingExecutor = Executors.newScheduledThreadPool(1);
+
+    public void handle(BlossomSlashSocketRequest request, String roomId, Principal principal) {
+        handle(request, roomId, principal, resolveCurrentSessionId());
+    }
 
     public void handle(BlossomSlashSocketRequest request, String roomId, Principal principal, String sessionId) {
         if (request == null || request.type() == null || request.type().isBlank()) {
@@ -387,6 +392,14 @@ public class BlossomSlashSocketService {
                 .map(Guest::nickname)
                 .filter(nickname -> !nickname.isBlank())
                 .orElse("Player-" + userId);
+    }
+
+    private String resolveCurrentSessionId() {
+        try {
+            return SimpAttributesContextHolder.currentAttributes().getSessionId();
+        } catch (IllegalStateException exception) {
+            return null;
+        }
     }
 
     private Long extractUserId(Principal principal) {
