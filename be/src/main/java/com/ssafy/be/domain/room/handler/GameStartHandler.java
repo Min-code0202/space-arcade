@@ -1,6 +1,6 @@
 package com.ssafy.be.domain.room.handler;
 
-import com.ssafy.be.domain.room.service.RoomService;
+import com.ssafy.be.domain.game.service.GameService;
 import com.ssafy.be.global.websocket.dto.RoomPublishTask;
 import com.ssafy.be.global.websocket.dto.request.StompRequest;
 import com.ssafy.be.global.websocket.handler.RoomEventHandler;
@@ -16,7 +16,7 @@ import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.GAME_ST
 @RequiredArgsConstructor
 @Component
 public class GameStartHandler implements RoomEventHandler {
-    private final RoomService roomService;
+    private final GameService gameService;
     private final RoomPublisher roomPublisher;
 
     @Override
@@ -26,7 +26,7 @@ public class GameStartHandler implements RoomEventHandler {
 
     @Override
     public void handle(StompRequest<?> request, String roomId, Principal principal) {
-        RoomPublishTask publishTask = roomService.startGame(roomId, Long.parseLong(principal.getName()));
+        RoomPublishTask publishTask = gameService.startGame(roomId, Long.parseLong(principal.getName()));
 
         roomPublisher.publish(publishTask);
     }

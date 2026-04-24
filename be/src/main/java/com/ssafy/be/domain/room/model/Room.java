@@ -22,16 +22,16 @@ public record Room(
         return RoomStatus.WAITING == status;
     }
 
-    public boolean isPlaying() {
-        return RoomStatus.PLAYING == status;
-    }
-
     public boolean isMaxParticipantCount() {
         return participantCount >= 100; // 100명 제한
     }
 
     public boolean isHost(Long userId) {
         return Objects.equals(hostId, userId);
+    }
+
+    public boolean hasNextGame() {
+        return !isGameIndexEnded(currentGameIndex + 1);
     }
 
     public boolean isGameIndexEnded(int gameIndex) {

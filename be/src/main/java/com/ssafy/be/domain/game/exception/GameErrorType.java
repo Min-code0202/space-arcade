@@ -13,6 +13,7 @@ import static org.springframework.http.HttpStatus.NOT_FOUND;
 public enum GameErrorType implements BaseErrorType {
     GAME_NOT_FOUND(NOT_FOUND, "GAME_001", "게임을 찾을 수 없습니다."),
     INVALID_GAME_EVENT_TYPE(NOT_FOUND, "GAME_002", "현재 진행중인 게임에 포함되지 않는 이벤트 타입입니다."),
+    GAME_HANDLER_NOT_FOUND(NOT_FOUND, "GAME_003", "지원하지 않는 게임 타입입니다."),
     ;
 
     private final HttpStatus status;
