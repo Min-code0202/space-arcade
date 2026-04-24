@@ -58,7 +58,7 @@ export const SCORE_RULES = {
 
 export const READY_SEQUENCE = {
   totalDuration: 6000,
-  subtitle: "자하신공으로 호흡을 고르세요...",
+  subtitle: "제한 시간 내에 가장 많이 베어 올리세요!",
 } as const;
 
 export const STAGE_LINES = [

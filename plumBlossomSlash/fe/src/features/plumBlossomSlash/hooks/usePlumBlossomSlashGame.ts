@@ -528,10 +528,18 @@ function resolveSlash(runtime: GameRuntime, time: number) {
 
   const accuracyLabel = getAccuracyLabel(accuracyTier);
   const accuracyPopupX = getAccuracyPopupX(activePlatform, previousPlatform);
+  const incomingFromRight = (activePlatform.velocityX ?? 0) < 0;
+  const scoreSideOffset = stackedPlatform.width / 2 + 40;
+  const scorePopupX = clamp(
+    resolvedCenterX +
+      (incomingFromRight ? scoreSideOffset : -scoreSideOffset),
+    140,
+    PLUM_BLOSSOM_WORLD.width - 140,
+  );
   spawnFloatingText(
     runtime,
-    resolvedCenterX,
-    stackedPlatform.y + 38,
+    scorePopupX,
+    stackedPlatform.y + stackedPlatform.height / 2,
     `+${SCORE_RULES.baseScore}`,
     undefined,
     "score",

@@ -29,48 +29,57 @@
   }
 }
 
+@keyframes demoActiveSwing {
+  0% {
+    transform: translateX(-46px);
+  }
+  100% {
+    transform: translateX(46px);
+  }
+}
+
 @keyframes demoPiece1 {
   0%, 8% {
     opacity: 0;
-    transform: translate(-50%, -14px);
+    transform: translateY(-14px);
   }
   14%, 90% {
     opacity: 1;
-    transform: translate(-50%, 0);
+    transform: translateY(0);
   }
   98%, 100% {
     opacity: 0;
-    transform: translate(-50%, 0);
+    transform: translateY(0);
   }
 }
 
 @keyframes demoPiece2 {
   0%, 35% {
     opacity: 0;
-    transform: translate(-50%, -14px);
+    transform: translateY(-14px);
   }
   41%, 90% {
     opacity: 1;
-    transform: translate(-50%, 0);
+    transform: translateY(0);
   }
   98%, 100% {
     opacity: 0;
-    transform: translate(-50%, 0);
+    transform: translateY(0);
   }
 }
 
 @keyframes demoPiece3 {
   0%, 62% {
     opacity: 0;
-    transform: translate(-50%, -14px);
+    transform: translateY(-14px);
   }
   68%, 90% {
     opacity: 1;
-    transform: translate(-50%, 0);
+    transform: translateY(0);
   }
   98%, 100% {
     opacity: 0;
-    transform: translate(-50%, 0);
+    transform: translateY(0);
   }
 }
 

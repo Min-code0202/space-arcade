@@ -436,7 +436,7 @@ export function PlumBlossomSlashScene({
                   "leading-none",
                   text.tone === "accuracy" || text.tone === "realm"
                     ? "text-[clamp(1.85rem,2.5vw,2.8rem)] font-semibold tracking-[-0.03em]"
-                    : "text-[2.4rem] font-bold",
+                    : "text-[1.75rem] font-bold",
                 ].join(" ")}
               >
                 {text.title}
