@@ -24,7 +24,7 @@ public enum GameType {
 
     // 효은
     CARROT_RAID("두더지게임"),
-    BOMB_DIFFUSE("폭탄분류게임"),
+    PLUM_BLOSSOM_SLASH("매화일섬"),
 
     // 채윤
     DRAWING("그림 유사도 게임"),
