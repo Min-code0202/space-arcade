@@ -244,6 +244,35 @@
   to { opacity: 1; transform: translateY(0); }
 }
 
+/* ---------- 로딩 화면 (LOAD 단계 마운트 시) ---------- */
+.wm-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  color: #f5e6c8;
+}
+.wm-loading__spinner {
+  width: 48px;
+  height: 48px;
+  border: 4px solid rgba(245, 230, 200, 0.2);
+  border-top-color: #e8c674;
+  border-radius: 50%;
+  animation: wm-spin 0.9s linear infinite;
+}
+.wm-loading__text {
+  font-size: 18px;
+  letter-spacing: 4px;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+}
+@keyframes wm-spin {
+  to { transform: rotate(360deg); }
+}
+
 /* ---------- 결과 화면 ---------- */
 .wm-result {
   display: flex;
