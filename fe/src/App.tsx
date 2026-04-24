@@ -1,6 +1,8 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { WipeTransitionProvider } from './components/PageTransition'
+import Toast from './components/Toast'
 import { useUserStore } from './store/userStore'
+import { useSocketLifecycle } from './hooks/useSocketLifecycle'
 import LoginPage from './pages/LoginPage'
 import RoomListPage from './pages/RoomListPage'
 import WaitingRoomPage from './pages/WaitingRoomPage'
@@ -13,9 +15,11 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
   return <>{children}</>
 }
 
-function AppRoutes() {
+function AppShell() {
+  useSocketLifecycle()
   return (
     <WipeTransitionProvider>
+      <Toast />
       <Routes>
         <Route path="/" element={<LoginPage />} />
         <Route path="/rooms" element={<RequireAuth><RoomListPage /></RequireAuth>} />
@@ -30,7 +34,7 @@ function AppRoutes() {
 export default function App() {
   return (
     <BrowserRouter>
-      <AppRoutes />
+      <AppShell />
     </BrowserRouter>
   )
 }

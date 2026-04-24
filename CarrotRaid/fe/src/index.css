@@ -144,3 +144,91 @@
       scale(0.88);
   }
 }
+
+@keyframes goldenPulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+
+  50% {
+    transform: scale(1.06);
+  }
+}
+
+@keyframes hammerMissSwing {
+  0% {
+    transform: translate(-58%, -34%) rotate(-18deg) scale(1);
+  }
+  14% {
+    transform: translate(-58%, -34%) rotate(6deg) scale(1.04);
+  }
+  36% {
+    transform: translate(-58%, -34%) rotate(-100deg) scale(0.92);
+  }
+  46% {
+    transform: translate(-58%, -34%) rotate(-108deg) scale(0.86);
+  }
+  60% {
+    transform: translate(-58%, -34%) rotate(-92deg) scale(0.98);
+  }
+  100% {
+    transform: translate(-58%, -34%) rotate(-18deg) scale(1);
+  }
+}
+
+@keyframes hammerMissBonk {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.2) rotate(0deg);
+  }
+  22% {
+    opacity: 0.9;
+    transform: translate(-50%, -50%) scale(1) rotate(-6deg);
+  }
+  48% {
+    opacity: 0.7;
+    transform: translate(-50%, -50%) scale(1.08) rotate(5deg);
+  }
+  72% {
+    opacity: 0.4;
+    transform: translate(-50%, -50%) scale(1.16) rotate(-3deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.28) rotate(0deg);
+  }
+}
+
+@keyframes hammerImpactShockwave {
+  0% {
+    opacity: 0.95;
+    transform: translate(-50%, -50%) scale(0.25);
+    filter: blur(1px);
+  }
+  35% {
+    opacity: 0.85;
+    filter: blur(1.5px);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(2.2);
+    filter: blur(2.5px);
+  }
+}
+
+@keyframes hammerImpactSparkle {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.3);
+  }
+  25% {
+    opacity: 0.95;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(2.2);
+  }
+}
+

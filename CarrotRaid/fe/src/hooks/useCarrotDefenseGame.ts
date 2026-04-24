@@ -5,6 +5,7 @@ import { SOUND_ASSET_PATHS } from "../config/gameAssets";
 import {
   COMBO_RESET_MS,
   ENTITY_ANIMATION_MS,
+  GOLDEN_RABBIT_CONFIG,
   HUD_PHASE_LABELS,
   PHASE1_CONFIG,
   PHASE2_CONFIG,
@@ -16,10 +17,9 @@ import { createSeededRandom } from "../utils/seededRandom";
 import { createSoundPlayer } from "../utils/sound";
 import { scoreFoxHit, scoreRabbitHit } from "../utils/score";
 import { createPhase1Entity } from "../utils/spawnPhase1";
-import {
-  createPhase2BurstBounds,
-  createPhase2Entity,
-} from "../utils/spawnPhase2";
+import { createPhase2Entity } from "../utils/spawnPhase2";
+import { rampVisibleDurationMs } from "../utils/visibleDurationRamp";
+import type { StartMinigamePayload } from "../socket/types";
 import type {
   BaseSpawnEntity,
   CarrotDefenseGameState,
@@ -70,18 +70,36 @@ export function useCarrotDefenseGame({
   playAreaSize,
   onFinish,
   seed,
+  matchInfo,
+  waitForMatch = false,
 }: {
   playAreaSize: Size;
   onFinish?: (result: GameResult) => void;
   seed?: number | string;
+  matchInfo?: StartMinigamePayload | null;
+  waitForMatch?: boolean;
 }) {
-  const [phase, setPhase] = useState<GamePhase>("ready");
+  const initialPhase: GamePhase = waitForMatch ? "waiting" : "ready";
+  const [phase, setPhase] = useState<GamePhase>(initialPhase);
   const [score, setScore] = useState(0);
   const [combo, setCombo] = useState(0);
   const [maxCombo, setMaxCombo] = useState(0);
   const [timeRemainingMs, setTimeRemainingMs] = useState<number>(
-    READY_CONFIG.durationMs,
+    waitForMatch ? 0 : READY_CONFIG.durationMs,
   );
+
+  const matchConfigRef = useRef<{
+    readyDurationMs: number;
+    phase1DurationMs: number;
+    transitionDurationMs: number;
+    phase2DurationMs: number;
+  }>({
+    readyDurationMs: READY_CONFIG.durationMs,
+    phase1DurationMs: PHASE1_CONFIG.durationMs,
+    transitionDurationMs: TRANSITION_CONFIG.durationMs,
+    phase2DurationMs: PHASE2_CONFIG.durationMs,
+  });
+  const matchInfoAppliedRef = useRef(false);
   const [phase1Slots, setPhase1Slots] = useState<
     Array<Phase1SlotEntity | null>
   >(createEmptyPhase1Slots);
@@ -107,6 +125,9 @@ export function useCarrotDefenseGame({
   const soundPlayerRef = useRef(createSoundPlayer(SOUND_ASSET_PATHS));
   const randomRef = useRef(createSeededRandom(seed));
   const didFinishRef = useRef(false);
+  const phaseStartedAtRef = useRef<number>(Date.now());
+  const phase1GoldenTriggersRef = useRef<number[]>([]);
+  const phase2GoldenTriggersRef = useRef<number[]>([]);
 
   useEffect(() => {
     scoreRef.current = score;
@@ -372,7 +393,9 @@ export function useCarrotDefenseGame({
   }
 
   function startCountdown(durationMs: number, onExpire: () => void) {
-    const phaseEndsAt = Date.now() + durationMs;
+    const phaseStartedAt = Date.now();
+    phaseStartedAtRef.current = phaseStartedAt;
+    const phaseEndsAt = phaseStartedAt + durationMs;
     setTimeRemainingMs(durationMs);
 
     clearIntervalTimer(countdownIntervalRef);
@@ -420,51 +443,127 @@ export function useCarrotDefenseGame({
 
   function spawnPhase1() {
     const now = Date.now();
-    const activeSlotIndices = phase1SlotsRef.current.flatMap((entity) =>
-      entity ? [entity.slotIndex] : [],
+    const activeCount = phase1SlotsRef.current.reduce(
+      (total, entity) =>
+        entity && (entity.state === "spawning" || entity.state === "visible")
+          ? total + 1
+          : total,
+      0,
+    );
+    const availableCap = Math.max(
+      0,
+      PHASE1_CONFIG.maxActiveEntities - activeCount,
     );
 
-    const entity = createPhase1Entity({
-      now,
-      activeSlotIndices,
-      config: PHASE1_CONFIG,
-      rng: randomRef.current,
-    });
+    if (availableCap === 0) {
+      return;
+    }
 
-    if (!entity) {
+    const occupiedSlotIndices = phase1SlotsRef.current.flatMap((entity) =>
+      entity ? [entity.slotIndex] : [],
+    );
+    const requestedBurst = randomRef.current.nextInt(
+      PHASE1_CONFIG.spawnBurstCount.min,
+      PHASE1_CONFIG.spawnBurstCount.max,
+    );
+    const burstCount = Math.min(requestedBurst, availableCap);
+    const visibleDurationMs = rampVisibleDurationMs(
+      PHASE1_CONFIG.visibleDurationMs,
+      now - phaseStartedAtRef.current,
+    );
+    const spawned: Phase1SlotEntity[] = [];
+    const goldenTriggers = phase1GoldenTriggersRef.current;
+    const elapsed = now - phaseStartedAtRef.current;
+
+    for (let index = 0; index < burstCount; index += 1) {
+      const useGolden =
+        goldenTriggers.length > 0 &&
+        elapsed >= goldenTriggers[0] &&
+        spawned.every((candidate) => !candidate.isGolden);
+      const entity = createPhase1Entity({
+        now,
+        activeSlotIndices: [
+          ...occupiedSlotIndices,
+          ...spawned.map((candidate) => candidate.slotIndex),
+        ],
+        config: PHASE1_CONFIG,
+        visibleDurationMs: useGolden
+          ? Math.max(
+              200,
+              Math.round(
+                visibleDurationMs * GOLDEN_RABBIT_CONFIG.phase1VisibleFactor,
+              ),
+            )
+          : visibleDurationMs,
+        forcedType: useGolden ? "rabbit" : undefined,
+        isGolden: useGolden || undefined,
+        rng: randomRef.current,
+      });
+
+      if (!entity) {
+        break;
+      }
+
+      if (useGolden) {
+        goldenTriggers.shift();
+      }
+
+      spawned.push(entity);
+    }
+
+    if (spawned.length === 0) {
       return;
     }
 
     setPhase1Slots((currentSlots) => {
       const nextSlots = [...currentSlots];
-      nextSlots[entity.slotIndex] = entity;
+      for (const entity of spawned) {
+        nextSlots[entity.slotIndex] = entity;
+      }
       return nextSlots;
     });
   }
 
   function spawnPhase2() {
-    const size = playAreaSizeRef.current;
-    if (size.width <= 0 || size.height <= 0) {
-      return;
-    }
-
     const burstCount = randomRef.current.nextInt(
       PHASE2_CONFIG.spawnBurstCount.min,
       PHASE2_CONFIG.spawnBurstCount.max,
     );
     const baseNow = Date.now();
     const plannedEntities: Phase2Entity[] = [];
-    const occupiedEntities = [
-      ...phase2EntitiesRef.current,
-      ...pendingPhase2EntitiesRef.current,
+    const occupiedSlotIndices = [
+      ...phase2EntitiesRef.current.map((entity) => entity.slotIndex),
+      ...pendingPhase2EntitiesRef.current.map((entity) => entity.slotIndex),
     ];
-    const burstBounds = createPhase2BurstBounds(
-      PHASE2_CONFIG,
-      size,
-      randomRef.current,
+
+    let activeRabbits = 0;
+    let activeFoxes = 0;
+    const tallyEntity = (entity: Phase2Entity) => {
+      if (entity.state !== "spawning" && entity.state !== "visible") {
+        return;
+      }
+      if (entity.type === "rabbit") {
+        activeRabbits += 1;
+      } else {
+        activeFoxes += 1;
+      }
+    };
+    phase2EntitiesRef.current.forEach(tallyEntity);
+    pendingPhase2EntitiesRef.current.forEach(tallyEntity);
+
+    let rabbitCap = Math.max(
+      0,
+      PHASE2_CONFIG.maxActiveRabbits - activeRabbits,
     );
+    let foxCap = Math.max(0, PHASE2_CONFIG.maxActiveFoxes - activeFoxes);
+    const goldenTriggers = phase2GoldenTriggersRef.current;
+    let goldenConsumedThisBurst = false;
 
     for (let index = 0; index < burstCount; index += 1) {
+      if (rabbitCap === 0 && foxCap === 0) {
+        break;
+      }
+
       const delay =
         index === 0
           ? 0
@@ -473,20 +572,61 @@ export function useCarrotDefenseGame({
               PHASE2_CONFIG.spawnBurstStaggerMs.max,
             ) * index;
 
+      const spawnAt = baseNow + delay;
+      const elapsed = spawnAt - phaseStartedAtRef.current;
+      const canForceGolden =
+        !goldenConsumedThisBurst &&
+        goldenTriggers.length > 0 &&
+        elapsed >= goldenTriggers[0] &&
+        rabbitCap > 0;
+
+      const wantsRabbit =
+        randomRef.current.next() < PHASE2_CONFIG.rabbitProbability;
+      let type: "rabbit" | "fox";
+      if (canForceGolden) {
+        type = "rabbit";
+      } else if (wantsRabbit && rabbitCap > 0) {
+        type = "rabbit";
+      } else if (!wantsRabbit && foxCap > 0) {
+        type = "fox";
+      } else if (rabbitCap > 0) {
+        type = "rabbit";
+      } else {
+        type = "fox";
+      }
+
+      const visibleDurationMs = canForceGolden
+        ? GOLDEN_RABBIT_CONFIG.phase2VisibleDurationMs
+        : rampVisibleDurationMs(
+            PHASE2_CONFIG.visibleDurationMs,
+            elapsed,
+          );
       const entity = createPhase2Entity({
-        now: baseNow + delay,
+        now: spawnAt,
         config: PHASE2_CONFIG,
-        area: size,
-        activeEntities: [...occupiedEntities, ...plannedEntities],
-        preferredBounds:
-          burstBounds.length > 0
-            ? burstBounds[index % burstBounds.length]
-            : undefined,
+        activeSlotIndices: [
+          ...occupiedSlotIndices,
+          ...plannedEntities.map((planned) => planned.slotIndex),
+        ],
+        visibleDurationMs,
+        forcedType: type,
+        isGolden: canForceGolden || undefined,
         rng: randomRef.current,
       });
 
       if (!entity) {
         continue;
+      }
+
+      if (canForceGolden) {
+        goldenTriggers.shift();
+        goldenConsumedThisBurst = true;
+      }
+
+      if (type === "rabbit") {
+        rabbitCap -= 1;
+      } else {
+        foxCap -= 1;
       }
 
       plannedEntities.push(entity);
@@ -556,6 +696,23 @@ export function useCarrotDefenseGame({
     return foxResult;
   }
 
+  function generateGoldenTriggers(phaseDurationMs: number): number[] {
+    const count = randomRef.current.nextInt(
+      GOLDEN_RABBIT_CONFIG.perRoundMin,
+      GOLDEN_RABBIT_CONFIG.perRoundMax,
+    );
+    const earliest = GOLDEN_RABBIT_CONFIG.earliestOffsetMs;
+    const latest = Math.max(
+      earliest + 1,
+      phaseDurationMs - GOLDEN_RABBIT_CONFIG.latestOffsetBeforeEndMs,
+    );
+    const triggers: number[] = [];
+    for (let i = 0; i < count; i += 1) {
+      triggers.push(randomRef.current.nextInt(earliest, latest));
+    }
+    return triggers.sort((a, b) => a - b);
+  }
+
   function hitPhase1Entity(entityId: string) {
     const entity = phase1SlotsRef.current.find(
       (candidate) => candidate?.id === entityId,
@@ -566,9 +723,12 @@ export function useCarrotDefenseGame({
 
     clearEntityTimers(entityId);
 
+    const rabbitBase = entity.isGolden
+      ? SCORE_RULES.goldenRabbitBase
+      : SCORE_RULES.phase1.rabbitBase;
     const hitResult =
       entity.type === "rabbit"
-        ? handleRabbitHit(SCORE_RULES.phase1.rabbitBase)
+        ? handleRabbitHit(rabbitBase)
         : handleFoxHit(SCORE_RULES.phase1.foxPenalty);
 
     patchPhase1Entity(entityId, (currentEntity) => ({
@@ -593,6 +753,7 @@ export function useCarrotDefenseGame({
     return {
       ...hitResult,
       type: entity.type,
+      isGolden: entity.isGolden ?? false,
     };
   }
 
@@ -606,9 +767,12 @@ export function useCarrotDefenseGame({
 
     clearEntityTimers(entityId);
 
+    const rabbitBase = entity.isGolden
+      ? SCORE_RULES.goldenRabbitBase
+      : SCORE_RULES.phase2.rabbitBase;
     const hitResult =
       entity.type === "rabbit"
-        ? handleRabbitHit(SCORE_RULES.phase2.rabbitBase)
+        ? handleRabbitHit(rabbitBase)
         : handleFoxHit(SCORE_RULES.phase2.foxPenalty);
 
     patchPhase2Entity(entityId, (currentEntity) => ({
@@ -633,6 +797,7 @@ export function useCarrotDefenseGame({
     return {
       ...hitResult,
       type: entity.type,
+      isGolden: entity.isGolden ?? false,
     };
   }
 
@@ -666,12 +831,23 @@ export function useCarrotDefenseGame({
   }, [phase]);
 
   useEffect(() => {
+    if (phase === "waiting") {
+      clearIntervalTimer(countdownIntervalRef);
+      clearTimer(phaseTimeoutRef);
+      clearTimer(spawnLoopTimeoutRef);
+      clearTimer(comboResetTimeoutRef);
+      clearAnimationFrameTimer(entityLifecycleFrameRef);
+      clearEntityTimers();
+      setTimeRemainingMs(0);
+      return;
+    }
+
     if (phase === "ready") {
       resetField();
       setMaxCombo(0);
       clearEntityTimers();
       clearTimer(spawnLoopTimeoutRef);
-      startCountdown(READY_CONFIG.durationMs, () => {
+      startCountdown(matchConfigRef.current.readyDurationMs, () => {
         setPhase("phase1");
       });
       return;
@@ -681,7 +857,10 @@ export function useCarrotDefenseGame({
       resetField();
       clearEntityTimers();
       clearTimer(spawnLoopTimeoutRef);
-      startCountdown(PHASE1_CONFIG.durationMs, () => {
+      phase1GoldenTriggersRef.current = generateGoldenTriggers(
+        matchConfigRef.current.phase1DurationMs,
+      );
+      startCountdown(matchConfigRef.current.phase1DurationMs, () => {
         setPhase("transition");
       });
       startSpawnLoop(
@@ -697,7 +876,7 @@ export function useCarrotDefenseGame({
       clearEntityTimers();
       clearTimer(spawnLoopTimeoutRef);
       soundPlayerRef.current.play("phaseTransition");
-      startCountdown(TRANSITION_CONFIG.durationMs, () => {
+      startCountdown(matchConfigRef.current.transitionDurationMs, () => {
         setPhase("phase2");
       });
       return;
@@ -707,7 +886,10 @@ export function useCarrotDefenseGame({
       resetField();
       clearEntityTimers();
       clearTimer(spawnLoopTimeoutRef);
-      startCountdown(PHASE2_CONFIG.durationMs, () => {
+      phase2GoldenTriggersRef.current = generateGoldenTriggers(
+        matchConfigRef.current.phase2DurationMs,
+      );
+      startCountdown(matchConfigRef.current.phase2DurationMs, () => {
         setPhase("finished");
       });
       startSpawnLoop(
@@ -750,9 +932,47 @@ export function useCarrotDefenseGame({
     };
   }, []);
 
+  useEffect(() => {
+    if (!matchInfo || matchInfoAppliedRef.current) {
+      return;
+    }
+    matchInfoAppliedRef.current = true;
+
+    const serverNowMs = Date.parse(matchInfo.serverNow);
+    const scheduledStartAtMs = Date.parse(matchInfo.scheduledStartAt);
+    const clientOffsetMs =
+      Number.isFinite(serverNowMs) ? Date.now() - serverNowMs : 0;
+    const scheduledStartAtClientMs = Number.isFinite(scheduledStartAtMs)
+      ? scheduledStartAtMs + clientOffsetMs
+      : Date.now() + matchInfo.readyDurationMs;
+    const readyDurationMs = Math.max(
+      0,
+      scheduledStartAtClientMs - Date.now(),
+    );
+
+    matchConfigRef.current = {
+      readyDurationMs:
+        readyDurationMs > 0 ? readyDurationMs : matchInfo.readyDurationMs,
+      phase1DurationMs: matchInfo.phase1DurationMs,
+      transitionDurationMs: matchInfo.transitionDurationMs,
+      phase2DurationMs: matchInfo.phase2DurationMs,
+    };
+
+    randomRef.current = createSeededRandom(matchInfo.seed);
+
+    if (phaseRef.current === "waiting") {
+      setPhase("ready");
+    }
+  }, [matchInfo]);
+
   let overlay: PhaseOverlayContent | null = null;
 
-  if (phase === "ready") {
+  if (phase === "waiting") {
+    overlay = {
+      title: "서버 연결 중",
+      message: "매치 시작 신호를 기다리는 중입니다...",
+    };
+  } else if (phase === "ready") {
     overlay = {
       title: getOverlayCountdownNumberLabel(timeRemainingMs),
       message: READY_CONFIG.message,

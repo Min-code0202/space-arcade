@@ -27,7 +27,7 @@ export interface GameModuleProps {
 }
 
 export interface SocketEvent<T = unknown> {
-  type: string
+  eventType: string
   payload: T
 }
 
