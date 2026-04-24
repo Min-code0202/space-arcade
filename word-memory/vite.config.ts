@@ -19,19 +19,21 @@ import { resolve } from 'node:path';
  *   - npm run dev로 이 게임만 단독 실행 가능 (src/dev/main.tsx가 진입점)
  *   - 게임 개발자가 Shell 없이도 작업 가능
  */
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   plugins: [
     react(),
     // d.ts 자동 생성 - Shell에서 타입 힌트 받기 위함
     dts({
       include: ['src/**/*.ts', 'src/**/*.tsx'],
       exclude: ['src/dev/**', 'src/**/*.test.*', 'src/**/*.spec.*'],
+      tsconfigPath: resolve(__dirname, 'tsconfig.app.json'),
       rollupTypes: true, // 단일 d.ts로 번들 → import 경로 꼬임 방지
     }),
   ],
 
-  // 단독 실행 시 진입점
-  root: 'src/dev',
+  // dev 서버에서만 src/dev를 root로 사용 (index.html 위치)
+  // build 시엔 root를 기본값으로 두어 dts 경로 계산이 올바르게 동작하도록 함
+  root: command === 'serve' ? 'src/dev' : undefined,
 
   build: {
     outDir: resolve(__dirname, 'dist'),
@@ -66,4 +68,4 @@ export default defineConfig({
       '@': resolve(__dirname, 'src'),
     },
   },
-});
+}));
