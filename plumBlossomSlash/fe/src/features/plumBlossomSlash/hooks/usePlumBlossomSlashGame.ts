@@ -39,6 +39,7 @@ import type {
 interface GameRuntime {
   playerName: string;
   rankingSeed: PlumBlossomSlashModuleProps["rankingSeed"];
+  liveRanking: RankingParticipant[] | null;
   status: PlumBlossomSlashSnapshot["status"];
   score: number;
   floor: number;
@@ -110,6 +111,12 @@ function getDiscipleSlashDuration() {
 
 
 function updateRankingState(runtime: GameRuntime) {
+  if (runtime.liveRanking) {
+    runtime.rankingBoard = runtime.liveRanking;
+    runtime.rank =
+      runtime.liveRanking.find((entry) => entry.isCurrentPlayer)?.rank ?? 0;
+    return;
+  }
   runtime.rankingBoard = buildRankingBoard(
     runtime.rankingSeed,
     runtime.bestScore,
@@ -243,6 +250,7 @@ function createInitialRuntime(
   const runtime: GameRuntime = {
     playerName,
     rankingSeed,
+    liveRanking: null,
     status: "ready",
     score: 0,
     floor: 0,
@@ -306,6 +314,7 @@ function makeSnapshot(
     realm,
     bestScore: runtime.bestScore,
     bestFloor: runtime.bestFloor,
+    lastSuccessAt: runtime.lastSuccessAt,
     rank: runtime.rank,
     timeLeftMs,
     readyDisplay: getReadyDisplay(Math.max(runtime.readyEndsAt - time, 0)),
@@ -713,6 +722,7 @@ export function usePlumBlossomSlashGame({
   onFinish,
   playerName = "나",
   rankingSeed,
+  liveRanking,
   renderTickRef,
 }: PlumBlossomSlashModuleProps & {
   renderTickRef?: RefObject<(() => void) | null>;
@@ -784,6 +794,12 @@ export function usePlumBlossomSlashGame({
       window.cancelAnimationFrame(animationFrame);
     };
   }, [refreshSnapshot]);
+
+  useEffect(() => {
+    runtimeRef.current.liveRanking = liveRanking ?? null;
+    updateRankingState(runtimeRef.current);
+    refreshSnapshot(nowMs());
+  }, [liveRanking, refreshSnapshot]);
 
   useEffect(() => {
     if (

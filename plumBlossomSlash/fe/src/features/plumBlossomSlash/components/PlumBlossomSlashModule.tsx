@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import {
   PlumBlossomSlashHud,
   PlumBlossomSlashInfo,
@@ -8,12 +8,64 @@ import {
 import { PLUM_BLOSSOM_ASSETS } from "../assets";
 import { PlumBlossomSlashScene } from "./PlumBlossomSlashScene";
 import { usePlumBlossomSlashGame } from "../hooks/usePlumBlossomSlashGame";
-import type { PlumBlossomSlashModuleProps } from "../types";
+import { usePlumBlossomSlashSocket } from "../socket/usePlumBlossomSlashSocket";
+import type {
+  PlumBlossomSlashModuleProps,
+  PlumBlossomSlashResult,
+  RankingParticipant,
+} from "../types";
 
 export function PlumBlossomSlashModule(props: PlumBlossomSlashModuleProps) {
   const renderTickRef = useRef<(() => void) | null>(null);
+  const playerName = props.playerName ?? "나";
+  const roomId = props.roomId ?? "lobby";
+  const { liveRanking: serverRanking, sendScore, sendEnd } =
+    usePlumBlossomSlashSocket({ nickname: playerName, roomId });
+
+  const liveRankingForGame = useMemo<RankingParticipant[] | null>(() => {
+    if (!serverRanking) {
+      return null;
+    }
+    return serverRanking.participants.map((entry) => ({
+      nickname: entry.nickname,
+      score: entry.score,
+      floor: entry.floor,
+      lastSuccessAt: entry.lastSuccessAt,
+      rank: entry.rank,
+      isCurrentPlayer: entry.nickname === playerName,
+    }));
+  }, [serverRanking, playerName]);
+
+  const handleFinish = (result: PlumBlossomSlashResult) => {
+    sendEnd({ score: result.score });
+    props.onFinish?.(result);
+  };
+
   const { snapshot, handleSlash, activePlatformMotionRef, discipleMotionRef } =
-    usePlumBlossomSlashGame({ ...props, renderTickRef });
+    usePlumBlossomSlashGame({
+      ...props,
+      playerName,
+      liveRanking: liveRankingForGame,
+      onFinish: handleFinish,
+      renderTickRef,
+    });
+
+  useEffect(() => {
+    if (snapshot.status !== "playing" && snapshot.status !== "gameOver") {
+      return;
+    }
+    sendScore({
+      score: snapshot.score,
+      floor: snapshot.floor,
+      lastSuccessAt: snapshot.lastSuccessAt,
+    });
+  }, [
+    sendScore,
+    snapshot.status,
+    snapshot.score,
+    snapshot.floor,
+    snapshot.lastSuccessAt,
+  ]);
 
   return (
     <section className="mx-auto w-full max-w-[1280px]">
