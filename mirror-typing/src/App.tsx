@@ -63,6 +63,11 @@ function App({ onComplete }: AppProps) {
   }, []);
 
   useEffect(() => {
+    // eslint-disable-next-line no-console
+    console.log("[app] render state:", { isIntro, gamePhase, chapterIntroFor });
+  }, [isIntro, gamePhase, chapterIntroFor]);
+
+  useEffect(() => {
     if (gamePhase !== "result") {
       completeFiredRef.current = false;
       return;
@@ -103,6 +108,8 @@ function App({ onComplete }: AppProps) {
     enabled: isIntro,
     seconds: 5,
     onComplete: () => {
+      // eslint-disable-next-line no-console
+      console.log("[app] intro countdown onComplete: setChapterIntroFor(1) + startGame()");
       setChapterIntroFor(1);
       startGame();
     }

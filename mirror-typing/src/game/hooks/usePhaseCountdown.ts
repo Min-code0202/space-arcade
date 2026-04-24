@@ -15,35 +15,23 @@ export function usePhaseCountdown({ enabled, seconds, onComplete }: UsePhaseCoun
     onCompleteRef.current = onComplete;
   }, [onComplete]);
 
+  // Pure tick loop: never triggers foreign setState inside the updater.
   useEffect(() => {
     if (!enabled) {
       firedRef.current = false;
+      setRemaining(seconds);
       return;
     }
 
-    setRemaining(seconds);
     firedRef.current = false;
-
-    const fireOnce = () => {
-      if (firedRef.current) return;
-      firedRef.current = true;
-      onCompleteRef.current();
-    };
+    setRemaining(seconds);
 
     const intervalId = window.setInterval(() => {
-      setRemaining((prev) => {
-        if (prev <= 1) {
-          fireOnce();
-          return 0;
-        }
-        return prev - 1;
-      });
+      setRemaining((prev) => (prev <= 0 ? 0 : prev - 1));
     }, 1000);
 
-    // Safety: always fire onComplete after full duration, even if interval misses.
     const safetyId = window.setTimeout(() => {
       setRemaining(0);
-      fireOnce();
     }, seconds * 1000 + 120);
 
     return () => {
@@ -51,6 +39,17 @@ export function usePhaseCountdown({ enabled, seconds, onComplete }: UsePhaseCoun
       window.clearTimeout(safetyId);
     };
   }, [enabled, seconds]);
+
+  // Fire onComplete exactly once when countdown reaches 0, outside any state updater.
+  useEffect(() => {
+    if (!enabled) return;
+    if (remaining > 0) return;
+    if (firedRef.current) return;
+    firedRef.current = true;
+    // eslint-disable-next-line no-console
+    console.log("[countdown] reached 0, firing onComplete");
+    onCompleteRef.current();
+  }, [enabled, remaining]);
 
   return remaining;
 }
