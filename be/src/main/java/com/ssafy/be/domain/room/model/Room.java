@@ -1,0 +1,27 @@
+package com.ssafy.be.domain.room.model;
+
+import com.ssafy.be.domain.room.model.type.RoomStatus;
+import lombok.Builder;
+
+import java.time.LocalDateTime;
+
+@Builder
+public record Room(
+        String roomId,
+        Long hostId,
+        String title,
+        int gameCount,
+        long currentGameIndex,
+        RoomStatus status,
+        int participantCount,
+        LocalDateTime createdAt,
+        LocalDateTime startedAt
+) {
+    public boolean isWaiting() {
+        return RoomStatus.WAITING == status;
+    }
+
+    public boolean isMaxParticipantCount() {
+        return participantCount >= 100; // 100명 제한
+    }
+}

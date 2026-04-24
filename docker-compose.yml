@@ -1,0 +1,81 @@
+services:
+  be:
+    build:
+      context: ./be
+      dockerfile: Dockerfile
+    container_name: be
+    restart: always
+    ports:
+      - "8080:8080"
+    env_file:
+      - ./be/.env
+    environment:
+      - SPRING_PROFILES_ACTIVE=prod
+      - REDIS_HOST=redis
+      - DATABASE_HOST=mysql
+    depends_on:
+      - redis
+      - mysql
+    networks:
+      - app-network
+
+  fe:
+    build:
+      context: ./fe
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: https://k14d104.p.ssafy.io
+        VITE_WS_URL: wss://k14d104.p.ssafy.io/ws-connect
+    container_name: fe
+    restart: always
+    ports:
+      - "3000:80"
+    networks:
+      - app-network
+
+  mysql:
+    image: mysql:8.0
+    container_name: mysql
+    restart: always
+    ports:
+      - "3306:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DATABASE_PASSWORD}
+      MYSQL_DATABASE: ${DATABASE_NAME}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    networks:
+      - app-network
+
+  redis:
+    image: redis:alpine
+    container_name: redis
+    restart: always
+    ports:
+      - "6379:6379"
+    networks:
+      - app-network
+
+  nginx:
+    image: nginx:alpine
+    container_name: nginx
+    restart: always
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./docker/nginx/conf.d:/etc/nginx/conf.d
+      - ./docker/nginx/certbot/conf:/etc/letsencrypt
+      - ./docker/nginx/certbot/www:/var/www/certbot
+    depends_on:
+      - be
+      - fe
+    networks:
+      - app-network
+
+volumes:
+  mysql_data:
+
+networks:
+  app-network:
+    driver: bridge

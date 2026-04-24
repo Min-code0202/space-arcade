@@ -2,7 +2,6 @@ package com.ssafy.be.domain.auth.service;
 
 import com.ssafy.be.domain.auth.dto.request.SignInRequest;
 import com.ssafy.be.domain.auth.dto.response.SignInDto;
-import com.ssafy.be.domain.auth.dto.response.SignInResponse;
 import com.ssafy.be.domain.user.model.Guest;
 import com.ssafy.be.domain.user.repository.GuestRepository;
 import com.ssafy.be.global.auth.jwt.support.JwtHelper;
@@ -25,7 +24,8 @@ public class AuthService {
     public SignInDto signIn(SignInRequest request) {
         Long guestId = UUID.randomUUID().getMostSignificantBits() & Long.MAX_VALUE;
 
-        String nickname = generateNickname(request, guestId);
+        String nickname = generateUniqueNickname(request.nickname(), guestId);
+        guestRepository.saveNickname(nickname, Duration.ofMillis(refreshExpiration));
 
         guestRepository.save(
                 guestId,
@@ -41,20 +41,19 @@ public class AuthService {
         return jwtHelper.reissueToken(refreshToken);
     }
 
-    private String generateNickname(SignInRequest request, Long guestId) {
-        String nickname = request.nickname();
-        boolean isNicknameExists = guestRepository.existsNickname(nickname);
+    private String generateUniqueNickname(String baseNickname, Long guestId) {
+        String uniqueNickname = baseNickname;
+        boolean isNicknameExists = guestRepository.existsNickname(baseNickname);
 
         if (isNicknameExists) {
-            nickname = createNicknameCandidate(nickname, guestId);
+            uniqueNickname = createNicknameCandidate(baseNickname, guestId);
         }
 
-        guestRepository.saveNickname(nickname, Duration.ofMillis(refreshExpiration));
-        return nickname;
+        return uniqueNickname;
     }
 
-    private String createNicknameCandidate(String base, Long guestId) {
+    private String createNicknameCandidate(String baseNickname, Long guestId) {
         String suffix = guestId.toString().substring(0, 3);
-        return base + "#" + suffix;
+        return baseNickname + "#" + suffix;
     }
 }

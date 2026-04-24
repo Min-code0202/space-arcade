@@ -21,7 +21,7 @@ import org.springframework.util.StringUtils;
 @Slf4j
 @Configuration
 public class RedisConfig {
-    public static final String TOPIC_PATTERN ="/room/*";
+    public static final String TOPIC_PATTERN = "/topic/room/*";
     private final RedisProperties redisProperties;
 
     @Bean
