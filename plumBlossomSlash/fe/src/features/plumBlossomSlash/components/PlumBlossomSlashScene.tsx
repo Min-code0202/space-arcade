@@ -46,7 +46,6 @@ function BambooPlatform({
   style,
 }: {
   platform: PlatformEntity;
-  highlight?: boolean;
   style?: CSSProperties;
 }) {
   const span = platform.textureSpan > 0 ? platform.textureSpan : 1;

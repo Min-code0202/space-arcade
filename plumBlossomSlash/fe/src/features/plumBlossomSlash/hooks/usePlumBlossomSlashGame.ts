@@ -554,7 +554,7 @@ function resolveSlash(runtime: GameRuntime, time: number) {
         ? `+${getAccuracyBonus(accuracyTier)}`
         : undefined,
       accuracyTier === "manrihyang" ? "realm" : "accuracy",
-      2300,
+      1600,
       accuracyTier,
     );
   }

@@ -57,7 +57,7 @@ export const SCORE_RULES = {
 } as const;
 
 export const READY_SEQUENCE = {
-  totalDuration: 6000,
+  totalDuration: 9000,
   subtitle: "제한 시간 내에 가장 많이 베어 올리세요!",
 } as const;
 

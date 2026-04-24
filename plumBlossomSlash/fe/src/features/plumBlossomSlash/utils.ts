@@ -109,23 +109,6 @@ export function getStatusLine(floor: number) {
   return STAGE_LINES[floor % STAGE_LINES.length];
 }
 
-export function getCurrentRank(
-  seed: RankingParticipant[] | undefined,
-  score: number,
-  floor: number,
-  lastSuccessAt: number,
-  playerName: string,
-) {
-  const board = buildRankingBoard(
-    seed,
-    score,
-    floor,
-    lastSuccessAt,
-    playerName,
-  );
-  return board.find((entry) => entry.isCurrentPlayer)?.rank ?? 0;
-}
-
 export function buildRankingBoard(
   seed: RankingParticipant[] | undefined,
   score: number,

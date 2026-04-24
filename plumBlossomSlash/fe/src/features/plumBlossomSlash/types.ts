@@ -11,8 +11,7 @@ export type PlatformState =
 export type PlatformKind =
   | "basePlatform"
   | "activePlatform"
-  | "stackedPlatform"
-  | "cutPiece";
+  | "stackedPlatform";
 
 export type DiscipleState = "idle" | "slash" | "recover" | "falling";
 
@@ -26,10 +25,7 @@ export type AccuracyTier =
   | "miss";
 
 export type RealmName =
-  | "삼류"
   | "이류"
-  | "일류"
-  | "절정"
   | "초절정"
   | "화경"
   | "현경"

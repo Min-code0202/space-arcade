@@ -195,7 +195,9 @@ export const PlumBlossomSlashInfo = memo(
             점수 산정 방식
           </div>
           <div>
-            <strong className="block text-base text-[#f5e8d0]">적층 성공</strong>
+            <strong className="block text-base text-[#f5e8d0]">
+              적층 성공
+            </strong>
             <span className="block text-sm text-[#cbb88e]">
               +{SCORE_RULES.baseScore}
             </span>
@@ -304,7 +306,8 @@ export const PlumBlossomSlashOverlays = memo(
                     backgroundImage: `url(${PLUM_BLOSSOM_ASSETS.platform})`,
                     backgroundSize: "100% 100%",
                     backgroundRepeat: "no-repeat",
-                    animation: "demoActiveSwing 1.6s ease-in-out infinite alternate",
+                    animation:
+                      "demoActiveSwing 1.6s ease-in-out infinite alternate",
                   }}
                 />
                 <div
@@ -347,13 +350,13 @@ export const PlumBlossomSlashOverlays = memo(
               backgroundRepeat: "no-repeat",
             }}
           >
-            <span className="text-sm font-semibold tracking-[0.4em] text-[#ff9f9f] [text-shadow:0_0_3px_rgba(0,0,0,1),0_2px_5px_rgba(0,0,0,0.85)]">
+            <span className="text-lg font-semibold tracking-[0.4em] text-[#ff9f9f] [text-shadow:0_0_3px_rgba(0,0,0,1),0_2px_5px_rgba(0,0,0,0.85)]">
               수련 실패
             </span>
-            <strong className="text-[clamp(2.6rem,5.5vw,4rem)] font-bold text-[#ff5252] [text-shadow:0_0_16px_rgba(255,82,82,0.5),0_0_5px_rgba(0,0,0,0.7),0_4px_10px_rgba(0,0,0,0.7)]">
+            <strong className="text-[clamp(2rem,4.5vw,3.2rem)] font-bold text-[#ff5252] [text-shadow:0_0_16px_rgba(255,82,82,0.5),0_0_5px_rgba(0,0,0,0.7),0_4px_10px_rgba(0,0,0,0.7)]">
               실패
             </strong>
-            <span className="text-base text-[#e8ceaa] tracking-wider [text-shadow:0_0_3px_rgba(0,0,0,1),0_2px_5px_rgba(0,0,0,0.85)]">
+            <span className="text-lg text-[#e8ceaa] tracking-wider [text-shadow:0_0_3px_rgba(0,0,0,1),0_2px_5px_rgba(0,0,0,0.85)]">
               다시 시작합니다...
             </span>
           </div>
@@ -403,7 +406,7 @@ function PlumBlossomSlashResultCard({
       <span className="inline-flex items-center justify-center gap-3 text-[1.84rem] font-semibold tracking-[0.2em] text-[#d9b67a] before:h-px before:w-16 before:bg-current before:opacity-50 before:content-[''] after:h-px after:w-16 after:bg-current after:opacity-50 after:content-['']">
         게임 종료
       </span>
-      <strong className="whitespace-nowrap text-[clamp(1.1rem,1.5vw,1.75rem)] font-semibold text-[#f5e8d0]">
+      <strong className="whitespace-nowrap text-[clamp(1.2rem,1.6vw,1.8rem)] font-semibold text-[#f5e8d0]">
         당신의 경지는...{" "}
         <span className="text-[#d9b67a] [text-shadow:0_0_18px_rgba(217,182,122,0.55),0_2px_6px_rgba(0,0,0,0.5)]">
           「{result.realm}」
