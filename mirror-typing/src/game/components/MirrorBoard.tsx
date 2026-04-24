@@ -1,6 +1,5 @@
 import type { FeedbackState, RoundGimmick, RoundNumber, WordPattern } from "../types";
 import { ReflectionLayer } from "./ReflectionLayer";
-import { ReverseIndicator } from "./ReverseIndicator";
 import { WordLayer } from "./WordLayer";
 
 type MirrorBoardProps = {
@@ -65,7 +64,6 @@ export function MirrorBoard({
         <div className="mirror-core-ripple mirror-core-ripple-up" />
         <div className="mirror-core-ripple mirror-core-ripple-down" />
         <div className="mirror-core-title">MIRROR GATE</div>
-        <ReverseIndicator hasReflection={hasReflection} />
       </div>
 
       <div className="mirror-world mirror-world-bottom">
