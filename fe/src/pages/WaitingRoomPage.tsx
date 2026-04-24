@@ -5,8 +5,7 @@ import SpaceBackground from '../components/SpaceBackground'
 import { useUserStore } from '../store/userStore'
 import { useRoomStore } from '../store/roomStore'
 import { useSocketStore } from '../store/socketStore'
-import { createSocketClient } from '../lib/socket'
-import type { SocketEvent, EnterRoomPayload, Player } from '../types/game'
+import { useRoomSocket } from '../hooks/useRoomSocket'
 
 const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:8080'
 
@@ -16,10 +15,8 @@ export default function WaitingRoomPage() {
 
   const token = useUserStore((s) => s.token)
   const nickname = useUserStore((s) => s.nickname)
-  const { title, gameCount, isHost, setIsHost } = useRoomStore()
-  const { setClient, setConnected, disconnect } = useSocketStore()
+  const { title, gameCount, isHost, setIsHost, participants, setParticipants } = useRoomStore()
 
-  const [players, setPlayers] = useState<Player[]>([])
   const [joined, setJoined] = useState(false)
   const navigatingToGame = useRef(false)
 
@@ -41,44 +38,13 @@ export default function WaitingRoomPage() {
     }).catch(() => navigate('/rooms'))
   }, [roomId, token])
 
-  // WebSocket 연결 및 구독
-  useEffect(() => {
-    if (import.meta.env.DEV) return  // DEV: 소켓 연결 스킵
-    if (!joined || !token || !roomId) return
-
-    const client = createSocketClient(token)
-    setClient(client)
-
-    client.onConnect = () => {
-      setConnected(true)
-
-      // 브로드캐스트 채널: START_GAME 등
-      client.subscribe(`/topic/room/${roomId}`, (msg) => {
-        const event = JSON.parse(msg.body) as SocketEvent
-        if (event.type === 'START_GAME') {
-          navigatingToGame.current = true
-          navigate(`/rooms/${roomId}/game`)
-        }
-      })
-
-      // 개인 채널: ENTER_ROOM (입장 시 방 상태 동기화)
-      client.subscribe('/user/queue/private', (msg) => {
-        const event = JSON.parse(msg.body) as SocketEvent<EnterRoomPayload>
-        if (event.type === 'ENTER_ROOM') {
-          setPlayers(event.payload.participants)
-        }
-      })
+  // 방 브로드캐스트 이벤트 구독
+  useRoomSocket(joined ? roomId : undefined, (event) => {
+    if (event.eventType === 'START_GAME') {
+      navigatingToGame.current = true
+      navigate(`/rooms/${roomId}/game`)
     }
-
-    client.activate()
-
-    return () => {
-      if (!navigatingToGame.current) {
-        client.deactivate()
-        disconnect()
-      }
-    }
-  }, [joined, token, roomId])
+  })
 
   const handleLeave = () => {
     const client = useSocketStore.getState().client
@@ -88,7 +54,6 @@ export default function WaitingRoomPage() {
         body: JSON.stringify({ type: 'LEAVE_ROOM', payload: { roomId } }),
       })
     }
-    disconnect()
     setIsHost(false)
     navigate('/rooms')
   }
@@ -122,16 +87,16 @@ export default function WaitingRoomPage() {
             </div>
             <div className="flex flex-col gap-1">
               <p className="text-white/40 text-xs tracking-widest uppercase">참가 인원</p>
-              <p className="text-lg font-semibold">{players.length} / 100명</p>
+              <p className="text-lg font-semibold">{participants.length} / 100명</p>
             </div>
           </div>
 
           {/* 참가자 목록 */}
-          {players.length > 0 && (
+          {participants.length > 0 && (
             <div className="flex flex-col gap-2">
               <p className="text-white/40 text-xs tracking-widest uppercase">참가자</p>
               <div className="flex flex-wrap gap-2">
-                {players.map((p) => (
+                {participants.map((p) => (
                   <span
                     key={p.nickname}
                     className={`px-3 py-1 rounded-full text-sm border ${
@@ -172,7 +137,7 @@ export default function WaitingRoomPage() {
                 initial={{ opacity: 0, scale: 0.9 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.9 }}
-                disabled={players.length < 2}
+                disabled={participants.length < 2}
                 className="flex-1 py-3 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-40 font-bold transition"
               >
                 게임 시작
@@ -181,7 +146,7 @@ export default function WaitingRoomPage() {
           </AnimatePresence>
         </div>
 
-        {isHost && players.length < 2 && (
+        {isHost && participants.length < 2 && (
           <p className="text-white/30 text-sm">최소 2명이 필요합니다</p>
         )}
 
@@ -190,7 +155,7 @@ export default function WaitingRoomPage() {
           <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 bg-black/80 border border-white/20 rounded-xl p-4 text-xs">
             <p className="text-white/40 font-bold mb-1">DEV</p>
             <button
-              onClick={() => setPlayers([
+              onClick={() => setParticipants([
                 { nickname: nickname ?? '나' },
                 { nickname: '플레이어#1234' },
                 { nickname: '우주인#9999' },

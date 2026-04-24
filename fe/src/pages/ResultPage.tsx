@@ -1,7 +1,6 @@
 import { useLocation, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import SpaceBackground from '../components/SpaceBackground'
-import { useSocketStore } from '../store/socketStore'
 import { useRoomStore } from '../store/roomStore'
 import { useUserStore } from '../store/userStore'
 import type { EndRoomPayload, RankEntry } from '../types/game'
@@ -11,14 +10,12 @@ const MEDAL: Record<number, string> = { 1: '🥇', 2: '🥈', 3: '🥉' }
 export default function ResultPage() {
   const location = useLocation()
   const navigate = useNavigate()
-  const { disconnect } = useSocketStore()
   const { clear: clearRoom } = useRoomStore()
   const nickname = useUserStore((s) => s.nickname)
 
   const result = location.state as EndRoomPayload | null
 
   const handleExit = () => {
-    disconnect()
     clearRoom()
     navigate('/rooms')
   }
