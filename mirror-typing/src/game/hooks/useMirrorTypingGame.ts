@@ -209,7 +209,7 @@ export function useMirrorTypingGame() {
     setSessionSeed(nextSeed);
     setIsIntro(false);
     setIsNPCVisible(false);
-    setGamePhase("playing");
+    setGamePhase("chapter-intro");
     setCurrentRound(1);
     setRoundSet(createRoundSet(nextSeed));
     setScore(0);
@@ -223,6 +223,10 @@ export function useMirrorTypingGame() {
     resetLiveRoundState();
     showNPC("hint", BUTLER_DIALOG.start);
   }, [clearTransientTimers, resetLiveRoundState, setIsNPCVisible, showNPC]);
+
+  const beginPlay = useCallback(() => {
+    setGamePhase((prev) => (prev === "chapter-intro" ? "playing" : prev));
+  }, []);
 
   const restartGame = useCallback(() => {
     clearTransientTimers();
@@ -318,6 +322,7 @@ export function useMirrorTypingGame() {
     result,
     setUserInput,
     startGame,
+    beginPlay,
     startNextRound,
     restartGame,
     judgeAnswer

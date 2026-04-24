@@ -48,6 +48,7 @@ function App({ onComplete }: AppProps) {
     result,
     setUserInput,
     startGame,
+    beginPlay,
     startNextRound,
     judgeAnswer
   } = useMirrorTypingGame();
@@ -115,11 +116,12 @@ function App({ onComplete }: AppProps) {
   }, [currentRound, gamePhase, totalRounds]);
 
   const chapterIntroCountdown = usePhaseCountdown({
-    enabled: chapterIntroFor !== null && (gamePhase === "round-clear" || gamePhase === "playing"),
+    enabled: chapterIntroFor !== null && (gamePhase === "round-clear" || gamePhase === "chapter-intro"),
     seconds: 2,
     onComplete: () => {
       if (chapterIntroFor === null) return;
       if (gamePhase === "round-clear") startNextRound();
+      else if (gamePhase === "chapter-intro") beginPlay();
       setChapterIntroFor(null);
     }
   });
@@ -127,6 +129,7 @@ function App({ onComplete }: AppProps) {
   const handleSkipChapterIntro = () => {
     if (chapterIntroFor === null) return;
     if (gamePhase === "round-clear") startNextRound();
+    else if (gamePhase === "chapter-intro") beginPlay();
     setChapterIntroFor(null);
   };
 
