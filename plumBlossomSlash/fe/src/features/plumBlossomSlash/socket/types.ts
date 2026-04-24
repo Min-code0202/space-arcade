@@ -3,9 +3,7 @@ export interface SocketEnvelope<T = unknown> {
   payload: T;
 }
 
-export interface BlossomJoinPayload {
-  nickname: string;
-}
+export type BlossomJoinPayload = Record<string, never>;
 
 export interface BlossomScoreUpdatePayload {
   score: number;

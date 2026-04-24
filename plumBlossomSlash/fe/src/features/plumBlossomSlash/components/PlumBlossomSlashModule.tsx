@@ -18,9 +18,11 @@ import type {
 export function PlumBlossomSlashModule(props: PlumBlossomSlashModuleProps) {
   const renderTickRef = useRef<(() => void) | null>(null);
   const playerName = props.playerName ?? "나";
-  const roomId = props.roomId ?? "lobby";
   const { liveRanking: serverRanking, sendScore, sendEnd } =
-    usePlumBlossomSlashSocket({ nickname: playerName, roomId });
+    usePlumBlossomSlashSocket({
+      accessToken: props.accessToken,
+      roomId: props.roomId,
+    });
 
   const liveRankingForGame = useMemo<RankingParticipant[] | null>(() => {
     if (!serverRanking) {
