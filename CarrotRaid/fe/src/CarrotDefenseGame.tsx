@@ -15,7 +15,7 @@ import { GAME_ASSETS } from "./config/gameAssets";
 import { GAME_TITLE, PHASE2_CONFIG, SCORE_RULES } from "./config/gameConfig";
 import { useCarrotDefenseGame } from "./hooks/useCarrotDefenseGame";
 import { useMinigameRanking } from "./hooks/useMinigameRanking";
-import { useMinigameSocketBridge } from "./hooks/useMinigameSocketBridge";
+import { useCarrotRaidSocket } from "./socket/useCarrotRaidSocket";
 import { resolvePhase1EntitySize } from "./utils/phase1Layout";
 import { resolvePhase2GridEntitySize } from "./utils/phase2Layout";
 import type {
@@ -135,8 +135,9 @@ export function CarrotDefenseGame({
   onFinish,
   className,
   seed,
-  socket,
   nickname = "Me",
+  roomId,
+  accessToken,
 }: CarrotDefenseGameProps) {
   const playAreaRef = useRef<HTMLDivElement | null>(null);
   const [playAreaSize, setPlayAreaSize] = useState<Size>(DEFAULT_SIZE);
@@ -176,36 +177,41 @@ export function CarrotDefenseGame({
     PHASE2_CONFIG.rows,
     PHASE2_CONFIG.columns,
   );
-  const transport = useMinigameSocketBridge({
-    socket: socket ?? null,
-  });
+  const { matchInfo, liveRanking, finalRanking, sendScore, sendEnd } =
+    useCarrotRaidSocket({
+      accessToken,
+      roomId,
+    });
+  const waitForMatch = Boolean(accessToken && roomId);
   const game = useCarrotDefenseGame({
     playAreaSize: phase2SpawnAreaSize,
     onFinish: handleGameFinish,
     seed,
+    matchInfo,
+    waitForMatch,
   });
-  const { ranking, handleSocketMessage, flushScoreUpdate } = useMinigameRanking(
-    {
-      currentScore: game.score,
-      combo: game.combo,
-      nickname,
-      transport,
-    },
-  );
+  const { ranking } = useMinigameRanking({
+    currentScore: game.score,
+    nickname,
+    liveRanking,
+    finalRanking,
+  });
   const showInfoHint = true;
   const animateInfoHint = game.phase === "ready";
 
   useEffect(() => {
-    if (!transport) {
+    if (game.phase !== "phase1" && game.phase !== "phase2") {
       return;
     }
-
-    return transport.bindRankingListener(handleSocketMessage);
-  }, [handleSocketMessage, transport]);
+    sendScore({
+      score: game.score,
+      combo: game.combo,
+      sentAt: new Date().toISOString(),
+    });
+  }, [game.phase, game.score, game.combo, sendScore]);
 
   function handleGameFinish(result: GameResult) {
-    flushScoreUpdate();
-    transport?.send(createEndMinigamePayload(result));
+    sendEnd({ score: result.score });
     onFinish?.(result);
   }
 

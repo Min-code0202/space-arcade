@@ -2,7 +2,13 @@ import type { GameSeed } from "../utils/seededRandom";
 
 export type CharacterType = 'rabbit' | 'fox';
 
-export type GamePhase = 'ready' | 'phase1' | 'transition' | 'phase2' | 'finished';
+export type GamePhase =
+  | 'waiting'
+  | 'ready'
+  | 'phase1'
+  | 'transition'
+  | 'phase2'
+  | 'finished';
 
 export type SpawnState = 'spawning' | 'visible' | 'hit' | 'despawning';
 
@@ -118,40 +124,6 @@ export interface EndMinigameMessage {
   };
 }
 
-export interface ScoreUpdateMinigameMessage {
-  type: "SCORE_UPDATE_MINIGAME";
-  payload: {
-    score: number;
-    combo: number;
-    sentAt: string;
-  };
-}
-
-export interface RankMinigameParticipant {
-  nickname: string;
-  rank: string;
-  score: number;
-}
-
-export interface RankMinigameMessage {
-  type: "RANK_MINIGAME";
-  payload: {
-    rank: string;
-    score: string;
-    participants: RankMinigameParticipant[];
-  };
-}
-
-export interface RealtimeRankMinigameMessage {
-  type: "RANK_UPDATE_MINIGAME";
-  payload: {
-    rank: string;
-    score: string;
-    participants: RankMinigameParticipant[];
-    updatedAt: string;
-  };
-}
-
 export interface RankingEntry {
   id: string;
   name: string;
@@ -167,14 +139,6 @@ export interface RankingBoardState {
   isLive: boolean;
 }
 
-export interface MinigameSocketTransport {
-  send: (message: EndMinigameMessage | ScoreUpdateMinigameMessage) => void;
-}
-
-export type MinigameSocketIncomingMessage =
-  | RankMinigameMessage
-  | RealtimeRankMinigameMessage;
-
 export interface PhaseOverlayContent {
   label?: string;
   title: string;
@@ -186,8 +150,9 @@ export interface CarrotDefenseGameProps {
   onFinish?: (result: GameResult) => void;
   className?: string;
   seed?: GameSeed;
-  socket?: WebSocket | null;
   nickname?: string;
+  roomId?: string;
+  accessToken?: string;
 }
 
 export interface CarrotDefenseGameState {

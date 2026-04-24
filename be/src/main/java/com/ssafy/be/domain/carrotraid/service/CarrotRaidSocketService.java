@@ -4,6 +4,7 @@ import com.ssafy.be.domain.auth.exception.AuthErrorType;
 import com.ssafy.be.domain.carrotraid.dto.request.CarrotRaidSocketRequest;
 import com.ssafy.be.domain.carrotraid.dto.request.EndMinigamePayload;
 import com.ssafy.be.domain.carrotraid.dto.request.ScoreUpdateMinigamePayload;
+import com.ssafy.be.domain.carrotraid.dto.response.CarrotErrorPayload;
 import com.ssafy.be.domain.carrotraid.dto.response.CarrotRaidSocketMessage;
 import com.ssafy.be.domain.carrotraid.dto.response.MinigameParticipantResponse;
 import com.ssafy.be.domain.carrotraid.dto.response.MinigameRankingPayload;
@@ -24,6 +25,8 @@ import com.ssafy.be.domain.user.model.Guest;
 import com.ssafy.be.domain.user.repository.GuestRepository;
 import com.ssafy.be.global.exception.BusinessException;
 import com.ssafy.be.global.infra.redis.RedisOperator;
+import com.ssafy.be.global.response.error.BaseErrorType;
+import com.ssafy.be.global.response.error.GlobalErrorType;
 import com.ssafy.be.global.util.JsonConverter;
 import com.ssafy.be.global.websocket.exception.WebSocketException;
 import jakarta.annotation.PreDestroy;
@@ -53,14 +56,17 @@ import java.util.concurrent.TimeUnit;
 @RequiredArgsConstructor
 @Service
 public class CarrotRaidSocketService {
-    private static final String SCORE_UPDATE_MINIGAME = "SCORE_UPDATE_MINIGAME";
+    private static final String CARROT_READY = "CARROT_READY";
+    private static final String CARROT_SCORE_UPDATE = "CARROT_SCORE_UPDATE";
+    private static final String CARROT_START = "CARROT_START";
+    private static final String CARROT_RANKING_UPDATE = "CARROT_RANKING_UPDATE";
     private static final String END_MINIGAME = "END_MINIGAME";
-    private static final String START_MINIGAME = "START_MINIGAME";
     private static final String RANK_MINIGAME = "RANK_MINIGAME";
-    private static final String RANK_UPDATE_MINIGAME = "RANK_UPDATE_MINIGAME";
-    private static final String PRIVATE_DESTINATION = "/queue/carrotraid";
+    private static final String ERROR_TYPE = "CARROT_ERROR";
+    private static final String PRIVATE_DESTINATION = "/queue/private";
+    private static final String ERROR_DESTINATION = "/queue/errors";
     private static final long RANK_BROADCAST_INTERVAL_MS = 300L;
-    private static final Duration MATCH_START_DELAY = Duration.ofSeconds(3);
+    private static final Duration MATCH_START_DELAY = Duration.ofSeconds(6);
 
     private final CarrotRaidMatchRepository carrotRaidMatchRepository;
     private final CarrotRaidPlayerRepository carrotRaidPlayerRepository;
@@ -77,18 +83,35 @@ public class CarrotRaidSocketService {
     private final ConcurrentHashMap<String, ScheduledFuture<?>> rankingTasks = new ConcurrentHashMap<>();
 
     public void handle(CarrotRaidSocketRequest request, String roomId, Principal principal, String sessionId) {
-        Long userId = extractUserId(principal);
-        validateRoomContext(roomId, userId);
-        carrotRaidSessionRegistry.bind(sessionId, roomId, userId);
+        Long userId = null;
+        String requestType = request != null ? request.type() : null;
 
-        ensurePlayersInitialized(roomId);
-        CarrotRaidMatch match = ensureMatch(roomId);
-        sendToUser(userId, CarrotRaidSocketMessage.of(START_MINIGAME, StartMinigamePayload.from(match)));
+        try {
+            if (requestType == null || requestType.isBlank()) {
+                userId = extractUserId(principal);
+                sendError(userId, CarrotRaidErrorType.INVALID_MESSAGE_TYPE);
+                return;
+            }
 
-        switch (request.type()) {
-            case SCORE_UPDATE_MINIGAME -> handleScoreUpdate(roomId, userId, request);
-            case END_MINIGAME -> handleGameEnd(roomId, userId, request);
-            default -> throw new WebSocketException(CarrotRaidErrorType.INVALID_MESSAGE_TYPE);
+            userId = extractUserId(principal);
+            validateRoomContext(roomId, userId);
+            carrotRaidSessionRegistry.bind(sessionId, roomId, userId);
+
+            ensurePlayersInitialized(roomId);
+            ensureMatch(roomId);
+
+            switch (requestType) {
+                case CARROT_READY -> {
+                }
+                case CARROT_SCORE_UPDATE -> handleScoreUpdate(roomId, userId, request);
+                case END_MINIGAME -> handleGameEnd(roomId, userId, request);
+                default -> throw new WebSocketException(CarrotRaidErrorType.INVALID_MESSAGE_TYPE);
+            }
+        } catch (WebSocketException exception) {
+            sendError(userId, exception.getErrorType());
+        } catch (Exception exception) {
+            log.error("Unexpected carrot raid socket error. roomId={}, userId={}, type={}", roomId, userId, requestType, exception);
+            sendError(userId, GlobalErrorType.INTERNAL_SERVER_ERROR);
         }
     }
 
@@ -213,7 +236,7 @@ public class CarrotRaidSocketService {
     }
 
     private void publishStart(String roomId, CarrotRaidMatch match) {
-        CarrotRaidSocketMessage message = CarrotRaidSocketMessage.of(START_MINIGAME, StartMinigamePayload.from(match));
+        CarrotRaidSocketMessage message = CarrotRaidSocketMessage.of(CARROT_START, StartMinigamePayload.from(match));
         for (Long participantUserId : resolveRoomUserIds(roomId)) {
             sendToUser(participantUserId, message);
         }
@@ -232,7 +255,7 @@ public class CarrotRaidSocketService {
                     .participants(snapshot.topParticipants())
                     .updatedAt(snapshot.updatedAt().toString())
                     .build();
-            sendToUser(rankedPlayer.player().userId(), CarrotRaidSocketMessage.of(RANK_UPDATE_MINIGAME, payload));
+            sendToUser(rankedPlayer.player().userId(), CarrotRaidSocketMessage.of(CARROT_RANKING_UPDATE, payload));
         }
     }
 
@@ -389,6 +412,25 @@ public class CarrotRaidSocketService {
 
     private void sendToUser(Long userId, CarrotRaidSocketMessage message) {
         messagingTemplate.convertAndSendToUser(String.valueOf(userId), PRIVATE_DESTINATION, message);
+    }
+
+    private void sendError(Long userId, BaseErrorType errorType) {
+        if (userId == null || errorType == null) {
+            return;
+        }
+
+        sendToUser(
+                userId,
+                ERROR_DESTINATION,
+                CarrotRaidSocketMessage.of(
+                        ERROR_TYPE,
+                        new CarrotErrorPayload(errorType.getMessage(), errorType.getCode())
+                )
+        );
+    }
+
+    private void sendToUser(Long userId, String destination, CarrotRaidSocketMessage message) {
+        messagingTemplate.convertAndSendToUser(String.valueOf(userId), destination, message);
     }
 
     private record RankedPlayer(
