@@ -24,20 +24,32 @@ export function usePhaseCountdown({ enabled, seconds, onComplete }: UsePhaseCoun
     setRemaining(seconds);
     firedRef.current = false;
 
-    const timer = window.setInterval(() => {
+    const fireOnce = () => {
+      if (firedRef.current) return;
+      firedRef.current = true;
+      onCompleteRef.current();
+    };
+
+    const intervalId = window.setInterval(() => {
       setRemaining((prev) => {
         if (prev <= 1) {
-          if (!firedRef.current) {
-            firedRef.current = true;
-            onCompleteRef.current();
-          }
+          fireOnce();
           return 0;
         }
         return prev - 1;
       });
     }, 1000);
 
-    return () => window.clearInterval(timer);
+    // Safety: always fire onComplete after full duration, even if interval misses.
+    const safetyId = window.setTimeout(() => {
+      setRemaining(0);
+      fireOnce();
+    }, seconds * 1000 + 120);
+
+    return () => {
+      window.clearInterval(intervalId);
+      window.clearTimeout(safetyId);
+    };
   }, [enabled, seconds]);
 
   return remaining;

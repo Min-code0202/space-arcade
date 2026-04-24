@@ -38,6 +38,12 @@ export function IntroTutorialOverlay({ countdown }: IntroTutorialOverlayProps) {
         </div>
 
         <div className="intro-overlay-footer">
+          <div className="intro-overlay-countdown">
+            <span key={`n-${countdown}`} className="intro-overlay-count-number">
+              {countdown}
+            </span>
+            <span className="intro-overlay-count-unit">초 뒤 자동 시작</span>
+          </div>
           <div className="intro-overlay-pips" aria-hidden>
             {pips.map((_, i) => {
               const active = i < filled;
