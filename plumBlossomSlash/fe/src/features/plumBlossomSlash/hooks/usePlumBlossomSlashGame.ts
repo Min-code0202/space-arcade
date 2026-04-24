@@ -26,17 +26,14 @@ import type {
   AccuracyTier,
   ActivePlatformMotionState,
   CenterBanner,
-  CutPieceEntity,
   DiscipleMotionState,
   DisciplePose,
   FloatingText,
-  PetalParticle,
   PlatformEntity,
   PlumBlossomSlashModuleProps,
   PlumBlossomSlashResult,
   PlumBlossomSlashSnapshot,
   RankingParticipant,
-  SlashEffect,
 } from "../types";
 
 interface GameRuntime {
@@ -50,17 +47,13 @@ interface GameRuntime {
   focusY: number;
   platforms: PlatformEntity[];
   activePlatform: PlatformEntity | null;
-  cutPieces: CutPieceEntity[];
-  petals: PetalParticle[];
   floatingTexts: FloatingText[];
-  slashEffect: SlashEffect | null;
   centerBanner: CenterBanner | null;
   disciple: DisciplePose;
-  flashTone: "perfect" | "failure" | null;
+  flashTone: "perfect" | "failure" | "realm" | null;
   flashUntil: number;
   nextSpawnAt: number | null;
   resolveUntil: number | null;
-  gameOverAt: number | null;
   resultAt: number | null;
   lastSuccessAt: number;
   bestScore: number;
@@ -170,17 +163,13 @@ function resetAttemptState(
   runtime.focusY = 0;
   runtime.platforms = [basePlatform];
   runtime.activePlatform = null;
-  runtime.cutPieces = [];
-  runtime.petals = [];
   runtime.floatingTexts = [];
-  runtime.slashEffect = null;
   runtime.centerBanner = null;
   runtime.disciple = createDisciplePose(basePlatform, time);
   runtime.flashTone = null;
   runtime.flashUntil = 0;
   runtime.nextSpawnAt = null;
   runtime.resolveUntil = null;
-  runtime.gameOverAt = null;
   runtime.resultAt = null;
   runtime.lastSuccessAt = 0;
   runtime.spawnDirection = 1;
@@ -262,10 +251,7 @@ function createInitialRuntime(
     focusY: 0,
     platforms: [],
     activePlatform: null,
-    cutPieces: [],
-    petals: [],
     floatingTexts: [],
-    slashEffect: null,
     centerBanner: null,
     disciple: {
       x: 0,
@@ -280,7 +266,6 @@ function createInitialRuntime(
     flashUntil: 0,
     nextSpawnAt: null,
     resolveUntil: null,
-    gameOverAt: null,
     resultAt: null,
     lastSuccessAt: 0,
     bestScore: 0,
@@ -311,7 +296,6 @@ function makeSnapshot(
       : 0;
 
   const realm = getCurrentRealm(runtime.floor);
-  const bestRealm = getCurrentRealm(runtime.bestFloor);
   const timeLeftMs = runtime.sessionEndsAt
     ? Math.max(runtime.sessionEndsAt - time, 0)
     : GAME_SESSION.durationMs;
@@ -322,7 +306,6 @@ function makeSnapshot(
     realm,
     bestScore: runtime.bestScore,
     bestFloor: runtime.bestFloor,
-    bestRealm,
     rank: runtime.rank,
     timeLeftMs,
     readyDisplay: getReadyDisplay(Math.max(runtime.readyEndsAt - time, 0)),
@@ -333,10 +316,7 @@ function makeSnapshot(
     activePlatform: runtime.activePlatform
       ? { ...runtime.activePlatform }
       : null,
-    cutPieces: runtime.cutPieces.map((piece) => ({ ...piece })),
-    petals: runtime.petals.map((petal) => ({ ...petal })),
     floatingTexts: runtime.floatingTexts.map((text) => ({ ...text })),
-    slashEffect: runtime.slashEffect ? { ...runtime.slashEffect } : null,
     centerBanner: runtime.centerBanner ? { ...runtime.centerBanner } : null,
     flashTone: runtime.flashTone,
     flashProgress,
@@ -416,104 +396,16 @@ function spawnFloatingText(
   });
 }
 
-function spawnPetals(
-  runtime: GameRuntime,
-  x: number,
-  y: number,
-  amount: number,
-  speedBoost = 1,
-) {
-  const createdAt = nowMs();
-  for (let index = 0; index < amount; index += 1) {
-    const angle = -Math.PI * 0.85 + Math.random() * Math.PI * 0.7;
-    const speed = (160 + Math.random() * 160) * speedBoost;
-    runtime.petals.push({
-      id: nextEntityId("petal"),
-      x,
-      y,
-      size: 8 + Math.random() * 8,
-      rotation: Math.random() * 360,
-      spin: -120 + Math.random() * 240,
-      velocityX: Math.cos(angle) * speed,
-      velocityY: 80 + Math.sin(angle) * speed,
-      createdAt,
-      duration: 1200 + Math.random() * 480,
-    });
-  }
-}
-
-function createCutPiece(
-  activePlatform: PlatformEntity,
-  overlapLeft: number,
-  overlapRight: number,
-  time: number,
-): CutPieceEntity | null {
-  const activeLeft = activePlatform.centerX - activePlatform.width / 2;
-  const activeRight = activePlatform.centerX + activePlatform.width / 2;
-
-  if (activeRight > overlapRight) {
-    const cutWidth = activeRight - overlapRight;
-    if (cutWidth <= 2) {
-      return null;
-    }
-
-    return {
-      id: nextEntityId("cut"),
-      kind: "cutPiece",
-      state: "falling",
-      centerX: overlapRight + cutWidth / 2,
-      y: activePlatform.y,
-      width: cutWidth,
-      height: activePlatform.height,
-      textureOffset:
-        activePlatform.textureOffset +
-        activePlatform.textureSpan *
-          ((overlapRight - activeLeft) / activePlatform.width),
-      textureSpan:
-        activePlatform.textureSpan * (cutWidth / activePlatform.width),
-      createdAt: time,
-      rotation: 0,
-      angularVelocity: 80 + Math.random() * 90,
-      velocityX: 50 + Math.random() * 110,
-      velocityY: 40 + Math.random() * 60,
-    };
-  }
-
-  const cutWidth = overlapLeft - activeLeft;
-  if (cutWidth <= 2) {
-    return null;
-  }
-
-  return {
-    id: nextEntityId("cut"),
-    kind: "cutPiece",
-    state: "falling",
-    centerX: overlapLeft - cutWidth / 2,
-    y: activePlatform.y,
-    width: cutWidth,
-    height: activePlatform.height,
-    textureOffset: activePlatform.textureOffset,
-    textureSpan: activePlatform.textureSpan * (cutWidth / activePlatform.width),
-    createdAt: time,
-    rotation: 0,
-    angularVelocity: -(80 + Math.random() * 90),
-    velocityX: -(50 + Math.random() * 110),
-    velocityY: 40 + Math.random() * 60,
-  };
-}
-
 function resolveFailure(
   runtime: GameRuntime,
   time: number,
   activePlatform: PlatformEntity,
 ) {
   runtime.status = "gameOver";
-  runtime.gameOverAt = time;
   runtime.resultAt = time + GAME_SESSION.gameOverHoldMs;
   runtime.flashTone = "failure";
   runtime.flashUntil = time + PLUM_BLOSSOM_WORLD.failureDuration * 0.45;
   runtime.centerBanner = null;
-  runtime.slashEffect = null;
   runtime.activePlatform = null;
   runtime.resolveUntil = null;
   runtime.disciple.state = "falling";
@@ -588,8 +480,6 @@ function resolveSlash(runtime: GameRuntime, time: number) {
     overlapWidth > 0 ? overlapWidth / previousPlatform.width : 0;
   const accuracyTier = getAccuracyTier(overlapRatio);
 
-  runtime.slashEffect = null;
-
   if (accuracyTier === "miss") {
     resolveFailure(runtime, time, activePlatform);
     return;
@@ -656,7 +546,7 @@ function resolveSlash(runtime: GameRuntime, time: number) {
         ? `+${getAccuracyBonus(accuracyTier)}`
         : undefined,
       accuracyTier === "manrihyang" ? "realm" : "accuracy",
-      1450,
+      2300,
       accuracyTier,
     );
   }
@@ -664,13 +554,14 @@ function resolveSlash(runtime: GameRuntime, time: number) {
     (entry) => entry.floor === runtime.floor,
   );
   if (milestone) {
+    runtime.flashTone = "realm";
+    runtime.flashUntil = time + PLUM_BLOSSOM_WORLD.perfectFlashDuration * 1.4;
     runtime.centerBanner = {
       id: nextEntityId("banner"),
       title: milestone.title,
-      subtitle: milestone.subtitle,
       tone: "realm",
       createdAt: time,
-      duration: 1150,
+      duration: 2400,
     };
   }
 }
@@ -691,52 +582,6 @@ function updateActivePlatform(
   ) {
     activePlatform.state = "moving";
   }
-}
-
-function updateCutPieces(
-  runtime: GameRuntime,
-  deltaSeconds: number,
-  time: number,
-) {
-  runtime.cutPieces = runtime.cutPieces
-    .map((piece) => {
-      const nextVelocityY =
-        piece.velocityY - PLUM_BLOSSOM_WORLD.gravity * deltaSeconds;
-      return {
-        ...piece,
-        centerX: piece.centerX + (piece.velocityX ?? 0) * deltaSeconds,
-        y: piece.y + nextVelocityY * deltaSeconds,
-        velocityY: nextVelocityY,
-        rotation: piece.rotation + piece.angularVelocity * deltaSeconds,
-      };
-    })
-    .filter(
-      (piece) =>
-        piece.y > runtime.focusY - 260 && time - piece.createdAt < 1800,
-    );
-}
-
-function updatePetals(
-  runtime: GameRuntime,
-  deltaSeconds: number,
-  time: number,
-) {
-  runtime.petals = runtime.petals
-    .map((petal) => {
-      const age = time - petal.createdAt;
-      const lifeProgress = clamp(age / petal.duration, 0, 1);
-      const nextVelocityY =
-        petal.velocityY - PLUM_BLOSSOM_WORLD.petalGravity * deltaSeconds;
-      return {
-        ...petal,
-        x: petal.x + petal.velocityX * deltaSeconds,
-        y: petal.y + nextVelocityY * deltaSeconds,
-        velocityY: nextVelocityY,
-        rotation: petal.rotation + petal.spin * deltaSeconds,
-        size: petal.size * (1 - lifeProgress * 0.35),
-      };
-    })
-    .filter((petal) => time - petal.createdAt < petal.duration);
 }
 
 function updateFloatingTexts(
@@ -797,12 +642,6 @@ function updateTransientEffects(runtime: GameRuntime, time: number) {
   ) {
     runtime.centerBanner = null;
   }
-  if (
-    runtime.slashEffect &&
-    time - runtime.slashEffect.createdAt >= runtime.slashEffect.duration
-  ) {
-    runtime.slashEffect = null;
-  }
   if (runtime.flashTone && time >= runtime.flashUntil) {
     runtime.flashTone = null;
   }
@@ -821,8 +660,6 @@ function stepRuntime(runtime: GameRuntime, time: number, deltaSeconds: number) {
     return;
   }
 
-  updatePetals(runtime, deltaSeconds, time);
-  updateCutPieces(runtime, deltaSeconds, time);
   updateFloatingTexts(runtime, deltaSeconds, time);
   updateDisciple(runtime, deltaSeconds, time);
   updateTransientEffects(runtime, time);

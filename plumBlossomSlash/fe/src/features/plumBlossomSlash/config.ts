@@ -3,19 +3,17 @@ import type { AccuracyTier, RankingParticipant, RealmName } from "./types";
 export const PLUM_BLOSSOM_WORLD = {
   width: 1280,
   height: 720,
-  aspectRatio: 16 / 9,
   baseY: 78,
   platformHeight: 30,
   basePlatformWidth: 170,
   activeSpawnInset: 350,
   activeFadeDuration: 120,
-  slashEffectDuration: 260,
   discipleSlashReadyDuration: 100,
   discipleSlashStartDuration: 100,
   discipleSlashMainDuration: 130,
   discipleSlashFinishDuration: 150,
   settleDuration: 140,
-  perfectFlashDuration: 180,
+  perfectFlashDuration: 520,
   failureDuration: 780,
   playerWidth: 214,
   playerHeight: 286,
@@ -24,7 +22,6 @@ export const PLUM_BLOSSOM_WORLD = {
   cameraLead: 280,
   cameraSmoothing: 5.8,
   gravity: 1480,
-  petalGravity: 540,
 } as const;
 
 export const GAME_SESSION = {
@@ -60,8 +57,8 @@ export const SCORE_RULES = {
 } as const;
 
 export const READY_SEQUENCE = {
-  totalDuration: 4000,
-  subtitle: "호흡을 가다듬으세요!",
+  totalDuration: 6000,
+  subtitle: "자하신공으로 호흡을 고르세요...",
 } as const;
 
 export const STAGE_LINES = [
@@ -111,14 +108,10 @@ export const REALM_THRESHOLDS: Array<{ minFloor: number; realm: RealmName }> = [
 ];
 
 export const REALM_MILESTONES = [
-  { floor: 6, title: "초절정의 경지", subtitle: "꽃잎조차 검로를 따라온다" },
-  { floor: 16, title: "화경의 문턱", subtitle: "자하의 기운이 몸을 감싼다" },
-  { floor: 27, title: "현경의 기세", subtitle: "일검일화의 경지가 열린다" },
-  {
-    floor: 41,
-    title: "생사경에 이르렀다",
-    subtitle: "매화 아래 검심이 완성된다",
-  },
+  { floor: 6, title: "초절정의 경지" },
+  { floor: 16, title: "화경의 문턱" },
+  { floor: 27, title: "현경의 기세" },
+  { floor: 41, title: "생사경에 이르렀다" },
 ] as const;
 
 export const DEFAULT_RANKING_SEED: RankingParticipant[] = [
@@ -130,7 +123,3 @@ export const DEFAULT_RANKING_SEED: RankingParticipant[] = [
   { nickname: "진", score: 142, floor: 12, lastSuccessAt: 11200 },
   { nickname: "바보", score: 112, floor: 10, lastSuccessAt: 10000 },
 ];
-
-export const TOOLTIP_COPY = {
-  intro: "이십사수매화검법으로 목재 발판을 정확히 베어 쌓아 올리십시오",
-} as const;

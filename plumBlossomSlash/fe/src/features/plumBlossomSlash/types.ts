@@ -51,25 +51,6 @@ export interface PlatformEntity {
   boundsMaxX?: number;
 }
 
-export interface CutPieceEntity extends PlatformEntity {
-  rotation: number;
-  angularVelocity: number;
-  velocityY: number;
-}
-
-export interface PetalParticle {
-  id: string;
-  x: number;
-  y: number;
-  size: number;
-  rotation: number;
-  spin: number;
-  velocityX: number;
-  velocityY: number;
-  createdAt: number;
-  duration: number;
-}
-
 export interface FloatingText {
   id: string;
   x: number;
@@ -80,16 +61,6 @@ export interface FloatingText {
   accent?: AccuracyTier;
   createdAt: number;
   duration: number;
-}
-
-export interface SlashEffect {
-  id: string;
-  x: number;
-  y: number;
-  height: number;
-  createdAt: number;
-  duration: number;
-  tone: "normal" | "perfect" | "failure";
 }
 
 export interface ActivePlatformMotionState {
@@ -115,7 +86,6 @@ export interface DiscipleMotionState extends DisciplePose {
 export interface CenterBanner {
   id: string;
   title: string;
-  subtitle?: string;
   tone: "realm" | "failure";
   createdAt: number;
   duration: number;
@@ -165,7 +135,6 @@ export interface PlumBlossomSlashSnapshot {
   realm: RealmName;
   bestScore: number;
   bestFloor: number;
-  bestRealm: RealmName;
   rank: number;
   timeLeftMs: number;
   readyDisplay: ReadyDisplay;
@@ -174,12 +143,9 @@ export interface PlumBlossomSlashSnapshot {
   focusY: number;
   platforms: PlatformEntity[];
   activePlatform: PlatformEntity | null;
-  cutPieces: CutPieceEntity[];
-  petals: PetalParticle[];
   floatingTexts: FloatingText[];
-  slashEffect: SlashEffect | null;
   centerBanner: CenterBanner | null;
-  flashTone: "perfect" | "failure" | null;
+  flashTone: "perfect" | "failure" | "realm" | null;
   flashProgress: number;
   disciple: DisciplePose;
   rankingBoard: RankingParticipant[];

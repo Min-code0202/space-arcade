@@ -7,7 +7,6 @@ import type {
   DiscipleMotionState,
   DisciplePose,
   FloatingText,
-  PetalParticle,
   PlatformEntity,
   PlumBlossomSlashSnapshot,
 } from "../types";
@@ -39,21 +38,6 @@ function floatingTextStyle(text: FloatingText): CSSProperties {
     bottom: toScenePositionY(text.y),
     opacity: 1 - progress,
     transform: `translate(-50%, 0) scale(${1 - progress * 0.12})`,
-  };
-}
-
-function petalStyle(petal: PetalParticle): CSSProperties {
-  const progress = Math.min(
-    (performance.now() - petal.createdAt) / petal.duration,
-    1,
-  );
-  return {
-    left: toScenePositionX(petal.x),
-    bottom: toScenePositionY(petal.y),
-    width: `${(petal.size / PLUM_BLOSSOM_WORLD.width) * 100}%`,
-    height: `${(petal.size / PLUM_BLOSSOM_WORLD.width) * 100 * 1.4}%`,
-    opacity: 1 - progress,
-    transform: `translate(-50%, 0) rotate(${petal.rotation}deg)`,
   };
 }
 
@@ -382,7 +366,9 @@ export function PlumBlossomSlashScene({
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const flashClass =
     snapshot.flashTone === "perfect"
-      ? "bg-[radial-gradient(circle_at_50%_35%,rgba(255,255,255,0.78),rgba(255,184,213,0.32),transparent_60%)]"
+      ? "bg-[radial-gradient(circle_at_50%_35%,rgba(255,200,228,0.85),rgba(255,140,190,0.5),rgba(255,100,160,0.18),transparent_70%)]"
+      : snapshot.flashTone === "realm"
+        ? "bg-[radial-gradient(circle_at_50%_30%,rgba(180,220,255,0.75),rgba(120,180,230,0.45),rgba(60,120,200,0.18),transparent_75%)]"
       : snapshot.flashTone === "failure"
         ? "bg-[linear-gradient(180deg,rgba(255,118,118,0.18),rgba(35,4,4,0.52))]"
         : "";
@@ -418,14 +404,6 @@ export function PlumBlossomSlashScene({
             <BambooPlatform key={platform.id} platform={platform} />
           ))}
 
-          {snapshot.petals.map((petal) => (
-            <span
-              key={petal.id}
-              className="absolute block rounded-[999px_999px_999px_0] bg-[linear-gradient(180deg,rgba(255,240,247,0.98),rgba(255,130,181,0.95))] shadow-[0_0_8px_rgba(255,185,210,0.26)]"
-              style={petalStyle(petal)}
-            />
-          ))}
-
           {snapshot.floatingTexts.map((text) => (
             <div
               key={text.id}
@@ -458,7 +436,7 @@ export function PlumBlossomSlashScene({
                   "leading-none",
                   text.tone === "accuracy" || text.tone === "realm"
                     ? "text-[clamp(1.85rem,2.5vw,2.8rem)] font-semibold tracking-[-0.03em]"
-                    : "text-[1.1rem]",
+                    : "text-[2.4rem] font-bold",
                 ].join(" ")}
               >
                 {text.title}
@@ -467,8 +445,8 @@ export function PlumBlossomSlashScene({
                 <span
                   className={
                     text.tone === "accuracy" || text.tone === "realm"
-                      ? "text-[1.02rem] font-semibold"
-                      : "text-[0.86rem]"
+                      ? "text-[1.7rem] font-bold"
+                      : "text-[1.4rem] font-bold"
                   }
                 >
                   {text.subtitle}

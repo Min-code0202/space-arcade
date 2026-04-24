@@ -1,6 +1,6 @@
 import background from "../../assets/background.png";
 import logo from "../../assets/Logo.png";
-import platform from "../../assets/platform3.png";
+import platform from "../../assets/platform.png";
 import player1 from "../../assets/player1.png";
 import player2 from "../../assets/player2.png";
 import player3 from "../../assets/player3.png";

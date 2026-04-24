@@ -27,7 +27,7 @@ export function PlumBlossomSlashModule(props: PlumBlossomSlashModuleProps) {
         />
 
         <header className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-start justify-between gap-4 py-4 pl-1 pr-4 sm:py-6 sm:pl-2 sm:pr-6 lg:py-8 lg:pl-3 lg:pr-8">
-          <div className="rounded-[22px] text-center border border-white/10 px-4 py-3 sm:px-5">
+          <div className="text-center py-3">
             <div className="relative inline-block">
               <span
                 aria-hidden
