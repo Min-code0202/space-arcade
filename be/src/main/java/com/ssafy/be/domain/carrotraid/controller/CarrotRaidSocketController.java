@@ -15,7 +15,7 @@ import java.security.Principal;
 public class CarrotRaidSocketController {
     private final CarrotRaidSocketService carrotRaidSocketService;
 
-    @MessageMapping("/carrotraid/{roomId}")
+    @MessageMapping("/room/{roomId}/action")
     public void handle(
             CarrotRaidSocketRequest request,
             @DestinationVariable String roomId,
