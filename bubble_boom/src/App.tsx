@@ -1,7 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+﻿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  CANVAS_H,
-  CANVAS_W,
   ROUND2_EVENT_LOCK_AFTER_TSUNAMI_MS,
   ROUND2_STABILIZE_MS,
   TSUNAMI_DURATION_MS,
@@ -17,9 +15,8 @@ import { calculateClearBonus, calculateHitGain, isRound1 } from "./game/rounds/r
 import { applyRound2DynamicModifiers, assignFixedFastBubblesForRound2, isRound2, pickRound2DecoyTargetWeighted } from "./game/rounds/round2";
 import { updateGameEngineTick } from "./game/engine/update";
 import { renderGameFrame } from "./game/renderer/canvasRenderer";
-import { GameHud } from "./game/ui/GameHud";
 import { GameOverlay } from "./game/ui/GameOverlay";
-import { NpcPanel } from "./game/ui/NpcPanel";
+
 const random = (min: number, max: number): number => Math.random() * (max - min) + min;
 const randomInt = (min: number, max: number): number => Math.floor(random(min, max + 1));
 const pickOne = (arr: string[]): string => arr[Math.floor(Math.random() * arr.length)] ?? "";
@@ -35,6 +32,7 @@ const initialState = (): GameState => ({
   running: false,
   roundIdx: -1,
   bubbles: [],
+  hoveredBubbleNumber: null,
   nextNumber: 1,
   popped: 0,
   score: 0,
@@ -56,17 +54,74 @@ const initialState = (): GameState => ({
   round2FastSpeedByNumber: {},
   floatingScores: [],
   comboPopups: [],
+  missPopups: [],
+  missSmokes: [],
+  tsunamiPopupUntil: 0,
+  tsunamiPopupText: "",
+  missFlashUntil: 0,
+  missShakeUntil: 0,
   floatingId: 0
 });
+
+// 초기 뷰포트 크기 (SSR 안전)
+const getViewportSize = (): { w: number; h: number } => {
+  if (typeof window === "undefined") return { w: 1920, h: 1080 };
+  return { w: window.innerWidth, h: window.innerHeight };
+};
+
+/* ──────────────────────────────────────────────
+   UI 패널이 점유하는 영역 — 방울 금지 구역
+   플로팅 모달(NPC/랭킹/HUD)과 CSS 값을 동기화해야 함
+   ────────────────────────────────────────────── */
+type ExclusionZones = {
+  hudTop: number;             // 위쪽 HUD 하단 선 (y < 이 값이면 HUD 구역)
+  npc: { right: number; top: number };   // 좌하단 NPC: x < right AND y > top 이면 겹침
+  rank: { left: number; top: number };   // 우하단 랭킹: x > left AND y > top 이면 겹침
+};
+
+const computeUIExclusion = (viewW: number, viewH: number): ExclusionZones => {
+  // CSS 대응 근사치 (여유 padding 포함)
+  const HUD_BOTTOM = 112;                 // 상단 HUD 끝 y
+  const NPC_W = 320 + 22 + 12;            // 패널 폭 + left 오프셋 + 여백
+  const NPC_H = 440 + 22 + 12;            // 패널 높이 + bottom 오프셋 + 여백
+  const RANK_W = 240 + 22 + 12;
+  const RANK_H = 320 + 22 + 12;
+  return {
+    hudTop: HUD_BOTTOM,
+    npc: { right: NPC_W, top: viewH - NPC_H },
+    rank: { left: viewW - RANK_W, top: viewH - RANK_H }
+  };
+};
+
+/**
+ * 주어진 점이 어느 UI 제외 구역 안에 있는지 판정.
+ * bubble 반지름 + 여유를 padding으로 넘기면 버블 경계 기준 판정 가능.
+ */
+const getPanelOverlap = (
+  x: number,
+  y: number,
+  zones: ExclusionZones,
+  pad = 0
+): "hud" | "npc" | "rank" | null => {
+  if (y < zones.hudTop + pad) return "hud";
+  if (x < zones.npc.right + pad && y > zones.npc.top - pad) return "npc";
+  if (x > zones.rank.left - pad && y > zones.rank.top - pad) return "rank";
+  return null;
+};
 
 function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rafRef = useRef<number | null>(null);
+  // 캔버스 크기: 화면 전체 사용. 콜백 안정성을 위해 ref와 state를 함께 유지
+  const initialSize = useMemo(() => getViewportSize(), []);
+  const canvasSizeRef = useRef(initialSize);
+  const [canvasSize, setCanvasSize] = useState(initialSize);
   const autoStartTimerRef = useRef<number | null>(null);
   const tutorialIntervalRef = useRef<number | null>(null);
   const tutorialStartRef = useRef<number | null>(null);
   const lastFrameRef = useRef<number>(0);
   const stateRef = useRef<GameState>(initialState());
+  const npcToastTimerRef = useRef<number | null>(null);
 
   const assets = useMemo(
     () => ({
@@ -74,7 +129,8 @@ function App() {
       sand: img("/img/underwater-fantasy-files/sand.png"),
       fg1: img("/img/underwater-fantasy-files/foreground-1.png"),
       fg2: img("/img/underwater-fantasy-files/foreground-2.png"),
-      bubble: img("/img/Bubble/bubble.png")
+      bubble: img("/img/Bubble/bubble.png"),
+      bubbleSheet: img("/img/Bubble/bubble_sheet.png")
     }),
     []
   );
@@ -82,28 +138,38 @@ function App() {
   const [roundDisplay, setRoundDisplay] = useState(0);
   const [poppedDisplay, setPoppedDisplay] = useState(0);
   const [targetDisplay, setTargetDisplay] = useState(rounds[0].targetCount);
+  const [nextNumberDisplay, setNextNumberDisplay] = useState(1);
   const [timeDisplay, setTimeDisplay] = useState(rounds[0].timeLimitSec);
   const [scoreDisplay, setScoreDisplay] = useState(0);
+  const [comboDisplay, setComboDisplay] = useState(0);
   const [scorePulse, setScorePulse] = useState(false);
+  // NPC 무드: 게임 상태에 따라 자동 감지되어 표정/톤이 바뀐다
+  const [npcMood, setNpcMood] = useState<"idle" | "warn" | "cheer" | "tsunami">("idle");
+  // 라운드 시작 인트로 배너 (중앙에 크게 노출 후 자동 소멸)
+  const [roundIntro, setRoundIntro] = useState<string | null>(null);
+  const roundIntroTimerRef = useRef<number | null>(null);
+  // 방울 스폰 지연 타이머 — 인트로 배너가 먼저 뜨고 방울은 1.5초 뒤 등장
+  const roundSpawnDelayRef = useRef<number | null>(null);
+  // 해마 선생(npc2): 라운드 전환/콤보 달성 시만 잠깐 등장
+  const [eventNpc, setEventNpc] = useState<{ id: number; line: string } | null>(null);
+  const eventNpcTimerRef = useRef<number | null>(null);
+  const prevComboForEventRef = useRef<number>(0);
+  // 해일 경고: 엔진의 tsunamiPendingUntil/tsunamiUntil을 구독해 상단 배너 표시
+  const [tsunamiWarning, setTsunamiWarning] = useState(false);
   const [hint, setHint] = useState("");
   const [isTutorialPlaying, setIsTutorialPlaying] = useState(false);
   const [tutorialIndex, setTutorialIndex] = useState(-1);
   const [phase, setPhase] = useState<"idle" | "tutorial" | "playing" | "between" | "ended">("idle");
   const [resultScore, setResultScore] = useState(0);
   const [resultSuccess, setResultSuccess] = useState(false);
+  const [npcToast, setNpcToast] = useState("");
 
   const [overlay, setOverlay] = useState<OverlayState>({
     visible: true,
     title: "방울 터뜨리기",
-    text: "NPC 설명을 듣고 시작 버튼을 눌러줘.",
+    text: "튜토리얼을 확인하고 시작 버튼을 눌러 주세요.",
     button: "시작",
     kind: "default"
-  });
-
-  const [npc, setNpc] = useState<{ side: NpcSpeaker; name: string; line: string }>({
-    side: "left",
-    name: "산호 요정",
-    line: `${npcLines.guideStart[0]} ${npcLines.guideStart[1]}`
   });
 
   const syncHud = useCallback(() => {
@@ -112,17 +178,18 @@ function App() {
     setPoppedDisplay(s.popped);
     const safeRound = Math.max(0, s.roundIdx);
     setTargetDisplay(rounds[safeRound]?.targetCount ?? rounds[0].targetCount);
+    setNextNumberDisplay(s.nextNumber);
     setScoreDisplay(s.score);
+    setComboDisplay(s.correctStreak);
     const remainSec = s.roundIdx >= 0 ? Math.max(0, Math.ceil(s.remainMs / 1000)) : rounds[0].timeLimitSec;
     setTimeDisplay(remainSec);
   }, []);
 
-  const npcSay = useCallback((side: NpcSpeaker, line: string) => {
-    const compact = line
-      .split(/[.!?]/)[0]
-      .trim()
-      .slice(0, 24);
-    setNpc({ side, name: side === "left" ? "산호 요정" : "해마 선생", line: compact || line });
+  const npcSay = useCallback((_side: NpcSpeaker, line: string) => {
+    const text = line.trim();
+    setNpcToast(text);
+    if (npcToastTimerRef.current !== null) window.clearTimeout(npcToastTimerRef.current);
+    npcToastTimerRef.current = window.setTimeout(() => setNpcToast(""), 1000);
   }, []);
 
   const npcSayMaybe = useCallback(
@@ -162,16 +229,71 @@ function App() {
     return () => window.clearTimeout(t);
   }, [scoreDisplay, phase]);
 
+  // 뷰포트 리사이즈 대응: 캔버스 크기 ref + state 동기화
+  useEffect(() => {
+    const handleResize = () => {
+      const next = { w: window.innerWidth, h: window.innerHeight };
+      canvasSizeRef.current = next;
+      setCanvasSize(next);
+    };
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, []);
+
+  // 해마 선생 이벤트 등장 헬퍼 (2.2초 후 자동 소멸)
+  const triggerEventNpc = useCallback((line: string) => {
+    const id = performance.now();
+    setEventNpc({ id, line });
+    if (eventNpcTimerRef.current !== null) window.clearTimeout(eventNpcTimerRef.current);
+    eventNpcTimerRef.current = window.setTimeout(() => {
+      setEventNpc((cur) => (cur && cur.id === id ? null : cur));
+      eventNpcTimerRef.current = null;
+    }, 2200);
+  }, []);
+
+  // 콤보 마일스톤(5, 10, 15…)마다 해마 선생 등장
+  useEffect(() => {
+    const prev = prevComboForEventRef.current;
+    prevComboForEventRef.current = comboDisplay;
+    if (comboDisplay === 0) return;
+    if (comboDisplay > prev && comboDisplay >= 5 && comboDisplay % 5 === 0) {
+      triggerEventNpc(`콤보 ${comboDisplay}! 대단해!`);
+    }
+  }, [comboDisplay, triggerEventNpc]);
+
+  // 게임 상태에서 직접 NPC 무드 + 해일 경고 상태 감지 (rAF 기반)
+  useEffect(() => {
+    let raf = 0;
+    const tick = () => {
+      const s = stateRef.current;
+      const now = performance.now();
+      let next: "idle" | "warn" | "cheer" | "tsunami" = "idle";
+      const tsunamiActive = s.tsunamiPendingUntil > now || s.tsunamiUntil > now;
+      if (now < s.missShakeUntil || now < s.penaltyUntil) next = "warn";
+      else if (tsunamiActive) next = "tsunami";
+      else if (s.correctStreak >= 5) next = "cheer";
+      setNpcMood((prev) => (prev === next ? prev : next));
+      setTsunamiWarning((prev) => (prev === tsunamiActive ? prev : tsunamiActive));
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
   const spawnBubbles = useCallback((roundIdx: number): Bubble[] => {
     const r = rounds[roundIdx];
     const out: Bubble[] = [];
-    const radius = 26;
-    const cols = Math.ceil(Math.sqrt((r.targetCount * CANVAS_W) / CANVAS_H));
+    const radius = 30;
+    // 현재 뷰포트 전체를 활용 — 전 화면에 방울이 퍼지도록
+    const { w: viewW, h: viewH } = canvasSizeRef.current;
+    const cols = Math.ceil(Math.sqrt((r.targetCount * viewW) / viewH));
     const rows = Math.ceil(r.targetCount / cols);
-    const marginX = 60;
-    const marginY = 42;
-    const areaW = CANVAS_W - marginX * 2;
-    const areaH = CANVAS_H - marginY * 2;
+    const clusterW = viewW * 0.86;
+    const clusterH = viewH * 0.8;
+    const areaW = clusterW;
+    const areaH = clusterH;
+    const marginX = (viewW - areaW) * 0.5;
+    const marginY = (viewH - areaH) * 0.5;
     const cellW = areaW / cols;
     const cellH = areaH / rows;
 
@@ -184,10 +306,26 @@ function App() {
       [cells[i], cells[j]] = [cells[j], cells[i]];
     }
 
+    const zones = computeUIExclusion(viewW, viewH);
+    const pad = radius + 18;
+
     for (let n = 1; n <= r.targetCount; n += 1) {
       const cell = cells[n - 1];
-      const x = marginX + (cell.c + 0.5) * cellW + random(-cellW * 0.2, cellW * 0.2);
-      const y = marginY + (cell.rr + 0.5) * cellH + random(-cellH * 0.2, cellH * 0.2);
+      let x = marginX + (cell.c + 0.5) * cellW + random(-cellW * 0.16, cellW * 0.16);
+      let y = marginY + (cell.rr + 0.5) * cellH + random(-cellH * 0.18, cellH * 0.18);
+
+      // UI 패널과 겹치면 경계 바깥으로 밀어내기 (최대 6회 반복)
+      for (let attempt = 0; attempt < 6; attempt += 1) {
+        const zone = getPanelOverlap(x, y, zones, pad);
+        if (!zone) break;
+        if (zone === "hud") y = zones.hudTop + pad + random(4, 24);
+        else if (zone === "npc") x = zones.npc.right + pad + random(4, 30);
+        else if (zone === "rank") x = zones.rank.left - pad - random(4, 30);
+      }
+      // 뷰포트 바운드 재클램프
+      x = Math.max(radius + 18, Math.min(viewW - radius - 18, x));
+      y = Math.max(zones.hudTop + pad, Math.min(viewH - radius - 18, y));
+
       const angle = random(0, Math.PI * 2);
       out.push({
         number: n,
@@ -218,7 +356,8 @@ function App() {
   }, []);
 
   const applyRound2Modifiers = useCallback((now: number) => {
-    applyRound2DynamicModifiers(stateRef.current, rounds[1], now, { width: CANVAS_W, height: CANVAS_H }, random, randomInt, Math.random);
+    const { w, h } = canvasSizeRef.current;
+    applyRound2DynamicModifiers(stateRef.current, rounds[1], now, { width: w, height: h }, random, randomInt, Math.random);
   }, []);
 
   const startRound = useCallback(
@@ -230,13 +369,13 @@ function App() {
 
       const s = stateRef.current;
       s.roundIdx = idx;
-      s.running = true;
+      // 인트로 1.5초 동안은 일시정지 상태 유지 — 타이머·방울 업데이트 모두 멈춤
+      s.running = false;
       s.nextNumber = 1;
       s.popped = 0;
       s.remainMs = rounds[idx].timeLimitSec * 1000;
       s.penaltyUntil = 0;
       s.shakeUntil = 0;
-      s.roundStartMs = performance.now();
       s.lastShuffleAt = 0;
       s.correctStreak = 0;
       s.npcCooldownUntil = 0;
@@ -247,27 +386,63 @@ function App() {
       s.round2DecoyTarget = 0;
       s.round2FastNumbers = [];
       s.round2FastSpeedByNumber = {};
-      s.bubbles = spawnBubbles(idx);
-      if (isRound2(idx)) {
-        const stabilizeUntil = s.roundStartMs + ROUND2_STABILIZE_MS;
-        s.hazardLockUntil = stabilizeUntil;
-        s.round2DecoyTarget = pickRound2DecoyTarget();
-        assignRound2FastBubbles();
-        s.round2NextModifierAt = stabilizeUntil + random(300, 900);
-        setHint("Round 2 시작! 잠깐 흐름을 파악해보자.");
-      }
+      s.tsunamiPopupUntil = 0;
+      s.tsunamiPopupText = "";
+      s.missFlashUntil = 0;
+      s.missShakeUntil = 0;
+      s.missPopups = [];
+      s.missSmokes = [];
+      // 인트로 동안에는 방울 표시 안 함. 1.5초 뒤 스폰 + 게임 시작
+      s.bubbles = [];
 
       setHint("");
       hideOverlay();
       setPhase("playing");
-      const startSide: NpcSpeaker = isRound1(idx) ? "left" : "right";
-      npcSay(
-        startSide,
-        isRound2(idx) ? pickOne(npcLines.round2Entry) : `${idx + 1}라운드 시작! ${pickOne(npcLines.roundStart)}`
-      );
+
+      // 인트로 배너: 중앙 크게 "N라운드 시작!" — 1.5초간 집중 노출
+      const INTRO_MS = 1500;
+      setRoundIntro(`${idx + 1}라운드 시작!`);
+      if (roundIntroTimerRef.current !== null) window.clearTimeout(roundIntroTimerRef.current);
+      roundIntroTimerRef.current = window.setTimeout(() => {
+        setRoundIntro(null);
+        roundIntroTimerRef.current = null;
+      }, INTRO_MS);
+
+      // 해마 선생(이벤트 NPC) 등장
+      triggerEventNpc(isRound2(idx) ? "해일·가짜 방울 조심!" : "자, 시작이야!");
+
+      // 1.5초 뒤 실제 방울 스폰 + 타이머 시작
+      if (roundSpawnDelayRef.current !== null) window.clearTimeout(roundSpawnDelayRef.current);
+      roundSpawnDelayRef.current = window.setTimeout(() => {
+        const st = stateRef.current;
+        // 라운드 중간에 게임이 재시작됐을 수 있으니 roundIdx 일치 확인
+        if (st.roundIdx !== idx) return;
+        st.bubbles = spawnBubbles(idx);
+        st.roundStartMs = performance.now();
+        st.remainMs = rounds[idx].timeLimitSec * 1000;
+        if (isRound2(idx)) {
+          const stabilizeUntil = st.roundStartMs + ROUND2_STABILIZE_MS;
+          st.hazardLockUntil = stabilizeUntil;
+          st.round2DecoyTarget = pickRound2DecoyTarget();
+          assignRound2FastBubbles();
+          st.round2NextModifierAt = stabilizeUntil + random(300, 900);
+        }
+        st.running = true;
+        // NPC 말풍선 시작 대사는 실제 플레이 시작 시점에
+        const startSide: NpcSpeaker = isRound1(idx) ? "left" : "right";
+        npcSay(
+          startSide,
+          isRound2(idx)
+            ? pickOne(npcLines.round2Entry)
+            : `${idx + 1}라운드야! 준비됐지? ${pickOne(npcLines.roundStart)}`
+        );
+        syncHud();
+        roundSpawnDelayRef.current = null;
+      }, INTRO_MS);
+
       syncHud();
     },
-    [applyRound2Modifiers, assignRound2FastBubbles, hideOverlay, npcSay, pickRound2DecoyTarget, spawnBubbles, syncHud]
+    [assignRound2FastBubbles, hideOverlay, npcSay, pickRound2DecoyTarget, spawnBubbles, syncHud, triggerEventNpc]
   );
 
   const startGame = useCallback(() => {
@@ -319,12 +494,14 @@ function App() {
       setResultSuccess(success);
       setResultScore(s.score);
       showOverlay(
-        success ? "게임 성공" : "게임 오버",
-        success ? "완벽한 플레이였어. 바로 한 판 더 갈까?" : `${reason || "시간 종료"} 보너스 없이 현재 점수로 종료됐어.`,
-        "다시 하기",
+        success ? "게임 클리어" : "게임 오버",
+        success
+          ? "모든 라운드를 완료했습니다. 최고 점수를 노려보세요."
+          : `${reason || "시간이 모두 소진됐습니다."} 다시 도전해 기록을 갱신해보세요.`,
+        "다시 시작",
         "result"
       );
-      setHint("Tip: 숫자 순서를 다시 확인하면 실수가 줄어들어.");
+      setHint("다음 숫자를 정확히 누르며 콤보를 유지하세요.");
       npcSay(success ? "right" : "left", success ? pickOne(npcLines.endSuccess) : pickOne(npcLines.endFail));
       syncHud();
     },
@@ -341,11 +518,7 @@ function App() {
     s.running = false;
     setPhase("between");
     const nextRound = s.roundIdx + 2;
-    showOverlay(
-      `${s.roundIdx + 1}라운드 클리어`,
-      `${nextRound}라운드는 3초 뒤 자동으로 시작돼.`,
-      ""
-    );
+    showOverlay(`${s.roundIdx + 1}라운드 클리어!`, `${nextRound}라운드는 3초 뒤 자동 시작됩니다.`, "");
     npcSay("right", `${pickOne(npcLines.roundClear)} ${nextRound}라운드 준비!`);
 
     autoStartTimerRef.current = window.setTimeout(() => {
@@ -360,8 +533,11 @@ function App() {
 
   const separateOverlapping = useCallback(() => {
     const s = stateRef.current;
-    const minDist = 62;
+    const minDist = 82;
     const config = rounds[Math.max(0, s.roundIdx)] ?? rounds[0];
+    const { w: cw, h: ch } = canvasSizeRef.current;
+    const zones = computeUIExclusion(cw, ch);
+
     const clampVelocity = (bubble: Bubble) => {
       const speed = Math.hypot(bubble.vx, bubble.vy);
       if (speed <= 0.0001) return;
@@ -375,6 +551,7 @@ function App() {
         bubble.vy *= ratio;
         return;
       }
+
       if (speed < minSpeed) {
         const ratio = minSpeed / speed;
         bubble.vx *= ratio;
@@ -382,10 +559,45 @@ function App() {
       }
     };
 
+    // 방울을 UI 패널(HUD/NPC/랭킹) 밖으로 밀어내고 속도를 반사
+    const pushOutOfPanels = (b: Bubble) => {
+      const pad = b.r + 14;
+      // 상단 HUD
+      if (b.y < zones.hudTop + pad) {
+        b.y = zones.hudTop + pad;
+        b.vy = Math.abs(b.vy);
+      }
+      // 좌하단 NPC 패널
+      if (b.x < zones.npc.right + pad && b.y > zones.npc.top - pad) {
+        const pushRight = zones.npc.right + pad - b.x;
+        const pushUp = b.y - (zones.npc.top - pad);
+        if (pushRight < pushUp) {
+          b.x = zones.npc.right + pad;
+          b.vx = Math.abs(b.vx);
+        } else {
+          b.y = zones.npc.top - pad;
+          b.vy = -Math.abs(b.vy);
+        }
+      }
+      // 우하단 랭킹 패널
+      if (b.x > zones.rank.left - pad && b.y > zones.rank.top - pad) {
+        const pushLeft = b.x - (zones.rank.left - pad);
+        const pushUp = b.y - (zones.rank.top - pad);
+        if (pushLeft < pushUp) {
+          b.x = zones.rank.left - pad;
+          b.vx = -Math.abs(b.vx);
+        } else {
+          b.y = zones.rank.top - pad;
+          b.vy = -Math.abs(b.vy);
+        }
+      }
+    };
+
     for (let iteration = 0; iteration < 2; iteration += 1) {
       for (let i = 0; i < s.bubbles.length; i += 1) {
         const a = s.bubbles[i];
         if (a.isPopped) continue;
+
         for (let j = i + 1; j < s.bubbles.length; j += 1) {
           const b = s.bubbles[j];
           if (b.isPopped) continue;
@@ -409,8 +621,9 @@ function App() {
           clampVelocity(b);
         }
 
-        a.x = Math.max(18 + a.r, Math.min(CANVAS_W - 18 - a.r, a.x));
-        a.y = Math.max(20 + a.r, Math.min(CANVAS_H - 36 - a.r, a.y));
+        a.x = Math.max(18 + a.r, Math.min(cw - 18 - a.r, a.x));
+        a.y = Math.max(20 + a.r, Math.min(ch - 36 - a.r, a.y));
+        pushOutOfPanels(a);
         clampVelocity(a);
       }
     }
@@ -428,14 +641,15 @@ function App() {
       if (now < s.penaltyUntil) return;
 
       const rect = canvas.getBoundingClientRect();
-      const mx = (event.clientX - rect.left) * (CANVAS_W / rect.width);
-      const my = (event.clientY - rect.top) * (CANVAS_H / rect.height);
+      const { w: cw, h: ch } = canvasSizeRef.current;
+      const mx = (event.clientX - rect.left) * (cw / rect.width);
+      const my = (event.clientY - rect.top) * (ch / rect.height);
 
       let hit: Bubble | null = null;
       for (let i = s.bubbles.length - 1; i >= 0; i -= 1) {
         const b = s.bubbles[i];
         if (b.isPopped) continue;
-        if (Math.hypot(mx - b.x, my - b.y) <= b.r) {
+        if (Math.hypot(mx - b.x, my - b.y) <= b.r + 12) {
           hit = b;
           break;
         }
@@ -446,7 +660,37 @@ function App() {
         s.correctStreak = 0;
         s.penaltyUntil = now + rounds[s.roundIdx].penaltyMs;
         s.shakeUntil = now + 320;
-        setHint(hit.isDecoy ? "가짜 방울이야! 잠깐 클릭 불가" : `실수야! ${Math.ceil((s.penaltyUntil - now) / 1000)}초 동안 클릭 불가`);
+        s.missFlashUntil = now + 100;
+        s.missShakeUntil = now + 120;
+        const lockSec = Math.max(1, Math.ceil((s.penaltyUntil - now) / 1000));
+
+        s.floatingId += 1;
+        s.missPopups.push({
+          id: s.floatingId,
+          x: mx + random(-8, 8),
+          y: my - 12,
+          text: `MISS! ${lockSec}s LOCK`,
+          createdAt: now,
+          ttl: 740
+        });
+
+        for (let i = 0; i < 12; i += 1) {
+          s.floatingId += 1;
+          const radius = random(4, 18);
+          const angle = random(0, Math.PI * 2);
+          s.missSmokes.push({
+            id: s.floatingId,
+            x: mx + Math.cos(angle) * radius,
+            y: my + Math.sin(angle) * radius,
+            vx: Math.cos(angle) * random(6, 18),
+            vy: Math.sin(angle) * random(-22, -7),
+            radius: random(6, 13),
+            createdAt: now,
+            ttl: 520
+          });
+        }
+
+        setHint("");
         npcSay("left", hit.isDecoy ? pickOne(npcLines.decoyHit) : pickOne(npcLines.bad));
         return;
       }
@@ -456,38 +700,29 @@ function App() {
       s.nextNumber += 1;
       s.popped += 1;
       s.correctStreak += 1;
-      const { baseGain, gain } = calculateHitGain(s.roundIdx, s.correctStreak);
-      s.score += gain;
+
+      const { gain } = calculateHitGain(s.roundIdx, s.correctStreak);
+      const isFastBubble = isRound2(s.roundIdx) && hit.speedMultiplier >= 1.5;
+      const gainedScore = isFastBubble ? gain * 2 : gain;
+      s.score += gainedScore;
+
+      // 플로팅 점수: "+N"만 간결히 — 콤보 강조색은 청록 계열로 통일
+      const comboColor = s.correctStreak >= 7 ? "#7bf0ff" : s.correctStreak >= 4 ? "#a7f3ff" : "#d9fbff";
       s.floatingId += 1;
       s.floatingScores.push({
         id: s.floatingId,
         x: hit.x,
         y: hit.y,
-        value: `+${gain}`,
-        color: gain > baseGain ? "#ffd978" : "#9cf5ff",
+        value: `+${gainedScore}`,
+        color: isFastBubble ? "#ffe28a" : comboColor,
         createdAt: now,
-        ttl: 680
+        ttl: isFastBubble ? 600 : 520
       });
-      setHint("");
-      if (isRound2(s.roundIdx) && hit.speedMultiplier >= 1.5) {
-        npcSayMaybe("right", pickOne(npcLines.fastCatch), 1200);
-      }
 
-      if (s.correctStreak >= 2) {
-        s.floatingId += 1;
-        s.comboPopups.push({
-          id: s.floatingId,
-          x: hit.x,
-          y: hit.y - 30,
-          combo: s.correctStreak,
-          createdAt: now,
-          ttl: 620
-        });
-
-        if (s.correctStreak >= 4) npcSayMaybe("right", pickOne(npcLines.comboHigh), 900);
-        else npcSayMaybe("right", pickOne(npcLines.good), 1100);
-      } else if (s.popped > 0 && s.popped % 5 === 0) {
-        npcSayMaybe("right", `${pickOne(npcLines.progress)} (${s.popped}/${rounds[s.roundIdx].targetCount})`, 1600);
+      if (isFastBubble || s.correctStreak >= 5) {
+        npcSayMaybe("right", pickOne(npcLines.comboHigh), 1000);
+      } else if (s.correctStreak >= 2) {
+        npcSayMaybe("right", pickOne(npcLines.good), 1000);
       }
 
       if (s.popped >= rounds[s.roundIdx].targetCount) {
@@ -502,6 +737,42 @@ function App() {
     [clearRound, npcSay, npcSayMaybe, syncHud]
   );
 
+  const handleCanvasHover = useCallback((event: MouseEvent) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const s = stateRef.current;
+    if (!s.running) {
+      s.hoveredBubbleNumber = null;
+      canvas.style.cursor = "default";
+      return;
+    }
+
+    const rect = canvas.getBoundingClientRect();
+    const { w: cw, h: ch } = canvasSizeRef.current;
+    const mx = (event.clientX - rect.left) * (cw / rect.width);
+    const my = (event.clientY - rect.top) * (ch / rect.height);
+    let hoveredBubbleNumber: number | null = null;
+
+    for (let i = s.bubbles.length - 1; i >= 0; i -= 1) {
+      const bubble = s.bubbles[i];
+      if (bubble.isPopped) continue;
+      if (Math.hypot(mx - bubble.x, my - bubble.y) <= bubble.r + 12) {
+        hoveredBubbleNumber = bubble.number;
+        break;
+      }
+    }
+
+    s.hoveredBubbleNumber = hoveredBubbleNumber;
+    canvas.style.cursor = hoveredBubbleNumber !== null ? "pointer" : "default";
+  }, []);
+
+  const handleCanvasLeave = useCallback(() => {
+    const canvas = canvasRef.current;
+    stateRef.current.hoveredBubbleNumber = null;
+    if (canvas) canvas.style.cursor = "default";
+  }, []);
+
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -509,14 +780,15 @@ function App() {
     if (!ctx) return;
 
     const update = (dt: number, now: number) => {
+      const { w: cw, h: ch } = canvasSizeRef.current;
       updateGameEngineTick({
         state: stateRef.current,
         dt,
         now,
         rounds,
         npcLines,
-        canvasW: CANVAS_W,
-        canvasH: CANVAS_H,
+        canvasW: cw,
+        canvasH: ch,
         tsunamiPrepMs: TSUNAMI_PREP_MS,
         tsunamiDurationMs: TSUNAMI_DURATION_MS,
         round2EventLockAfterTsunamiMs: ROUND2_EVENT_LOCK_AFTER_TSUNAMI_MS,
@@ -534,14 +806,15 @@ function App() {
     };
 
     const render = (now: number) => {
+      const { w: cw, h: ch } = canvasSizeRef.current;
       renderGameFrame({
         ctx,
         now,
         state: stateRef.current,
         assets,
         rounds,
-        canvasW: CANVAS_W,
-        canvasH: CANVAS_H,
+        canvasW: cw,
+        canvasH: ch,
         tsunamiDurationMs: TSUNAMI_DURATION_MS
       });
     };
@@ -556,18 +829,27 @@ function App() {
     };
 
     canvas.addEventListener("click", handleCanvasClick);
+    canvas.addEventListener("mousemove", handleCanvasHover);
+    canvas.addEventListener("mouseleave", handleCanvasLeave);
     rafRef.current = requestAnimationFrame(loop);
 
     return () => {
       canvas.removeEventListener("click", handleCanvasClick);
+      canvas.removeEventListener("mousemove", handleCanvasHover);
+      canvas.removeEventListener("mouseleave", handleCanvasLeave);
       if (autoStartTimerRef.current !== null) window.clearTimeout(autoStartTimerRef.current);
+      if (npcToastTimerRef.current !== null) window.clearTimeout(npcToastTimerRef.current);
+      if (roundIntroTimerRef.current !== null) window.clearTimeout(roundIntroTimerRef.current);
+      if (roundSpawnDelayRef.current !== null) window.clearTimeout(roundSpawnDelayRef.current);
+      if (eventNpcTimerRef.current !== null) window.clearTimeout(eventNpcTimerRef.current);
       clearTutorialTimers();
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
     };
-  }, [applyRound2Modifiers, assets, clearTutorialTimers, endGame, handleCanvasClick, npcSay, npcSayMaybe, separateOverlapping, syncHud]);
+  }, [applyRound2Modifiers, assets, clearTutorialTimers, endGame, handleCanvasClick, handleCanvasHover, handleCanvasLeave, npcSay, npcSayMaybe, separateOverlapping, syncHud]);
 
   const onMainButtonClick = useCallback(() => {
     if (isTutorialPlaying) return;
+
     const s = stateRef.current;
     if (!s.started) {
       startTutorial();
@@ -585,103 +867,183 @@ function App() {
     startGame();
   }, [isTutorialPlaying, startGame, startRound, startTutorial]);
 
-  const onTopStartClick = useCallback(() => {
-    if (stateRef.current.running) return;
-    startTutorial();
-  }, [startTutorial]);
-
-  const currentRoundLimit = rounds[Math.max(0, roundDisplay - 1)]?.timeLimitSec ?? rounds[0].timeLimitSec;
-  const timeRatio = Math.max(0, Math.min(1, timeDisplay / currentRoundLimit));
-  const clearRatio = targetDisplay > 0 ? Math.max(0, Math.min(1, poppedDisplay / targetDisplay)) : 0;
-  const timeUrgent = phase === "playing" && timeDisplay <= 10;
+  // 시간 임계값: 5초 이하만 위험 강조 (숫자 커지고 붉게). 그 외엔 바가 정보를 주므로 숫자는 작게 유지.
   const timeCritical = phase === "playing" && timeDisplay <= 5;
+  const safeNext = nextNumberDisplay <= targetDisplay ? nextNumberDisplay : targetDisplay;
 
-  const getIdleNpcLine = useCallback(
-    (side: NpcSpeaker): string => {
-      if (phase === "tutorial") {
-        return side === "left" ? "설명 중이야." : `${Math.max(1, tutorialIndex + 1)}/${tutorialPages.length} 단계`;
-      }
-      if (phase === "playing") {
-        if (timeCritical) return side === "left" ? "시간 거의 끝이야!" : "침착하게 속도 유지!";
-        if (timeUrgent) return side === "left" ? "집중, 막판이야!" : "리듬 유지하면 돼!";
-        return side === "left" ? `진행 ${poppedDisplay}/${targetDisplay}` : `점수 ${scoreDisplay}점`;
-      }
-      if (phase === "between") {
-        return side === "left" ? "잠깐 숨 고르자." : "곧 다음 라운드 시작!";
-      }
-      if (phase === "ended") {
-        return resultSuccess ? "완벽했어!" : "다시 하면 더 좋아질 거야!";
-      }
-      return side === "left" ? "준비되면 시작해!" : "버튼 누르면 바로 진행!";
-    },
-    [phase, poppedDisplay, resultSuccess, scoreDisplay, targetDisplay, timeCritical, timeUrgent, tutorialIndex]
-  );
+  const ranking = useMemo<Array<{ name: string; score: number; isMe: boolean }>>(() => {
+    const rivals = [
+      { name: "심해왕", score: 1420 },
+      { name: "파도술사", score: 1287 },
+      { name: "산호기사", score: 1166 },
+      { name: "인어공주", score: 1042 },
+      { name: "거북선장", score: 951 },
+      { name: "해마장군", score: 863 },
+      { name: "불가사리", score: 784 },
+      { name: "복어귀신", score: 712 },
+      { name: "고래사냥꾼", score: 628 },
+      { name: "문어박사", score: 547 },
+      { name: "해초요정", score: 475 },
+      { name: "조개탐험가", score: 402 },
+      { name: "멸치대왕", score: 338 }
+    ].map((entry) => ({ ...entry, isMe: false }));
+    const combined = [...rivals, { name: "나", score: scoreDisplay, isMe: true }];
+    return combined.sort((a, b) => b.score - a.score);
+  }, [scoreDisplay]);
+  const top10 = ranking.slice(0, 10);
+  // 인게임 중에는 TOP 3만 노출 → 시선 분산 최소화
+  const top3 = ranking.slice(0, 3);
+  const myRank = ranking.findIndex((entry) => entry.isMe) + 1;
+  const myInTop10 = myRank <= 10;
+  void top10; // 결과 화면용 확장 여지 (현재는 TOP3 + 내 순위만 사용)
+
+  const isRound2Active = roundDisplay >= 2;
+  const activeRoundTag = isRound2Active ? 2 : 1;
+  const activeRoundConfig = rounds[Math.max(0, Math.min(rounds.length - 1, activeRoundTag - 1))];
+  const timeRatio = activeRoundConfig ? Math.max(0, Math.min(1, timeDisplay / activeRoundConfig.timeLimitSec)) : 0;
+  const progressRatio = targetDisplay > 0 ? Math.max(0, Math.min(1, poppedDisplay / targetDisplay)) : 0;
+
+  // 상시 NPC는 항상 산호 요정(npc1). 해마 선생(npc2)은 이벤트 시만 등장
+  const npcPortraitSrc = "/img/npc/npc1.gif";
+  const npcName = "산호 요정";
+  const npcRoleLine = isRound2Active
+    ? "해일이 올지 몰라. 다음 숫자만 놓치지 마!"
+    : "1부터 순서대로 눌러. 실수하면 내가 알려줄게!";
 
   return (
     <>
-      <main className="mx-auto flex min-h-screen w-full max-w-[1240px] flex-col gap-3 p-4">
-        <section className="flex min-w-0 flex-col gap-3">
-          <GameHud
-            roundDisplay={roundDisplay}
-            poppedDisplay={poppedDisplay}
-            targetDisplay={targetDisplay}
-            clearRatio={clearRatio}
-            timeUrgent={timeUrgent}
-            timeCritical={timeCritical}
-            timeDisplay={timeDisplay}
-            timeRatio={timeRatio}
-            scoreDisplay={scoreDisplay}
-            scorePulse={scorePulse}
-            phase={phase}
-            hint={hint}
-            onTopStartClick={onTopStartClick}
-          />
-
-          <section className="relative overflow-hidden rounded-2xl border border-sky-200/35 bg-[#021827]/95 shadow-2xl">
-            <canvas
-              ref={canvasRef}
-              width={CANVAS_W}
-              height={CANVAS_H}
-              className="block w-full"
-              aria-label="방울 터뜨리기 게임 화면"
-            />
-
-            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(3,29,49,0)_42%,rgba(3,29,49,0.34)_100%)]" />
-
-            <GameOverlay
-              overlay={overlay}
-              resultSuccess={resultSuccess}
-              resultScore={resultScore}
-              onMainButtonClick={onMainButtonClick}
-              isTutorialPlaying={isTutorialPlaying}
-              tutorialIndex={tutorialIndex}
-              tutorialTotal={tutorialPages.length}
-            />
-          </section>
-        </section>
-      </main>
-
-      <NpcPanel
-        side="left"
-        active={npc.side === "left"}
-        name="산호 요정"
-        line={npc.side === "left" ? npc.line : getIdleNpcLine("left")}
-        imgSrc="/img/npc/npc1.gif"
-        floatingClassName="pointer-events-none fixed bottom-2 left-2 z-30 hidden w-[250px] xl:flex 2xl:left-4"
+      {/* ─── 배경 씬: 픽셀아트 수중 풍경 ─── */}
+      <img
+        className="scene-backdrop-img"
+        src="/img/underwater-fantasy-files/underwater-fantasy-preview.png"
+        alt=""
+        aria-hidden
       />
 
-      <NpcPanel
-        side="right"
-        active={npc.side === "right"}
-        name="해마 선생"
-        line={npc.side === "right" ? npc.line : getIdleNpcLine("right")}
-        imgSrc="/img/npc/npc2.gif"
-        floatingClassName="pointer-events-none fixed bottom-2 right-2 z-30 hidden w-[250px] xl:flex 2xl:right-4"
-      />
+      {/* ─── 게임 플레이 레이어: 화면 전체 = 방울이 노는 장 ─── */}
+      <div className="canvas-shell">
+        <div className="canvas-inner">
+          <canvas ref={canvasRef} width={canvasSize.w} height={canvasSize.h} className="game-canvas" aria-label="버블 게임 캔버스" />
+          <div className="canvas-vignette" />
+        </div>
+
+        {/* 라운드 시작 인트로 배너 */}
+        {roundIntro ? (
+          <div className="round-intro-banner" role="status">
+            {roundIntro}
+          </div>
+        ) : null}
+
+        {hint && phase === "playing" ? <div className="hint-toast">{hint}</div> : null}
+
+        <GameOverlay
+          overlay={overlay}
+          resultSuccess={resultSuccess}
+          resultScore={resultScore}
+          onMainButtonClick={onMainButtonClick}
+          isTutorialPlaying={isTutorialPlaying}
+          tutorialIndex={tutorialIndex}
+          tutorialTotal={tutorialPages.length}
+        />
+      </div>
+
+      {/* ─── 해일 경고: 얇은 상단 배너(붉은 톤 펄싱) ─── */}
+      {tsunamiWarning ? <div className="tsunami-banner" role="status" aria-label="해일 경고" /> : null}
+
+      {/* ─── 플로팅 HUD: 상단 좌측(라운드/진행) / 중앙(시간) / 우측(점수·콤보) ─── */}
+      <section className="hud-floating" aria-label="게임 상태">
+        <div className="hud-floating-dock hud-floating-dock-left">
+          <div className="hud-sub-row">
+            <span className="hud-sub-label">ROUND</span>
+            <div className="hud-round-dots">
+              <span className={`hud-round-dot ${roundDisplay >= 1 ? "is-active" : ""}`} />
+              <span className={`hud-round-dot ${roundDisplay >= 2 ? "is-active" : ""}`} />
+            </div>
+          </div>
+          <div className="hud-round-progress">
+            <div className="hud-round-progress-fill" style={{ width: `${progressRatio * 100}%` }} />
+          </div>
+          <span className="hud-sub-caption">{poppedDisplay}/{targetDisplay}</span>
+        </div>
+
+        <div className={`hud-floating-dock hud-floating-dock-center hud-primary ${timeCritical ? "is-critical" : ""}`} aria-label="남은 시간">
+          <div className="hud-primary-bar">
+            <div className="hud-primary-bar-fill" style={{ width: `${timeRatio * 100}%` }} />
+          </div>
+          <div className="hud-primary-value">
+            <span className="hud-primary-number">{timeDisplay}</span>
+            <span className="hud-primary-unit">초</span>
+          </div>
+        </div>
+
+        <div className="hud-floating-dock hud-floating-dock-right">
+          <div className="hud-score-block">
+            <span className="hud-sub-label">SCORE</span>
+            <span className={`hud-score-value ${scorePulse ? "is-pulse" : ""}`}>{scoreDisplay.toLocaleString()}</span>
+          </div>
+          <div className={`hud-combo-block ${comboDisplay >= 3 ? "is-hot" : ""}`}>
+            <span className="hud-sub-label">COMBO</span>
+            <span className="hud-combo-value">×{comboDisplay}</span>
+          </div>
+        </div>
+      </section>
+
+      {/* ─── NPC 모달: 좌측 하단 플로팅. 말풍선이 캐릭터에서 튀어나오는 구조 유지 ─── */}
+      <aside className={`npc-floating npc-panel-round-${activeRoundTag} npc-mood-${npcMood}`}>
+        <div className={`npc-speech ${npcToast ? "is-live" : ""}`}>
+          <div className="npc-speech-next-row">
+            <span className="npc-speech-next-label">다음은</span>
+            <span className="npc-speech-next-value">{safeNext}</span>
+            <span className="npc-speech-next-accent">!</span>
+          </div>
+          <div className="npc-speech-divider" />
+          <p className="npc-speech-reaction">{npcToast || npcRoleLine}</p>
+        </div>
+        <div className="npc-portrait">
+          <div className="npc-portrait-glow" aria-hidden />
+          <img src={npcPortraitSrc} alt={npcName} />
+        </div>
+      </aside>
+
+      {/* ─── 해마 선생 이벤트 NPC: 라운드 시작·콤보 달성 시만 등장 ─── */}
+      {eventNpc ? (
+        <div className="event-npc" key={eventNpc.id}>
+          <div className="event-npc-bubble">{eventNpc.line}</div>
+          <img src="/img/npc/npc2.gif" alt="해마 선생" />
+        </div>
+      ) : null}
+
+      {/* ─── 랭킹 모달: 우측 하단 플로팅, TOP3 + 내 순위 ─── */}
+      <aside className="ranking-floating">
+        <header className="ranking-compact-head">
+          <span className="ranking-compact-icon" aria-hidden>🏆</span>
+          <span className="ranking-compact-title">랭킹</span>
+          <span className="ranking-compact-subtitle">TOP 3</span>
+        </header>
+        <ol className="ranking-compact-list">
+          {top3.map((entry, idx) => (
+            <li
+              key={`${entry.name}-${idx}`}
+              className={`ranking-compact-item ${entry.isMe ? "is-me" : ""} is-top${idx + 1}`}
+            >
+              <span className="ranking-compact-rank">{idx + 1}</span>
+              <span className="ranking-compact-name">{entry.name}</span>
+              <span className="ranking-compact-score">{entry.score.toLocaleString()}</span>
+            </li>
+          ))}
+        </ol>
+        <div className="ranking-compact-divider" />
+        <div className={`ranking-compact-me ${myInTop10 ? "is-in-top" : ""}`}>
+          <span className="ranking-compact-me-label">내 순위</span>
+          <div className="ranking-compact-me-row">
+            <span className="ranking-compact-rank">{myRank}</span>
+            <span className="ranking-compact-name">나</span>
+            <span className="ranking-compact-score">{scoreDisplay.toLocaleString()}</span>
+          </div>
+        </div>
+      </aside>
     </>
   );
 }
 
 export default App;
-
-

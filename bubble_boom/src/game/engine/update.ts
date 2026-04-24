@@ -1,4 +1,4 @@
-import type { GameState, NpcLines, NpcSpeaker, RoundConfig } from "../types";
+﻿import type { GameState, NpcLines, NpcSpeaker, RoundConfig } from "../types";
 
 type UpdateEngineParams = {
   state: GameState;
@@ -57,7 +57,7 @@ const applyChaoticShuffle = (
   state.tsunamiUntil = now + params.tsunamiDurationMs;
   state.hazardLockUntil = now + params.round2EventLockAfterTsunamiMs;
   state.round2NextModifierAt = Math.max(state.round2NextModifierAt, state.hazardLockUntil + 300);
-  params.setHint("해일 발생! 방울이 크게 섞였어!");
+  params.setHint("");
   params.npcSay("left", params.pickOne(params.npcLines.tsunamiAfter));
 };
 
@@ -87,12 +87,14 @@ export const updateGameEngineTick = (params: UpdateEngineParams): void => {
 
   state.floatingScores = state.floatingScores.filter((popup) => now - popup.createdAt < popup.ttl);
   state.comboPopups = state.comboPopups.filter((popup) => now - popup.createdAt < popup.ttl);
+  state.missPopups = state.missPopups.filter((popup) => now - popup.createdAt < popup.ttl);
+  state.missSmokes = state.missSmokes.filter((smoke) => now - smoke.createdAt < smoke.ttl);
   if (!state.running) return;
 
   state.remainMs -= dt;
   if (state.remainMs <= 0) {
     state.remainMs = 0;
-    endGame(false, "시간 종료");
+    endGame(false, "시간이 모두 소진됐어요.");
     return;
   }
 
@@ -107,12 +109,15 @@ export const updateGameEngineTick = (params: UpdateEngineParams): void => {
     state.lastShuffleAt = now - state.roundStartMs;
     state.tsunamiPendingUntil = now + tsunamiPrepMs;
     state.shakeUntil = now + 240;
-    setHint("으악 해일이 발생했어. 방울이 곧 섞일 거야!");
+    setHint("해일 경고! 곧 배치가 크게 흔들려요.");
     npcSay("left", pickOne(npcLines.tsunamiWarning));
   }
 
   if (state.tsunamiPendingUntil > 0 && now >= state.tsunamiPendingUntil) {
     state.tsunamiPendingUntil = 0;
+    state.tsunamiPopupUntil = now + 1100;
+    state.tsunamiPopupText = "WAVE!";
+    setHint("");
     applyChaoticShuffle(state, config, now, {
       canvasW,
       canvasH,
@@ -137,11 +142,12 @@ export const updateGameEngineTick = (params: UpdateEngineParams): void => {
     const t = now * 0.001 + bubble.wobbleSeed;
     const tsunamiActive = now < state.tsunamiUntil;
     const tsunamiFactor = tsunamiActive ? (state.tsunamiUntil - now) / tsunamiDurationMs : 0;
-    const sideWave = tsunamiActive ? Math.sin(now * 0.022 + bubble.y * 0.045) * 24 * tsunamiFactor : 0;
+    const sideWave = tsunamiActive ? Math.sin(now * 0.044 + bubble.y * 0.045) * 26 * tsunamiFactor : 0;
+    const verticalWave = tsunamiActive ? Math.cos(now * 0.038 + bubble.x * 0.035) * 16 * tsunamiFactor : 0;
 
     const effectiveSpeed = bubble.speedMultiplier;
     bubble.x += bubble.vx * effectiveSpeed * dt * 0.001 + sideWave * dt * 0.015;
-    bubble.y += bubble.vy * effectiveSpeed * dt * 0.001 + Math.sin(t) * config.wobble;
+    bubble.y += bubble.vy * effectiveSpeed * dt * 0.001 + Math.sin(t) * config.wobble + verticalWave * dt * 0.01;
 
     if (bubble.x - bubble.r < 18) {
       bubble.x = 18 + bubble.r;
@@ -162,9 +168,13 @@ export const updateGameEngineTick = (params: UpdateEngineParams): void => {
   }
 
   separateOverlapping();
-  if (state.remainMs <= 10000 && state.remainMs > 0) npcSayMaybe("left", pickOne(npcLines.tension), 4200);
 
-  state.bgScroll += dt * 0.006;
-  state.fgScroll += dt * 0.02;
+  if (state.remainMs <= 10000 && state.remainMs > 0) {
+    npcSayMaybe("left", pickOne(npcLines.tension), 4200);
+  }
+
+  const tsunamiScrollFactor = now < state.tsunamiUntil ? 2 : 1;
+  state.bgScroll += dt * 0.006 * tsunamiScrollFactor;
+  state.fgScroll += dt * 0.02 * tsunamiScrollFactor;
   syncHud();
 };

@@ -31,6 +31,36 @@ export type ComboPopup = {
   ttl: number;
 };
 
+export type MissPopup = {
+  id: number;
+  x: number;
+  y: number;
+  text: string;
+  createdAt: number;
+  ttl: number;
+};
+
+export type MissCross = {
+  id: number;
+  x: number;
+  y: number;
+  createdAt: number;
+  ttl: number;
+  rotation: number;
+  size: number;
+};
+
+export type MissSmoke = {
+  id: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  createdAt: number;
+  ttl: number;
+};
+
 export type RoundConfig = {
   timeLimitSec: number;
   targetCount: number;
@@ -85,6 +115,7 @@ export type GameState = {
   running: boolean;
   roundIdx: number;
   bubbles: Bubble[];
+  hoveredBubbleNumber: number | null;
   nextNumber: number;
   popped: number;
   score: number;
@@ -106,5 +137,11 @@ export type GameState = {
   round2FastSpeedByNumber: Record<number, number>;
   floatingScores: FloatingScore[];
   comboPopups: ComboPopup[];
+  missPopups: MissPopup[];
+  missSmokes: MissSmoke[];
+  tsunamiPopupUntil: number;
+  tsunamiPopupText: "TSUNAMI!" | "WAVE!" | "";
+  missFlashUntil: number;
+  missShakeUntil: number;
   floatingId: number;
 };
