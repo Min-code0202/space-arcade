@@ -5,9 +5,9 @@ import SpaceBackground from '../components/SpaceBackground'
 import { useWipeNavigate } from '../components/PageTransition'
 import { useUserStore } from '../store/userStore'
 import { useSocketStore } from '../store/socketStore'
+import { useRoomSocket } from '../hooks/useRoomSocket'
 import type {
   GameModuleProps,
-  SocketEvent,
   LoadMinigamePayload,
   StartMinigamePayload,
   RankPayload,
@@ -63,59 +63,50 @@ export default function GamePage() {
   const wipeNavigate = useWipeNavigate()
   const nickname = useUserStore((s) => s.nickname)
   const client = useSocketStore((s) => s.client)
-
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' })
   const [liveRanking, setLiveRanking] = useState<RankEntry[]>([])
   const playersRef = useRef<Player[]>([])
 
-  useEffect(() => {
-    if (import.meta.env.DEV || !client || !roomId) return
+  useRoomSocket(roomId, (event) => {
+    if (event.eventType === 'LOAD_MINIGAME') {
+      const { gameId } = event.payload as LoadMinigamePayload
+      loadGame(gameId)
+    }
 
-    const sub = client.subscribe(`/topic/room/${roomId}`, (msg) => {
-      const event = JSON.parse(msg.body) as SocketEvent
+    if (event.eventType === 'START_MINIGAME') {
+      const { timer } = event.payload as StartMinigamePayload
+      setPhase((prev) => {
+        if (prev.kind !== 'loading') return prev
+        // GameComponent가 아직 없으면 PlaceholderGame 사용
+        return {
+          kind: 'playing',
+          GameComponent: PlaceholderGame,
+          timer,
+          config: null,
+          players: playersRef.current,
+        }
+      })
+    }
 
-      if (event.type === 'LOAD_MINIGAME') {
-        const { gameId } = event.payload as LoadMinigamePayload
-        loadGame(gameId)
-      }
+    if (event.eventType === 'RANK_MINIGAME') {
+      const result = event.payload as RankPayload
+      setPhase({ kind: 'minigame-result', result })
+      setTimeout(() => setPhase({ kind: 'loading' }), 5000)
+    }
 
-      if (event.type === 'START_MINIGAME') {
-        const { timer } = event.payload as StartMinigamePayload
-        setPhase((prev) => {
-          if (prev.kind !== 'loading') return prev
-          // GameComponent가 아직 없으면 PlaceholderGame 사용
-          return {
-            kind: 'playing',
-            GameComponent: PlaceholderGame,
-            timer,
-            config: null,
-            players: playersRef.current,
-          }
-        })
-      }
+    if (event.eventType === 'RANK_GAME') {
+      const leaderboard = event.payload as RankPayload
+      setLiveRanking(leaderboard.participants)
+      setPhase({ kind: 'between-games', leaderboard })
+      setTimeout(() => setPhase({ kind: 'loading' }), 5000)
+    }
 
-      if (event.type === 'RANK_MINIGAME') {
-        const result = event.payload as RankPayload
-        setPhase({ kind: 'minigame-result', result })
-        setTimeout(() => setPhase({ kind: 'loading' }), 5000)
-      }
-
-      if (event.type === 'RANK_GAME') {
-        const leaderboard = event.payload as RankPayload
-        setLiveRanking(leaderboard.participants)
-        setPhase({ kind: 'between-games', leaderboard })
-        setTimeout(() => setPhase({ kind: 'loading' }), 5000)
-      }
-
-      if (event.type === 'END_ROOM') {
-        const payload = event.payload as EndRoomPayload
-        wipeNavigate(`/rooms/${roomId}/result`)
-        navigate(`/rooms/${roomId}/result`, { state: payload })
-      }
-    })
-
-    return () => sub.unsubscribe()
-  }, [client, roomId])
+    if (event.eventType === 'END_ROOM') {
+      const payload = event.payload as EndRoomPayload
+      wipeNavigate(`/rooms/${roomId}/result`)
+      navigate(`/rooms/${roomId}/result`, { state: payload })
+    }
+  })
 
   const loadGame = async (gameId: string) => {
     try {
@@ -136,10 +127,11 @@ export default function GamePage() {
   const pendingComponentRef = useRef<React.FC<GameModuleProps>>(PlaceholderGame)
 
   const handleGameEnd = (score: number) => {
-    if (!client || !roomId) return
+    const client = useSocketStore.getState().client
+    if (!client?.connected || !roomId) return
     client.publish({
-      destination: `/app/room/${roomId}/action`,
-      body: JSON.stringify({ type: 'END_MINIGAME', payload: { score } }),
+      destination: `/app/room/${roomId}`,
+      body: JSON.stringify({ eventType: 'END_MINIGAME', payload: { score } }),
     })
     setPhase({ kind: 'loading' })
   }
