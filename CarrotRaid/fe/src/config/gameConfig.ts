@@ -77,6 +77,7 @@ export const PHASE2_HOLE_SLOTS: HoleSlot[] = Array.from(
 );
 
 export const HUD_PHASE_LABELS = {
+  waiting: "Waiting",
   ready: "Ready",
   phase1: "Phase 1",
   transition: "Transition",
