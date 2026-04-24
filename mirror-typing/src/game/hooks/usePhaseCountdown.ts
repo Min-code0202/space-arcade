@@ -46,8 +46,6 @@ export function usePhaseCountdown({ enabled, seconds, onComplete }: UsePhaseCoun
     if (remaining > 0) return;
     if (firedRef.current) return;
     firedRef.current = true;
-    // eslint-disable-next-line no-console
-    console.log("[countdown] reached 0, firing onComplete");
     onCompleteRef.current();
   }, [enabled, remaining]);
 

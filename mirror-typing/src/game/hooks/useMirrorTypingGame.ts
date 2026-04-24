@@ -202,8 +202,6 @@ export function useMirrorTypingGame() {
   );
 
   const startGame = useCallback(() => {
-    // eslint-disable-next-line no-console
-    console.log("[game] startGame called -> setIsIntro(false), setGamePhase('chapter-intro')");
     const nextSeed = getKstMinuteSeed();
     const nextRng = createSeededRandom(nextSeed);
     clearTransientTimers();
@@ -227,8 +225,6 @@ export function useMirrorTypingGame() {
   }, [clearTransientTimers, resetLiveRoundState, setIsNPCVisible, showNPC]);
 
   const beginPlay = useCallback(() => {
-    // eslint-disable-next-line no-console
-    console.log("[game] beginPlay called -> setGamePhase('playing')");
     setGamePhase((prev) => (prev === "chapter-intro" ? "playing" : prev));
   }, []);
 
