@@ -138,7 +138,7 @@ export default function GamePage() {
   const handleGameEnd = (score: number) => {
     if (!client || !roomId) return
     client.publish({
-      destination: `/app/room/${roomId}/action`,
+      destination: `/app/room/${roomId}`,
       body: JSON.stringify({ type: 'END_MINIGAME', payload: { score } }),
     })
     setPhase({ kind: 'loading' })

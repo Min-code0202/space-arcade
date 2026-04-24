@@ -84,7 +84,7 @@ export default function WaitingRoomPage() {
     const client = useSocketStore.getState().client
     if (client?.connected && roomId) {
       client.publish({
-        destination: `/app/room/${roomId}/action`,
+        destination: `/app/room/${roomId}`,
         body: JSON.stringify({ type: 'LEAVE_ROOM', payload: { roomId } }),
       })
     }
