@@ -1,7 +1,7 @@
 import type { Size } from "../types/game";
 import { getScaledSize } from "./playfieldScale";
 
-const PHASE1_BASE_ENTITY_SIZE = 132;
+const PHASE1_BASE_ENTITY_SIZE = 150;
 const PHASE1_HOLE_SIZE_RATIO = 178 / 132;
 const PHASE1_BUTTON_WIDTH_RATIO = 142 / 132;
 const PHASE1_BUTTON_HEIGHT_RATIO = 128 / 132;
@@ -13,7 +13,7 @@ const PHASE1_GRID_GAP_Y_RATIO = 12 / 132;
 const PHASE1_SPAWNING_CLIP_RATIO = 42 / 132;
 const PHASE1_VISIBLE_CLIP_RATIO = 40 / 132;
 const PHASE1_FOX_HIT_CLIP_RATIO = 44 / 132;
-const PHASE1_MIN_ENTITY_SIZE = 84;
+const PHASE1_MIN_ENTITY_SIZE = 98;
 
 export function resolvePhase1EntitySize(playfieldSize: Size) {
   return getScaledSize(

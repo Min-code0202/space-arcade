@@ -11,8 +11,8 @@ export function GameHUD({
 }) {
   const isTimeCritical = timeRemainingMs > 0 && timeRemainingMs <= 5_000;
   const items = [
-    { label: "시간", value: formatSeconds(timeRemainingMs), isTime: true },
-    { label: "점수", value: score, isTime: false },
+    { label: "남은 시간", value: formatSeconds(timeRemainingMs), isTime: true },
+    { label: "현재 점수", value: score, isTime: false },
   ] as const;
 
   return (
@@ -23,7 +23,7 @@ export function GameHUD({
         return (
           <div key={item.label} className="px-1 py-1 text-right">
             <div
-              className={`text-[1.5rem] uppercase tracking-[0.18em] ${
+              className={`text-[1.8rem] uppercase tracking-[0.18em] ${
                 showCriticalTime ? "text-[#ffc4c4]" : "text-[#f9dfb5]/88"
               }`}
               style={{
