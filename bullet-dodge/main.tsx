@@ -25,7 +25,6 @@ createRoot(container).render(
     <BulletDodge
       onResult={handleResult}
       onEvent={handleEvent}
-      initialShowHitbox={true}
     />
   </StrictMode>,
 );

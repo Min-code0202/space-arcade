@@ -5,7 +5,6 @@ import type { BulletDodgeEvent, BulletDodgeResult } from '../core/types';
 import { CanvasRenderer } from '../render/CanvasRenderer';
 import { AssetLoader } from '../render/AssetLoader';
 import { GAME_ASSETS, type GameAssetKey } from '../render/assetRegistry';
-import { WORLD_HEIGHT, WORLD_WIDTH } from '../core/constants';
 import { useGameLoop } from './useGameLoop';
 
 /**
@@ -64,8 +63,8 @@ export function BulletDodge({
     isFinished: false,
   });
 
-  // 히트박스 토글 (개발용)
-  const [showHitbox, setShowHitbox] = useState(initialShowHitbox);
+  // 히트박스 표시 여부. 토글 UI는 제거됐고 prop으로만 제어 (개발 디버깅용).
+  const showHitbox = initialShowHitbox;
 
   // 콜백을 ref로 잡아 Game 재생성을 유발하지 않게 함.
   const onResultRef = useRef(onResult);
@@ -123,6 +122,7 @@ export function BulletDodge({
 
     return () => {
       game.dispose();
+      renderer.dispose();
       gameRef.current = null;
       rendererRef.current = null;
     };
@@ -144,8 +144,22 @@ export function BulletDodge({
     const renderer = rendererRef.current;
     if (!game || !renderer) return;
 
-    game.tick(dtSec);
-    const snapshot: GameSnapshot = game.getSnapshot();
+    // 큰 dt(백그라운드 복귀, 탭 throttle 등)는 50ms 단위로 substep 분할.
+    //   - 충돌 검출이 50ms 단위로 정확히 진행되어 "총알 통과" 버그 방지
+    //   - 전체 진행 시간은 그대로 유지 → 멀티플레이 시간 정합성 보존
+    //   - 게임이 끝나면(DEAD/CLEARED) 추가 step 불필요 → 즉시 break
+    const MAX_STEP_SEC = 0.05;
+    let remaining = dtSec;
+    let snapshot: GameSnapshot = game.getSnapshot();
+    while (remaining > 0) {
+      const step = Math.min(remaining, MAX_STEP_SEC);
+      game.tick(step);
+      remaining -= step;
+      snapshot = game.getSnapshot();
+      if (snapshot.phase === 'DEAD' || snapshot.phase === 'CLEARED') break;
+    }
+
+    // 렌더는 마지막 한 번만 (background 시엔 어차피 안 그려짐)
     renderer.render(snapshot, dtSec);
 
     const isFinished = snapshot.phase === 'DEAD' || snapshot.phase === 'CLEARED';
@@ -188,32 +202,17 @@ export function BulletDodge({
 
   return (
     <div style={styles.root}>
+      {/* 캔버스: 부모 크기에 맞춰 4:3 비율 유지하며 최대 확대.
+          CanvasRenderer가 ResizeObserver로 internal 픽셀까지 동기화한다. */}
+      <canvas ref={canvasRef} style={styles.canvas} />
+
+      {/* HUD: 캔버스 위에 absolute 오버레이 (word-memory와 동일한 패턴) */}
       <div style={styles.hud}>
         <div>남은 시간: {hud.remainingSec.toFixed(1)}s</div>
         <div>Phase {hud.currentPhase} / {hud.maxPhase}</div>
-        <label style={styles.toggleLabel}>
-          <input
-            type="checkbox"
-            checked={showHitbox}
-            onChange={(e) => setShowHitbox(e.target.checked)}
-          />
-          <span>히트박스 표시</span>
-        </label>
       </div>
 
-      <div style={styles.canvasWrapper}>
-        <canvas
-          ref={canvasRef}
-          style={{
-            ...styles.canvas,
-            width: WORLD_WIDTH,
-            height: WORLD_HEIGHT,
-          }}
-        />
-        {!assetsReady && (
-          <div style={styles.loadingOverlay}>에셋 로딩 중...</div>
-        )}
-      </div>
+      {!assetsReady && <div style={styles.loadingOverlay}>에셋 로딩 중...</div>}
 
       {hud.isFinished && (
         <button type="button" onClick={handleRestart} style={styles.restartBtn}>
@@ -226,37 +225,41 @@ export function BulletDodge({
 
 const styles = {
   root: {
+    position: 'relative' as const,
+    width: '100%',
+    height: '100%',
     display: 'flex',
-    flexDirection: 'column' as const,
     alignItems: 'center',
-    gap: 16,
+    justifyContent: 'center',
+    backgroundColor: '#0a0a0a',
     color: '#ffffff',
     fontFamily: 'Pretendard, sans-serif',
+    overflow: 'hidden' as const,
+  },
+  canvas: {
+    // 부모(root)의 빈 공간에서 4:3 비율 유지하며 최대 확대.
+    // 가로/세로 어느 쪽이 더 좁아도 letterbox 형태로 들어맞음.
+    maxWidth: '100%',
+    maxHeight: '100%',
+    aspectRatio: '4 / 3',
+    backgroundColor: '#000000',
+    display: 'block',
   },
   hud: {
+    position: 'absolute' as const,
+    top: 16,
+    left: '50%',
+    transform: 'translateX(-50%)',
     display: 'flex',
     gap: 24,
+    padding: '8px 20px',
+    background: 'rgba(0, 0, 0, 0.55)',
+    borderRadius: 6,
     fontSize: 16,
     fontVariantNumeric: 'tabular-nums' as const,
     alignItems: 'center',
-  },
-  toggleLabel: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 6,
-    fontSize: 13,
-    color: '#aaaaaa',
-    cursor: 'pointer',
-  },
-  canvasWrapper: {
-    position: 'relative' as const,
-    display: 'inline-block',
-  },
-  canvas: {
-    backgroundColor: '#000000',
-    border: '2px solid #444444',
-    boxShadow: '0 0 20px rgba(0, 0, 0, 0.5)',
-    display: 'block',
+    pointerEvents: 'auto' as const,
+    zIndex: 10,
   },
   loadingOverlay: {
     position: 'absolute' as const,
@@ -267,8 +270,13 @@ const styles = {
     backgroundColor: 'rgba(0, 0, 0, 0.7)',
     color: '#ffffff',
     fontSize: 20,
+    zIndex: 20,
   },
   restartBtn: {
+    position: 'absolute' as const,
+    bottom: 32,
+    left: '50%',
+    transform: 'translateX(-50%)',
     padding: '12px 24px',
     fontSize: 18,
     fontWeight: 'bold' as const,
@@ -277,5 +285,6 @@ const styles = {
     border: 'none',
     borderRadius: 8,
     cursor: 'pointer',
+    zIndex: 10,
   },
 };
