@@ -14,11 +14,17 @@ export function createPhase1Entity({
   now,
   activeSlotIndices,
   config,
+  visibleDurationMs,
+  forcedType,
+  isGolden,
   rng,
 }: {
   now: number;
   activeSlotIndices: number[];
   config: Phase1Config;
+  visibleDurationMs: number;
+  forcedType?: CharacterType;
+  isGolden?: boolean;
   rng: RandomSource;
 }): Phase1SlotEntity | null {
   const availableSlots = HOLE_SLOTS.filter(
@@ -30,15 +36,17 @@ export function createPhase1Entity({
   }
 
   const slot = availableSlots[randomInt(0, availableSlots.length - 1, rng)];
+  const type = forcedType ?? pickCharacterType(config.rabbitProbability, rng);
 
   return {
     id: `phase1-${slot.index}-${now}-${rng.nextId()}`,
     kind: 'phase1',
     slotIndex: slot.index,
-    type: pickCharacterType(config.rabbitProbability, rng),
+    type,
     state: 'spawning',
     createdAt: now,
-    expiresAt: now + config.visibleDurationMs,
+    expiresAt: now + visibleDurationMs,
     clicked: false,
+    isGolden,
   };
 }

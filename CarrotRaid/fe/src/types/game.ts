@@ -34,6 +34,13 @@ export interface SpawnPadding {
   left: number;
 }
 
+export interface VisibleDurationTier {
+  untilMs: number;
+  durationMs: number;
+}
+
+export type VisibleDurationRamp = readonly VisibleDurationTier[];
+
 export interface HoleSlot {
   index: number;
   row: number;
@@ -47,6 +54,7 @@ export interface BaseSpawnEntity {
   createdAt: number;
   expiresAt: number;
   clicked: boolean;
+  isGolden?: boolean;
 }
 
 export interface Phase1SlotEntity extends BaseSpawnEntity {
@@ -56,30 +64,31 @@ export interface Phase1SlotEntity extends BaseSpawnEntity {
 
 export interface Phase2Entity extends BaseSpawnEntity {
   kind: 'phase2';
-  position: Point;
-  size: number;
+  slotIndex: number;
 }
 
 export interface Phase1Config {
   durationMs: number;
   spawnIntervalMs: Range;
-  visibleDurationMs: number;
+  visibleDurationMs: VisibleDurationRamp;
   rabbitProbability: number;
   rows: number;
   columns: number;
+  spawnBurstCount: Range;
+  maxActiveEntities: number;
 }
 
 export interface Phase2Config {
   durationMs: number;
   spawnIntervalMs: Range;
-  visibleDurationMs: Range;
+  visibleDurationMs: VisibleDurationRamp;
   rabbitProbability: number;
-  minDistance: number;
-  maxSpawnAttempts: number;
-  entitySize: number;
+  rows: number;
+  columns: number;
   spawnBurstCount: Range;
   spawnBurstStaggerMs: Range;
-  safePadding: SpawnPadding;
+  maxActiveRabbits: number;
+  maxActiveFoxes: number;
 }
 
 export interface TransitionConfig {

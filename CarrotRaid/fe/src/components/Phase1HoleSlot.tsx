@@ -134,6 +134,7 @@ function Phase1HoleSlotComponent({
                 type={entity.type}
                 state={entity.state}
                 size={entitySize}
+                isGolden={entity.isGolden}
               />
             </span>
           </div>
