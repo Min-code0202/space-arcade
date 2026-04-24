@@ -9,25 +9,36 @@ import com.ssafy.be.domain.blossomslash.dto.response.BlossomParticipantResponse;
 import com.ssafy.be.domain.blossomslash.dto.response.BlossomRankingUpdatePayload;
 import com.ssafy.be.domain.blossomslash.dto.response.BlossomSlashSocketMessage;
 import com.ssafy.be.domain.blossomslash.dto.response.RankMinigamePayload;
+import com.ssafy.be.domain.blossomslash.model.BlossomSlashMatch;
 import com.ssafy.be.domain.blossomslash.model.BlossomSlashPlayer;
-import com.ssafy.be.domain.blossomslash.model.BlossomSlashRoomState;
+import com.ssafy.be.domain.blossomslash.repository.BlossomSlashMatchRepository;
+import com.ssafy.be.domain.blossomslash.repository.BlossomSlashPlayerRepository;
+import com.ssafy.be.domain.game.entity.type.GameType;
+import com.ssafy.be.domain.room.exception.RoomErrorType;
+import com.ssafy.be.domain.room.model.Room;
+import com.ssafy.be.domain.room.repository.RoomParticipantRepository;
+import com.ssafy.be.domain.room.repository.RoomRepository;
+import com.ssafy.be.domain.room.service.RoomService;
+import com.ssafy.be.domain.user.model.Guest;
+import com.ssafy.be.domain.user.repository.GuestRepository;
+import com.ssafy.be.global.exception.BusinessException;
+import com.ssafy.be.global.infra.redis.RedisOperator;
 import com.ssafy.be.global.util.JsonConverter;
 import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
-import org.springframework.messaging.simp.SimpMessageSendingOperations;
-import org.springframework.messaging.simp.SimpMessageType;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 
+import java.security.Principal;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
@@ -50,48 +61,55 @@ public class BlossomSlashSocketService {
     private static final long RANK_BROADCAST_INTERVAL_MS = 1000L;
 
     private final JsonConverter jsonConverter;
+    private final BlossomSlashMatchRepository blossomSlashMatchRepository;
+    private final BlossomSlashPlayerRepository blossomSlashPlayerRepository;
     private final BlossomSlashSessionRegistry sessionRegistry;
-    private final SimpMessageSendingOperations messagingTemplate;
+    private final RoomRepository roomRepository;
+    private final RoomParticipantRepository roomParticipantRepository;
+    private final RoomService roomService;
+    private final GuestRepository guestRepository;
+    private final RedisOperator redisOperator;
+    private final SimpMessagingTemplate messagingTemplate;
 
-    private final Map<String, BlossomSlashRoomState> roomStates = new ConcurrentHashMap<>();
-    private final Map<String, ScheduledFuture<?>> rankingTasks = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, ScheduledFuture<?>> rankingTasks = new ConcurrentHashMap<>();
     private final ScheduledExecutorService rankingExecutor = Executors.newScheduledThreadPool(1);
 
-    public void handle(BlossomSlashSocketRequest request, String roomId, String sessionId) {
+    public void handle(BlossomSlashSocketRequest request, String roomId, Principal principal, String sessionId) {
         if (request == null || request.type() == null || request.type().isBlank()) {
-            sendError(sessionId, "Invalid socket message type.", "BLOSSOM_400");
+            Long userId = extractUserId(principal);
+            sendError(userId, "Invalid socket message type.", "BLOSSOM_400");
             return;
         }
 
+        Long userId = extractUserId(principal);
+        if (!validateRoomContext(roomId, userId)) {
+            return;
+        }
+        sessionRegistry.bind(sessionId, roomId, userId);
+
+        ensurePlayersInitialized(roomId);
+        ensureMatch(roomId);
+
         switch (request.type()) {
-            case BLOSSOM_JOIN -> handleJoin(roomId, sessionId, request);
-            case BLOSSOM_SCORE_UPDATE -> handleScoreUpdate(roomId, sessionId, request);
-            case END_MINIGAME -> handleGameEnd(roomId, sessionId, request);
-            default -> sendError(sessionId, "Unsupported blossom message type.", "BLOSSOM_404");
+            case BLOSSOM_JOIN -> handleJoin(roomId, userId, request);
+            case BLOSSOM_SCORE_UPDATE -> handleScoreUpdate(roomId, userId, request);
+            case END_MINIGAME -> handleGameEnd(roomId, userId, request);
+            default -> sendError(userId, "Unsupported blossom message type.", "BLOSSOM_404");
         }
     }
 
     public void handleDisconnect(String sessionId) {
         BlossomSlashSessionRegistry.SessionBinding binding = sessionRegistry.remove(sessionId);
-        if (binding == null || sessionRegistry.hasActiveSession(binding.roomId(), binding.nickname())) {
+        if (binding == null || sessionRegistry.hasActiveSession(binding.roomId(), binding.userId())) {
             return;
         }
 
-        BlossomSlashRoomState roomState = roomStates.get(binding.roomId());
-        if (roomState == null) {
-            return;
-        }
-
-        synchronized (roomState) {
-            BlossomSlashPlayer player = roomState.getPlayer(binding.nickname());
-            if (player == null || player.disconnected()) {
-                return;
-            }
-            roomState.putPlayer(player.disconnect(Instant.now()));
-        }
-
-        publishRankingUpdate(binding.roomId());
-        publishFinalRankingIfComplete(binding.roomId());
+        blossomSlashPlayerRepository.findByRoomIdAndUserId(binding.roomId(), binding.userId())
+                .ifPresent(player -> {
+                    blossomSlashPlayerRepository.save(binding.roomId(), player.disconnect(Instant.now()));
+                    publishRankingUpdate(binding.roomId());
+                    publishFinalRankingIfComplete(binding.roomId());
+                });
     }
 
     @PreDestroy
@@ -99,112 +117,57 @@ public class BlossomSlashSocketService {
         rankingExecutor.shutdownNow();
     }
 
-    private void handleJoin(String roomId, String sessionId, BlossomSlashSocketRequest request) {
-        BlossomJoinPayload payload = convertPayload(request, BlossomJoinPayload.class, sessionId);
-        if (payload == null || payload.nickname() == null || payload.nickname().isBlank()) {
-            sendError(sessionId, "Nickname is required for BLOSSOM_JOIN.", "BLOSSOM_401");
-            return;
+    private void handleJoin(String roomId, Long userId, BlossomSlashSocketRequest request) {
+        // Keep BLOSSOM_JOIN idempotent for the current FE contract, but ignore nickname payload.
+        if (request.payload() != null) {
+            convertPayload(request, BlossomJoinPayload.class, userId);
         }
-
-        BlossomSlashRoomState roomState = ensureRoomState(roomId);
-        sessionRegistry.bind(sessionId, roomId, payload.nickname());
-        ensureRankingTask(roomId);
-
-        synchronized (roomState) {
-            BlossomSlashPlayer player = roomState.getPlayer(payload.nickname());
-            roomState.putPlayer(player == null
-                    ? BlossomSlashPlayer.create(payload.nickname(), Instant.now())
-                    : player.rejoin(Instant.now()));
-        }
-
+        blossomSlashPlayerRepository.findByRoomIdAndUserId(roomId, userId)
+                .orElseGet(() -> createPlayer(roomId, userId, Instant.now()));
         publishRankingUpdate(roomId);
     }
 
-    private void handleScoreUpdate(String roomId, String sessionId, BlossomSlashSocketRequest request) {
-        BlossomSlashSessionRegistry.SessionBinding binding = validateBinding(roomId, sessionId);
-        if (binding == null) {
-            return;
-        }
-
-        BlossomScoreUpdatePayload payload = convertPayload(request, BlossomScoreUpdatePayload.class, sessionId);
+    private void handleScoreUpdate(String roomId, Long userId, BlossomSlashSocketRequest request) {
+        BlossomScoreUpdatePayload payload = convertPayload(request, BlossomScoreUpdatePayload.class, userId);
         if (payload == null) {
             return;
         }
 
-        BlossomSlashRoomState roomState = ensureRoomState(roomId);
-        ensureRankingTask(roomId);
+        Instant now = Instant.now();
+        BlossomSlashPlayer current = blossomSlashPlayerRepository.findByRoomIdAndUserId(roomId, userId)
+                .orElseGet(() -> createPlayer(roomId, userId, now));
 
-        synchronized (roomState) {
-            BlossomSlashPlayer current = roomState.getPlayer(binding.nickname());
-            if (current == null) {
-                sendError(sessionId, "BLOSSOM_JOIN must be sent before score updates.", "BLOSSOM_402");
-                return;
-            }
-            if (current.finished()) {
-                return;
-            }
-
-            roomState.putPlayer(current.updateScore(
-                    Math.max(0, payload.score()),
-                    Math.max(0, payload.floor()),
-                    Math.max(0L, payload.lastSuccessAt()),
-                    Instant.now()
-            ));
+        if (current.finished()) {
+            return;
         }
+
+        blossomSlashPlayerRepository.save(roomId, current.updateScore(
+                Math.max(0, payload.score()),
+                Math.max(0, payload.floor()),
+                Math.max(0L, payload.lastSuccessAt()),
+                now
+        ));
     }
 
-    private void handleGameEnd(String roomId, String sessionId, BlossomSlashSocketRequest request) {
-        BlossomSlashSessionRegistry.SessionBinding binding = validateBinding(roomId, sessionId);
-        if (binding == null) {
-            return;
-        }
-
-        EndMinigamePayload payload = convertPayload(request, EndMinigamePayload.class, sessionId);
+    private void handleGameEnd(String roomId, Long userId, BlossomSlashSocketRequest request) {
+        EndMinigamePayload payload = convertPayload(request, EndMinigamePayload.class, userId);
         if (payload == null) {
             return;
         }
 
-        BlossomSlashRoomState roomState = ensureRoomState(roomId);
-        synchronized (roomState) {
-            BlossomSlashPlayer current = roomState.getPlayer(binding.nickname());
-            if (current == null) {
-                sendError(sessionId, "BLOSSOM_JOIN must be sent before END_MINIGAME.", "BLOSSOM_403");
-                return;
-            }
-            if (!current.finished()) {
-                roomState.putPlayer(current.finish(Math.max(0, payload.score()), Instant.now()));
-            }
+        Instant now = Instant.now();
+        BlossomSlashPlayer current = blossomSlashPlayerRepository.findByRoomIdAndUserId(roomId, userId)
+                .orElseGet(() -> createPlayer(roomId, userId, now));
+
+        if (!current.finished()) {
+            blossomSlashPlayerRepository.save(roomId, current.finish(Math.max(0, payload.score()), now));
         }
 
         publishRankingUpdate(roomId);
         publishFinalRankingIfComplete(roomId);
     }
 
-    private BlossomSlashSessionRegistry.SessionBinding validateBinding(String roomId, String sessionId) {
-        BlossomSlashSessionRegistry.SessionBinding binding = sessionRegistry.find(sessionId);
-        if (binding == null || !binding.roomId().equals(roomId)) {
-            sendError(sessionId, "Session is not registered for this room.", "BLOSSOM_405");
-            return null;
-        }
-        return binding;
-    }
-
-    private BlossomSlashRoomState ensureRoomState(String roomId) {
-        BlossomSlashRoomState current = roomStates.get(roomId);
-        if (current != null && !(current.finalRankingPublished() && !sessionRegistry.hasAnySession(roomId))) {
-            return current;
-        }
-
-        BlossomSlashRoomState freshState = new BlossomSlashRoomState(roomId);
-        roomStates.put(roomId, freshState);
-        ScheduledFuture<?> previousTask = rankingTasks.remove(roomId);
-        if (previousTask != null) {
-            previousTask.cancel(false);
-        }
-        return freshState;
-    }
-
-    private void ensureRankingTask(String roomId) {
+    private BlossomSlashMatch ensureMatch(String roomId) {
         rankingTasks.computeIfAbsent(roomId, ignored -> rankingExecutor.scheduleAtFixedRate(
                 () -> {
                     try {
@@ -218,15 +181,17 @@ public class BlossomSlashSocketService {
                 RANK_BROADCAST_INTERVAL_MS,
                 TimeUnit.MILLISECONDS
         ));
+
+        return blossomSlashMatchRepository.findByRoomId(roomId)
+                .orElseGet(() -> {
+                    BlossomSlashMatch match = BlossomSlashMatch.create(roomId);
+                    blossomSlashMatchRepository.save(match);
+                    return match;
+                });
     }
 
     private void publishRankingUpdate(String roomId) {
-        BlossomSlashRoomState roomState = roomStates.get(roomId);
-        if (roomState == null) {
-            return;
-        }
-
-        RankingSnapshot snapshot = buildRankingSnapshot(roomState);
+        RankingSnapshot snapshot = buildRankingSnapshot(roomId);
         if (snapshot.participants().isEmpty()) {
             return;
         }
@@ -244,37 +209,36 @@ public class BlossomSlashSocketService {
     }
 
     private void publishFinalRankingIfComplete(String roomId) {
-        BlossomSlashRoomState roomState = roomStates.get(roomId);
-        if (roomState == null) {
+        BlossomSlashMatch match = blossomSlashMatchRepository.findByRoomId(roomId).orElse(null);
+        if (match == null || match.finalRankingPublished()) {
             return;
         }
 
-        RankingSnapshot snapshot;
-        synchronized (roomState) {
-            if (roomState.finalRankingPublished()) {
-                return;
-            }
-
-            List<BlossomSlashPlayer> players = roomState.players();
-            if (players.isEmpty() || players.stream().anyMatch(player -> !player.finished() && !player.disconnected())) {
-                return;
-            }
-
-            roomState.markFinalRankingPublished();
-            snapshot = buildRankingSnapshot(players);
+        List<BlossomSlashPlayer> players = blossomSlashPlayerRepository.findAllByRoomId(roomId);
+        if (players.isEmpty()) {
+            return;
         }
 
+        List<Long> expectedUserIds = resolveRoomUserIds(roomId);
+        boolean completed = expectedUserIds.stream()
+                .map(userId -> players.stream().filter(player -> player.userId().equals(userId)).findFirst())
+                .allMatch(optionalPlayer -> optionalPlayer.isPresent()
+                        && (optionalPlayer.get().finished() || optionalPlayer.get().disconnected()));
+
+        if (!completed) {
+            return;
+        }
+
+        blossomSlashMatchRepository.save(match.publishFinalRanking(Instant.now()));
+
+        RankingSnapshot snapshot = buildRankingSnapshot(players);
         for (RankedPlayer rankedPlayer : snapshot.rankedPlayers()) {
             RankMinigamePayload payload = RankMinigamePayload.builder()
                     .rank(rankedPlayer.rank())
                     .score(rankedPlayer.player().score())
                     .participants(snapshot.participants())
                     .build();
-
-            Set<String> sessionIds = sessionRegistry.findSessionIds(roomId, rankedPlayer.player().nickname());
-            for (String sessionId : sessionIds) {
-                sendToSession(sessionId, PRIVATE_DESTINATION, BlossomSlashSocketMessage.of(RANK_MINIGAME, payload));
-            }
+            sendToUser(rankedPlayer.player().userId(), BlossomSlashSocketMessage.of(RANK_MINIGAME, payload));
         }
 
         ScheduledFuture<?> rankingTask = rankingTasks.remove(roomId);
@@ -283,10 +247,8 @@ public class BlossomSlashSocketService {
         }
     }
 
-    private RankingSnapshot buildRankingSnapshot(BlossomSlashRoomState roomState) {
-        synchronized (roomState) {
-            return buildRankingSnapshot(roomState.players());
-        }
+    private RankingSnapshot buildRankingSnapshot(String roomId) {
+        return buildRankingSnapshot(blossomSlashPlayerRepository.findAllByRoomId(roomId));
     }
 
     private RankingSnapshot buildRankingSnapshot(List<BlossomSlashPlayer> players) {
@@ -323,7 +285,7 @@ public class BlossomSlashSocketService {
         return new RankingSnapshot(
                 rankedPlayers,
                 List.copyOf(participants),
-                ZonedDateTime.now(ZoneId.systemDefault()).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+                ZonedDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
         );
     }
 
@@ -333,41 +295,128 @@ public class BlossomSlashSocketService {
                 && first.lastSuccessAt() == second.lastSuccessAt();
     }
 
-    private <T> T convertPayload(BlossomSlashSocketRequest request, Class<T> payloadType, String sessionId) {
+    private <T> T convertPayload(BlossomSlashSocketRequest request, Class<T> payloadType, Long userId) {
         if (request.payload() == null) {
-            sendError(sessionId, "Payload is required.", "BLOSSOM_406");
+            sendError(userId, "Payload is required.", "BLOSSOM_406");
             return null;
         }
 
         try {
             return jsonConverter.convert(request.payload(), payloadType);
         } catch (IllegalArgumentException exception) {
-            sendError(sessionId, "Payload format is invalid.", "BLOSSOM_407");
+            sendError(userId, "Payload format is invalid.", "BLOSSOM_407");
             return null;
         }
     }
 
-    private void sendError(String sessionId, String message, String code) {
-        if (sessionId == null || sessionId.isBlank()) {
-            return;
+    private boolean validateRoomContext(String roomId, Long userId) {
+        Room room = roomRepository.findById(roomId).orElse(null);
+        if (room == null) {
+            sendError(userId, RoomErrorType.ROOM_NOT_FOUND.getMessage(), RoomErrorType.ROOM_NOT_FOUND.getCode());
+            return false;
         }
-        sendToSession(
-                sessionId,
-                ERROR_DESTINATION,
-                BlossomSlashSocketMessage.of(ERROR_TYPE, new BlossomErrorPayload(message, code))
-        );
+
+        boolean isHost = room.hostId() != null && room.hostId().equals(userId);
+        if (!isHost && !roomParticipantRepository.existsBy(roomId, userId)) {
+            sendError(userId, "Player is not in room.", "BLOSSOM_408");
+            return false;
+        }
+
+        try {
+            if (roomService.getCurrentGame(roomId) != GameType.PLUM_BLOSSOM_SLASH) {
+                sendError(userId, "Invalid game context.", "BLOSSOM_409");
+                return false;
+            }
+        } catch (BusinessException exception) {
+            sendError(userId, exception.getErrorType().getMessage(), exception.getErrorType().getCode());
+            return false;
+        }
+        return true;
     }
 
-    private void sendToSession(String sessionId, String destination, BlossomSlashSocketMessage message) {
-        SimpMessageHeaderAccessor headerAccessor = SimpMessageHeaderAccessor.create(SimpMessageType.MESSAGE);
-        headerAccessor.setSessionId(sessionId);
-        headerAccessor.setLeaveMutable(true);
+    private void ensurePlayersInitialized(String roomId) {
+        Instant now = Instant.now();
+        for (Long participantUserId : resolveRoomUserIds(roomId)) {
+            blossomSlashPlayerRepository.findByRoomIdAndUserId(roomId, participantUserId)
+                    .orElseGet(() -> createPlayer(roomId, participantUserId, now));
+        }
+    }
 
+    private BlossomSlashPlayer createPlayer(String roomId, Long userId, Instant now) {
+        BlossomSlashPlayer player = BlossomSlashPlayer.create(userId, resolveNickname(userId), now);
+        blossomSlashPlayerRepository.save(roomId, player);
+        return player;
+    }
+
+    private List<Long> resolveRoomUserIds(String roomId) {
+        Room room = roomRepository.findById(roomId)
+                .orElseThrow(() -> new IllegalArgumentException(RoomErrorType.ROOM_NOT_FOUND.getMessage()));
+
+        LinkedHashSet<Long> userIds = new LinkedHashSet<>();
+        if (room.hostId() != null) {
+            userIds.add(room.hostId());
+        }
+
+        Optional.ofNullable(redisOperator.getKeys("room:" + roomId + ":participant:*"))
+                .stream()
+                .flatMap(Set::stream)
+                .map(this::extractUserIdFromParticipantKey)
+                .filter(Optional::isPresent)
+                .map(Optional::get)
+                .forEach(userIds::add);
+
+        return List.copyOf(userIds);
+    }
+
+    private Optional<Long> extractUserIdFromParticipantKey(String key) {
+        int separatorIndex = key.lastIndexOf(':');
+        if (separatorIndex < 0 || separatorIndex == key.length() - 1) {
+            return Optional.empty();
+        }
+
+        try {
+            return Optional.of(Long.parseLong(key.substring(separatorIndex + 1)));
+        } catch (NumberFormatException exception) {
+            log.warn("Failed to parse blossom slash participant key. key={}", key);
+            return Optional.empty();
+        }
+    }
+
+    private String resolveNickname(Long userId) {
+        return guestRepository.findById(userId)
+                .map(Guest::nickname)
+                .filter(nickname -> !nickname.isBlank())
+                .orElse("Player-" + userId);
+    }
+
+    private Long extractUserId(Principal principal) {
+        if (principal == null || principal.getName() == null || principal.getName().isBlank()) {
+            throw new IllegalArgumentException("Authentication is required.");
+        }
+
+        try {
+            return Long.parseLong(principal.getName());
+        } catch (NumberFormatException exception) {
+            throw new IllegalArgumentException("Authentication principal is invalid.");
+        }
+    }
+
+    private void sendError(Long userId, String message, String code) {
+        if (userId == null) {
+            return;
+        }
+        sendToUser(userId, ERROR_DESTINATION, BlossomSlashSocketMessage.of(ERROR_TYPE, new BlossomErrorPayload(message, code)));
+    }
+
+    private void sendToUser(Long userId, BlossomSlashSocketMessage message) {
+        sendToUser(userId, PRIVATE_DESTINATION, message);
+    }
+
+    private void sendToUser(Long userId, String destination, BlossomSlashSocketMessage message) {
         messagingTemplate.convertAndSendToUser(
-                sessionId,
+                String.valueOf(userId),
                 destination,
-                message,
-                headerAccessor.getMessageHeaders()
+                message
         );
     }
 

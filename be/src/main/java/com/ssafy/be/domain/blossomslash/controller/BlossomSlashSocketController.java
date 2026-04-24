@@ -8,6 +8,8 @@ import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import org.springframework.stereotype.Controller;
 
+import java.security.Principal;
+
 @RequiredArgsConstructor
 @Controller
 public class BlossomSlashSocketController {
@@ -17,8 +19,9 @@ public class BlossomSlashSocketController {
     public void handle(
             BlossomSlashSocketRequest request,
             @DestinationVariable String roomId,
+            Principal principal,
             SimpMessageHeaderAccessor headerAccessor
     ) {
-        blossomSlashSocketService.handle(request, roomId, headerAccessor.getSessionId());
+        blossomSlashSocketService.handle(request, roomId, principal, headerAccessor.getSessionId());
     }
 }
