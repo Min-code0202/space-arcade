@@ -4,11 +4,8 @@ import {
   ROUND2_STABILIZE_MS,
   TSUNAMI_DURATION_MS,
   TSUNAMI_PREP_MS,
-  TUTORIAL_START_DELAY_MS,
-  TUTORIAL_STEP_MS,
   npcLines,
-  rounds,
-  tutorialPages
+  rounds
 } from "./game/config";
 import type { Bubble, GameState, NpcSpeaker, OverlayState } from "./game/types";
 import { calculateClearBonus, calculateHitGain, isRound1 } from "./game/rounds/round1";
@@ -158,7 +155,8 @@ function App() {
   const [tsunamiWarning, setTsunamiWarning] = useState(false);
   const [hint, setHint] = useState("");
   const [isTutorialPlaying, setIsTutorialPlaying] = useState(false);
-  const [tutorialIndex, setTutorialIndex] = useState(-1);
+  // 튜토리얼 자동 시작까지 남은 초수 (5 → 0)
+  const [tutorialCountdown, setTutorialCountdown] = useState(5);
   const [phase, setPhase] = useState<"idle" | "tutorial" | "playing" | "between" | "ended">("idle");
   const [resultScore, setResultScore] = useState(0);
   const [resultSuccess, setResultSuccess] = useState(false);
@@ -448,7 +446,6 @@ function App() {
   const startGame = useCallback(() => {
     clearTutorialTimers();
     setIsTutorialPlaying(false);
-    setTutorialIndex(-1);
     stateRef.current.started = true;
     stateRef.current.score = 0;
     setResultScore(0);
@@ -456,40 +453,61 @@ function App() {
     startRound(0);
   }, [clearTutorialTimers, startRound]);
 
-  const showTutorialPage = useCallback(
-    (idx: number) => {
-      const page = tutorialPages[idx];
-      setTutorialIndex(idx);
-      showOverlay(page.title, page.text, "", "tutorial");
-      npcSay(page.side, page.line);
-    },
-    [npcSay, showOverlay]
-  );
-
+  // 단일 비주얼 튜토리얼: "방울 숫자 순서대로 클릭" 데모 + 5초 카운트다운 후 자동 시작
   const startTutorial = useCallback(() => {
     clearTutorialTimers();
     setIsTutorialPlaying(true);
     setPhase("tutorial");
-    showTutorialPage(0);
+    setTutorialCountdown(5);
+    showOverlay("방울 숫자 순서대로 클릭!", "", "", "tutorial");
+    npcSay("left", "마우스로 1번부터 순서대로 눌러봐! 5초 뒤 시작이야.");
 
-    let idx = 0;
+    let remaining = 5;
     tutorialIntervalRef.current = window.setInterval(() => {
-      idx += 1;
-      if (idx >= tutorialPages.length) {
+      remaining -= 1;
+      setTutorialCountdown(remaining);
+      if (remaining <= 0) {
         clearTutorialTimers();
-        tutorialStartRef.current = window.setTimeout(() => {
-          startGame();
-        }, TUTORIAL_START_DELAY_MS);
-        return;
+        startGame();
       }
-      showTutorialPage(idx);
-    }, TUTORIAL_STEP_MS);
-  }, [clearTutorialTimers, showTutorialPage, startGame]);
+    }, 1000);
+  }, [clearTutorialTimers, npcSay, showOverlay, startGame]);
 
   const endGame = useCallback(
     (success: boolean, reason = "") => {
       const s = stateRef.current;
       s.running = false;
+
+      // 실패했지만 남은 라운드가 있으면 게임오버 대신 3초 뒤 자동으로 다음 라운드
+      if (!success && s.roundIdx < rounds.length - 1) {
+        setPhase("between");
+        const failedRound = s.roundIdx + 1;
+        const nextRound = s.roundIdx + 2;
+        const goingToR2 = nextRound === 2;
+        const warning = goingToR2 ? " 2라운드부터 가짜 방울·빠른 방울 주의!" : "";
+        showOverlay(
+          `${failedRound}라운드 시간 종료`,
+          `${nextRound}라운드는 3초 뒤 자동 시작됩니다.${warning}`,
+          "",
+          "default"
+        );
+        npcSay(
+          "left",
+          goingToR2
+            ? `시간 부족했지만 괜찮아! 2라운드부터 가짜 방울과 빠른 방울이 나와, 정신 차리자.`
+            : `시간 부족했어. ${nextRound}라운드에서 만회하자!`
+        );
+        if (autoStartTimerRef.current !== null) window.clearTimeout(autoStartTimerRef.current);
+        autoStartTimerRef.current = window.setTimeout(() => {
+          const latest = stateRef.current;
+          if (!latest.started || latest.running) return;
+          if (latest.roundIdx !== nextRound - 2) return;
+          startRound(nextRound - 1);
+        }, 3000);
+        syncHud();
+        return;
+      }
+
       setPhase("ended");
       setResultSuccess(success);
       setResultScore(s.score);
@@ -505,7 +523,7 @@ function App() {
       npcSay(success ? "right" : "left", success ? pickOne(npcLines.endSuccess) : pickOne(npcLines.endFail));
       syncHud();
     },
-    [npcSay, showOverlay, syncHud]
+    [npcSay, showOverlay, startRound, syncHud]
   );
 
   const clearRound = useCallback(() => {
@@ -518,8 +536,19 @@ function App() {
     s.running = false;
     setPhase("between");
     const nextRound = s.roundIdx + 2;
-    showOverlay(`${s.roundIdx + 1}라운드 클리어!`, `${nextRound}라운드는 3초 뒤 자동 시작됩니다.`, "");
-    npcSay("right", `${pickOne(npcLines.roundClear)} ${nextRound}라운드 준비!`);
+    const goingToR2 = nextRound === 2;
+    const warning = goingToR2 ? " 2라운드부터 가짜·빠른 방울 주의!" : "";
+    showOverlay(
+      `${s.roundIdx + 1}라운드 클리어!`,
+      `${nextRound}라운드는 3초 뒤 자동 시작됩니다.${warning}`,
+      ""
+    );
+    npcSay(
+      "right",
+      goingToR2
+        ? `${pickOne(npcLines.roundClear)} 2라운드부터 가짜 방울과 빠른 방울이 나와, 조심해!`
+        : `${pickOne(npcLines.roundClear)} ${nextRound}라운드 준비!`
+    );
 
     autoStartTimerRef.current = window.setTimeout(() => {
       const latest = stateRef.current;
@@ -942,8 +971,7 @@ function App() {
           resultScore={resultScore}
           onMainButtonClick={onMainButtonClick}
           isTutorialPlaying={isTutorialPlaying}
-          tutorialIndex={tutorialIndex}
-          tutorialTotal={tutorialPages.length}
+          tutorialCountdown={tutorialCountdown}
         />
       </div>
 
