@@ -187,11 +187,13 @@ function App() {
     const text = line.trim();
     setNpcToast(text);
     if (npcToastTimerRef.current !== null) window.clearTimeout(npcToastTimerRef.current);
-    npcToastTimerRef.current = window.setTimeout(() => setNpcToast(""), 1000);
+    // 2.8초 노출 — 기존 1초는 읽기 전에 사라짐
+    npcToastTimerRef.current = window.setTimeout(() => setNpcToast(""), 2800);
   }, []);
 
   const npcSayMaybe = useCallback(
-    (side: NpcSpeaker, line: string, gapMs = 1200) => {
+    // 기본 쿨다운 1.2s → 2.2s: 라인이 너무 빨리 교체되지 않음
+    (side: NpcSpeaker, line: string, gapMs = 2200) => {
       const s = stateRef.current;
       const now = performance.now();
       if (now < s.npcCooldownUntil) return;
@@ -428,11 +430,10 @@ function App() {
         st.running = true;
         // NPC 말풍선 시작 대사는 실제 플레이 시작 시점에
         const startSide: NpcSpeaker = isRound1(idx) ? "left" : "right";
+        // 중앙 인트로 배너가 이미 "N라운드 시작!"을 크게 보여주므로 NPC는 짧은 응원만
         npcSay(
           startSide,
-          isRound2(idx)
-            ? pickOne(npcLines.round2Entry)
-            : `${idx + 1}라운드야! 준비됐지? ${pickOne(npcLines.roundStart)}`
+          isRound2(idx) ? pickOne(npcLines.round2Entry) : pickOne(npcLines.roundStart)
         );
         syncHud();
         roundSpawnDelayRef.current = null;
@@ -749,9 +750,9 @@ function App() {
       });
 
       if (isFastBubble || s.correctStreak >= 5) {
-        npcSayMaybe("right", pickOne(npcLines.comboHigh), 1000);
+        npcSayMaybe("right", pickOne(npcLines.comboHigh), 1800);
       } else if (s.correctStreak >= 2) {
-        npcSayMaybe("right", pickOne(npcLines.good), 1000);
+        npcSayMaybe("right", pickOne(npcLines.good), 1800);
       }
 
       if (s.popped >= rounds[s.roundIdx].targetCount) {

@@ -486,12 +486,14 @@ button {
   left: 22px;
   bottom: 22px;
   z-index: 11;
-  width: clamp(240px, 22vw, 320px);
+  /* 160×160 이미지 (scale 1.6 시 시각적 256) + 말풍선 공간 확보 */
+  width: clamp(220px, 17vw, 240px);
+  min-height: 280px;
   display: flex;
   flex-direction: column;
   gap: 0;
   user-select: none;
-  padding: 14px 14px 16px;
+  padding: 12px 10px 14px;
   background: var(--px-panel-bg);
   border: 3px solid var(--px-panel-border);
   box-shadow:
@@ -592,22 +594,21 @@ button {
   color: rgba(120, 30, 40, 0.82);
 }
 
-/* NEXT 큰 숫자 — 게임의 가장 중요한 정보, 한눈에 읽혀야 함 */
+/* NEXT 숫자 — 이제 보조 정보 위치로 축소. 대사에게 주역을 넘김 */
 .npc-speech-next-value {
   font-family: var(--font-pixel-num);
-  font-size: clamp(72px, 7.6vw, 104px);
+  font-size: clamp(46px, 4.6vw, 64px);
   font-weight: 700;
   line-height: 1;
   color: var(--px-teal);
   font-variant-numeric: tabular-nums;
-  /* 진한 남색 하드 스트로크 + 그림자로 크림색 배경에서 확실히 뜸 */
   text-shadow:
-    -3px 0 0 var(--px-navy-deep),
-    3px 0 0 var(--px-navy-deep),
-    0 -3px 0 var(--px-navy-deep),
-    0 3px 0 var(--px-navy-deep),
-    4px 4px 0 rgba(10, 21, 48, 0.65),
-    0 0 20px rgba(78, 205, 196, 0.34);
+    -2px 0 0 var(--px-navy-deep),
+    2px 0 0 var(--px-navy-deep),
+    0 -2px 0 var(--px-navy-deep),
+    0 2px 0 var(--px-navy-deep),
+    3px 3px 0 rgba(10, 21, 48, 0.6),
+    0 0 16px rgba(78, 205, 196, 0.3);
   animation: next-bigpulse 1400ms ease-in-out infinite;
 }
 
@@ -628,7 +629,7 @@ button {
 
 .npc-speech-next-accent {
   font-family: var(--font-pixel-num);
-  font-size: clamp(24px, 2.8vw, 34px);
+  font-size: clamp(18px, 1.9vw, 24px);
   font-weight: 700;
   color: var(--px-teal);
   text-shadow: 2px 2px 0 rgba(14, 26, 45, 0.3);
@@ -654,10 +655,11 @@ button {
   background: linear-gradient(90deg, transparent, rgba(58, 28, 14, 0.42), transparent);
 }
 
+/* 대사: 말풍선의 실제 주역 — 읽히는 메시지 */
 .npc-speech-reaction {
   margin: 0;
   font-family: var(--font-pixel);
-  font-size: 14px;
+  font-size: 19px;
   font-weight: 400;
   line-height: 1.4;
   color: var(--px-text-ink);
@@ -675,11 +677,13 @@ button {
 .npc-portrait {
   position: relative;
   z-index: 2;
-  margin-top: 8px;
+  margin-top: 6px;
   display: flex;
-  align-items: flex-start;
+  /* 캐릭터를 박스 하단에 앉혀 바닥 공간을 꽉 채움 */
+  align-items: flex-end;
   justify-content: center;
-  height: clamp(160px, 20vw, 240px);
+  height: clamp(200px, 22vw, 260px);
+  overflow: visible;
 }
 
 .npc-portrait-glow {
@@ -700,13 +704,24 @@ button {
 
 .npc-portrait img {
   position: relative;
-  width: 100%;
-  height: auto;
-  max-height: 100%;
-  object-fit: contain;
-  image-rendering: pixelated;
-  /* 픽셀아트 살리는 하드 그림자 */
+  /*
+   * [디버깅 노트] npc1.gif 원본은 256x256이지만 캐릭터는 가로 약 60%만 차지.
+   * 그래서 width/height만 키워도 캐릭터 자체는 작게 보임.
+   * 이미지 박스를 160×160 고정으로 두고 transform: scale()로 캐릭터를 확대함.
+   * !important로 다른 규칙 덮어쓰기 방지.
+   */
+  width: 160px !important;
+  height: 160px !important;
+  max-width: 160px !important;
+  max-height: 160px !important;
+  min-width: 160px !important;
+  min-height: 160px !important;
+  flex: 0 0 160px !important;
+  image-rendering: pixelated !important;
+  image-rendering: -moz-crisp-edges !important;
+  image-rendering: crisp-edges !important;
   filter: drop-shadow(3px 3px 0 rgba(10, 21, 48, 0.66));
+  /* npc-float 키프레임이 transform: scale(1.6) translateY(...) 로 캐릭터 확대 겸용 */
   animation: npc-float 3.8s ease-in-out infinite;
   transition: filter 220ms ease;
 }
@@ -1028,17 +1043,26 @@ button {
 .overlay-card {
   width: min(100%, 520px);
   padding: 28px 24px;
-  border: 4px solid var(--px-panel-border);
-  background: var(--px-panel-bg-solid);
+  /* 픽셀 프레임: 진한 남색 외곽선 + 반투명 짙은 파랑 바탕 */
+  border: 3px solid var(--px-panel-border);
+  background: rgba(14, 26, 45, 0.78);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
   text-align: center;
   box-shadow:
-    8px 8px 0 0 rgba(4, 9, 26, 0.75),
-    inset 0 0 0 2px rgba(78, 205, 196, 0.18);
+    6px 6px 0 0 rgba(4, 9, 26, 0.72),
+    inset 0 0 0 2px rgba(78, 205, 196, 0.22);
   font-family: var(--font-pixel);
 }
 
 .overlay-card-result {
   width: min(100%, 540px);
+  /* 결과창: 프레임을 더 또렷이 */
+  border: 4px solid var(--px-panel-border);
+  background: rgba(14, 26, 45, 0.88);
+  box-shadow:
+    7px 7px 0 0 rgba(4, 9, 26, 0.8),
+    inset 0 0 0 2px rgba(168, 230, 207, 0.28);
 }
 
 .overlay-title {
@@ -1046,14 +1070,15 @@ button {
   font-family: var(--font-pixel);
   font-size: clamp(28px, 3vw, 38px);
   font-weight: 400;
-  color: var(--text-primary);
+  /* 강조색(청록)으로 픽셀 게임 톤과 통일 */
+  color: var(--px-teal);
   letter-spacing: 0.02em;
-  text-shadow: 3px 3px 0 rgba(10, 21, 48, 0.85);
+  text-shadow: 3px 3px 0 rgba(10, 21, 48, 0.9), 0 0 18px rgba(78, 205, 196, 0.34);
 }
 
 .overlay-title-success {
-  color: #e6fff1;
-  text-shadow: 3px 3px 0 rgba(10, 21, 48, 0.85), 0 0 22px rgba(168, 230, 207, 0.5);
+  color: var(--px-mint);
+  text-shadow: 3px 3px 0 rgba(10, 21, 48, 0.9), 0 0 22px rgba(168, 230, 207, 0.52);
 }
 
 .overlay-sub {
@@ -1101,8 +1126,9 @@ button {
 .overlay-button {
   margin-top: 20px;
   padding: 12px 28px;
+  /* 픽셀 외곽선 + 각진 모서리 + 민트 배경 */
   border: 3px solid var(--px-panel-border);
-  background: var(--px-teal);
+  background: var(--px-mint);
   color: var(--px-text-ink);
   font-family: var(--font-pixel);
   font-size: 16px;
@@ -1111,23 +1137,24 @@ button {
   cursor: pointer;
   box-shadow:
     4px 4px 0 0 rgba(4, 9, 26, 0.72),
-    inset 0 0 0 2px rgba(255, 255, 255, 0.25);
-  transition: transform 120ms ease, box-shadow 120ms ease, background 120ms ease;
+    inset 0 0 0 2px rgba(255, 255, 255, 0.32);
+  transition: transform 120ms ease, box-shadow 120ms ease, filter 120ms ease;
 }
 
 .overlay-button:hover {
-  background: var(--px-aqua);
+  filter: brightness(1.12);
   transform: translate(-1px, -1px);
   box-shadow:
     5px 5px 0 0 rgba(4, 9, 26, 0.8),
-    inset 0 0 0 2px rgba(255, 255, 255, 0.35);
+    inset 0 0 0 2px rgba(255, 255, 255, 0.42);
 }
 
 .overlay-button:active {
+  filter: brightness(0.95);
   transform: translate(2px, 2px);
   box-shadow:
     1px 1px 0 0 rgba(4, 9, 26, 0.7),
-    inset 0 0 0 2px rgba(255, 255, 255, 0.2);
+    inset 0 0 0 2px rgba(255, 255, 255, 0.22);
 }
 
 .result-card {
@@ -1301,46 +1328,50 @@ button {
   }
 }
 
+/*
+ * NPC 키프레임: 모두 scale(1.6)을 포함해 투명 여백이 있는 GIF의 캐릭터를 확대.
+ * (이 키프레임들은 .npc-portrait img 전용 — event-npc/tutorial은 별도 애니메이션)
+ */
 @keyframes npc-float {
   0%,
   100% {
-    transform: translateY(0);
+    transform: scale(1.6) translateY(0);
   }
   50% {
-    transform: translateY(-8px);
+    transform: scale(1.6) translateY(-6px);
   }
 }
 
 @keyframes npc-bounce {
   0%,
   100% {
-    transform: translateY(0) rotate(0);
+    transform: scale(1.6) translateY(0) rotate(0);
   }
   50% {
-    transform: translateY(-6px) rotate(-2deg);
+    transform: scale(1.6) translateY(-4px) rotate(-2deg);
   }
 }
 
 @keyframes npc-shake {
   0%,
   100% {
-    transform: translateX(0);
+    transform: scale(1.6) translateX(0);
   }
   25% {
-    transform: translateX(-4px);
+    transform: scale(1.6) translateX(-3px);
   }
   75% {
-    transform: translateX(4px);
+    transform: scale(1.6) translateX(3px);
   }
 }
 
 @keyframes npc-alert {
   0%,
   100% {
-    transform: translateY(0) scale(1);
+    transform: scale(1.6) translateY(0);
   }
   50% {
-    transform: translateY(-2px) scale(1.04);
+    transform: scale(1.68) translateY(-2px);
   }
 }
 
