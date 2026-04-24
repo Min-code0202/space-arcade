@@ -61,7 +61,7 @@ export function GameHud({
 }: GameHudProps) {
   const safeTimeLeftRatio = clamp01(timeLeftRatio);
   const timeHue = Math.round(8 + safeTimeLeftRatio * 112);
-  const timeDanger = safeTimeLeftRatio < 0.3;
+  const timeDanger = safeTimeLeftRatio < 0.2;
   const displayScore = useScoreRollup(score);
   const [breakKey, setBreakKey] = useState(0);
 
