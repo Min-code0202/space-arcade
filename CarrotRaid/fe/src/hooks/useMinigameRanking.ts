@@ -1,13 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useMemo } from "react";
 
 import type {
-  MinigameSocketIncomingMessage,
-  MinigameSocketTransport,
-  RankingBoardState,
-  RankingEntry,
-} from "../types/game";
-
-const SCORE_SYNC_INTERVAL_MS = 150;
+  RankMinigamePayload,
+  RankUpdateMinigamePayload,
+} from "../socket/types";
+import type { RankingBoardState, RankingEntry } from "../types/game";
 
 const RANKING_PREVIEW = [
   { id: "rank-1", name: "당근헌터", score: 910 },
@@ -51,11 +48,11 @@ function buildPreviewRanking(
   };
 }
 
-function normalizeIncomingRanking(
-  message: MinigameSocketIncomingMessage,
+function buildLiveRanking(
+  payload: RankUpdateMinigamePayload | RankMinigamePayload,
   nickname: string,
 ): RankingBoardState {
-  const entries: RankingEntry[] = message.payload.participants.map(
+  const entries: RankingEntry[] = payload.participants.map(
     (participant, index) => ({
       id: `${participant.nickname}-${participant.rank}-${index}`,
       name: participant.nickname,
@@ -67,12 +64,12 @@ function normalizeIncomingRanking(
 
   const myEntry =
     entries.find((entry) => entry.isCurrentUser) ??
-    (message.payload.rank
+    (payload.rank
       ? {
           id: "me",
           name: nickname,
-          score: Number.parseInt(message.payload.score, 10) || 0,
-          rank: Number.parseInt(message.payload.rank, 10) || entries.length + 1,
+          score: Number.parseInt(payload.score, 10) || 0,
+          rank: Number.parseInt(payload.rank, 10) || entries.length + 1,
           isCurrentUser: true,
         }
       : null);
@@ -92,84 +89,24 @@ function normalizeIncomingRanking(
 
 export function useMinigameRanking({
   currentScore,
-  combo,
   nickname = "Me",
-  transport,
+  liveRanking,
+  finalRanking,
 }: {
   currentScore: number;
-  combo: number;
   nickname?: string;
-  transport?: MinigameSocketTransport | null;
+  liveRanking: RankUpdateMinigamePayload | null;
+  finalRanking: RankMinigamePayload | null;
 }) {
-  const [liveRanking, setLiveRanking] = useState<RankingBoardState | null>(null);
-  const transportRef = useRef<MinigameSocketTransport | null>(transport ?? null);
-  const latestPayloadRef = useRef<{ score: number; combo: number }>({
-    score: currentScore,
-    combo,
-  });
-  const syncTimerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    transportRef.current = transport ?? null;
-  }, [transport]);
-
-  const flushScoreUpdate = useCallback(() => {
-    syncTimerRef.current = null;
-
-    const activeTransport = transportRef.current;
-    if (!activeTransport) {
-      return;
+  const ranking = useMemo<RankingBoardState>(() => {
+    if (finalRanking) {
+      return buildLiveRanking(finalRanking, nickname);
     }
-
-    activeTransport.send({
-      type: "SCORE_UPDATE_MINIGAME",
-      payload: {
-        score: latestPayloadRef.current.score,
-        combo: latestPayloadRef.current.combo,
-        sentAt: new Date().toISOString(),
-      },
-    });
-  }, []);
-
-  useEffect(() => {
-    latestPayloadRef.current = {
-      score: currentScore,
-      combo,
-    };
-
-    if (!transportRef.current || syncTimerRef.current !== null) {
-      return;
+    if (liveRanking) {
+      return buildLiveRanking(liveRanking, nickname);
     }
+    return buildPreviewRanking(currentScore, nickname);
+  }, [currentScore, finalRanking, liveRanking, nickname]);
 
-    syncTimerRef.current = window.setTimeout(
-      flushScoreUpdate,
-      SCORE_SYNC_INTERVAL_MS,
-    );
-  }, [combo, currentScore, flushScoreUpdate]);
-
-  useEffect(() => {
-    return () => {
-      if (syncTimerRef.current !== null) {
-        window.clearTimeout(syncTimerRef.current);
-      }
-    };
-  }, []);
-
-  const handleSocketMessage = useCallback(
-    (message: MinigameSocketIncomingMessage) => {
-      setLiveRanking(normalizeIncomingRanking(message, nickname));
-    },
-    [nickname],
-  );
-
-  const resetLiveRanking = useCallback(() => {
-    setLiveRanking(null);
-  }, []);
-
-  return {
-    ranking: liveRanking ?? buildPreviewRanking(currentScore, nickname),
-    handleSocketMessage,
-    flushScoreUpdate,
-    resetLiveRanking,
-  };
+  return { ranking };
 }

@@ -43,7 +43,7 @@ function parseEnvelope(body: string): IncomingMessage | null {
 }
 
 export interface UsePlumBlossomSlashSocketOptions {
-  nickname: string | undefined;
+  accessToken: string | undefined;
   roomId: string | undefined;
 }
 
@@ -57,7 +57,7 @@ export interface UsePlumBlossomSlashSocketResult {
 }
 
 export function usePlumBlossomSlashSocket({
-  nickname,
+  accessToken,
   roomId,
 }: UsePlumBlossomSlashSocketOptions): UsePlumBlossomSlashSocketResult {
   const [connected, setConnected] = useState(false);
@@ -78,11 +78,11 @@ export function usePlumBlossomSlashSocket({
   }, [roomId]);
 
   useEffect(() => {
-    if (!nickname || !roomId) {
+    if (!accessToken || !roomId) {
       return;
     }
 
-    const client = createPlumBlossomSlashClient(nickname);
+    const client = createPlumBlossomSlashClient(accessToken);
     clientRef.current = client;
 
     const handleIncoming = (message: IMessage) => {
@@ -127,7 +127,7 @@ export function usePlumBlossomSlashSocket({
         destination: roomActionDest(roomId),
         body: JSON.stringify({
           type: BLOSSOM_TYPES.JOIN,
-          payload: { nickname },
+          payload: {},
         }),
       });
     };
@@ -149,7 +149,7 @@ export function usePlumBlossomSlashSocket({
       lastSentScoreRef.current = null;
       endSentRef.current = false;
     };
-  }, [nickname, roomId]);
+  }, [accessToken, roomId]);
 
   useEffect(() => {
     const interval = window.setInterval(() => {

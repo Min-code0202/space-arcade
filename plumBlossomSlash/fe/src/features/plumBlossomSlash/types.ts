@@ -152,6 +152,7 @@ export interface PlumBlossomSlashSnapshot {
 export interface PlumBlossomSlashModuleProps {
   onFinish?: (result: PlumBlossomSlashResult) => void;
   playerName?: string;
+  accessToken?: string;
   roomId?: string;
   rankingSeed?: RankingParticipant[];
   liveRanking?: RankingParticipant[] | null;

@@ -19,6 +19,7 @@ import { scoreFoxHit, scoreRabbitHit } from "../utils/score";
 import { createPhase1Entity } from "../utils/spawnPhase1";
 import { createPhase2Entity } from "../utils/spawnPhase2";
 import { rampVisibleDurationMs } from "../utils/visibleDurationRamp";
+import type { StartMinigamePayload } from "../socket/types";
 import type {
   BaseSpawnEntity,
   CarrotDefenseGameState,
@@ -69,18 +70,36 @@ export function useCarrotDefenseGame({
   playAreaSize,
   onFinish,
   seed,
+  matchInfo,
+  waitForMatch = false,
 }: {
   playAreaSize: Size;
   onFinish?: (result: GameResult) => void;
   seed?: number | string;
+  matchInfo?: StartMinigamePayload | null;
+  waitForMatch?: boolean;
 }) {
-  const [phase, setPhase] = useState<GamePhase>("ready");
+  const initialPhase: GamePhase = waitForMatch ? "waiting" : "ready";
+  const [phase, setPhase] = useState<GamePhase>(initialPhase);
   const [score, setScore] = useState(0);
   const [combo, setCombo] = useState(0);
   const [maxCombo, setMaxCombo] = useState(0);
   const [timeRemainingMs, setTimeRemainingMs] = useState<number>(
-    READY_CONFIG.durationMs,
+    waitForMatch ? 0 : READY_CONFIG.durationMs,
   );
+
+  const matchConfigRef = useRef<{
+    readyDurationMs: number;
+    phase1DurationMs: number;
+    transitionDurationMs: number;
+    phase2DurationMs: number;
+  }>({
+    readyDurationMs: READY_CONFIG.durationMs,
+    phase1DurationMs: PHASE1_CONFIG.durationMs,
+    transitionDurationMs: TRANSITION_CONFIG.durationMs,
+    phase2DurationMs: PHASE2_CONFIG.durationMs,
+  });
+  const matchInfoAppliedRef = useRef(false);
   const [phase1Slots, setPhase1Slots] = useState<
     Array<Phase1SlotEntity | null>
   >(createEmptyPhase1Slots);
@@ -812,12 +831,23 @@ export function useCarrotDefenseGame({
   }, [phase]);
 
   useEffect(() => {
+    if (phase === "waiting") {
+      clearIntervalTimer(countdownIntervalRef);
+      clearTimer(phaseTimeoutRef);
+      clearTimer(spawnLoopTimeoutRef);
+      clearTimer(comboResetTimeoutRef);
+      clearAnimationFrameTimer(entityLifecycleFrameRef);
+      clearEntityTimers();
+      setTimeRemainingMs(0);
+      return;
+    }
+
     if (phase === "ready") {
       resetField();
       setMaxCombo(0);
       clearEntityTimers();
       clearTimer(spawnLoopTimeoutRef);
-      startCountdown(READY_CONFIG.durationMs, () => {
+      startCountdown(matchConfigRef.current.readyDurationMs, () => {
         setPhase("phase1");
       });
       return;
@@ -828,9 +858,9 @@ export function useCarrotDefenseGame({
       clearEntityTimers();
       clearTimer(spawnLoopTimeoutRef);
       phase1GoldenTriggersRef.current = generateGoldenTriggers(
-        PHASE1_CONFIG.durationMs,
+        matchConfigRef.current.phase1DurationMs,
       );
-      startCountdown(PHASE1_CONFIG.durationMs, () => {
+      startCountdown(matchConfigRef.current.phase1DurationMs, () => {
         setPhase("transition");
       });
       startSpawnLoop(
@@ -846,7 +876,7 @@ export function useCarrotDefenseGame({
       clearEntityTimers();
       clearTimer(spawnLoopTimeoutRef);
       soundPlayerRef.current.play("phaseTransition");
-      startCountdown(TRANSITION_CONFIG.durationMs, () => {
+      startCountdown(matchConfigRef.current.transitionDurationMs, () => {
         setPhase("phase2");
       });
       return;
@@ -857,9 +887,9 @@ export function useCarrotDefenseGame({
       clearEntityTimers();
       clearTimer(spawnLoopTimeoutRef);
       phase2GoldenTriggersRef.current = generateGoldenTriggers(
-        PHASE2_CONFIG.durationMs,
+        matchConfigRef.current.phase2DurationMs,
       );
-      startCountdown(PHASE2_CONFIG.durationMs, () => {
+      startCountdown(matchConfigRef.current.phase2DurationMs, () => {
         setPhase("finished");
       });
       startSpawnLoop(
@@ -902,9 +932,47 @@ export function useCarrotDefenseGame({
     };
   }, []);
 
+  useEffect(() => {
+    if (!matchInfo || matchInfoAppliedRef.current) {
+      return;
+    }
+    matchInfoAppliedRef.current = true;
+
+    const serverNowMs = Date.parse(matchInfo.serverNow);
+    const scheduledStartAtMs = Date.parse(matchInfo.scheduledStartAt);
+    const clientOffsetMs =
+      Number.isFinite(serverNowMs) ? Date.now() - serverNowMs : 0;
+    const scheduledStartAtClientMs = Number.isFinite(scheduledStartAtMs)
+      ? scheduledStartAtMs + clientOffsetMs
+      : Date.now() + matchInfo.readyDurationMs;
+    const readyDurationMs = Math.max(
+      0,
+      scheduledStartAtClientMs - Date.now(),
+    );
+
+    matchConfigRef.current = {
+      readyDurationMs:
+        readyDurationMs > 0 ? readyDurationMs : matchInfo.readyDurationMs,
+      phase1DurationMs: matchInfo.phase1DurationMs,
+      transitionDurationMs: matchInfo.transitionDurationMs,
+      phase2DurationMs: matchInfo.phase2DurationMs,
+    };
+
+    randomRef.current = createSeededRandom(matchInfo.seed);
+
+    if (phaseRef.current === "waiting") {
+      setPhase("ready");
+    }
+  }, [matchInfo]);
+
   let overlay: PhaseOverlayContent | null = null;
 
-  if (phase === "ready") {
+  if (phase === "waiting") {
+    overlay = {
+      title: "서버 연결 중",
+      message: "매치 시작 신호를 기다리는 중입니다...",
+    };
+  } else if (phase === "ready") {
     overlay = {
       title: getOverlayCountdownNumberLabel(timeRemainingMs),
       message: READY_CONFIG.message,
