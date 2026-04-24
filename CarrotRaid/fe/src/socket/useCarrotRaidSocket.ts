@@ -3,6 +3,7 @@ import type { Client, IMessage } from "@stomp/stompjs";
 
 import { createCarrotRaidStompClient } from "./socketClient";
 import {
+  CARROT_EVENT_TYPES,
   CARROT_TYPES,
   type EndMinigamePayload,
   type RankMinigamePayload,
@@ -14,7 +15,7 @@ import {
 } from "./types";
 
 function roomActionDest(roomId: string) {
-  return `/app/room/${roomId}/action`;
+  return `/app/room/${roomId}`;
 }
 
 function roomTopic(roomId: string) {
@@ -125,7 +126,7 @@ export function useCarrotRaidSocket({
       client.publish({
         destination: roomActionDest(roomId),
         body: JSON.stringify({
-          type: CARROT_TYPES.READY,
+          eventType: CARROT_EVENT_TYPES.READY,
           payload: {},
         }),
       });
@@ -157,7 +158,7 @@ export function useCarrotRaidSocket({
     client.publish({
       destination: roomActionDest(currentRoomId),
       body: JSON.stringify({
-        type: CARROT_TYPES.SCORE_UPDATE,
+        eventType: CARROT_EVENT_TYPES.SCORE_UPDATE,
         payload,
       }),
     });
@@ -176,7 +177,7 @@ export function useCarrotRaidSocket({
     client.publish({
       destination: roomActionDest(currentRoomId),
       body: JSON.stringify({
-        type: CARROT_TYPES.END,
+        eventType: CARROT_EVENT_TYPES.END,
         payload,
       }),
     });

@@ -33,6 +33,7 @@ import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.messaging.simp.SimpAttributesContextHolder;
 import org.springframework.stereotype.Service;
 
 import java.security.Principal;
@@ -81,6 +82,10 @@ public class CarrotRaidSocketService {
 
     private final ScheduledExecutorService broadcastExecutor = Executors.newScheduledThreadPool(1);
     private final ConcurrentHashMap<String, ScheduledFuture<?>> rankingTasks = new ConcurrentHashMap<>();
+
+    public void handle(CarrotRaidSocketRequest request, String roomId, Principal principal) {
+        handle(request, roomId, principal, resolveCurrentSessionId());
+    }
 
     public void handle(CarrotRaidSocketRequest request, String roomId, Principal principal, String sessionId) {
         Long userId = null;
@@ -396,6 +401,14 @@ public class CarrotRaidSocketService {
         return previousClientSentAt != null
                 && incomingClientSentAt != null
                 && incomingClientSentAt.isBefore(previousClientSentAt);
+    }
+
+    private String resolveCurrentSessionId() {
+        try {
+            return SimpAttributesContextHolder.currentAttributes().getSessionId();
+        } catch (IllegalStateException exception) {
+            return null;
+        }
     }
 
     private Long extractUserId(Principal principal) {
