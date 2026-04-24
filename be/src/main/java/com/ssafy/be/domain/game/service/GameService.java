@@ -6,8 +6,6 @@ import com.ssafy.be.domain.game.entity.type.GameType;
 import com.ssafy.be.domain.game.event.GameEndedEvent;
 import com.ssafy.be.domain.game.exception.GameErrorType;
 import com.ssafy.be.domain.game.repository.GameRepository;
-import com.ssafy.be.domain.mztyping.dto.response.TypingEndResponse;
-import com.ssafy.be.domain.mztyping.model.Submission;
 import com.ssafy.be.domain.room.dto.response.RoomTotalScoreResponse;
 import com.ssafy.be.domain.room.exception.RoomErrorType;
 import com.ssafy.be.domain.room.model.Room;

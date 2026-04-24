@@ -42,8 +42,8 @@ import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.*;
 @RequiredArgsConstructor
 public class MzTypingHandler implements GameHandler {
     private static final int TOTAL_ROUNDS = 10;
-    private static final int TIME_LIMIT_SECONDS = 10;
     private static final int TOP_N = 5;
+    private static final int ROUND_TIME_LIMIT_SECONDS = 10;
     private static final int ROUND_INTERVAL_SECONDS = 3;
 
     private final RoomScheduler roomScheduler;
@@ -93,7 +93,7 @@ public class MzTypingHandler implements GameHandler {
         roomPublisher.publish(RoomPublishTask.of(BROADCAST, TYPING_START, roomId, null, response));
 
         // 라운드 종료 예약
-        roomScheduler.scheduleTask(roomId, TIME_LIMIT_SECONDS, () -> endRound(room, roundNumber));
+        roomScheduler.scheduleTask(roomId, ROUND_TIME_LIMIT_SECONDS, () -> endRound(room, roundNumber));
     }
 
     private void endRound(Room room, int roundNumber) {
@@ -171,7 +171,9 @@ public class MzTypingHandler implements GameHandler {
     private int calculateScore(double accuracy, int remainingSec) {
         int base = (int) (accuracy * 100);
         int speed = remainingSec * 10;
+
         // TODO: 추후 콤보 점수 추가
+
         return base + speed;
     }
 

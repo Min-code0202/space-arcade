@@ -22,7 +22,7 @@ public class GameHandlerRegistry {
         GameHandler handler = handlerMap.get(type);
 
         if (handler == null) {
-            throw new WebSocketException(GameErrorType.GAME_HANDLER_NOT_FOUND);
+            throw new WebSocketException(GameErrorType.NOT_SUPPORTED_GAME_TYPE);
         }
 
         return handler;

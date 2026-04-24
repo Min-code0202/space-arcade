@@ -51,9 +51,11 @@ public class RoomService {
         return roomRepository.findAll().stream()
                 .map(room -> {
                     List<Long> gameIds = roomGamesRepository.findAll(room.roomId());
+
                     int estimatedSeconds = gameRepository.findAllById(gameIds).stream()
                             .mapToInt(Game::getEstimatedSeconds)
                             .sum();
+
                     return RoomListResponse.of(room, estimatedSeconds);
                 }).toList();
     }

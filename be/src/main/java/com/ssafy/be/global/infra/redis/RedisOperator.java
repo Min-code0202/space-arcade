@@ -2,6 +2,7 @@ package com.ssafy.be.global.infra.redis;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.ZSetOperations;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
@@ -52,6 +53,32 @@ public class RedisOperator {
 
     public void putHashEntry(String key, String hashKey, String value) {
         redisTemplate.opsForHash().put(key, hashKey, value);
+    }
+
+    /* Set */
+    public boolean setIsMember(String key, String value) {
+        return Boolean.TRUE.equals(redisTemplate.opsForSet().isMember(key, value));
+    }
+
+    public void setAdd(String key, String value) {
+        redisTemplate.opsForSet().add(key, value);
+    }
+
+    /* ZSet (Sorted Set) */
+    public void zAdd(String key, double score, String member) {
+        redisTemplate.opsForZSet().add(key, member, score);
+    }
+
+    public void zIncrBy(String key, double increment, String member) {
+        redisTemplate.opsForZSet().incrementScore(key, member, increment);
+    }
+
+    public Set<String> zRevRange(String key, long start, long end) {
+        return redisTemplate.opsForZSet().reverseRange(key, start, end);
+    }
+
+    public Set<ZSetOperations.TypedTuple<String>> zRevRangeWithScores(String key, long start, long end) {
+        return redisTemplate.opsForZSet().reverseRangeWithScores(key, start, end);
     }
 
     /* List */

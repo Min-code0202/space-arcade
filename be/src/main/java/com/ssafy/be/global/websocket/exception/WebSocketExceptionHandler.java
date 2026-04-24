@@ -20,7 +20,7 @@ public class WebSocketExceptionHandler {
     @MessageExceptionHandler(WebSocketException.class)
     protected ErrorResponse handleWebSocketException(final WebSocketException e, StompHeaderAccessor accessor) {
         BaseErrorType error = e.getErrorType();
-        log.error("{} {} destination: {}", error.getMessage(), e.getMessage(), accessor.getDestination());
+        log.error("{} {} destination: {}", error.getMessage(), e.getMessage(), accessor.getDestination(), e);
         return ErrorResponse.from(error);
     }
 
@@ -28,7 +28,7 @@ public class WebSocketExceptionHandler {
     @MessageExceptionHandler(Exception.class)
     protected ErrorResponse handleException(final Exception e, StompHeaderAccessor accessor) {
         BaseErrorType error = GlobalErrorType.INTERNAL_SERVER_ERROR;
-        log.error("{} {} destination: {}", error.getMessage(), e.getMessage(), accessor.getDestination());
+        log.error("{} {} destination: {}", error.getMessage(), e.getMessage(), accessor.getDestination(), e);
         return ErrorResponse.from(error);
     }
 }

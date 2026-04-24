@@ -29,8 +29,4 @@ public record Round(
         LocalDateTime deadline = startedAt.plusSeconds(timeLimitSec);
         return submittedAt.isBefore(deadline);
     }
-
-    public boolean hasNextRound() {
-        return roundNumber < totalRounds;
-    }
 }

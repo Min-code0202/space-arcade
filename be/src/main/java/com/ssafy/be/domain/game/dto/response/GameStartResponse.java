@@ -23,14 +23,16 @@ public record GameStartResponse(
         LocalDateTime serverNow = LocalDateTime.now();
 
         return GameStartResponse.builder()
-                .currentGameOrder(currentGameIndex + 1)
+                .currentGameOrder(currentGameIndex + 1) // count이므로 1-based
                 .totalGameCount(totalGameCount)
                 .gameId(game.getId())
                 .gameType(game.getType())
                 .title(game.getTitle())
                 .description(game.getDescription())
                 .estimatedSeconds(game.getEstimatedSeconds())
-                .timer(TimerDto.of(game.getEstimatedSeconds(), serverNow, serverNow))
+                .timer(
+                        TimerDto.of(game.getEstimatedSeconds(), serverNow, serverNow)
+                )
                 .config(game.getConfig())
                 .author(game.getAuthor())
                 .build();

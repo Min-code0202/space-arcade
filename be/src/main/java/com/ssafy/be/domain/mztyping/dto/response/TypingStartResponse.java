@@ -21,7 +21,7 @@ public record TypingStartResponse(
                 .totalRounds(totalRounds)
                 .sentenceId(sentence.getId())
                 .sentence(sentence.getContent())
-                .allowPaste(ThreadLocalRandom.current().nextInt(5) == 0)
+                .allowPaste(ThreadLocalRandom.current().nextInt(5) == 0) // 5번 중 1번 랜덤
                 .timer(timerDto)
                 .build();
     }

@@ -5,8 +5,8 @@ import com.ssafy.be.domain.room.model.Room;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-@Component
 @RequiredArgsConstructor
+@Component
 public class GameExecutor {
 
     private final GameHandlerRegistry handlerRegistry;
