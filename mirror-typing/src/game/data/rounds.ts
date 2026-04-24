@@ -1,35 +1,50 @@
-import type { RoundData, RoundQuestion, WordPattern } from "../types";
+import type { RoundData, RoundGimmick, RoundNumber, RoundQuestion, WordPattern } from "../types";
 import { createSeededRandom, shuffleWithRng } from "../utils/random";
 import { WORD_BANK } from "./wordBank";
 
 type RoundRule = {
-  round: 1 | 2;
+  round: RoundNumber;
   label: string;
+  title: string;
   speedMs: number;
   minLength: number;
   maxLength: number;
   count: number;
   withoutReflectionRatio: number;
+  gimmicks?: RoundGimmick[];
 };
 
 const ROUND_RULES: RoundRule[] = [
   {
     round: 1,
     label: "Round 1 - Truth World",
-    speedMs: 5600,
+    title: "성의 복도",
+    speedMs: 5800,
     minLength: 2,
     maxLength: 2,
-    count: 10,
-    withoutReflectionRatio: 0.35
+    count: 6,
+    withoutReflectionRatio: 0.3
   },
   {
     round: 2,
     label: "Round 2 - Reflection World",
+    title: "반전된 세계",
     speedMs: 4700,
     minLength: 2,
     maxLength: 3,
-    count: 10,
-    withoutReflectionRatio: 0.65
+    count: 7,
+    withoutReflectionRatio: 0.6
+  },
+  {
+    round: 3,
+    label: "Round 3 - Shattered Mirror",
+    title: "깨진 거울",
+    speedMs: 4000,
+    minLength: 3,
+    maxLength: 3,
+    count: 7,
+    withoutReflectionRatio: 0.55,
+    gimmicks: ["shake", "blink", "double-reflection", "shard-cover"]
   }
 ];
 
@@ -73,13 +88,23 @@ const pickWordsForRound = (rule: RoundRule, rand: () => number): string[] => {
   return ensureNoAdjacentDuplicate(extended.slice(0, rule.count));
 };
 
+const assignGimmicks = (count: number, gimmicks: RoundGimmick[] | undefined, rand: () => number): RoundGimmick[] => {
+  if (!gimmicks || gimmicks.length === 0) return Array.from({ length: count }, () => "none" as RoundGimmick);
+  return Array.from({ length: count }, () => {
+    const idx = Math.floor(rand() * gimmicks.length);
+    return gimmicks[idx];
+  });
+};
+
 const buildQuestions = (rule: RoundRule, rand: () => number): RoundQuestion[] => {
   const words = pickWordsForRound(rule, rand);
   const patterns = buildQuestionPatterns(words.length, rule.withoutReflectionRatio, rand);
+  const gimmicks = assignGimmicks(words.length, rule.gimmicks, rand);
 
   return words.map((word, index) => ({
     word,
-    pattern: patterns[index] ?? "with-reflection"
+    pattern: patterns[index] ?? "with-reflection",
+    gimmick: gimmicks[index] ?? "none"
   }));
 };
 
@@ -88,9 +113,12 @@ export const createRoundSet = (seed: number): RoundData[] => {
   return ROUND_RULES.map((rule) => ({
     round: rule.round,
     label: rule.label,
+    title: rule.title,
     speedMs: rule.speedMs,
     questions: buildQuestions(rule, rand)
   }));
 };
 
 export const WORD_BANK_SIZE = WORD_BANK.length;
+export const TOTAL_ROUNDS = ROUND_RULES.length;
+export const TOTAL_QUESTIONS_ALL_ROUNDS = ROUND_RULES.reduce((sum, rule) => sum + rule.count, 0);

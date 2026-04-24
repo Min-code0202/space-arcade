@@ -1,19 +1,34 @@
-﻿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BUTLER_DIALOG } from "../constants/butlerDialog";
 import { GAME_CONFIG } from "../constants/gameConfig";
-import { createRoundSet } from "../data/rounds";
+import { createRoundSet, TOTAL_QUESTIONS_ALL_ROUNDS, TOTAL_ROUNDS } from "../data/rounds";
 import { useButlerNpc } from "../hooks/useButlerNpc";
-import type { FeedbackState, GamePhase, InputMatchState, RoundData, WordPattern } from "../types";
+import type {
+  FeedbackState,
+  GamePhase,
+  GameResult,
+  InputMatchState,
+  RoundData,
+  RoundNumber,
+  ScoreBreakdown,
+  WordPattern
+} from "../types";
 import { createSeededRandom, getKstMinuteSeed, pickOneWithRng } from "../utils/random";
 import { getExpectedInput } from "../utils/rules";
-import { calculateScoreGain } from "../utils/scoring";
+import { calculateScoreBreakdown, getComboMultiplier } from "../utils/scoring";
+
+type LastGainRecord = ScoreBreakdown & { key: number };
 
 export function useMirrorTypingGame() {
-  const [sessionSeed, setSessionSeed] = useState<number>(getKstMinuteSeed());
+  const [sessionSeed, setSessionSeed] = useState<number>(() => getKstMinuteSeed());
   const [roundSet, setRoundSet] = useState<RoundData[]>(() => createRoundSet(getKstMinuteSeed()));
   const [gamePhase, setGamePhase] = useState<GamePhase>("start");
-  const [currentRound, setCurrentRound] = useState<1 | 2>(1);
+  const [currentRound, setCurrentRound] = useState<RoundNumber>(1);
   const [score, setScore] = useState(0);
+  const [roundScores, setRoundScores] = useState<[number, number, number]>([0, 0, 0]);
+  const [combo, setCombo] = useState(0);
+  const [maxCombo, setMaxCombo] = useState(0);
+  const [perfectCount, setPerfectCount] = useState(0);
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
   const [currentWord, setCurrentWord] = useState("");
   const [currentPattern, setCurrentPattern] = useState<WordPattern>("with-reflection");
@@ -22,6 +37,8 @@ export function useMirrorTypingGame() {
   const [wordPosition, setWordPosition] = useState(100);
   const [timeLeftRatio, setTimeLeftRatio] = useState(1);
   const [isIntro, setIsIntro] = useState(true);
+  const [lastGain, setLastGain] = useState<LastGainRecord | null>(null);
+  const [comboBreakFlash, setComboBreakFlash] = useState(0);
 
   const {
     isNPCVisible,
@@ -45,12 +62,17 @@ export function useMirrorTypingGame() {
   const startedAtRef = useRef<number>(0);
   const lockRef = useRef(false);
   const rngRef = useRef(createSeededRandom(sessionSeed));
-  const wrongStreakRef = useRef(0);
+  const gainKeyRef = useRef(0);
 
   const roundData = roundSet[currentRound - 1];
   const totalQuestions = roundData.questions.length;
   const remainQuestions = Math.max(0, totalQuestions - currentQuestionIndex);
-  const currentQuestion = useMemo(() => roundData.questions[currentQuestionIndex], [roundData.questions, currentQuestionIndex]);
+  const currentQuestion = useMemo(
+    () => roundData.questions[currentQuestionIndex],
+    [roundData.questions, currentQuestionIndex]
+  );
+  const currentGimmick = currentQuestion?.gimmick ?? "none";
+  const currentRoundData = roundData;
 
   const expectedInput = useMemo(
     () => (currentQuestion ? getExpectedInput(currentRound, currentQuestion.word, currentQuestion.pattern) : ""),
@@ -62,6 +84,8 @@ export function useMirrorTypingGame() {
     return expectedInput.startsWith(userInput) ? "match" : "mismatch";
   }, [expectedInput, userInput]);
 
+  const comboMultiplier = useMemo(() => getComboMultiplier(combo), [combo]);
+
   const resetLiveRoundState = useCallback(() => {
     setCurrentWord("");
     setCurrentPattern("with-reflection");
@@ -71,7 +95,6 @@ export function useMirrorTypingGame() {
     setTimeLeftRatio(1);
     setNpcReaction("idle");
     setScoreGainFlash(null);
-    wrongStreakRef.current = 0;
     lockRef.current = false;
   }, [setNpcReaction, setScoreGainFlash]);
 
@@ -80,9 +103,11 @@ export function useMirrorTypingGame() {
       const next = prev + 1;
       if (next < roundData.questions.length) return next;
 
-      if (currentRound === 1) {
+      if (currentRound < TOTAL_ROUNDS) {
         setGamePhase("round-clear");
-        showNPC("round", BUTLER_DIALOG.round2);
+        const nextRound = (currentRound + 1) as RoundNumber;
+        const chapterDialog = BUTLER_DIALOG.chapters[nextRound as 1 | 2 | 3] ?? BUTLER_DIALOG.round2;
+        showNPC("round", chapterDialog);
       } else {
         setGamePhase("result");
         setIsNPCVisible(false);
@@ -99,25 +124,54 @@ export function useMirrorTypingGame() {
 
   const handleCorrectAnswer = useCallback(() => {
     const remainingTime = calcRemainingTimeRatio();
-    const gainedScore = calculateScoreGain(remainingTime, GAME_CONFIG.scoreBase, GAME_CONFIG.scoreTimeWeight);
-    setScore((prev) => prev + gainedScore);
-    triggerScoreGainFlash(gainedScore);
-    showNPC("hint", pickOneWithRng([...BUTLER_DIALOG.success], rngRef.current) ?? BUTLER_DIALOG.success[0]);
-    wrongStreakRef.current = 0;
-    triggerReaction("happy");
-  }, [calcRemainingTimeRatio, showNPC, triggerReaction, triggerScoreGainFlash]);
+    setCombo((prevCombo) => {
+      const next = prevCombo + 1;
+      setMaxCombo((prevMax) => (next > prevMax ? next : prevMax));
+      const breakdown = calculateScoreBreakdown(remainingTime, next);
+      setScore((prev) => prev + breakdown.total);
+      setRoundScores((prev) => {
+        const copy: [number, number, number] = [...prev];
+        copy[currentRound - 1] += breakdown.total;
+        return copy;
+      });
+      triggerScoreGainFlash(breakdown.total);
+      gainKeyRef.current += 1;
+      setLastGain({ ...breakdown, key: gainKeyRef.current });
+      if (breakdown.isPerfect) setPerfectCount((prev) => prev + 1);
+
+      const pool =
+        remainingTime <= 0.1
+          ? BUTLER_DIALOG.close
+          : breakdown.isPerfect
+            ? BUTLER_DIALOG.perfect
+            : next >= 5 && next % 2 === 1
+              ? BUTLER_DIALOG.combo
+              : BUTLER_DIALOG.success;
+      const message = pickOneWithRng([...pool], rngRef.current) ?? BUTLER_DIALOG.success[0];
+      showNPC("hint", message);
+      triggerReaction("happy");
+      return next;
+    });
+  }, [calcRemainingTimeRatio, currentRound, showNPC, triggerReaction, triggerScoreGainFlash]);
 
   const handleFailedAnswer = useCallback(() => {
+    setCombo((prevCombo) => {
+      if (prevCombo >= 3) {
+        setComboBreakFlash((prev) => prev + 1);
+        const msg = pickOneWithRng([...BUTLER_DIALOG.comboBreak], rngRef.current) ?? BUTLER_DIALOG.comboBreak[0];
+        showNPC("hint", msg);
+      } else {
+        showNPC("hint", pickOneWithRng([...BUTLER_DIALOG.fail], rngRef.current) ?? BUTLER_DIALOG.fail[0]);
+      }
+      return 0;
+    });
     triggerReaction("sad");
-    showNPC("hint", pickOneWithRng([...BUTLER_DIALOG.fail], rngRef.current) ?? BUTLER_DIALOG.fail[0]);
-    wrongStreakRef.current += 1;
-    if (wrongStreakRef.current >= 2) wrongStreakRef.current = 0;
   }, [showNPC, triggerReaction]);
 
   const startNextRound = useCallback(() => {
     if (gamePhase !== "round-clear") return;
     clearTransientTimers();
-    setCurrentRound(2);
+    setCurrentRound((prev) => Math.min(TOTAL_ROUNDS, prev + 1) as RoundNumber);
     setCurrentQuestionIndex(0);
     resetLiveRoundState();
     setNpcType("hint");
@@ -159,6 +213,12 @@ export function useMirrorTypingGame() {
     setCurrentRound(1);
     setRoundSet(createRoundSet(nextSeed));
     setScore(0);
+    setRoundScores([0, 0, 0]);
+    setCombo(0);
+    setMaxCombo(0);
+    setPerfectCount(0);
+    setLastGain(null);
+    setComboBreakFlash(0);
     setCurrentQuestionIndex(0);
     resetLiveRoundState();
     showNPC("hint", BUTLER_DIALOG.start);
@@ -166,17 +226,25 @@ export function useMirrorTypingGame() {
 
   const restartGame = useCallback(() => {
     clearTransientTimers();
+    const nextSeed = getKstMinuteSeed();
+    setSessionSeed(nextSeed);
     setGamePhase("start");
     setCurrentRound(1);
-    setRoundSet(createRoundSet(sessionSeed));
+    setRoundSet(createRoundSet(nextSeed));
     setScore(0);
+    setRoundScores([0, 0, 0]);
+    setCombo(0);
+    setMaxCombo(0);
+    setPerfectCount(0);
+    setLastGain(null);
+    setComboBreakFlash(0);
     setCurrentQuestionIndex(0);
     resetLiveRoundState();
     setIsIntro(true);
     resetNpcState();
     setNpcMessage("");
     setNpcType("intro");
-  }, [clearTransientTimers, resetLiveRoundState, resetNpcState, sessionSeed, setNpcMessage, setNpcType]);
+  }, [clearTransientTimers, resetLiveRoundState, resetNpcState, setNpcMessage, setNpcType]);
 
   useEffect(() => {
     if (gamePhase !== "playing" || !currentQuestion) return;
@@ -203,13 +271,33 @@ export function useMirrorTypingGame() {
     return () => window.clearInterval(timer);
   }, [currentQuestion, gamePhase, judgeAnswer, roundData.speedMs]);
 
+  const result: GameResult = useMemo(
+    () => ({
+      score,
+      maxCombo,
+      perfectCount,
+      round1Score: roundScores[0],
+      round2Score: roundScores[1],
+      round3Score: roundScores[2]
+    }),
+    [score, maxCombo, perfectCount, roundScores]
+  );
+
   return {
     gamePhase,
     currentRound,
+    totalRounds: TOTAL_ROUNDS,
+    totalQuestionsAll: TOTAL_QUESTIONS_ALL_ROUNDS,
     score,
+    combo,
+    maxCombo,
+    perfectCount,
+    comboMultiplier,
     currentQuestionIndex,
     currentWord,
     currentPattern,
+    currentGimmick,
+    currentRoundData,
     userInput,
     feedbackState,
     wordPosition,
@@ -225,6 +313,9 @@ export function useMirrorTypingGame() {
     npcReaction,
     npcDialogCycle,
     scoreGainFlash,
+    lastGain,
+    comboBreakFlash,
+    result,
     setUserInput,
     startGame,
     startNextRound,

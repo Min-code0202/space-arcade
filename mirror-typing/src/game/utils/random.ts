@@ -27,9 +27,13 @@ export const pickOneWithRng = <T,>(items: T[], rand: RandomFn): T | undefined =>
   return items[Math.floor(rand() * items.length)];
 };
 
-export const getKstMinuteSeed = (date: Date = new Date()): number => {
+const toKstDate = (date: Date): Date => {
   const utcMillis = date.getTime() + date.getTimezoneOffset() * 60000;
-  const kst = new Date(utcMillis + 9 * 60 * 60000);
+  return new Date(utcMillis + 9 * 60 * 60000);
+};
+
+export const getKstMinuteSeed = (date: Date = new Date()): number => {
+  const kst = toKstDate(date);
   const yyyy = kst.getUTCFullYear();
   const mm = String(kst.getUTCMonth() + 1).padStart(2, "0");
   const dd = String(kst.getUTCDate()).padStart(2, "0");
