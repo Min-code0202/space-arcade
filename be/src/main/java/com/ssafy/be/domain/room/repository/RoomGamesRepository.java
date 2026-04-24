@@ -38,7 +38,7 @@ public class RoomGamesRepository {
 
         return jsonConverter.convert(
                 redisOperator.listRange(key, 0, -1),
-                new TypeReference<List<Long>>() {}
+                new TypeReference<List<Long>>(){}
         );
     }
 

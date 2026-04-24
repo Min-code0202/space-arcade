@@ -78,6 +78,3 @@ public class RoomRepository {
         redisOperator.putHashEntry(key, field, value);
     }
 }
-
-
-
