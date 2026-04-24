@@ -1,0 +1,20 @@
+package com.ssafy.be.domain.mztyping.model;
+
+import lombok.Builder;
+
+@Builder
+public record Submission(
+        long userId,
+        double accuracy,
+        long elapsedMs,
+        int score
+) {
+    public static Submission of(long userId, double accuracy, long elapsedMs, int score) {
+        return Submission.builder()
+                .userId(userId)
+                .accuracy(accuracy)
+                .elapsedMs(elapsedMs)
+                .score(score)
+                .build();
+    }
+}
