@@ -3,6 +3,7 @@ package com.ssafy.be.global.websocket.controller;
 
 import com.ssafy.be.domain.game.entity.type.GameType;
 import com.ssafy.be.domain.game.exception.GameErrorType;
+import com.ssafy.be.domain.game.service.GameService;
 import com.ssafy.be.domain.room.exception.RoomErrorType;
 import com.ssafy.be.domain.room.service.RoomService;
 import com.ssafy.be.global.websocket.dto.request.StompRequest;
@@ -22,12 +23,14 @@ import java.util.stream.Collectors;
 public class RoomEventDispatcher {
     private final Map<RoomEventType, RoomEventHandler> handlerMap;
     private final RoomService roomService;
+    private final GameService gameService;
 
-    public RoomEventDispatcher(List<RoomEventHandler> handlers, RoomService roomService) {
+    public RoomEventDispatcher(List<RoomEventHandler> handlers, RoomService roomService, GameService gameService) {
         this.handlerMap = handlers.stream()
                 .collect(Collectors.toMap(RoomEventHandler::getEventType, h -> h));
 
         this.roomService = roomService;
+        this.gameService = gameService;
     }
 
     public void dispatch(StompRequest<?> request, String roomId, Principal principal) {
@@ -39,7 +42,7 @@ public class RoomEventDispatcher {
 
         // 게임 전용 핸들러면 현재 진행 중인 게임과 일치하는지 검증
         if (handler instanceof GameEventHandler gameHandler) {
-            GameType currentGame = roomService.getCurrentGame(roomId);
+            GameType currentGame = gameService.getCurrentGame(roomId);
 
             if (gameHandler.getGameType() != currentGame) {
                 throw new WebSocketException(GameErrorType.INVALID_GAME_EVENT_TYPE);

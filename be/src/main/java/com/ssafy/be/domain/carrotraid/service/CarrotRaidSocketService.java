@@ -20,6 +20,7 @@ import com.ssafy.be.domain.room.exception.RoomErrorType;
 import com.ssafy.be.domain.room.model.Room;
 import com.ssafy.be.domain.room.repository.RoomParticipantRepository;
 import com.ssafy.be.domain.room.repository.RoomRepository;
+import com.ssafy.be.domain.game.service.GameService;
 import com.ssafy.be.domain.room.service.RoomService;
 import com.ssafy.be.domain.user.model.Guest;
 import com.ssafy.be.domain.user.repository.GuestRepository;
@@ -75,6 +76,7 @@ public class CarrotRaidSocketService {
     private final RoomRepository roomRepository;
     private final RoomParticipantRepository roomParticipantRepository;
     private final RoomService roomService;
+    private final GameService gameService;
     private final GuestRepository guestRepository;
     private final RedisOperator redisOperator;
     private final JsonConverter jsonConverter;
@@ -184,7 +186,7 @@ public class CarrotRaidSocketService {
         }
 
         try {
-            if (roomService.getCurrentGame(roomId) != GameType.CARROT_RAID) {
+            if (gameService.getCurrentGame(roomId) != GameType.CARROT_RAID) {
                 throw new WebSocketException(CarrotRaidErrorType.INVALID_GAME_CONTEXT);
             }
         } catch (BusinessException exception) {

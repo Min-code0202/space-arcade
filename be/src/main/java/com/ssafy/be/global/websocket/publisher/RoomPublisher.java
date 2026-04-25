@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class RoomPublisher {
     public static final String PUBLIC_CHANNEL = "/topic/room/";
-    public static final String PRIVATE_CHANNEL = "/queue/private/";
+    public static final String PRIVATE_CHANNEL = "/queue/private";
     private final SimpMessagingTemplate messagingTemplate;
     private final RedisPubSubService redisPubSubService;
 

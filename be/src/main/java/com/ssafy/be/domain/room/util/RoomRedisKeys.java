@@ -8,6 +8,7 @@ public class RoomRedisKeys {
     private static final String ROOM = "room:";
     private static final String GAMES = ":games";
     private static final String PARTICIPANT = ":participant:";
+    private static final String TOTAL_SCORES = ":total-scores";
 
     public static String getRoomKey(String roomId) {
         return ROOM + roomId;
@@ -19,5 +20,9 @@ public class RoomRedisKeys {
 
     public static String getRoomParticipantKey(String roomId, Long userId) {
         return ROOM + roomId + PARTICIPANT + userId;
+    }
+
+    public static String getTotalScoresKey(String roomId) {
+        return ROOM + roomId + TOTAL_SCORES;
     }
 }
