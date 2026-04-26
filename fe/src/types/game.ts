@@ -17,6 +17,7 @@ export interface RankEntry {
 }
 
 export interface GameModuleProps {
+  roomId: string
   config: unknown
   timer: Timer
   players: Player[]

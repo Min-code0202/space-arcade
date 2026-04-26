@@ -27,6 +27,16 @@ public enum RoomEventType {
     BLOSSOM_JOIN("매화일섬 입장"),
     BLOSSOM_SCORE_UPDATE("매화일섬 점수 갱신"),
     BLOSSOM_END_MINIGAME("매화일섬 종료"),
+
+    // DASH DASH
+    DASH_DASH_READY("지오메트리 준비"),
+    DASH_DASH_SCORE_UPDATE("지오메트리 점수 갱신"),
+    DASH_DASH_END_MINIGAME("지오메트리 종료"),
+
+    // IN THE HEXAGON
+    IN_THE_HEXAGON_READY("슈퍼헥사곤 준비"),
+    IN_THE_HEXAGON_SCORE_UPDATE("슈퍼헥사곤 점수 갱신"),
+    IN_THE_HEXAGON_END_MINIGAME("슈퍼헥사곤 종료"),
     ;
 
     private final String description;
