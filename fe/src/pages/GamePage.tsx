@@ -21,10 +21,13 @@ const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:8080'
 
 // ─── Game module registry ─────────────────────────────────────────────────────
 // 각 게임 팀이 컴포넌트를 완성하면 GameType을 key로 등록
+import DashDashShellAdapter from '../games/dash-dash/ShellAdapter'
+import InTheHexagonShellAdapter from '../games/in-the-hexagon/ShellAdapter'
 const GAME_REGISTRY: Record<string, React.FC<GameModuleProps>> = {
+  DASH_DASH:      DashDashShellAdapter,
+  IN_THE_HEXAGON: InTheHexagonShellAdapter,
   // DRAWING: DrawingGame,
   // SPEED_KEYBOARD: SpeedKeyboardGame,
-  // ...
 }
 
 function PlaceholderGame({ timer, onEnd }: GameModuleProps) {
@@ -68,7 +71,7 @@ export default function GamePage() {
   const playersRef = useRef<Player[]>([])
 
   useRoomSocket(roomId, (event) => {
-    if (event.eventType === 'LOAD_MINIGAME') {
+    if (event.eventType === 'GAME_LOAD') {
       const { gameId } = event.payload as LoadMinigamePayload
       loadGame(gameId)
     }
@@ -94,14 +97,14 @@ export default function GamePage() {
       setTimeout(() => setPhase({ kind: 'loading' }), 5000)
     }
 
-    if (event.eventType === 'RANK_GAME') {
+    if (event.eventType === 'GAME_INTERMEDIATE_RANK') {
       const leaderboard = event.payload as RankPayload
       setLiveRanking(leaderboard.participants)
       setPhase({ kind: 'between-games', leaderboard })
       setTimeout(() => setPhase({ kind: 'loading' }), 5000)
     }
 
-    if (event.eventType === 'END_ROOM') {
+    if (event.eventType === 'GAME_END') {
       const payload = event.payload as EndRoomPayload
       wipeNavigate(`/rooms/${roomId}/result`)
       navigate(`/rooms/${roomId}/result`, { state: payload })
@@ -131,7 +134,7 @@ export default function GamePage() {
     if (!client?.connected || !roomId) return
     client.publish({
       destination: `/app/room/${roomId}`,
-      body: JSON.stringify({ type: 'END_MINIGAME', payload: { score } }),
+      body: JSON.stringify({ eventType: 'END_MINIGAME', payload: { score } }),
     })
     setPhase({ kind: 'loading' })
   }
@@ -264,7 +267,7 @@ export default function GamePage() {
             }}
             className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white/70 transition"
           >
-            RANK_GAME 시뮬
+            GAME_INTERMEDIATE_RANK 시뮬
           </button>
           <button
             onClick={() => navigate(`/rooms/${roomId}/result`, { state: {
@@ -279,7 +282,7 @@ export default function GamePage() {
             }})}
             className="px-3 py-1.5 rounded-lg bg-purple-600/60 hover:bg-purple-500/60 text-white transition"
           >
-            END_ROOM 시뮬
+            GAME_END 시뮬
           </button>
         </div>
       )}

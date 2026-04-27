@@ -1,4 +1,9 @@
-export interface SocketEnvelope<T = unknown> {
+export interface BroadcastEnvelope<T = unknown> {
+  eventType: string;
+  payload: T;
+}
+
+export interface ErrorEnvelope<T = unknown> {
   type: string;
   payload: T;
 }
@@ -40,25 +45,35 @@ export interface SocketErrorPayload {
 }
 
 export type OutgoingMessage =
-  | SocketEnvelope<BlossomJoinPayload>
-  | SocketEnvelope<BlossomScoreUpdatePayload>
-  | SocketEnvelope<EndMinigamePayload>;
+  | BroadcastEnvelope<BlossomJoinPayload>
+  | BroadcastEnvelope<BlossomScoreUpdatePayload>
+  | BroadcastEnvelope<EndMinigamePayload>;
 
-export type IncomingMessage =
-  | SocketEnvelope<BlossomRankingUpdatePayload>
-  | SocketEnvelope<RankMinigamePayload>
-  | SocketEnvelope<SocketErrorPayload>;
-
-export const BLOSSOM_TYPES = {
-  JOIN: "BLOSSOM_JOIN",
-  SCORE_UPDATE: "BLOSSOM_SCORE_UPDATE",
-  RANKING_UPDATE: "BLOSSOM_RANKING_UPDATE",
-  END_MINIGAME: "END_MINIGAME",
-  RANK_MINIGAME: "RANK_MINIGAME",
-} as const;
+export interface IncomingMessage<T = unknown> {
+  key: string;
+  eventType?: string;
+  type?: string;
+  payload: T;
+}
 
 export const BLOSSOM_EVENT_TYPES = {
   JOIN: "BLOSSOM_JOIN",
   SCORE_UPDATE: "BLOSSOM_SCORE_UPDATE",
   END_MINIGAME: "BLOSSOM_END_MINIGAME",
+  RANKING_UPDATE: "BLOSSOM_RANKING_UPDATE",
+  FINAL_RANKING: "BLOSSOM_FINAL_RANKING",
+  ERROR: "BLOSSOM_ERROR",
+  GAME_LOAD: "GAME_LOAD",
 } as const;
+
+export interface GameLoadTimer {
+  durationSeconds: number;
+  serverNow: string;
+  serverStartedAt: string;
+}
+
+export interface GameLoadPayload {
+  gameType: string;
+  estimatedSeconds?: number;
+  timer: GameLoadTimer;
+}

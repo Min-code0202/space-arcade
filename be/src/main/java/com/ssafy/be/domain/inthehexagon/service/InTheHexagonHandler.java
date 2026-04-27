@@ -1,0 +1,373 @@
+package com.ssafy.be.domain.inthehexagon.service;
+
+import com.ssafy.be.domain.game.entity.type.GameType;
+import com.ssafy.be.domain.game.event.GameEndedEvent;
+import com.ssafy.be.domain.game.service.GameHandler;
+import com.ssafy.be.domain.inthehexagon.dto.request.HexagonEndPayload;
+import com.ssafy.be.domain.inthehexagon.dto.request.HexagonScoreUpdatePayload;
+import com.ssafy.be.domain.inthehexagon.dto.response.HexagonParticipantResponse;
+import com.ssafy.be.domain.inthehexagon.dto.response.HexagonRankingUpdatePayload;
+import com.ssafy.be.domain.inthehexagon.dto.response.HexagonStartPayload;
+import com.ssafy.be.domain.inthehexagon.exception.HexagonErrorType;
+import com.ssafy.be.domain.inthehexagon.model.HexagonMatch;
+import com.ssafy.be.domain.inthehexagon.model.HexagonPlayer;
+import com.ssafy.be.domain.inthehexagon.repository.HexagonMatchRepository;
+import com.ssafy.be.domain.inthehexagon.repository.HexagonPlayerRepository;
+import com.ssafy.be.domain.room.exception.RoomErrorType;
+import com.ssafy.be.domain.room.model.Room;
+import com.ssafy.be.domain.room.repository.RoomParticipantRepository;
+import com.ssafy.be.domain.room.repository.RoomRepository;
+import com.ssafy.be.domain.room.repository.RoomTotalScoreRepository;
+import com.ssafy.be.domain.room.scheduler.RoomScheduler;
+import com.ssafy.be.domain.user.model.Guest;
+import com.ssafy.be.domain.user.repository.GuestRepository;
+import com.ssafy.be.global.exception.BusinessException;
+import com.ssafy.be.global.infra.redis.RedisOperator;
+import com.ssafy.be.global.websocket.dto.RoomPublishTask;
+import com.ssafy.be.global.websocket.publisher.RoomPublisher;
+import jakarta.annotation.PreDestroy;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
+
+import static com.ssafy.be.global.websocket.publisher.type.DestType.BROADCAST;
+import static com.ssafy.be.global.websocket.publisher.type.DestType.PRIVATE;
+import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.IN_THE_HEXAGON_RANKING_UPDATE;
+import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.IN_THE_HEXAGON_START;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class InTheHexagonHandler implements GameHandler {
+    private static final long RANK_BROADCAST_INTERVAL_MS = 300L;
+    private static final Duration MATCH_START_DELAY = Duration.ofSeconds(5);
+    // 안전망 — 한 명이 영원히 미완료 시 강제 종료. 게임 60s + 결과 연출 5s + 네트워크 여유 5s.
+    private static final int FORCE_END_DELAY_SECONDS = 70;
+
+    private final HexagonMatchRepository matchRepository;
+    private final HexagonPlayerRepository playerRepository;
+    private final HexagonSessionRegistry sessionRegistry;
+    private final RoomRepository roomRepository;
+    private final RoomParticipantRepository roomParticipantRepository;
+    private final RoomTotalScoreRepository roomTotalScoreRepository;
+    private final GuestRepository guestRepository;
+    private final RedisOperator redisOperator;
+    private final RoomPublisher roomPublisher;
+    private final RoomScheduler roomScheduler;
+    private final ApplicationEventPublisher eventPublisher;
+
+    private final ScheduledExecutorService broadcastExecutor = Executors.newScheduledThreadPool(1);
+    private final ConcurrentHashMap<String, ScheduledFuture<?>> rankingTasks = new ConcurrentHashMap<>();
+
+    @Override
+    public GameType getType() {
+        return GameType.IN_THE_HEXAGON;
+    }
+
+    @Override
+    public void init(Room room) {
+        String roomId = room.roomId();
+        ensureMatch(roomId);
+        ensurePlayersInitialized(roomId);
+    }
+
+    @Override
+    public void start(Room room) {
+        String roomId = room.roomId();
+        HexagonMatch match = matchRepository.findByRoomId(roomId)
+                .orElseGet(() -> ensureMatch(roomId));
+
+        roomPublisher.publish(RoomPublishTask.of(BROADCAST, IN_THE_HEXAGON_START, roomId, null, HexagonStartPayload.from(match)));
+        startRankingTicker(roomId);
+        // 안전망: 누군가 끝까지 END_MINIGAME 안 보내도 70초 후 강제 종료 → 다음 게임으로 진행
+        roomScheduler.scheduleTask(roomId, FORCE_END_DELAY_SECONDS, () -> end(room));
+    }
+
+    @Override
+    public void end(Room room) {
+        String roomId = room.roomId();
+        HexagonMatch match = matchRepository.findByRoomId(roomId).orElse(null);
+        if (match == null || match.finalRankingPublished()) {
+            stopRankingTicker(roomId);
+            return;
+        }
+
+        HexagonMatch publishedMatch = match.publishFinalRanking(Instant.now());
+        matchRepository.save(publishedMatch);
+
+        RankingSnapshot snapshot = buildRankingSnapshot(roomId);
+        persistTotalScores(roomId, snapshot);
+        stopRankingTicker(roomId);
+        roomScheduler.cancelScheduledTask(roomId);  // 안전망 타임아웃 task 정리
+
+        eventPublisher.publishEvent(new GameEndedEvent(roomId));
+    }
+
+    public void handleReady(String roomId, Long userId, String sessionId) {
+        validateRoomContext(roomId, userId);
+        sessionRegistry.bind(sessionId, roomId, userId);
+        ensurePlayer(roomId, userId, Instant.now());
+
+        HexagonMatch match = matchRepository.findByRoomId(roomId)
+                .orElseGet(() -> ensureMatch(roomId));
+        roomPublisher.publish(RoomPublishTask.of(PRIVATE, IN_THE_HEXAGON_START, roomId, userId, HexagonStartPayload.from(match)));
+    }
+
+    public void handleScoreUpdate(String roomId, Long userId, HexagonScoreUpdatePayload payload) {
+        validateRoomContext(roomId, userId);
+        Instant now = Instant.now();
+        Instant clientSentAt = parseInstant(payload.sentAt());
+
+        HexagonPlayer current = playerRepository.findByRoomIdAndUserId(roomId, userId)
+                .orElseGet(() -> ensurePlayer(roomId, userId, now));
+
+        if (current.finished() || isStale(current.lastClientSentAt(), clientSentAt)) {
+            return;
+        }
+
+        playerRepository.save(roomId, current.updateScore(
+                Math.max(0, payload.score()),
+                Math.max(0, payload.combo()),
+                now,
+                clientSentAt
+        ));
+    }
+
+    public void handleGameEnd(String roomId, Long userId, HexagonEndPayload payload) {
+        validateRoomContext(roomId, userId);
+        Instant now = Instant.now();
+
+        HexagonPlayer current = playerRepository.findByRoomIdAndUserId(roomId, userId)
+                .orElseGet(() -> ensurePlayer(roomId, userId, now));
+
+        playerRepository.save(roomId, current.finish(Math.max(0, payload.score()), now));
+
+        publishRankingUpdate(roomId);
+        endIfAllFinished(roomId);
+    }
+
+    public void handleDisconnect(String sessionId) {
+        HexagonSessionRegistry.SessionBinding binding = sessionRegistry.remove(sessionId);
+        if (binding == null || sessionRegistry.hasActiveSession(binding.roomId(), binding.userId())) {
+            return;
+        }
+
+        playerRepository.findByRoomIdAndUserId(binding.roomId(), binding.userId())
+                .ifPresent(player -> {
+                    playerRepository.save(binding.roomId(), player.markDisconnected(Instant.now()));
+                    publishRankingUpdate(binding.roomId());
+                    endIfAllFinished(binding.roomId());
+                });
+    }
+
+    @PreDestroy
+    public void shutdown() {
+        broadcastExecutor.shutdownNow();
+    }
+
+    private HexagonMatch ensureMatch(String roomId) {
+        return matchRepository.findByRoomId(roomId)
+                .orElseGet(() -> {
+                    Instant now = Instant.now();
+                    HexagonMatch match = HexagonMatch.create(
+                            roomId,
+                            now,
+                            now.plus(MATCH_START_DELAY),
+                            ThreadLocalRandom.current().nextInt(1, Integer.MAX_VALUE)
+                    );
+                    matchRepository.save(match);
+                    return match;
+                });
+    }
+
+    private void ensurePlayersInitialized(String roomId) {
+        Instant now = Instant.now();
+        for (Long uid : resolveRoomUserIds(roomId)) {
+            playerRepository.findByRoomIdAndUserId(roomId, uid)
+                    .orElseGet(() -> ensurePlayer(roomId, uid, now));
+        }
+    }
+
+    private HexagonPlayer ensurePlayer(String roomId, Long userId, Instant now) {
+        HexagonPlayer player = HexagonPlayer.create(userId, resolveNickname(userId), now);
+        playerRepository.save(roomId, player);
+        return player;
+    }
+
+    private void startRankingTicker(String roomId) {
+        rankingTasks.computeIfAbsent(roomId, ignored -> broadcastExecutor.scheduleAtFixedRate(
+                () -> {
+                    try {
+                        publishRankingUpdate(roomId);
+                    } catch (Exception e) {
+                        log.error("Failed to publish hexagon ranking. roomId={}", roomId, e);
+                    }
+                },
+                RANK_BROADCAST_INTERVAL_MS,
+                RANK_BROADCAST_INTERVAL_MS,
+                TimeUnit.MILLISECONDS
+        ));
+    }
+
+    private void stopRankingTicker(String roomId) {
+        ScheduledFuture<?> task = rankingTasks.remove(roomId);
+        if (task != null) {
+            task.cancel(false);
+        }
+    }
+
+    private void publishRankingUpdate(String roomId) {
+        RankingSnapshot snapshot = buildRankingSnapshot(roomId);
+        if (snapshot.rankedPlayers().isEmpty()) {
+            return;
+        }
+
+        for (RankedPlayer rp : snapshot.rankedPlayers()) {
+            HexagonRankingUpdatePayload payload = HexagonRankingUpdatePayload.builder()
+                    .rank(String.valueOf(rp.rank()))
+                    .score(String.valueOf(rp.player().score()))
+                    .participants(snapshot.topParticipants())
+                    .updatedAt(snapshot.updatedAt().toString())
+                    .build();
+            roomPublisher.publish(RoomPublishTask.of(PRIVATE, IN_THE_HEXAGON_RANKING_UPDATE, roomId, rp.player().userId(), payload));
+        }
+    }
+
+    private void persistTotalScores(String roomId, RankingSnapshot snapshot) {
+        for (RankedPlayer rp : snapshot.rankedPlayers()) {
+            roomTotalScoreRepository.save(roomId, rp.player().userId(), rp.player().score());
+        }
+    }
+
+    private void endIfAllFinished(String roomId) {
+        if (!isAllFinished(roomId)) {
+            return;
+        }
+        Room room = roomRepository.findById(roomId)
+                .orElseThrow(() -> new BusinessException(RoomErrorType.ROOM_NOT_FOUND));
+        end(room);
+    }
+
+    private boolean isAllFinished(String roomId) {
+        List<HexagonPlayer> players = playerRepository.findAllByRoomId(roomId);
+        if (players.isEmpty()) {
+            return false;
+        }
+        List<Long> expectedUserIds = resolveRoomUserIds(roomId);
+        return expectedUserIds.stream()
+                .map(uid -> players.stream().filter(p -> p.userId().equals(uid)).findFirst())
+                .allMatch(opt -> opt.isPresent() && (opt.get().finished() || opt.get().disconnected()));
+    }
+
+    private RankingSnapshot buildRankingSnapshot(String roomId) {
+        List<HexagonPlayer> sorted = playerRepository.findAllByRoomId(roomId).stream()
+                .sorted(Comparator.comparingInt(HexagonPlayer::score).reversed()
+                        .thenComparing(p -> Optional.ofNullable(p.finishedAt()).orElse(p.lastUpdatedAt()),
+                                Comparator.nullsLast(Comparator.naturalOrder()))
+                        .thenComparing(HexagonPlayer::userId))
+                .toList();
+
+        List<RankedPlayer> rankedPlayers = new ArrayList<>(sorted.size());
+        List<HexagonParticipantResponse> topParticipants = new ArrayList<>();
+        for (int i = 0; i < sorted.size(); i++) {
+            HexagonPlayer player = sorted.get(i);
+            int rank = i + 1;
+            rankedPlayers.add(new RankedPlayer(player, rank));
+            if (topParticipants.size() < 10) {
+                topParticipants.add(HexagonParticipantResponse.of(player.nickname(), rank, player.score()));
+            }
+        }
+        return new RankingSnapshot(rankedPlayers, List.copyOf(topParticipants), Instant.now());
+    }
+
+    private void validateRoomContext(String roomId, Long userId) {
+        Room room = roomRepository.findById(roomId)
+                .orElseThrow(() -> new BusinessException(RoomErrorType.ROOM_NOT_FOUND));
+
+        boolean isHost = room.hostId() != null && room.hostId().equals(userId);
+        if (!isHost && !roomParticipantRepository.existsBy(roomId, userId)) {
+            throw new BusinessException(HexagonErrorType.PLAYER_NOT_IN_ROOM);
+        }
+    }
+
+    private List<Long> resolveRoomUserIds(String roomId) {
+        Room room = roomRepository.findById(roomId)
+                .orElseThrow(() -> new BusinessException(RoomErrorType.ROOM_NOT_FOUND));
+
+        Set<Long> userIds = new LinkedHashSet<>();
+        if (room.hostId() != null) {
+            userIds.add(room.hostId());
+        }
+
+        Set<String> participantKeys = redisOperator.getKeys("room:" + roomId + ":participant:*");
+        if (participantKeys != null) {
+            participantKeys.stream()
+                    .map(this::extractUserIdFromKey)
+                    .filter(Optional::isPresent)
+                    .map(Optional::get)
+                    .forEach(userIds::add);
+        }
+        return List.copyOf(userIds);
+    }
+
+    private Optional<Long> extractUserIdFromKey(String key) {
+        int idx = key.lastIndexOf(':');
+        if (idx < 0 || idx == key.length() - 1) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(Long.parseLong(key.substring(idx + 1)));
+        } catch (NumberFormatException e) {
+            return Optional.empty();
+        }
+    }
+
+    private String resolveNickname(Long userId) {
+        return guestRepository.findById(userId)
+                .map(Guest::nickname)
+                .filter(n -> !n.isBlank())
+                .orElse("Player-" + userId);
+    }
+
+    private Instant parseInstant(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return Instant.parse(raw);
+        } catch (DateTimeParseException e) {
+            return null;
+        }
+    }
+
+    private boolean isStale(Instant prev, Instant incoming) {
+        return prev != null && incoming != null && incoming.isBefore(prev);
+    }
+
+    private record RankedPlayer(HexagonPlayer player, int rank) {
+    }
+
+    private record RankingSnapshot(
+            List<RankedPlayer> rankedPlayers,
+            List<HexagonParticipantResponse> topParticipants,
+            Instant updatedAt
+    ) {
+    }
+}

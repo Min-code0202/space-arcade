@@ -7,6 +7,9 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public enum RoomEventType {
     // COMMON
+    ROOM_SYNC("방 정보 동기화"),
+    ROOM_JOIN("방 참가"),
+
     GAME_START("방 전체 게임 시작"),
     GAME_LOAD("게임 불러오기"),
     GAME_INTERMEDIATE_RANK("게임 중간 랭킹 전달"),
@@ -27,7 +30,24 @@ public enum RoomEventType {
     BLOSSOM_JOIN("매화일섬 입장"),
     BLOSSOM_SCORE_UPDATE("매화일섬 점수 갱신"),
     BLOSSOM_END_MINIGAME("매화일섬 종료"),
+    BLOSSOM_RANKING_UPDATE("매화일섬 랭킹 갱신"),
+    BLOSSOM_FINAL_RANKING("매화일섬 최종 랭킹"),
 
+    // DASH DASH
+    DASH_DASH_READY("대쉬대쉬 준비"),
+    DASH_DASH_SCORE_UPDATE("대쉬대쉬 점수 갱신"),
+    DASH_DASH_END_MINIGAME("대쉬대쉬 종료"),
+
+    // IN THE HEXAGON
+    IN_THE_HEXAGON_READY("인더헥사곤 준비"),
+    IN_THE_HEXAGON_SCORE_UPDATE("인더헥사곤 점수 갱신"),
+    IN_THE_HEXAGON_END_MINIGAME("인더헥사곤 종료"),
+
+    // 서버 → 클라이언트 게임별 이벤트 (게임 시작 broadcast / 라이브 랭킹 갱신)
+    DASH_DASH_START("대쉬대쉬 시작"),
+    DASH_DASH_RANKING_UPDATE("대쉬대쉬 라이브 랭킹"),
+    IN_THE_HEXAGON_START("인더헥사곤 시작"),
+    IN_THE_HEXAGON_RANKING_UPDATE("인더헥사곤 라이브 랭킹"),
     // BULLET DODGE
     BULLET_DODGE_START("총알 피하기 시작 (seed 분배)"),
     BULLET_DODGE_DEATH("총알 피하기 사망 보고"),

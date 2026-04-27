@@ -38,7 +38,6 @@ import type {
 
 interface GameRuntime {
   playerName: string;
-  rankingSeed: PlumBlossomSlashModuleProps["rankingSeed"];
   liveRanking: RankingParticipant[] | null;
   status: PlumBlossomSlashSnapshot["status"];
   score: number;
@@ -118,7 +117,6 @@ function updateRankingState(runtime: GameRuntime) {
     return;
   }
   runtime.rankingBoard = buildRankingBoard(
-    runtime.rankingSeed,
     runtime.bestScore,
     runtime.bestFloor,
     runtime.bestLastSuccessAt,
@@ -244,12 +242,11 @@ function finalizeSession(runtime: GameRuntime) {
 
 function createInitialRuntime(
   playerName: string,
-  rankingSeed: PlumBlossomSlashModuleProps["rankingSeed"],
   createdAt: number,
+  readyEndsAt: number,
 ): GameRuntime {
   const runtime: GameRuntime = {
     playerName,
-    rankingSeed,
     liveRanking: null,
     status: "ready",
     score: 0,
@@ -286,6 +283,7 @@ function createInitialRuntime(
   };
 
   resetAttemptState(runtime, createdAt, "ready");
+  runtime.readyEndsAt = readyEndsAt;
   updateRankingState(runtime);
   return runtime;
 }
@@ -314,6 +312,7 @@ function makeSnapshot(
     realm,
     bestScore: runtime.bestScore,
     bestFloor: runtime.bestFloor,
+    bestLastSuccessAt: runtime.bestLastSuccessAt,
     lastSuccessAt: runtime.lastSuccessAt,
     rank: runtime.rank,
     timeLeftMs,
@@ -721,14 +720,23 @@ function stepRuntime(runtime: GameRuntime, time: number, deltaSeconds: number) {
 export function usePlumBlossomSlashGame({
   onFinish,
   playerName = "나",
-  rankingSeed,
   liveRanking,
+  gameLoadAt,
   renderTickRef,
 }: PlumBlossomSlashModuleProps & {
   renderTickRef?: RefObject<(() => void) | null>;
 }) {
   const runtimeRef = useRef<GameRuntime>(
-    createInitialRuntime(playerName, rankingSeed, nowMs()),
+    (() => {
+      const mountAtPerf = nowMs();
+      const readyEndsAtWall = gameLoadAt + READY_SEQUENCE.totalDuration;
+      const remainingMs = Math.max(0, readyEndsAtWall - Date.now());
+      return createInitialRuntime(
+        playerName,
+        mountAtPerf,
+        mountAtPerf + remainingMs,
+      );
+    })(),
   );
   const activePlatformMotionRef = useRef<ActivePlatformMotionState | null>(
     getActivePlatformMotionState(runtimeRef.current),

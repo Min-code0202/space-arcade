@@ -4,15 +4,16 @@ import type { Client, IMessage } from "@stomp/stompjs";
 import { createPlumBlossomSlashClient } from "./socketClient";
 import {
   BLOSSOM_EVENT_TYPES,
-  BLOSSOM_TYPES,
   type BlossomRankingUpdatePayload,
   type BlossomScoreUpdatePayload,
   type EndMinigamePayload,
+  type GameLoadPayload,
   type IncomingMessage,
   type RankMinigamePayload,
-  type SocketEnvelope,
   type SocketErrorPayload,
 } from "./types";
+
+const PLUM_BLOSSOM_SLASH_GAME_TYPE = "PLUM_BLOSSOM_SLASH";
 
 const SCORE_SEND_INTERVAL_MS = 1000;
 
@@ -29,15 +30,24 @@ const ERROR_QUEUE = "/user/queue/errors";
 
 function parseEnvelope(body: string): IncomingMessage | null {
   try {
-    const parsed = JSON.parse(body) as unknown;
-    if (
-      !parsed ||
-      typeof parsed !== "object" ||
-      typeof (parsed as { type?: unknown }).type !== "string"
-    ) {
+    const parsed = JSON.parse(body) as {
+      eventType?: unknown;
+      type?: unknown;
+      payload?: unknown;
+    };
+    const eventType =
+      typeof parsed.eventType === "string" ? parsed.eventType : undefined;
+    const type = typeof parsed.type === "string" ? parsed.type : undefined;
+    const key = eventType ?? type;
+    if (!key) {
       return null;
     }
-    return parsed as IncomingMessage;
+    return {
+      key,
+      eventType,
+      type,
+      payload: parsed.payload,
+    };
   } catch {
     return null;
   }
@@ -53,6 +63,7 @@ export interface UsePlumBlossomSlashSocketResult {
   liveRanking: BlossomRankingUpdatePayload | null;
   finalRanking: RankMinigamePayload | null;
   lastError: SocketErrorPayload | null;
+  gameLoadAt: number | null;
   sendScore: (payload: BlossomScoreUpdatePayload) => void;
   sendEnd: (payload: EndMinigamePayload) => void;
 }
@@ -67,6 +78,7 @@ export function usePlumBlossomSlashSocket({
   const [finalRanking, setFinalRanking] =
     useState<RankMinigamePayload | null>(null);
   const [lastError, setLastError] = useState<SocketErrorPayload | null>(null);
+  const [gameLoadAt, setGameLoadAt] = useState<number | null>(null);
 
   const clientRef = useRef<Client | null>(null);
   const roomIdRef = useRef<string | undefined>(roomId);
@@ -88,20 +100,24 @@ export function usePlumBlossomSlashSocket({
 
     const handleIncoming = (message: IMessage) => {
       const envelope = parseEnvelope(message.body);
-      if (!envelope) {
+      if (!envelope || !envelope.eventType) {
         return;
       }
-      switch (envelope.type) {
-        case BLOSSOM_TYPES.RANKING_UPDATE:
-          setLiveRanking(
-            (envelope as SocketEnvelope<BlossomRankingUpdatePayload>).payload,
-          );
+      switch (envelope.key) {
+        case BLOSSOM_EVENT_TYPES.RANKING_UPDATE:
+          setLiveRanking(envelope.payload as BlossomRankingUpdatePayload);
           break;
-        case BLOSSOM_TYPES.RANK_MINIGAME:
-          setFinalRanking(
-            (envelope as SocketEnvelope<RankMinigamePayload>).payload,
-          );
+        case BLOSSOM_EVENT_TYPES.FINAL_RANKING:
+          setFinalRanking(envelope.payload as RankMinigamePayload);
           break;
+        case BLOSSOM_EVENT_TYPES.GAME_LOAD: {
+          const payload = envelope.payload as GameLoadPayload | undefined;
+          if (payload?.gameType !== PLUM_BLOSSOM_SLASH_GAME_TYPE) {
+            break;
+          }
+          setGameLoadAt(Date.now());
+          break;
+        }
         default:
           break;
       }
@@ -109,11 +125,14 @@ export function usePlumBlossomSlashSocket({
 
     const handleError = (message: IMessage) => {
       const envelope = parseEnvelope(message.body);
-      if (!envelope) {
+      if (!envelope || !envelope.type) {
+        return;
+      }
+      if (envelope.key !== BLOSSOM_EVENT_TYPES.ERROR) {
         return;
       }
       setLastError(
-        (envelope as SocketEnvelope<SocketErrorPayload>).payload ?? {
+        (envelope.payload as SocketErrorPayload | undefined) ?? {
           message: "unknown",
         },
       );
@@ -212,6 +231,7 @@ export function usePlumBlossomSlashSocket({
     liveRanking,
     finalRanking,
     lastError,
+    gameLoadAt,
     sendScore,
     sendEnd,
   };

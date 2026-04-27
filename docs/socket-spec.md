@@ -56,24 +56,24 @@ All events follow the structure: `{ "eventType": string, "payload": object | nul
 
 ---
 
-### START_GAME
+### GAME_START
 > Server → Client (broadcast) | Trigger full game start
 
 ```json
 {
-  "eventType": "START_GAME",
+  "eventType": "GAME_START",
   "payload": null
 }
 ```
 
 ---
 
-### END_ROOM
+### GAME_END
 > Server → Client | Final ranking after all games end
 
 ```json
 {
-  "eventType": "END_ROOM",
+  "eventType": "GAME_END",
   "payload": {
     "title": "드루와",
     "rank": 1,
@@ -95,12 +95,12 @@ All events follow the structure: `{ "eventType": string, "payload": object | nul
 
 ## Mini-game
 
-### LOAD_MINIGAME
+### GAME_LOAD
 > Client → Server | Request random game load (TBD)
 
 ```json
 {
-  "eventType": "LOAD_MINIGAME",
+  "eventType": "GAME_LOAD",
   "payload": {
     "roomId": "123"
   }
@@ -111,7 +111,7 @@ All events follow the structure: `{ "eventType": string, "payload": object | nul
 
 ```json
 {
-  "eventType": "LOAD_MINIGAME",
+  "eventType": "GAME_LOAD",
   "payload": {
     "gameId": "123",
     "version": null
@@ -181,12 +181,12 @@ All events follow the structure: `{ "eventType": string, "payload": object | nul
 
 ## Leaderboard
 
-### RANK_GAME
+### GAME_INTERMEDIATE_RANK
 > Server → Client | Cumulative leaderboard between mini-games
 
 ```json
 {
-  "eventType": "RANK_GAME",
+  "eventType": "GAME_INTERMEDIATE_RANK",
   "payload": {
     "rank": 1,
     "score": 5100,

@@ -1,4 +1,4 @@
-import type { AccuracyTier, RankingParticipant, RealmName } from "./types";
+import type { AccuracyTier, RealmName } from "./types";
 
 export const PLUM_BLOSSOM_WORLD = {
   width: 1280,
@@ -113,13 +113,3 @@ export const REALM_MILESTONES = [
   { floor: 27, title: "현경의 기세" },
   { floor: 41, title: "생사경에 이르렀다" },
 ] as const;
-
-export const DEFAULT_RANKING_SEED: RankingParticipant[] = [
-  { nickname: "청명", score: 428, floor: 37, lastSuccessAt: 15500 },
-  { nickname: "백천", score: 364, floor: 31, lastSuccessAt: 14900 },
-  { nickname: "유설", score: 296, floor: 24, lastSuccessAt: 13800 },
-  { nickname: "예찬이", score: 216, floor: 18, lastSuccessAt: 12800 },
-  { nickname: "매화", score: 178, floor: 15, lastSuccessAt: 12100 },
-  { nickname: "진", score: 142, floor: 12, lastSuccessAt: 11200 },
-  { nickname: "바보", score: 112, floor: 10, lastSuccessAt: 10000 },
-];
