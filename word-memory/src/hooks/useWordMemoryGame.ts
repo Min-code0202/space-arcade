@@ -13,7 +13,7 @@ interface UseWordMemoryGameParams {
   words: string[];
   serverStartAt: number;
   onProgress: (score: number) => void;
-  onComplete: (result: { score: number; detail: string }) => void;
+  onComplete: (result: { score: number; detail: string; correctWords: string[] }) => void;
 }
 
 interface UseWordMemoryGameReturn {
@@ -150,6 +150,8 @@ export function useWordMemoryGame(
     onComplete({
       score: finalScore,
       detail: `${finalScore}개 단어 정답`,
+      // 서버 검증용 — Shell 어댑터가 SUBMIT envelope으로 송신
+      correctWords: Array.from(correctSetRef.current),
     });
   }, [phase, onComplete]);
 
