@@ -4,13 +4,11 @@ import type { Client, IMessage } from "@stomp/stompjs";
 import { createPlumBlossomSlashClient } from "./socketClient";
 import {
   BLOSSOM_EVENT_TYPES,
-  BLOSSOM_TYPES,
   type BlossomRankingUpdatePayload,
   type BlossomScoreUpdatePayload,
   type EndMinigamePayload,
   type IncomingMessage,
   type RankMinigamePayload,
-  type SocketEnvelope,
   type SocketErrorPayload,
 } from "./types";
 
@@ -29,15 +27,24 @@ const ERROR_QUEUE = "/user/queue/errors";
 
 function parseEnvelope(body: string): IncomingMessage | null {
   try {
-    const parsed = JSON.parse(body) as unknown;
-    if (
-      !parsed ||
-      typeof parsed !== "object" ||
-      typeof (parsed as { type?: unknown }).type !== "string"
-    ) {
+    const parsed = JSON.parse(body) as {
+      eventType?: unknown;
+      type?: unknown;
+      payload?: unknown;
+    };
+    const eventType =
+      typeof parsed.eventType === "string" ? parsed.eventType : undefined;
+    const type = typeof parsed.type === "string" ? parsed.type : undefined;
+    const key = eventType ?? type;
+    if (!key) {
       return null;
     }
-    return parsed as IncomingMessage;
+    return {
+      key,
+      eventType,
+      type,
+      payload: parsed.payload,
+    };
   } catch {
     return null;
   }
@@ -88,19 +95,15 @@ export function usePlumBlossomSlashSocket({
 
     const handleIncoming = (message: IMessage) => {
       const envelope = parseEnvelope(message.body);
-      if (!envelope) {
+      if (!envelope || !envelope.eventType) {
         return;
       }
-      switch (envelope.type) {
-        case BLOSSOM_TYPES.RANKING_UPDATE:
-          setLiveRanking(
-            (envelope as SocketEnvelope<BlossomRankingUpdatePayload>).payload,
-          );
+      switch (envelope.key) {
+        case BLOSSOM_EVENT_TYPES.RANKING_UPDATE:
+          setLiveRanking(envelope.payload as BlossomRankingUpdatePayload);
           break;
-        case BLOSSOM_TYPES.RANK_MINIGAME:
-          setFinalRanking(
-            (envelope as SocketEnvelope<RankMinigamePayload>).payload,
-          );
+        case BLOSSOM_EVENT_TYPES.FINAL_RANKING:
+          setFinalRanking(envelope.payload as RankMinigamePayload);
           break;
         default:
           break;
@@ -109,11 +112,14 @@ export function usePlumBlossomSlashSocket({
 
     const handleError = (message: IMessage) => {
       const envelope = parseEnvelope(message.body);
-      if (!envelope) {
+      if (!envelope || !envelope.type) {
+        return;
+      }
+      if (envelope.key !== BLOSSOM_EVENT_TYPES.ERROR) {
         return;
       }
       setLastError(
-        (envelope as SocketEnvelope<SocketErrorPayload>).payload ?? {
+        (envelope.payload as SocketErrorPayload | undefined) ?? {
           message: "unknown",
         },
       );
