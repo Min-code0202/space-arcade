@@ -7,6 +7,9 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public enum RoomEventType {
     // COMMON
+    ROOM_SYNC("방 정보 동기화"),
+    ROOM_JOIN("방 참가"),
+
     GAME_START("방 전체 게임 시작"),
     GAME_LOAD("게임 불러오기"),
     GAME_INTERMEDIATE_RANK("게임 중간 랭킹 전달"),
@@ -29,6 +32,13 @@ public enum RoomEventType {
     BLOSSOM_END_MINIGAME("매화일섬 종료"),
     BLOSSOM_RANKING_UPDATE("매화일섬 랭킹 갱신"),
     BLOSSOM_FINAL_RANKING("매화일섬 최종 랭킹"),
+
+    // BULLET DODGE
+    BULLET_DODGE_START("총알 피하기 시작 (seed 분배)"),
+    BULLET_DODGE_DEATH("총알 피하기 사망 보고"),
+    BULLET_DODGE_CLEAR("총알 피하기 60초 클리어 보고"),
+    BULLET_DODGE_UPDATE("총알 피하기 참가자 사망/클리어 알림"),
+    BULLET_DODGE_END("총알 피하기 라운드 종료"),
     ;
 
     private final String description;
