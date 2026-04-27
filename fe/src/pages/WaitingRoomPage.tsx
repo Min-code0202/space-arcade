@@ -32,9 +32,22 @@ export default function WaitingRoomPage() {
       method: 'POST',
       headers: { ...authHeader },
       credentials: 'include',
-    }).then((res) => {
-      if (!res.ok && res.status !== 409) throw new Error()
-      setJoined(true)
+    }).then(async (res) => {
+      if (res.ok) {
+        setJoined(true)
+        return
+      }
+      // ALREADY_JOINED_ROOM은 재진입으로 보고 통과 (BE가 400으로 응답하므로 code로 식별)
+      try {
+        const body = await res.json()
+        if (body?.code === 'ROOM_005') {
+          setJoined(true)
+          return
+        }
+      } catch {
+        // 본문 파싱 실패는 일반 오류로
+      }
+      throw new Error()
     }).catch(() => navigate('/rooms'))
   }, [roomId, token])
 
