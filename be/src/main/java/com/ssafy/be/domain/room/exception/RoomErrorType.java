@@ -6,18 +6,21 @@ import lombok.Getter;
 import org.springframework.http.HttpStatus;
 
 import static org.springframework.http.HttpStatus.*;
-import static org.springframework.http.HttpStatus.BAD_REQUEST;
-import static org.springframework.http.HttpStatus.NOT_FOUND;
+
 
 @Getter
 @AllArgsConstructor
 public enum RoomErrorType implements BaseErrorType {
     INVALID_GAME_COUNT(BAD_REQUEST, "ROOM_001", "게임 개수가 유효 범위를 벗어났습니다."),
     ROOM_NOT_FOUND(NOT_FOUND, "ROOM_002", "존재하지 않는 방입니다."),
-    ROOM_NOT_WAITING(BAD_REQUEST, "ROOM_003", "대기 중인 방에만 참여할 수 있습니다."),
+    ROOM_NOT_WAITING(BAD_REQUEST, "ROOM_003", "대기 중인 방이 아닙니다."),
     ROOM_FULL(BAD_REQUEST, "ROOM_004", "방 인원이 모두 찼습니다."),
     ALREADY_JOINED_ROOM(BAD_REQUEST, "ROOM_005", "이미 참가한 방입니다."),
     INVALID_ROOM_EVENT_TYPE(NOT_FOUND, "ROOM_006", "존재하지 않는 방 이벤트 타입입니다."),
+    ROOM_EVENT_FORBIDDEN(FORBIDDEN, "ROOM_007", "해당 방 이벤트를 수행할 권한이 없습니다."),
+    ROOM_GAME_INDEX_NOT_FOUND(NOT_FOUND, "ROOM_008", "해당 인덱스의 방 게임이 존재하지 않습니다."),
+    ROOM_GAME_INDEX_ENDED(BAD_REQUEST, "ROOM_009", "진행할 다음 게임이 존재하지 않습니다."),
+    ROOM_NOT_PLAYING(BAD_REQUEST, "ROOM_010", "게임중인 방 상태가 아닙니다"),
     ;
 
     private final HttpStatus status;

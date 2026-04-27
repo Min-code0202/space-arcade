@@ -14,6 +14,7 @@ import com.ssafy.be.domain.blossomslash.model.BlossomSlashPlayer;
 import com.ssafy.be.domain.blossomslash.repository.BlossomSlashMatchRepository;
 import com.ssafy.be.domain.blossomslash.repository.BlossomSlashPlayerRepository;
 import com.ssafy.be.domain.game.entity.type.GameType;
+import com.ssafy.be.domain.game.service.GameService;
 import com.ssafy.be.domain.room.exception.RoomErrorType;
 import com.ssafy.be.domain.room.model.Room;
 import com.ssafy.be.domain.room.repository.RoomParticipantRepository;
@@ -68,6 +69,7 @@ public class BlossomSlashSocketService {
     private final RoomRepository roomRepository;
     private final RoomParticipantRepository roomParticipantRepository;
     private final RoomService roomService;
+    private final GameService gameService;
     private final GuestRepository guestRepository;
     private final RedisOperator redisOperator;
     private final SimpMessagingTemplate messagingTemplate;
@@ -328,7 +330,7 @@ public class BlossomSlashSocketService {
         }
 
         try {
-            if (roomService.getCurrentGame(roomId) != GameType.PLUM_BLOSSOM_SLASH) {
+            if (gameService.getCurrentGame(roomId) != GameType.PLUM_BLOSSOM_SLASH) {
                 sendError(userId, "Invalid game context.", "BLOSSOM_409");
                 return false;
             }

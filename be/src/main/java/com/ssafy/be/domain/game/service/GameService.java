@@ -1,56 +1,179 @@
 package com.ssafy.be.domain.game.service;
 
-import com.ssafy.be.domain.game.dto.request.GameCreateRequest;
-import com.ssafy.be.domain.game.dto.request.GameUpdateRequest;
-import com.ssafy.be.domain.game.dto.response.GameCreateResponse;
-import com.ssafy.be.domain.game.dto.response.GameDetailResponse;
+import com.ssafy.be.domain.game.dto.response.GameStartResponse;
 import com.ssafy.be.domain.game.entity.Game;
+import com.ssafy.be.domain.game.entity.type.GameType;
+import com.ssafy.be.domain.game.event.GameEndedEvent;
 import com.ssafy.be.domain.game.exception.GameErrorType;
 import com.ssafy.be.domain.game.repository.GameRepository;
+import com.ssafy.be.domain.room.dto.response.RoomTotalScoreResponse;
+import com.ssafy.be.domain.room.exception.RoomErrorType;
+import com.ssafy.be.domain.room.model.Room;
+import com.ssafy.be.domain.room.model.TotalScore;
+import com.ssafy.be.domain.room.model.type.RoomStatus;
+import com.ssafy.be.domain.room.repository.RoomGamesRepository;
+import com.ssafy.be.domain.room.repository.RoomRepository;
+import com.ssafy.be.domain.room.repository.RoomTotalScoreRepository;
+import com.ssafy.be.domain.room.scheduler.RoomScheduler;
+import com.ssafy.be.domain.user.model.Guest;
+import com.ssafy.be.domain.user.repository.GuestRepository;
 import com.ssafy.be.global.exception.BusinessException;
+import com.ssafy.be.global.websocket.dto.RoomPublishTask;
+import com.ssafy.be.global.websocket.publisher.RoomPublisher;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.stream.IntStream;
+
+import static com.ssafy.be.global.websocket.publisher.type.DestType.BROADCAST;
+import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.*;
 
 @RequiredArgsConstructor
 @Service
 public class GameService {
+    public static final int DELAY_SECONDS = 3;
+    private final RoomRepository roomRepository;
+    private final RoomGamesRepository roomGamesRepository;
+    private final RoomTotalScoreRepository roomTotalScoreRepository;
     private final GameRepository gameRepository;
+    private final GuestRepository guestRepository;
+    private final GameExecutor gameExecutor;
+    private final RoomScheduler roomScheduler;
+    private final RoomPublisher roomPublisher;
 
-    @Transactional
-    public GameCreateResponse createGame(GameCreateRequest request) {
-        Game game = gameRepository.save(request.toEntity());
-        return GameCreateResponse.of(game.getId());
+    public RoomPublishTask startGame(String roomId, Long userId) {
+        Room room = roomRepository.findById(roomId)
+                .orElseThrow(() -> new BusinessException(RoomErrorType.ROOM_NOT_FOUND));
+
+        // 호스트 유저 검증
+        validateHostUser(userId, room);
+
+        // 방 대기중 상태 검증
+        validateWaitingState(room);
+
+        // 방 상태 게임중으로 변경
+        roomRepository.updateStatus(roomId, RoomStatus.PLAYING);
+        roomRepository.updateStartedAt(roomId, LocalDateTime.now());
+
+        // 게임 불러옴
+        loadNextGame(room);
+
+        return RoomPublishTask.of(BROADCAST, GAME_START, roomId, userId, null);
     }
 
-    @Transactional(readOnly = true)
-    public GameDetailResponse getGameDetail(Long gameId) {
+    private void loadNextGame(Room room) {
+        String roomId = room.roomId();
+        int nextGameIndex = room.currentGameIndex() + 1;
+
+        // 다음 진행할 게임 있는지 검증
+        validateNextGameExists(room, nextGameIndex);
+
+        // 진행할 게임 불러옴
+        Long gameId = roomGamesRepository.findByIndex(roomId, nextGameIndex)
+                .orElseThrow(() -> new BusinessException(RoomErrorType.ROOM_GAME_INDEX_NOT_FOUND));
+
         Game game = gameRepository.findById(gameId)
                 .orElseThrow(() -> new BusinessException(GameErrorType.GAME_NOT_FOUND));
 
-        return GameDetailResponse.of(game);
+        // 방 현재 진행중인 게임 변경
+        roomRepository.updateCurrentGameIndex(roomId, nextGameIndex);
+
+        // 불러온 게임 정보 broadcast
+        GameStartResponse response = GameStartResponse.of(game, nextGameIndex, room.gameCount());
+        roomPublisher.publish(RoomPublishTask.of(BROADCAST, GAME_LOAD, roomId, null, response));
+
+        // 게임 진행 예약
+        roomScheduler.scheduleTask(roomId, DELAY_SECONDS, () -> gameExecutor.execute(room, game));
     }
 
-    @Transactional
-    public void updateGame(Long gameId, GameUpdateRequest request) {
+    @EventListener
+    public void onGameEnded(GameEndedEvent event) {
+        Room room = roomRepository.findById(event.getRoomId())
+                .orElseThrow(() -> new BusinessException(RoomErrorType.ROOM_NOT_FOUND));
+
+        // 중간 결과 집계
+        aggregateInterimResult(room);
+
+        // 다음 게임이 존재할 경우, 진행
+        if (room.hasNextGame()) {
+            loadNextGame(room);
+            return;
+        }
+
+        // 게임 종료
+        endGame(room);
+    }
+
+    private void aggregateInterimResult(Room room) {
+        List<TotalScore> result = roomTotalScoreRepository.findAllRanked(room.roomId());
+
+        List<RoomTotalScoreResponse> response = IntStream.range(0, result.size())
+                .mapToObj(i -> {
+                    TotalScore totalScore = result.get(i);
+
+                    String nickname = guestRepository.findById(totalScore.userId())
+                            .map(Guest::nickname)
+                            .orElse(null);
+
+                    return RoomTotalScoreResponse.of(nickname, i + 1, totalScore.score());
+                }).toList();
+
+        roomPublisher.publish(RoomPublishTask.of(BROADCAST, GAME_INTERMEDIATE_RANK, room.roomId(), null, response));
+    }
+
+    private void endGame(Room room) {
+        roomRepository.updateStatus(room.roomId(), RoomStatus.ENDED);
+
+        // TODO: 최종 결과 broadcast
+        List<TotalScore> result = roomTotalScoreRepository.findAllRanked(room.roomId());
+
+        List<RoomTotalScoreResponse> response = IntStream.range(0, result.size())
+                .mapToObj(i -> {
+                    TotalScore totalScore = result.get(i);
+
+                    String nickname = guestRepository.findById(totalScore.userId())
+                            .map(Guest::nickname)
+                            .orElse(null);
+
+                    return RoomTotalScoreResponse.of(nickname, i + 1, totalScore.score());
+                }).toList();
+
+        roomPublisher.publish(RoomPublishTask.of(BROADCAST, GAME_END, room.roomId(), null, response));
+
+        // TODO: 방 정보 레디스 정리
+    }
+
+    public GameType getCurrentGame(String roomId) {
+        Room room = roomRepository.findById(roomId)
+                .orElseThrow(() -> new BusinessException(RoomErrorType.ROOM_NOT_FOUND));
+
+        Long gameId = roomGamesRepository.findByIndex(roomId, room.currentGameIndex())
+                .orElseThrow(() -> new BusinessException(RoomErrorType.ROOM_GAME_INDEX_NOT_FOUND));
+
         Game game = gameRepository.findById(gameId)
                 .orElseThrow(() -> new BusinessException(GameErrorType.GAME_NOT_FOUND));
 
-        game.update(
-                request.type(),
-                request.title(),
-                request.description(),
-                request.estimatedSeconds(),
-                request.config().toString(),
-                request.author()
-        );
+        return game.getType();
     }
 
-    @Transactional
-    public void deleteGame(Long gameId) {
-        Game game = gameRepository.findById(gameId)
-                .orElseThrow(() -> new BusinessException(GameErrorType.GAME_NOT_FOUND));
+    private void validateWaitingState(Room room) {
+        if (!room.isWaiting()) {
+            throw new BusinessException(RoomErrorType.ROOM_NOT_WAITING);
+        }
+    }
 
-        gameRepository.delete(game);
+    private void validateHostUser(Long userId, Room room) {
+        if (!room.isHost(userId)) {
+            throw new BusinessException(RoomErrorType.ROOM_EVENT_FORBIDDEN);
+        }
+    }
+
+    private static void validateNextGameExists(Room room, int nextGameIndex) {
+        if (room.isGameIndexEnded(nextGameIndex)) {
+            throw new BusinessException(RoomErrorType.ROOM_GAME_INDEX_ENDED);
+        }
     }
 }

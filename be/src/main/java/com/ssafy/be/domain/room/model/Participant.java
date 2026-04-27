@@ -6,16 +6,12 @@ import lombok.Builder;
 @Builder
 public record Participant(
         Long userId,
-        ParticipantStatus status,
-        double score,
-        int grade
+        ParticipantStatus status
 ) {
     public static Participant create(Long userId) {
         return Participant.builder()
                 .userId(userId)
                 .status(ParticipantStatus.JOINED)
-                .score(0)
-                .grade(0)
                 .build();
     }
 }

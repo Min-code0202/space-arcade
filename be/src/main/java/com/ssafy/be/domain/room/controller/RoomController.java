@@ -45,5 +45,3 @@ public class RoomController implements RoomApi {
         return ResponseEntity.ok(SuccessResponse.ok());
     }
 }
-
-

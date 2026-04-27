@@ -21,8 +21,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 
-@Tag(name = "Game", description = "게임 API")
-public interface GameApi {
+@Tag(name = "[관리자용] Game", description = "[관리자용] 게임 API")
+public interface GameAdminApi {
 
     @Operation(
             summary = "[관리자용] 게임 생성",
