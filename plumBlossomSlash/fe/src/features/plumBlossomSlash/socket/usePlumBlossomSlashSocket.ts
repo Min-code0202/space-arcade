@@ -143,13 +143,6 @@ export function usePlumBlossomSlashSocket({
       client.subscribe(roomTopic(roomId), handleIncoming);
       client.subscribe(PRIVATE_QUEUE, handleIncoming);
       client.subscribe(ERROR_QUEUE, handleError);
-      client.publish({
-        destination: roomActionDest(roomId),
-        body: JSON.stringify({
-          eventType: BLOSSOM_EVENT_TYPES.JOIN,
-          payload: {},
-        }),
-      });
     };
 
     client.onDisconnect = () => {
@@ -170,6 +163,24 @@ export function usePlumBlossomSlashSocket({
       endSentRef.current = false;
     };
   }, [accessToken, roomId]);
+
+  useEffect(() => {
+    if (gameLoadAt === null) {
+      return;
+    }
+    const client = clientRef.current;
+    const currentRoomId = roomIdRef.current;
+    if (!client?.connected || !currentRoomId) {
+      return;
+    }
+    client.publish({
+      destination: roomActionDest(currentRoomId),
+      body: JSON.stringify({
+        eventType: BLOSSOM_EVENT_TYPES.JOIN,
+        payload: {},
+      }),
+    });
+  }, [gameLoadAt]);
 
   useEffect(() => {
     const interval = window.setInterval(() => {
