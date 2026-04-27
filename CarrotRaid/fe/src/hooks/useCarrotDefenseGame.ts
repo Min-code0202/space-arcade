@@ -299,42 +299,42 @@ export function useCarrotDefenseGame({
   }
 
   function advancePhase1Entities(now: number) {
+    const currentSlots = phase1SlotsRef.current;
+    let changed = false;
     let missedRabbitCount = 0;
 
-    setPhase1Slots((currentSlots) => {
-      let changed = false;
-
-      const nextSlots = currentSlots.map((entity) => {
-        if (!entity || entity.clicked || entity.state === "hit") {
-          return entity;
-        }
-
-        const nextState = resolvePassiveEntityState(entity, now);
-
-        if (nextState === null) {
-          if (entity.type === "rabbit" && entity.state !== "despawning") {
-            missedRabbitCount += 1;
-          }
-          changed = true;
-          return null;
-        }
-
-        if (nextState !== entity.state) {
-          if (nextState === "despawning" && entity.type === "rabbit") {
-            missedRabbitCount += 1;
-          }
-          changed = true;
-          return {
-            ...entity,
-            state: nextState,
-          };
-        }
-
+    const nextSlots = currentSlots.map((entity) => {
+      if (!entity || entity.clicked || entity.state === "hit") {
         return entity;
-      });
+      }
 
-      return changed ? nextSlots : currentSlots;
+      const nextState = resolvePassiveEntityState(entity, now);
+
+      if (nextState === null) {
+        if (entity.type === "rabbit" && entity.state !== "despawning") {
+          missedRabbitCount += 1;
+        }
+        changed = true;
+        return null;
+      }
+
+      if (nextState !== entity.state) {
+        if (nextState === "despawning" && entity.type === "rabbit") {
+          missedRabbitCount += 1;
+        }
+        changed = true;
+        return {
+          ...entity,
+          state: nextState,
+        };
+      }
+
+      return entity;
     });
+
+    if (changed) {
+      setPhase1Slots(nextSlots);
+    }
 
     if (missedRabbitCount > 0) {
       setStats((currentStats) => ({
@@ -345,44 +345,44 @@ export function useCarrotDefenseGame({
   }
 
   function advancePhase2Entities(now: number) {
+    const currentEntities = phase2EntitiesRef.current;
+    let changed = false;
     let missedRabbitCount = 0;
 
-    setPhase2Entities((currentEntities) => {
-      let changed = false;
-
-      const nextEntities = currentEntities.flatMap((entity) => {
-        if (entity.clicked || entity.state === "hit") {
-          return [entity];
-        }
-
-        const nextState = resolvePassiveEntityState(entity, now);
-
-        if (nextState === null) {
-          if (entity.type === "rabbit" && entity.state !== "despawning") {
-            missedRabbitCount += 1;
-          }
-          changed = true;
-          return [];
-        }
-
-        if (nextState !== entity.state) {
-          if (nextState === "despawning" && entity.type === "rabbit") {
-            missedRabbitCount += 1;
-          }
-          changed = true;
-          return [
-            {
-              ...entity,
-              state: nextState,
-            },
-          ];
-        }
-
+    const nextEntities = currentEntities.flatMap((entity) => {
+      if (entity.clicked || entity.state === "hit") {
         return [entity];
-      });
+      }
 
-      return changed ? nextEntities : currentEntities;
+      const nextState = resolvePassiveEntityState(entity, now);
+
+      if (nextState === null) {
+        if (entity.type === "rabbit" && entity.state !== "despawning") {
+          missedRabbitCount += 1;
+        }
+        changed = true;
+        return [];
+      }
+
+      if (nextState !== entity.state) {
+        if (nextState === "despawning" && entity.type === "rabbit") {
+          missedRabbitCount += 1;
+        }
+        changed = true;
+        return [
+          {
+            ...entity,
+            state: nextState,
+          },
+        ];
+      }
+
+      return [entity];
     });
+
+    if (changed) {
+      setPhase2Entities(nextEntities);
+    }
 
     if (missedRabbitCount > 0) {
       setStats((currentStats) => ({

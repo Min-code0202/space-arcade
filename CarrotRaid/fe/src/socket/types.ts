@@ -1,10 +1,3 @@
-export interface SocketEnvelope<T = unknown> {
-  type: string;
-  payload: T;
-}
-
-export type ReadyMinigamePayload = Record<string, never>;
-
 export interface ScoreUpdateMinigamePayload {
   score: number;
   combo: number;
@@ -50,19 +43,15 @@ export interface SocketErrorPayload {
   code?: string;
 }
 
-export type OutgoingMessage =
-  | SocketEnvelope<ReadyMinigamePayload>
-  | SocketEnvelope<ScoreUpdateMinigamePayload>
-  | SocketEnvelope<EndMinigamePayload>;
-
 export const CARROT_TYPES = {
   READY: "CARROT_READY",
   SCORE_UPDATE: "CARROT_SCORE_UPDATE",
   END: "END_MINIGAME",
   START: "CARROT_START",
   RANK_UPDATE: "CARROT_RANKING_UPDATE",
-  RANK_FINAL: "RANK_MINIGAME",
+  RANK_FINAL: "CARROT_FINAL_RANKING",
   ERROR: "CARROT_ERROR",
+  GAME_LOAD: "GAME_LOAD",
 } as const;
 
 export const CARROT_EVENT_TYPES = {
@@ -70,3 +59,15 @@ export const CARROT_EVENT_TYPES = {
   SCORE_UPDATE: "CARROT_SCORE_UPDATE",
   END: "CARROT_END_MINIGAME",
 } as const;
+
+export interface GameLoadTimer {
+  durationSeconds: number;
+  serverNow: string;
+  serverStartedAt: string;
+}
+
+export interface GameLoadPayload {
+  gameType: string;
+  estimatedSeconds?: number;
+  timer: GameLoadTimer;
+}

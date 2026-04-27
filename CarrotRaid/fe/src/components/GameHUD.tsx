@@ -1,8 +1,10 @@
+import { memo } from "react";
+
 function formatSeconds(timeRemainingMs: number): string {
   return `${Math.max(0, Math.ceil(timeRemainingMs / 1000))}초`;
 }
 
-export function GameHUD({
+function GameHUDComponent({
   timeRemainingMs,
   score,
 }: {
@@ -54,3 +56,5 @@ export function GameHUD({
     </div>
   );
 }
+
+export const GameHUD = memo(GameHUDComponent);

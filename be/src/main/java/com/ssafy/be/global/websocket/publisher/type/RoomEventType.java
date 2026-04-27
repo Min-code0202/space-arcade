@@ -25,6 +25,9 @@ public enum RoomEventType {
     CARROT_READY("당근 레이드 준비"),
     CARROT_SCORE_UPDATE("당근 레이드 점수 갱신"),
     CARROT_END_MINIGAME("당근 레이드 종료"),
+    CARROT_START("당근 레이드 시작"),
+    CARROT_RANKING_UPDATE("당근 레이드 랭킹 갱신"),
+    CARROT_FINAL_RANKING("당근 레이드 최종 랭킹"),
 
     // BLOSSOM
     BLOSSOM_JOIN("매화일섬 입장"),
