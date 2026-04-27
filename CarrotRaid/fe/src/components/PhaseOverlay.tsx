@@ -1,3 +1,5 @@
+import { memo } from "react";
+
 import { GAME_ASSETS } from "../config/gameAssets";
 import type { PhaseOverlayContent } from "../types/game";
 
@@ -99,7 +101,7 @@ function resolveCountdownTone(value: string) {
   ];
 }
 
-export function PhaseOverlay({
+function PhaseOverlayComponent({
   overlay,
   anchorX,
 }: {
@@ -285,3 +287,5 @@ export function PhaseOverlay({
     </div>
   );
 }
+
+export const PhaseOverlay = memo(PhaseOverlayComponent);

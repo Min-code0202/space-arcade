@@ -1,8 +1,10 @@
+import { memo } from "react";
+
 import { Phase1HoleSlot } from "./Phase1HoleSlot";
 import { getPhase1GridGapX, getPhase1GridGapY } from "../utils/phase1Layout";
 import type { CharacterType, Point, Phase1SlotEntity } from "../types/game";
 
-export function Phase1HoleGrid({
+function Phase1HoleGridComponent({
   slots,
   onEntityHit,
   entitySize,
@@ -31,3 +33,5 @@ export function Phase1HoleGrid({
     </section>
   );
 }
+
+export const Phase1HoleGrid = memo(Phase1HoleGridComponent);

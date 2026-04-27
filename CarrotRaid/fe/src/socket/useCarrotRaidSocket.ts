@@ -15,6 +15,7 @@ import {
 } from "./types";
 
 const CARROT_RAID_GAME_TYPE = "CARROT_RAID";
+const SCORE_SEND_INTERVAL_MS = 1000;
 
 function roomActionDest(roomId: string) {
   return `/app/room/${roomId}`;
@@ -90,6 +91,8 @@ export function useCarrotRaidSocket({
 
   const clientRef = useRef<Client | null>(null);
   const roomIdRef = useRef<string | undefined>(roomId);
+  const pendingScoreRef = useRef<ScoreUpdateMinigamePayload | null>(null);
+  const lastSentScoreRef = useRef<ScoreUpdateMinigamePayload | null>(null);
   const endSentRef = useRef(false);
 
   useEffect(() => {
@@ -167,6 +170,8 @@ export function useCarrotRaidSocket({
     return () => {
       void client.deactivate();
       clientRef.current = null;
+      pendingScoreRef.current = null;
+      lastSentScoreRef.current = null;
       endSentRef.current = false;
     };
   }, [accessToken, roomId]);
@@ -189,19 +194,39 @@ export function useCarrotRaidSocket({
     });
   }, [gameLoadAt]);
 
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      const client = clientRef.current;
+      const pending = pendingScoreRef.current;
+      const currentRoomId = roomIdRef.current;
+      if (!client || !client.connected || !pending || !currentRoomId) {
+        return;
+      }
+      const last = lastSentScoreRef.current;
+      if (
+        last &&
+        last.score === pending.score &&
+        last.combo === pending.combo
+      ) {
+        return;
+      }
+      client.publish({
+        destination: roomActionDest(currentRoomId),
+        body: JSON.stringify({
+          eventType: CARROT_EVENT_TYPES.SCORE_UPDATE,
+          payload: pending,
+        }),
+      });
+      lastSentScoreRef.current = pending;
+    }, SCORE_SEND_INTERVAL_MS);
+
+    return () => {
+      window.clearInterval(interval);
+    };
+  }, []);
+
   const sendScore = useCallback((payload: ScoreUpdateMinigamePayload) => {
-    const client = clientRef.current;
-    const currentRoomId = roomIdRef.current;
-    if (!client || !client.connected || !currentRoomId) {
-      return;
-    }
-    client.publish({
-      destination: roomActionDest(currentRoomId),
-      body: JSON.stringify({
-        eventType: CARROT_EVENT_TYPES.SCORE_UPDATE,
-        payload,
-      }),
-    });
+    pendingScoreRef.current = payload;
   }, []);
 
   const sendEnd = useCallback((payload: EndMinigamePayload) => {
