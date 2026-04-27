@@ -40,7 +40,7 @@ export default function WaitingRoomPage() {
 
   // 방 브로드캐스트 이벤트 구독
   useRoomSocket(joined ? roomId : undefined, (event) => {
-    if (event.eventType === 'START_GAME') {
+    if (event.eventType === 'GAME_START') {
       navigatingToGame.current = true
       navigate(`/rooms/${roomId}/game`)
     }
@@ -168,7 +168,7 @@ export default function WaitingRoomPage() {
               onClick={() => { navigatingToGame.current = true; navigate(`/rooms/${roomId}/game`) }}
               className="px-3 py-1.5 rounded-lg bg-purple-600/60 hover:bg-purple-500/60 text-white transition"
             >
-              START_GAME 시뮬
+              GAME_START 시뮬
             </button>
           </div>
         )}
