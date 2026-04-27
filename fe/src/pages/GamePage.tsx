@@ -23,9 +23,11 @@ const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:8080'
 // 각 게임 팀이 컴포넌트를 완성하면 GameType을 key로 등록
 import DashDashShellAdapter from '../games/dash-dash/ShellAdapter'
 import InTheHexagonShellAdapter from '../games/in-the-hexagon/ShellAdapter'
+import WordMemoryShellAdapter from '../games/word-memory/ShellAdapter'
 const GAME_REGISTRY: Record<string, React.FC<GameModuleProps>> = {
   DASH_DASH:      DashDashShellAdapter,
   IN_THE_HEXAGON: InTheHexagonShellAdapter,
+  WORD_MEMORY:    WordMemoryShellAdapter,
   // DRAWING: DrawingGame,
   // SPEED_KEYBOARD: SpeedKeyboardGame,
 }
