@@ -1,6 +1,7 @@
 // HEX BGM 재생 매니저 — 시드로 선택된 5트랙을 페이즈 전환에 맞춰 크로스페이드.
 // HTMLAudioElement 기반 (간결, MP3 디코딩 자동, 모바일 호환).
-// Web Audio API는 정밀 동기화가 필요하면 후속 도입 (현재 spawn 정렬은 사전 계산이라 불필요).
+// 음악 정밀 동기: getPhaseAudioElapsedSec() — 현 페이즈 BGM의 실제 재생 경과(초).
+//   GameEngine이 wall spawn check 시 이 값을 사용해 audio decode 지연/드리프트를 보정.
 
 import { bgmSrc } from './bgmManifest.js';
 
@@ -14,6 +15,9 @@ export class AudioManager {
     this.muted    = false;
     this.volume   = 0.55;
     this._fadeTimer = null;
+    // 음악 시계 — playPhase 시 seek된 currentTime을 anchor로 잡고
+    // 이후 (audio.currentTime - anchor)을 페이즈 음악 경과로 사용.
+    this._phaseAudioAnchor = null; // { phase, audioOffset }
   }
 
   /** init 직후 한 번 호출 — 5개 audio 엘리먼트 생성 + preload */
@@ -49,12 +53,26 @@ export class AudioManager {
     } catch {
       next.currentTime = 0;
     }
+    // 음악 시계 anchor 갱신 — seek된 시점을 "페이즈 음악 0초"로 간주
+    this._phaseAudioAnchor = { phase, audioOffset: next.currentTime };
     const playPromise = next.play();
     if (playPromise && playPromise.catch) {
       playPromise.catch(() => {/* autoplay 정책 — user gesture 전에는 무시 */});
     }
     this._fadeTo(next, this.muted ? 0 : this.volume);
     if (prev && prev !== next) this._fadeTo(prev, 0, () => prev.pause());
+  }
+
+  /**
+   * 현 페이즈 음악의 실제 재생 경과 (초). GameEngine이 wall spawn 동기에 사용.
+   * @returns {number|null} 음악 안 재생 중이면 null (게임 시계 fallback)
+   */
+  getPhaseAudioElapsedSec() {
+    if (!this.current || !this._phaseAudioAnchor) return null;
+    if (this._phaseAudioAnchor.phase !== this.current) return null;
+    const el = this.elements[this.current];
+    if (!el || el.paused || !Number.isFinite(el.currentTime)) return null;
+    return Math.max(0, el.currentTime - this._phaseAudioAnchor.audioOffset);
   }
 
   /** 게임 종료 / 컴포넌트 언마운트 시 호출 */

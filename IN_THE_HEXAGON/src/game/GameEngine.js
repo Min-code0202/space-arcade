@@ -78,6 +78,8 @@ export class GameEngine {
     this.closeCallFx    = null;   // close-call 성공 시 커서에 링 펄스
     // D1: 각 페이즈 시작 시점의 missCount 를 baseline 으로 저장 (clean clear 판정)
     this._phaseStartMissCount = 0;
+    // 음악 정밀 동기 — 페이즈 진입 시점의 elapsedMs (wall spawn 시 음악 anchor로 사용)
+    this._phaseStartElapsedMs = 0;
     this._phaseClearTick = 0;
     this._phaseClearEvent = null;
     this.phaseClears = [];           // { phase, bonus } 누적 (결과창 breakdown 용)
@@ -151,6 +153,7 @@ export class GameEngine {
 
     if (this.countdownTimer <= 0) {
       this.isPlaying = true;
+      this._phaseStartElapsedMs = this.elapsedMs;  // 첫 페이즈 음악 anchor
       this.audio?.playPhase(this.currentPhase);  // 첫 페이즈(JAZZ) BGM 시작
       this.gateEffect = { phase: this.currentPhase, alpha: 1, timer: 0.6 };
       this.particles.emitGate(CANVAS.CX, CANVAS.CY, this.currentPhase);
@@ -342,13 +345,25 @@ export class GameEngine {
     this.shake.timer = 0.12; this.shake.intensity = 3;
   }
 
+  /**
+   * Wall spawn / telegraph 동기에 사용되는 "음악 정렬된" 경과 시간 (ms).
+   * 음악이 재생 중이면 audio.currentTime 기반으로 보정 (decode 지연/드리프트 흡수).
+   * 음악 미재생/일시정지 상태면 게임 시계 fallback.
+   */
+  _musicalElapsedMs() {
+    const audioPhaseSec = this.audio?.getPhaseAudioElapsedSec();
+    if (audioPhaseSec == null) return this.elapsedMs;
+    return this._phaseStartElapsedMs + audioPhaseSec * 1000;
+  }
+
   _collectActiveWalls() {
+    const t = this._musicalElapsedMs();
     const out = [];
     for (const w of this.allWalls) {
-      if (w.spawnTime > this.elapsedMs) break;
+      if (w.spawnTime > t) break;
       // 최초 visible 진입 시 경과 시간만큼 이미 shrink 되었는지 갱신
       if (!w._initialized) {
-        const dtSinceSpawn = (this.elapsedMs - w.spawnTime) / 1000;
+        const dtSinceSpawn = (t - w.spawnTime) / 1000;
         const cfg = PHASE[w.phase];
         w.radius = WALL.SPAWN_R - cfg.wallSpeed * dtSinceSpawn;
         w._initialized = true;
@@ -361,11 +376,12 @@ export class GameEngine {
   // C1: spawn 전 TELEGRAPH.LEAD_MS 동안 미리 예고. progress 0→1
   _collectTelegraphs() {
     const lead = TELEGRAPH.LEAD_MS;
+    const t = this._musicalElapsedMs();
     const out = [];
     for (const w of this.allWalls) {
-      if (w.spawnTime > this.elapsedMs + lead) break;
-      if (w.spawnTime <= this.elapsedMs) continue;
-      const progress = 1 - (w.spawnTime - this.elapsedMs) / lead;
+      if (w.spawnTime > t + lead) break;
+      if (w.spawnTime <= t) continue;
+      const progress = 1 - (w.spawnTime - t) / lead;
       out.push({ wall: w, progress });
     }
     return out;
@@ -386,6 +402,7 @@ export class GameEngine {
       }
     }
     this._phaseStartMissCount = this.score.missCount;
+    this._phaseStartElapsedMs = this.elapsedMs;  // 음악 시계 anchor
 
     const fromN = this.polygonN;
     const toN   = PHASE[name].n;

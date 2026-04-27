@@ -6,6 +6,7 @@ import { HUD }                from './components/HUD.jsx';
 import { RankingBoard }       from './components/RankingBoard.jsx';
 
 const PRIVATE_QUEUE = '/user/queue/private';
+const ERROR_QUEUE   = '/user/queue/errors';
 const ROOM_TOPIC    = (roomId) => `/topic/room/${roomId}`;
 
 // 통합 플랫폼 모드 전용 컴포넌트 — GameModuleProps 인터페이스 준수.
@@ -46,8 +47,21 @@ export default function App({
       }
     };
 
+    const onError = (message) => {
+      try {
+        const env = JSON.parse(message.body);
+        // 서버 advice가 ErrorResponse 또는 SocketErrorPayload 형태로 보냄
+        const code = env?.payload?.code ?? env?.code ?? 'UNKNOWN';
+        const msg  = env?.payload?.message ?? env?.message ?? '알 수 없는 오류';
+        console.error(`[DASH_DASH] server error ${code}: ${msg}`);
+      } catch {
+        // ignore
+      }
+    };
+
     const subPrivate = socket.subscribe(PRIVATE_QUEUE, dispatch);
     const subRoom    = socket.subscribe(ROOM_TOPIC(roomId), dispatch);
+    const subError   = socket.subscribe(ERROR_QUEUE, onError);
 
     socket.publish({
       destination: `/app/room/${roomId}`,
@@ -57,6 +71,7 @@ export default function App({
     return () => {
       subPrivate.unsubscribe();
       subRoom.unsubscribe();
+      subError.unsubscribe();
     };
   }, [socket, roomId]);
 

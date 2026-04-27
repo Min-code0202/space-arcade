@@ -1,6 +1,8 @@
 package com.ssafy.be.domain.bulletdodge.service;
 
 import com.ssafy.be.domain.bulletdodge.domain.model.BulletDodgeSession;
+import com.ssafy.be.domain.bulletdodge.exception.BulletDodgeErrorType;
+import com.ssafy.be.global.exception.BusinessException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -33,11 +35,9 @@ public class BulletDodgeSessionManager {
     public BulletDodgeSession create(BulletDodgeSession session) {
         BulletDodgeSession existing = sessions.putIfAbsent(session.sessionId(), session);
         if (existing != null) {
-            throw new IllegalStateException(
-                    "이미 존재하는 세션: " + session.sessionId()
-            );
+            throw new BusinessException(BulletDodgeErrorType.SESSION_ALREADY_EXISTS);
         }
-        log.info("BulletDodge 세션 생성: {} ({}명)", session.sessionId(), session.totalCount());
+        log.info("BulletDodge 세션 생성: {} (예상 {}명)", session.sessionId(), session.expectedParticipantCount());
         return session;
     }
 

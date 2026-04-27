@@ -18,6 +18,7 @@ import com.ssafy.be.domain.room.model.Room;
 import com.ssafy.be.domain.room.repository.RoomParticipantRepository;
 import com.ssafy.be.domain.room.repository.RoomRepository;
 import com.ssafy.be.domain.room.repository.RoomTotalScoreRepository;
+import com.ssafy.be.domain.room.scheduler.RoomScheduler;
 import com.ssafy.be.domain.user.model.Guest;
 import com.ssafy.be.domain.user.repository.GuestRepository;
 import com.ssafy.be.global.exception.BusinessException;
@@ -57,6 +58,8 @@ import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.DASH_DA
 public class DashDashHandler implements GameHandler {
     private static final long RANK_BROADCAST_INTERVAL_MS = 300L;
     private static final Duration MATCH_START_DELAY = Duration.ofSeconds(5);
+    // 안전망 — 한 명이 영원히 미완료 시 강제 종료. 게임 60s + 결과 연출 5s + 네트워크 여유 5s.
+    private static final int FORCE_END_DELAY_SECONDS = 70;
 
     private final DashMatchRepository matchRepository;
     private final DashPlayerRepository playerRepository;
@@ -67,6 +70,7 @@ public class DashDashHandler implements GameHandler {
     private final GuestRepository guestRepository;
     private final RedisOperator redisOperator;
     private final RoomPublisher roomPublisher;
+    private final RoomScheduler roomScheduler;
     private final ApplicationEventPublisher eventPublisher;
 
     private final ScheduledExecutorService broadcastExecutor = Executors.newScheduledThreadPool(1);
@@ -92,6 +96,8 @@ public class DashDashHandler implements GameHandler {
 
         roomPublisher.publish(RoomPublishTask.of(BROADCAST, DASH_DASH_START, roomId, null, DashStartPayload.from(match)));
         startRankingTicker(roomId);
+        // 안전망: 누군가 끝까지 END_MINIGAME 안 보내도 70초 후 강제 종료 → 다음 게임으로 진행
+        roomScheduler.scheduleTask(roomId, FORCE_END_DELAY_SECONDS, () -> end(room));
     }
 
     @Override
@@ -109,6 +115,7 @@ public class DashDashHandler implements GameHandler {
         RankingSnapshot snapshot = buildRankingSnapshot(roomId);
         persistTotalScores(roomId, snapshot);
         stopRankingTicker(roomId);
+        roomScheduler.cancelScheduledTask(roomId);  // 안전망 타임아웃 task 정리
 
         eventPublisher.publishEvent(new GameEndedEvent(roomId));
     }

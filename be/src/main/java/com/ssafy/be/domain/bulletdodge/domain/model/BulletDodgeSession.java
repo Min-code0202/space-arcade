@@ -12,50 +12,49 @@ import java.util.concurrent.ConcurrentMap;
 /**
  * 한 라운드의 게임 세션. 메모리에서만 관리됨.
  *
- * [왜 class (record 아님)]
- *   참가자 맵을 mutable container로 들고 있어 atomic 갱신이 핵심.
- *   record로 두면 "내부는 변하는데 형식상 불변"이라는 모순이 생김.
+ * [참가자 등록 정책]
+ *   라운드 시작 시점엔 빈 참가자 맵으로 시작. 이후 사망/클리어 메시지가 들어올 때
+ *   해당 userId가 등록되어 있지 않으면 그 자리에서 동적으로 추가한다.
  *
- * [세션 ID]
- *   공통 프레임워크가 roomId+round 등으로 만들어 전달. 이 모듈은 형식 모름.
+ *   이렇게 하는 이유:
+ *   - Room.participantCount()는 알지만 userId/nickname 목록은 별도 조회가 필요함
+ *   - 어차피 결과를 보고하지 않은 사용자는 종료 시 0초 사망으로 일괄 처리됨
+ *   - 보고된 사용자만 정확한 결과 기록
  *
- * [seed]
- *   FE의 결정론적 탄막 패턴 시드. 같은 세션의 모든 참가자가 동일한 seed 사용.
+ * [완료 판정]
+ *   `expectedParticipantCount`(시작 시 Room.participantCount() 캡처)와 비교하여
+ *   보고된 사용자가 모두 결과 확정이면 isAllFinished() = true.
  */
 public class BulletDodgeSession {
 
     private final String sessionId;
     private final long seed;
     private final Instant startedAt;
+    private final int expectedParticipantCount;
     private final ConcurrentMap<Long, BulletDodgeParticipant> participants;
 
-    /**
-     * @param initialPlayers userId → nickname. 시작 시점에 모두 alive 상태로 등록.
-     */
     public BulletDodgeSession(
             String sessionId,
             long seed,
             Instant startedAt,
-            Map<Long, String> initialPlayers
+            int expectedParticipantCount
     ) {
         this.sessionId = sessionId;
         this.seed = seed;
         this.startedAt = startedAt;
-        this.participants = new ConcurrentHashMap<>(initialPlayers.size());
-        initialPlayers.forEach((uid, nick) ->
-                this.participants.put(uid, BulletDodgeParticipant.alive(uid, nick)));
+        this.expectedParticipantCount = expectedParticipantCount;
+        this.participants = new ConcurrentHashMap<>(expectedParticipantCount);
     }
 
     public String sessionId() { return sessionId; }
     public long seed() { return seed; }
     public Instant startedAt() { return startedAt; }
+    public int expectedParticipantCount() { return expectedParticipantCount; }
 
-    /** 참가자 컬렉션. 외부 변경 불가. */
     public Collection<BulletDodgeParticipant> participants() {
         return Collections.unmodifiableCollection(participants.values());
     }
 
-    /** userId 순서가 유지되는 사본. 결과 정렬 등에 사용. */
     public Map<Long, BulletDodgeParticipant> participantsSnapshot() {
         return new LinkedHashMap<>(participants);
     }
@@ -64,45 +63,60 @@ public class BulletDodgeSession {
         return Optional.ofNullable(participants.get(userId));
     }
 
-    public int totalCount() {
+    /** 이미 결과 보고된(또는 미보고 alive로 등록된) 참가자 수. */
+    public int reportedCount() {
         return participants.size();
     }
 
-    public int aliveCount() {
-        return (int) participants.values().stream().filter(BulletDodgeParticipant::isAlive).count();
+    /** 결과 확정된 참가자 수. */
+    public int finishedCount() {
+        return (int) participants.values().stream()
+                .filter(BulletDodgeParticipant::isFinished)
+                .count();
     }
 
-    /** 모든 참가자가 사망 또는 클리어로 결과가 확정되었는가. */
+    /**
+     * 시작 시 캡처한 expectedParticipantCount 만큼이 모두 결과 확정되었는가.
+     * - 보고된 모두가 finished
+     * - 그리고 보고된 수 >= expectedParticipantCount
+     */
     public boolean isAllFinished() {
+        if (participants.size() < expectedParticipantCount) return false;
         return participants.values().stream().allMatch(BulletDodgeParticipant::isFinished);
     }
 
     /**
-     * 사망 처리. 이미 결과가 확정된 참가자는 무시(중복 보고 방어).
+     * 사망 처리. 미등록 사용자면 새 참가자로 추가하며 즉시 사망 상태로 기록.
      *
-     * @return 실제로 상태가 바뀌었으면 true (사망/클리어 완료된 상태에서의 재호출은 false)
+     * @return 실제로 상태가 변경/추가됐으면 true. 이미 결과 확정된 사용자의 재보고는 false.
      */
-    public boolean markDead(Long userId, double survivalTimeSec) {
-        return atomicFinish(userId, p -> p.markDead(survivalTimeSec));
-    }
-
-    /** 클리어 처리. 이미 결과가 확정된 참가자는 무시. */
-    public boolean markCleared(Long userId) {
-        return atomicFinish(userId, BulletDodgeParticipant::markCleared);
+    public boolean markDead(Long userId, String nickname, double survivalTimeSec) {
+        boolean[] applied = {false};
+        participants.compute(userId, (k, current) -> {
+            if (current == null) {
+                applied[0] = true;
+                return new BulletDodgeParticipant(userId, nickname, survivalTimeSec, false);
+            }
+            if (current.isFinished()) return current;
+            applied[0] = true;
+            return current.markDead(survivalTimeSec);
+        });
+        return applied[0];
     }
 
     /**
-     * 살아있는 참가자에 대해서만 transition 적용. 이미 결과 확정이면 무시.
+     * 클리어 처리. 미등록 사용자면 새 참가자로 추가하며 즉시 클리어 상태로 기록.
      */
-    private boolean atomicFinish(
-            Long userId,
-            java.util.function.UnaryOperator<BulletDodgeParticipant> transition
-    ) {
+    public boolean markCleared(Long userId, String nickname) {
         boolean[] applied = {false};
-        participants.computeIfPresent(userId, (k, current) -> {
+        participants.compute(userId, (k, current) -> {
+            if (current == null) {
+                applied[0] = true;
+                return BulletDodgeParticipant.alive(userId, nickname).markCleared();
+            }
             if (current.isFinished()) return current;
             applied[0] = true;
-            return transition.apply(current);
+            return current.markCleared();
         });
         return applied[0];
     }

@@ -4,8 +4,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -15,53 +13,38 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class BulletDodgeSessionTest {
 
-    private static BulletDodgeSession session(int playerCount) {
-        Map<Long, String> players = new LinkedHashMap<>();
-        for (int i = 1; i <= playerCount; i++) {
-            players.put((long) i, "p" + i);
-        }
-        return new BulletDodgeSession("s1", 42L, Instant.now(), players);
+    private static BulletDodgeSession session(int expected) {
+        return new BulletDodgeSession("s1", 42L, Instant.now(), expected);
     }
 
     @Test
-    @DisplayName("초기 상태 - 모두 alive, totalCount/aliveCount 일치")
+    @DisplayName("초기 상태 - 빈 참가자, expectedCount만 캡처")
     void 초기_상태() {
         var s = session(4);
-        assertThat(s.totalCount()).isEqualTo(4);
-        assertThat(s.aliveCount()).isEqualTo(4);
+        assertThat(s.expectedParticipantCount()).isEqualTo(4);
+        assertThat(s.reportedCount()).isZero();
+        assertThat(s.finishedCount()).isZero();
         assertThat(s.isAllFinished()).isFalse();
     }
 
     @Test
-    @DisplayName("markDead - alive 카운트 감소, 본인 isFinished")
-    void markDead_정상() {
+    @DisplayName("markDead - 미등록 사용자도 동적 추가되어 사망 상태로 기록")
+    void markDead_동적_추가() {
         var s = session(3);
-        boolean applied = s.markDead(2L, 30.0);
+        boolean applied = s.markDead(2L, "영희", 30.0);
 
         assertThat(applied).isTrue();
-        assertThat(s.aliveCount()).isEqualTo(2);
+        assertThat(s.reportedCount()).isEqualTo(1);
+        assertThat(s.finishedCount()).isEqualTo(1);
         assertThat(s.participant(2L).orElseThrow().survivalTimeSec()).isEqualTo(30.0);
+        assertThat(s.participant(2L).orElseThrow().nickname()).isEqualTo("영희");
     }
 
     @Test
-    @DisplayName("이미 결과 확정된 참가자에게 markDead/markCleared 재호출하면 false 반환 + 상태 보존")
-    void 중복_보고_방어() {
+    @DisplayName("markCleared - 미등록 사용자도 동적 추가 + survivalTime=60.0 고정")
+    void markCleared_동적_추가() {
         var s = session(2);
-        s.markDead(1L, 25.0);
-        boolean second = s.markDead(1L, 50.0);
-        boolean clearAfterDead = s.markCleared(1L);
-
-        assertThat(second).isFalse();
-        assertThat(clearAfterDead).isFalse();
-        assertThat(s.participant(1L).orElseThrow().survivalTimeSec()).isEqualTo(25.0); // 변경 X
-        assertThat(s.participant(1L).orElseThrow().cleared()).isFalse();
-    }
-
-    @Test
-    @DisplayName("markCleared - cleared=true, survivalTime=60.0")
-    void markCleared() {
-        var s = session(2);
-        s.markCleared(1L);
+        s.markCleared(1L, "철수");
 
         var p = s.participant(1L).orElseThrow();
         assertThat(p.cleared()).isTrue();
@@ -69,14 +52,28 @@ class BulletDodgeSessionTest {
     }
 
     @Test
-    @DisplayName("isAllFinished - 전원 결과 확정 시 true")
+    @DisplayName("이미 결과 확정된 참가자에게 markDead/markCleared 재호출하면 false + 상태 보존")
+    void 중복_보고_방어() {
+        var s = session(2);
+        s.markDead(1L, "철수", 25.0);
+        boolean second = s.markDead(1L, "철수", 50.0);
+        boolean clearAfterDead = s.markCleared(1L, "철수");
+
+        assertThat(second).isFalse();
+        assertThat(clearAfterDead).isFalse();
+        assertThat(s.participant(1L).orElseThrow().survivalTimeSec()).isEqualTo(25.0);
+        assertThat(s.participant(1L).orElseThrow().cleared()).isFalse();
+    }
+
+    @Test
+    @DisplayName("isAllFinished - expectedCount만큼 보고되고 모두 finished면 true")
     void isAllFinished() {
         var s = session(3);
-        s.markDead(1L, 10.0);
-        s.markCleared(2L);
-        assertThat(s.isAllFinished()).isFalse();
+        s.markDead(1L, "a", 10.0);
+        s.markCleared(2L, "b");
+        assertThat(s.isAllFinished()).isFalse(); // 2명만 보고됨
 
-        s.markDead(3L, 40.0);
+        s.markDead(3L, "c", 40.0);
         assertThat(s.isAllFinished()).isTrue();
     }
 
@@ -96,7 +93,7 @@ class BulletDodgeSessionTest {
             pool.submit(() -> {
                 try {
                     start.await();
-                    boolean ok = s.markDead(1L, t);
+                    boolean ok = s.markDead(1L, "X", t);
                     if (ok) {
                         synchronized (lock) { appliedCount[0]++; }
                     }
@@ -118,6 +115,7 @@ class BulletDodgeSessionTest {
     @DisplayName("participants() 반환 컬렉션은 외부 수정 불가")
     void 참가자_읽기전용() {
         var s = session(2);
+        s.markDead(1L, "a", 10.0);
         var view = s.participants();
         org.junit.jupiter.api.Assertions.assertThrows(
                 UnsupportedOperationException.class,

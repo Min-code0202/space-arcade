@@ -98,7 +98,7 @@ const selectedBgms = selectBgmBySeed(bgmRng);
 
 | 페이즈 | 트랙 1 | 트랙 2 | 트랙 3 |
 | --- | --- | --- | --- |
-| JAZZ | barrel_roll (85 BPM) | confidence (90) | slow_hands_jazz (126) |
+| JAZZ | swing_has_swung (97 BPM, 빅밴드 1930-40s) | speakeasy (103, 1920s 금주법시대) | strollin_cat (73, 스윙+초기록) |
 | CLASSICAL | sugar_plum (109) | sinfonia_5 (108) | divertimento_k131 (136) |
 | HIPHOP | real_joint (94) | devolution (94) | bap_boom (90) |
 | ROCK | glide (82) | ship_of_theseus (133) | space_gambler (94) |
@@ -108,10 +108,11 @@ const selectedBgms = selectBgmBySeed(bgmRng);
 
 ```
 Music:
-- Ketsa (Ketsa.uk)            — CC-BY 4.0  [JAZZ × 3, HIPHOP × 3]
-- Kevin MacLeod (incompetech)  — CC-BY 4.0  [CLASSICAL × 3]
-- Lemon Knife                   — CC-BY 4.0  [ROCK × 3]
-- 1000 Handz (1000Handz.com)    — CC-BY 4.0  [EDM × 3]
+- Shane Ivers (silvermansound.com) — CC-BY 4.0  [JAZZ × 3]
+- Kevin MacLeod (incompetech.com)  — CC-BY 4.0  [CLASSICAL × 3]
+- Ketsa (Ketsa.uk)                  — CC-BY 4.0  [HIPHOP × 3]
+- Lemon Knife                        — CC-BY 4.0  [ROCK × 3]
+- 1000 Handz (1000Handz.com)         — CC-BY 4.0  [EDM × 3]
 ```
 
 ### 하이라이트 자동 검출
