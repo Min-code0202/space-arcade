@@ -15,26 +15,27 @@ import com.ssafy.be.domain.carrotraid.model.CarrotRaidMatch;
 import com.ssafy.be.domain.carrotraid.model.CarrotRaidPlayer;
 import com.ssafy.be.domain.carrotraid.repository.CarrotRaidMatchRepository;
 import com.ssafy.be.domain.carrotraid.repository.CarrotRaidPlayerRepository;
-import com.ssafy.be.domain.game.entity.type.GameType;
+import com.ssafy.be.domain.carrotraid.util.CarrotRaidRedisKeys;
 import com.ssafy.be.domain.room.exception.RoomErrorType;
 import com.ssafy.be.domain.room.model.Room;
 import com.ssafy.be.domain.room.repository.RoomParticipantRepository;
 import com.ssafy.be.domain.room.repository.RoomRepository;
-import com.ssafy.be.domain.game.service.GameService;
-import com.ssafy.be.domain.room.service.RoomService;
+import com.ssafy.be.domain.room.repository.RoomTotalScoreRepository;
 import com.ssafy.be.domain.user.model.Guest;
 import com.ssafy.be.domain.user.repository.GuestRepository;
-import com.ssafy.be.global.exception.BusinessException;
 import com.ssafy.be.global.infra.redis.RedisOperator;
 import com.ssafy.be.global.response.error.BaseErrorType;
 import com.ssafy.be.global.response.error.GlobalErrorType;
 import com.ssafy.be.global.util.JsonConverter;
+import com.ssafy.be.global.websocket.dto.RoomPublishTask;
 import com.ssafy.be.global.websocket.exception.WebSocketException;
+import com.ssafy.be.global.websocket.publisher.RoomPublisher;
 import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.messaging.simp.SimpAttributesContextHolder;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 
 import java.security.Principal;
@@ -54,18 +55,20 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 
+import static com.ssafy.be.global.websocket.publisher.type.DestType.BROADCAST;
+import static com.ssafy.be.global.websocket.publisher.type.DestType.PRIVATE;
+import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.CARROT_FINAL_RANKING;
+import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.CARROT_RANKING_UPDATE;
+import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.CARROT_START;
+
 @Slf4j
 @RequiredArgsConstructor
 @Service
 public class CarrotRaidSocketService {
     private static final String CARROT_READY = "CARROT_READY";
     private static final String CARROT_SCORE_UPDATE = "CARROT_SCORE_UPDATE";
-    private static final String CARROT_START = "CARROT_START";
-    private static final String CARROT_RANKING_UPDATE = "CARROT_RANKING_UPDATE";
     private static final String END_MINIGAME = "END_MINIGAME";
-    private static final String RANK_MINIGAME = "RANK_MINIGAME";
     private static final String ERROR_TYPE = "CARROT_ERROR";
-    private static final String PRIVATE_DESTINATION = "/queue/private";
     private static final String ERROR_DESTINATION = "/queue/errors";
     private static final long RANK_BROADCAST_INTERVAL_MS = 300L;
     private static final Duration MATCH_START_DELAY = Duration.ofSeconds(6);
@@ -75,15 +78,17 @@ public class CarrotRaidSocketService {
     private final CarrotRaidSessionRegistry carrotRaidSessionRegistry;
     private final RoomRepository roomRepository;
     private final RoomParticipantRepository roomParticipantRepository;
-    private final RoomService roomService;
-    private final GameService gameService;
     private final GuestRepository guestRepository;
     private final RedisOperator redisOperator;
     private final JsonConverter jsonConverter;
     private final SimpMessagingTemplate messagingTemplate;
+    private final RoomPublisher roomPublisher;
+    private final RoomTotalScoreRepository roomTotalScoreRepository;
+    private final ObjectProvider<CarrotRaidHandler> handlerProvider;
 
     private final ScheduledExecutorService broadcastExecutor = Executors.newScheduledThreadPool(1);
     private final ConcurrentHashMap<String, ScheduledFuture<?>> rankingTasks = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, List<PlayerScoreEntry>> lastBroadcastSnapshots = new ConcurrentHashMap<>();
 
     public void handle(CarrotRaidSocketRequest request, String roomId, Principal principal) {
         handle(request, roomId, principal, resolveCurrentSessionId());
@@ -104,8 +109,12 @@ public class CarrotRaidSocketService {
             validateRoomContext(roomId, userId);
             carrotRaidSessionRegistry.bind(sessionId, roomId, userId);
 
-            ensurePlayersInitialized(roomId);
-            ensureMatch(roomId);
+            // 핸들러 init/start가 정상 호출됐다면 이미 세팅되어 있지만 안전망으로 idempotent 호출
+            Room room = roomRepository.findById(roomId).orElse(null);
+            if (room != null) {
+                initializeMatch(room);
+                startMatch(room);
+            }
 
             switch (requestType) {
                 case CARROT_READY -> {
@@ -132,13 +141,126 @@ public class CarrotRaidSocketService {
                 .ifPresent(player -> {
                     carrotRaidPlayerRepository.save(binding.roomId(), player.markDisconnected(Instant.now()));
                     publishRankingUpdate(binding.roomId());
-                    publishFinalRankingIfComplete(binding.roomId());
+                    tryAutoComplete(binding.roomId());
                 });
     }
 
     @PreDestroy
     public void shutdown() {
         broadcastExecutor.shutdownNow();
+    }
+
+    public void initializeMatch(Room room) {
+        String roomId = room.roomId();
+        ensurePlayersInitialized(roomId);
+        carrotRaidMatchRepository.findByRoomId(roomId)
+                .orElseGet(() -> {
+                    Instant now = Instant.now();
+                    CarrotRaidMatch match = CarrotRaidMatch.create(
+                            roomId,
+                            now,
+                            now.plus(MATCH_START_DELAY),
+                            ThreadLocalRandom.current().nextInt(1, Integer.MAX_VALUE)
+                    );
+                    carrotRaidMatchRepository.save(match);
+                    publishStart(roomId, match);
+                    return match;
+                });
+    }
+
+    public void startMatch(Room room) {
+        String roomId = room.roomId();
+        rankingTasks.computeIfAbsent(roomId, ignored -> broadcastExecutor.scheduleAtFixedRate(
+                () -> {
+                    try {
+                        publishRankingUpdate(roomId);
+                        tryAutoComplete(roomId);
+                    } catch (Exception exception) {
+                        log.error("Failed to publish carrot raid ranking. roomId={}", roomId, exception);
+                    }
+                },
+                RANK_BROADCAST_INTERVAL_MS,
+                RANK_BROADCAST_INTERVAL_MS,
+                TimeUnit.MILLISECONDS
+        ));
+    }
+
+    public boolean finalizeMatch(Room room) {
+        String roomId = room.roomId();
+        CarrotRaidMatch match = carrotRaidMatchRepository.findByRoomId(roomId).orElse(null);
+        if (match == null || match.finalRankingPublished()) {
+            return false;
+        }
+
+        carrotRaidMatchRepository.save(match.publishFinalRanking(Instant.now()));
+
+        List<CarrotRaidPlayer> players = carrotRaidPlayerRepository.findAllByRoomId(roomId);
+
+        // 누적 점수 반영 (게임당 1회)
+        for (CarrotRaidPlayer player : players) {
+            roomTotalScoreRepository.save(roomId, player.userId(), player.score());
+        }
+
+        // 최종 랭킹 private 전달
+        RankingSnapshot snapshot = buildRankingSnapshot(roomId);
+        for (RankedPlayer rankedPlayer : snapshot.rankedPlayers()) {
+            MinigameRankingPayload payload = MinigameRankingPayload.builder()
+                    .rank(String.valueOf(rankedPlayer.rank()))
+                    .score(String.valueOf(rankedPlayer.player().score()))
+                    .participants(snapshot.topParticipants())
+                    .build();
+            roomPublisher.publish(RoomPublishTask.of(PRIVATE, CARROT_FINAL_RANKING, roomId, rankedPlayer.player().userId(), payload));
+        }
+
+        // broadcast 스케줄러 종료
+        ScheduledFuture<?> rankingTask = rankingTasks.remove(roomId);
+        if (rankingTask != null) {
+            rankingTask.cancel(false);
+        }
+        lastBroadcastSnapshots.remove(roomId);
+
+        // Redis 정리
+        cleanupRedis(roomId);
+
+        return true;
+    }
+
+    private void tryAutoComplete(String roomId) {
+        CarrotRaidMatch match = carrotRaidMatchRepository.findByRoomId(roomId).orElse(null);
+        if (match == null || match.finalRankingPublished()) {
+            return;
+        }
+
+        List<CarrotRaidPlayer> players = carrotRaidPlayerRepository.findAllByRoomId(roomId);
+        if (players.isEmpty()) {
+            return;
+        }
+
+        List<Long> expectedUserIds = resolveRoomUserIds(roomId);
+        boolean completed = expectedUserIds.stream()
+                .map(userId -> players.stream().filter(player -> player.userId().equals(userId)).findFirst())
+                .allMatch(optionalPlayer -> optionalPlayer.isPresent() &&
+                        (optionalPlayer.get().finished() || optionalPlayer.get().disconnected()));
+
+        if (!completed) {
+            return;
+        }
+
+        Room room = roomRepository.findById(roomId).orElse(null);
+        if (room == null) {
+            return;
+        }
+
+        // 핸들러를 통해 종료 → finalizeMatch + GameEndedEvent
+        handlerProvider.getObject().end(room);
+    }
+
+    private void cleanupRedis(String roomId) {
+        redisOperator.delete(CarrotRaidRedisKeys.getMatchKey(roomId));
+        Set<String> keys = redisOperator.getKeys(CarrotRaidRedisKeys.getPlayerKeyPattern(roomId));
+        if (keys != null) {
+            keys.forEach(redisOperator::delete);
+        }
     }
 
     private void handleScoreUpdate(String roomId, Long userId, CarrotRaidSocketRequest request) {
@@ -173,7 +295,7 @@ public class CarrotRaidSocketService {
         carrotRaidPlayerRepository.save(roomId, finishedPlayer);
 
         publishRankingUpdate(roomId);
-        publishFinalRankingIfComplete(roomId);
+        tryAutoComplete(roomId);
     }
 
     private void validateRoomContext(String roomId, Long userId) {
@@ -184,48 +306,7 @@ public class CarrotRaidSocketService {
         if (!isHost && !roomParticipantRepository.existsBy(roomId, userId)) {
             throw new WebSocketException(CarrotRaidErrorType.PLAYER_NOT_IN_ROOM);
         }
-
-        try {
-            if (gameService.getCurrentGame(roomId) != GameType.CARROT_RAID) {
-                throw new WebSocketException(CarrotRaidErrorType.INVALID_GAME_CONTEXT);
-            }
-        } catch (BusinessException exception) {
-            throw new WebSocketException(exception.getErrorType());
-        }
-    }
-
-    private CarrotRaidMatch ensureMatch(String roomId) {
-        ensureRankingTask(roomId);
-
-        return carrotRaidMatchRepository.findByRoomId(roomId)
-                .orElseGet(() -> {
-                    Instant now = Instant.now();
-                    CarrotRaidMatch match = CarrotRaidMatch.create(
-                            roomId,
-                            now,
-                            now.plus(MATCH_START_DELAY),
-                            ThreadLocalRandom.current().nextInt(1, Integer.MAX_VALUE)
-                    );
-                    carrotRaidMatchRepository.save(match);
-                    publishStart(roomId, match);
-                    return match;
-                });
-    }
-
-    private void ensureRankingTask(String roomId) {
-        rankingTasks.computeIfAbsent(roomId, ignored -> broadcastExecutor.scheduleAtFixedRate(
-                () -> {
-                    try {
-                        publishRankingUpdate(roomId);
-                        publishFinalRankingIfComplete(roomId);
-                    } catch (Exception exception) {
-                        log.error("Failed to publish carrot raid ranking. roomId={}", roomId, exception);
-                    }
-                },
-                RANK_BROADCAST_INTERVAL_MS,
-                RANK_BROADCAST_INTERVAL_MS,
-                TimeUnit.MILLISECONDS
-        ));
+        // 현재 게임이 CARROT_RAID인지 검증은 RoomEventDispatcher가 GameEventHandler에 대해 수행함
     }
 
     private void ensurePlayersInitialized(String roomId) {
@@ -243,10 +324,8 @@ public class CarrotRaidSocketService {
     }
 
     private void publishStart(String roomId, CarrotRaidMatch match) {
-        CarrotRaidSocketMessage message = CarrotRaidSocketMessage.of(CARROT_START, StartMinigamePayload.from(match));
-        for (Long participantUserId : resolveRoomUserIds(roomId)) {
-            sendToUser(participantUserId, message);
-        }
+        StartMinigamePayload payload = StartMinigamePayload.from(match);
+        roomPublisher.publish(RoomPublishTask.of(BROADCAST, CARROT_START, roomId, null, payload));
     }
 
     private void publishRankingUpdate(String roomId) {
@@ -255,6 +334,16 @@ public class CarrotRaidSocketService {
             return;
         }
 
+        // 이전 broadcast와 동일한 (userId, score, rank) 조합이면 skip
+        List<PlayerScoreEntry> currentEntries = snapshot.rankedPlayers().stream()
+                .map(rp -> new PlayerScoreEntry(rp.player().userId(), rp.player().score(), rp.rank()))
+                .toList();
+        List<PlayerScoreEntry> previous = lastBroadcastSnapshots.get(roomId);
+        if (previous != null && previous.equals(currentEntries)) {
+            return;
+        }
+        lastBroadcastSnapshots.put(roomId, currentEntries);
+
         for (RankedPlayer rankedPlayer : snapshot.rankedPlayers()) {
             MinigameRankingUpdatePayload payload = MinigameRankingUpdatePayload.builder()
                     .rank(String.valueOf(rankedPlayer.rank()))
@@ -262,47 +351,7 @@ public class CarrotRaidSocketService {
                     .participants(snapshot.topParticipants())
                     .updatedAt(snapshot.updatedAt().toString())
                     .build();
-            sendToUser(rankedPlayer.player().userId(), CarrotRaidSocketMessage.of(CARROT_RANKING_UPDATE, payload));
-        }
-    }
-
-    private void publishFinalRankingIfComplete(String roomId) {
-        CarrotRaidMatch match = carrotRaidMatchRepository.findByRoomId(roomId).orElse(null);
-        if (match == null || match.finalRankingPublished()) {
-            return;
-        }
-
-        List<CarrotRaidPlayer> players = carrotRaidPlayerRepository.findAllByRoomId(roomId);
-        if (players.isEmpty()) {
-            return;
-        }
-
-        List<Long> expectedUserIds = resolveRoomUserIds(roomId);
-        boolean completed = expectedUserIds.stream()
-                .map(userId -> players.stream().filter(player -> player.userId().equals(userId)).findFirst())
-                .allMatch(optionalPlayer -> optionalPlayer.isPresent() &&
-                        (optionalPlayer.get().finished() || optionalPlayer.get().disconnected()));
-
-        if (!completed) {
-            return;
-        }
-
-        CarrotRaidMatch publishedMatch = match.publishFinalRanking(Instant.now());
-        carrotRaidMatchRepository.save(publishedMatch);
-
-        RankingSnapshot snapshot = buildRankingSnapshot(roomId);
-        for (RankedPlayer rankedPlayer : snapshot.rankedPlayers()) {
-            MinigameRankingPayload payload = MinigameRankingPayload.builder()
-                    .rank(String.valueOf(rankedPlayer.rank()))
-                    .score(String.valueOf(rankedPlayer.player().score()))
-                    .participants(snapshot.topParticipants())
-                    .build();
-            sendToUser(rankedPlayer.player().userId(), CarrotRaidSocketMessage.of(RANK_MINIGAME, payload));
-        }
-
-        ScheduledFuture<?> scheduledFuture = rankingTasks.remove(roomId);
-        if (scheduledFuture != null) {
-            scheduledFuture.cancel(false);
+            roomPublisher.publish(RoomPublishTask.of(PRIVATE, CARROT_RANKING_UPDATE, roomId, rankedPlayer.player().userId(), payload));
         }
     }
 
@@ -425,27 +474,19 @@ public class CarrotRaidSocketService {
         }
     }
 
-    private void sendToUser(Long userId, CarrotRaidSocketMessage message) {
-        messagingTemplate.convertAndSendToUser(String.valueOf(userId), PRIVATE_DESTINATION, message);
-    }
-
     private void sendError(Long userId, BaseErrorType errorType) {
         if (userId == null || errorType == null) {
             return;
         }
 
-        sendToUser(
-                userId,
+        messagingTemplate.convertAndSendToUser(
+                String.valueOf(userId),
                 ERROR_DESTINATION,
                 CarrotRaidSocketMessage.of(
                         ERROR_TYPE,
                         new CarrotErrorPayload(errorType.getMessage(), errorType.getCode())
                 )
         );
-    }
-
-    private void sendToUser(Long userId, String destination, CarrotRaidSocketMessage message) {
-        messagingTemplate.convertAndSendToUser(String.valueOf(userId), destination, message);
     }
 
     private record RankedPlayer(
@@ -458,6 +499,13 @@ public class CarrotRaidSocketService {
             List<RankedPlayer> rankedPlayers,
             List<MinigameParticipantResponse> topParticipants,
             Instant updatedAt
+    ) {
+    }
+
+    private record PlayerScoreEntry(
+            Long userId,
+            int score,
+            int rank
     ) {
     }
 }
