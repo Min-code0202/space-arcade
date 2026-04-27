@@ -7,6 +7,8 @@ import com.ssafy.be.domain.room.dto.response.RoomListResponse;
 import com.ssafy.be.domain.room.service.RoomService;
 import com.ssafy.be.global.auth.security.userdetails.CustomUserDetails;
 import com.ssafy.be.global.response.success.SuccessResponse;
+import com.ssafy.be.global.websocket.dto.RoomPublishTask;
+import com.ssafy.be.global.websocket.publisher.RoomPublisher;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -21,6 +23,7 @@ import java.util.List;
 @RestController
 public class RoomController implements RoomApi {
     private final RoomService roomService;
+    private final RoomPublisher roomPublisher;
 
     @Override
     @PostMapping
@@ -41,7 +44,9 @@ public class RoomController implements RoomApi {
     public ResponseEntity<?> joinRoom(@PathVariable String roomId,
                                       @AuthenticationPrincipal CustomUserDetails userDetails
     ) {
-        roomService.joinRoom(roomId, userDetails.getUserId());
+        RoomPublishTask task = roomService.joinRoom(roomId, userDetails.getUserId());
+        roomPublisher.publish(task);
+
         return ResponseEntity.ok(SuccessResponse.ok());
     }
 }
