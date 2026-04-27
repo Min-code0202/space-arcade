@@ -1,0 +1,169 @@
+package com.ssafy.be.domain.mirrortyping.service;
+
+import com.ssafy.be.domain.game.dto.response.TimerDto;
+import com.ssafy.be.domain.game.entity.type.GameType;
+import com.ssafy.be.domain.game.event.GameEndedEvent;
+import com.ssafy.be.domain.game.service.GameHandler;
+import com.ssafy.be.domain.mirrortyping.dto.request.MirrorEndMinigameRequest;
+import com.ssafy.be.domain.mirrortyping.dto.response.MirrorEndResponse;
+import com.ssafy.be.domain.mirrortyping.dto.response.MirrorScoreUpdateResponse;
+import com.ssafy.be.domain.mirrortyping.dto.response.MirrorStartResponse;
+import com.ssafy.be.domain.mirrortyping.exception.MirrorTypingErrorType;
+import com.ssafy.be.domain.mirrortyping.model.MirrorTypingSession;
+import com.ssafy.be.domain.mirrortyping.repository.MirrorTypingSessionRepository;
+import com.ssafy.be.domain.mirrortyping.repository.MirrorTypingSubmittedRepository;
+import com.ssafy.be.domain.room.model.Room;
+import com.ssafy.be.domain.room.model.TotalScore;
+import com.ssafy.be.domain.room.repository.RoomTotalScoreRepository;
+import com.ssafy.be.domain.room.scheduler.RoomScheduler;
+import com.ssafy.be.domain.user.model.Guest;
+import com.ssafy.be.domain.user.repository.GuestRepository;
+import com.ssafy.be.global.websocket.dto.RoomPublishTask;
+import com.ssafy.be.global.websocket.exception.WebSocketException;
+import com.ssafy.be.global.websocket.publisher.RoomPublisher;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Objects;
+
+import static com.ssafy.be.global.websocket.publisher.type.DestType.BROADCAST;
+import static com.ssafy.be.global.websocket.publisher.type.DestType.PRIVATE;
+import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.MIRROR_END_MINIGAME;
+import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.MIRROR_SCORE_UPDATE;
+import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.MIRROR_START;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class MirrorTypingHandler implements GameHandler {
+    private static final int GAME_TIME_LIMIT_SECONDS = 120;
+
+    private final RoomScheduler roomScheduler;
+    private final RoomPublisher roomPublisher;
+    private final ApplicationEventPublisher eventPublisher;
+    private final MirrorTypingSessionRepository sessionRepository;
+    private final MirrorTypingSubmittedRepository submittedRepository;
+    private final RoomTotalScoreRepository roomTotalScoreRepository;
+    private final GuestRepository guestRepository;
+
+    @Override
+    public GameType getType() {
+        return GameType.MIRROR_TYPING;
+    }
+
+    @Override
+    public void init(Room room) {
+        String roomId = room.roomId();
+
+        // 이전 잔존 데이터 정리 (재시작/이상 종료 대비)
+        sessionRepository.delete(roomId);
+        submittedRepository.delete(roomId);
+    }
+
+    @Override
+    public void start(Room room) {
+        String roomId = room.roomId();
+        LocalDateTime now = LocalDateTime.now();
+
+        // 세션 메타정보 저장
+        MirrorTypingSession session = MirrorTypingSession.of(
+                room.participantCount(),
+                GAME_TIME_LIMIT_SECONDS,
+                now
+        );
+        sessionRepository.save(roomId, session);
+
+        // 게임 시작 브로드캐스트
+        MirrorStartResponse response = MirrorStartResponse.of(
+                room.participantCount(),
+                TimerDto.of(GAME_TIME_LIMIT_SECONDS, now, now)
+        );
+        roomPublisher.publish(RoomPublishTask.of(BROADCAST, MIRROR_START, roomId, null, response));
+
+        // 타임아웃 안전망: 클라가 결과 미제출 시 자동 종료
+        roomScheduler.scheduleTask(roomId, GAME_TIME_LIMIT_SECONDS, () -> end(room));
+    }
+
+    @Override
+    public void end(Room room) {
+        String roomId = room.roomId();
+
+        // 멱등성: 이미 종료되어 세션이 없으면 무시
+        if (sessionRepository.findById(roomId).isEmpty()) {
+            return;
+        }
+
+        // Redis 정리
+        sessionRepository.delete(roomId);
+        submittedRepository.delete(roomId);
+
+        // 다음 게임으로 자동 진행
+        eventPublisher.publishEvent(new GameEndedEvent(roomId));
+    }
+
+    public void applyScoreDelta(String roomId, Long userId, int delta) {
+        // 게임 진행 중인지 검증
+        sessionRepository.findById(roomId)
+                .orElseThrow(() -> new WebSocketException(MirrorTypingErrorType.SESSION_NOT_FOUND));
+
+        // 누적 점수 증가 (zIncrBy)
+        roomTotalScoreRepository.save(roomId, userId, delta);
+
+        // 갱신된 랭킹 조회
+        List<TotalScore> ranked = roomTotalScoreRepository.findAllRanked(roomId);
+        long currentScore = 0L;
+        int rank = 0;
+        for (int i = 0; i < ranked.size(); i++) {
+            if (Objects.equals(ranked.get(i).userId(), userId)) {
+                currentScore = (long) ranked.get(i).score();
+                rank = i + 1;
+                break;
+            }
+        }
+
+        String nickname = guestRepository.findById(userId)
+                .map(Guest::nickname)
+                .orElse(null);
+
+        // 변경된 사용자 1명의 점수+순위만 브로드캐스트
+        MirrorScoreUpdateResponse response = MirrorScoreUpdateResponse.of(
+                userId, nickname, currentScore, rank
+        );
+        roomPublisher.publish(RoomPublishTask.of(BROADCAST, MIRROR_SCORE_UPDATE, roomId, null, response));
+    }
+
+    public void applyEnd(Room room, Long userId, MirrorEndMinigameRequest request) {
+        String roomId = room.roomId();
+
+        // 게임 진행 중인지 검증
+        MirrorTypingSession session = sessionRepository.findById(roomId)
+                .orElseThrow(() -> new WebSocketException(MirrorTypingErrorType.SESSION_NOT_FOUND));
+
+        // 중복 제출 검증
+        if (submittedRepository.existsBy(roomId, userId)) {
+            throw new WebSocketException(MirrorTypingErrorType.ALREADY_SUBMITTED);
+        }
+        submittedRepository.save(roomId, userId);
+
+        // 개인 결과 PRIVATE 회신
+        MirrorEndResponse response = MirrorEndResponse.of(
+                request.finalScore(),
+                request.maxCombo(),
+                request.perfectCount(),
+                request.round1Score(),
+                request.round2Score(),
+                request.round3Score()
+        );
+        roomPublisher.publish(RoomPublishTask.of(PRIVATE, MIRROR_END_MINIGAME, roomId, userId, response));
+
+        // 모든 인원 제출 완료 시 즉시 종료 (타임아웃 대기 X)
+        if (submittedRepository.count(roomId) >= session.participantCount()) {
+            roomScheduler.cancelScheduledTask(roomId);
+            end(room);
+        }
+    }
+}
