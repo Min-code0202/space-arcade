@@ -1,5 +1,6 @@
 ﻿import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { RefObject } from "react";
+import { PLUM_BLOSSOM_SOUNDS } from "../assets";
 import {
   GAME_SESSION,
   PLUM_BLOSSOM_WORLD,
@@ -748,6 +749,9 @@ export function usePlumBlossomSlashGame({
     makeSnapshot(runtimeRef.current, nowMs()),
   );
   const finishNotifiedRef = useRef(false);
+  const slashAudioRef = useRef<HTMLAudioElement | null>(null);
+  const upgradeAudioRef = useRef<HTMLAudioElement | null>(null);
+  const bgmAudioRef = useRef<HTMLAudioElement | null>(null);
 
   const refreshSnapshot = useEffectEvent((time: number) => {
     activePlatformMotionRef.current = getActivePlatformMotionState(
@@ -770,6 +774,16 @@ export function usePlumBlossomSlashGame({
       runtime.resolveUntil
     ) {
       return;
+    }
+
+    const slashAudio = slashAudioRef.current;
+    if (slashAudio) {
+      try {
+        slashAudio.currentTime = 0;
+        void slashAudio.play().catch(() => {});
+      } catch {
+        // ignore audio failures
+      }
     }
 
     resolveSlash(runtime, nowMs());
@@ -819,6 +833,65 @@ export function usePlumBlossomSlashGame({
       notifyFinish(snapshot.result);
     }
   }, [notifyFinish, snapshot.result, snapshot.status]);
+
+  useEffect(() => {
+    const slashAudio = new Audio(PLUM_BLOSSOM_SOUNDS.slash);
+    slashAudio.preload = "auto";
+    slashAudioRef.current = slashAudio;
+
+    const upgradeAudio = new Audio(PLUM_BLOSSOM_SOUNDS.upgrade);
+    upgradeAudio.preload = "auto";
+    upgradeAudioRef.current = upgradeAudio;
+
+    const bgmAudio = new Audio(PLUM_BLOSSOM_SOUNDS.bgm);
+    bgmAudio.preload = "auto";
+    bgmAudio.loop = true;
+    bgmAudio.volume = 0.5;
+    bgmAudioRef.current = bgmAudio;
+
+    return () => {
+      bgmAudio.pause();
+      bgmAudio.currentTime = 0;
+      slashAudioRef.current = null;
+      upgradeAudioRef.current = null;
+      bgmAudioRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const bgm = bgmAudioRef.current;
+    if (!bgm) {
+      return;
+    }
+    if (snapshot.status === "ready" || snapshot.status === "playing") {
+      if (bgm.paused) {
+        try {
+          void bgm.play().catch(() => {});
+        } catch {
+          // ignore
+        }
+      }
+    } else {
+      bgm.pause();
+      bgm.currentTime = 0;
+    }
+  }, [snapshot.status]);
+
+  useEffect(() => {
+    if (snapshot.flashTone !== "realm") {
+      return;
+    }
+    const upgradeAudio = upgradeAudioRef.current;
+    if (!upgradeAudio) {
+      return;
+    }
+    try {
+      upgradeAudio.currentTime = 0;
+      void upgradeAudio.play().catch(() => {});
+    } catch {
+      // ignore
+    }
+  }, [snapshot.flashTone]);
 
   return {
     snapshot,

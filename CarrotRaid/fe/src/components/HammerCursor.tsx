@@ -13,6 +13,7 @@ const MISS_DELAY_MS = 60;
 
 export const HAMMER_HIT_EVENT = "hammer:hit";
 export const HAMMER_MISS_EVENT = "hammer:miss";
+export const HAMMER_SWING_EVENT = "hammer:swing";
 
 export interface HammerMissEventDetail {
   x: number;
@@ -121,6 +122,7 @@ export function HammerCursor({
       scheduleApply();
 
       playSwing(SWING_ANIMATION);
+      window.dispatchEvent(new Event(HAMMER_SWING_EVENT));
 
       cancelPendingMiss();
       missTimerRef.current = window.setTimeout(() => {

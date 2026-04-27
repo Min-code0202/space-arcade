@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { MutableRefObject } from "react";
 
+import { HAMMER_SWING_EVENT } from "../components/HammerCursor";
 import { SOUND_ASSET_PATHS } from "../config/gameAssets";
 import {
   COMBO_RESET_MS,
@@ -875,7 +876,6 @@ export function useCarrotDefenseGame({
       resetField();
       clearEntityTimers();
       clearTimer(spawnLoopTimeoutRef);
-      soundPlayerRef.current.play("phaseTransition");
       startCountdown(matchConfigRef.current.transitionDurationMs, () => {
         setPhase("phase2");
       });
@@ -906,7 +906,6 @@ export function useCarrotDefenseGame({
     clearTimer(comboResetTimeoutRef);
     clearAnimationFrameTimer(entityLifecycleFrameRef);
     clearEntityTimers();
-    soundPlayerRef.current.play("gameEnd");
 
     if (!didFinishRef.current) {
       didFinishRef.current = true;
@@ -929,6 +928,24 @@ export function useCarrotDefenseGame({
       clearAnimationFrameTimer(entityLifecycleFrameRef);
       clearEntityTimers();
       soundPlayerRef.current.stopAll();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (phase === "ready" || phase === "phase1" || phase === "transition" || phase === "phase2") {
+      soundPlayerRef.current.play("bgm", { loop: true, volume: 0.5 });
+    } else if (phase === "finished" || phase === "waiting") {
+      soundPlayerRef.current.stop("bgm");
+    }
+  }, [phase]);
+
+  useEffect(() => {
+    function handleSwing() {
+      soundPlayerRef.current.play("hammerSwing");
+    }
+    window.addEventListener(HAMMER_SWING_EVENT, handleSwing);
+    return () => {
+      window.removeEventListener(HAMMER_SWING_EVENT, handleSwing);
     };
   }, []);
 
