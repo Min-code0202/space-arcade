@@ -119,6 +119,78 @@ function App() {
   const lastFrameRef = useRef<number>(0);
   const stateRef = useRef<GameState>(initialState());
   const npcToastTimerRef = useRef<number | null>(null);
+  const popAudioRef = useRef<HTMLAudioElement | null>(null);
+  const errorAudioRef = useRef<HTMLAudioElement | null>(null);
+  const waveAudioRef = useRef<HTMLAudioElement | null>(null);
+  const oceanAudioRef = useRef<HTMLAudioElement | null>(null);
+  const wasTsunamiActiveRef = useRef(false);
+  const waveSoundFiredRef = useRef(false);
+
+  useEffect(() => {
+    const pop = new Audio("/sounds/bubble_pop.mp3");
+    pop.preload = "auto";
+    pop.volume = 0.95;
+    popAudioRef.current = pop;
+
+    const err = new Audio("/sounds/error.mp3");
+    err.preload = "auto";
+    err.volume = 0.95;
+    errorAudioRef.current = err;
+
+    const wave = new Audio("/sounds/wave.mp3");
+    wave.preload = "auto";
+    wave.volume = 0.95;
+    waveAudioRef.current = wave;
+
+    const ocean = new Audio("/sounds/ocean.mp3");
+    ocean.preload = "auto";
+    ocean.loop = true;
+    ocean.volume = 0.35;
+    oceanAudioRef.current = ocean;
+
+    return () => {
+      ocean.pause();
+    };
+  }, []);
+
+  const playPopSound = useCallback(() => {
+    const base = popAudioRef.current;
+    if (!base) return;
+    const instance = base.cloneNode(true) as HTMLAudioElement;
+    instance.volume = base.volume;
+    const promise = instance.play();
+    if (promise && typeof promise.catch === "function") {
+      promise.catch(() => {
+        /* autoplay 차단 / 누락 무시 */
+      });
+    }
+  }, []);
+
+  const playErrorSound = useCallback(() => {
+    const base = errorAudioRef.current;
+    if (!base) return;
+    const instance = base.cloneNode(true) as HTMLAudioElement;
+    instance.volume = base.volume;
+    const promise = instance.play();
+    if (promise && typeof promise.catch === "function") {
+      promise.catch(() => {
+        /* autoplay 차단 / 누락 무시 */
+      });
+    }
+  }, []);
+
+  const playWaveSound = useCallback(() => {
+    const base = waveAudioRef.current;
+    if (!base) return;
+    const instance = base.cloneNode(true) as HTMLAudioElement;
+    instance.volume = base.volume;
+    const promise = instance.play();
+    if (promise && typeof promise.catch === "function") {
+      promise.catch(() => {
+        /* autoplay 차단 / 누락 무시 */
+      });
+    }
+  }, []);
 
   const assets = useMemo(
     () => ({
@@ -261,6 +333,25 @@ function App() {
     }
   }, [comboDisplay, triggerEventNpc]);
 
+  // BGM (ocean) — 게임 진행 중에만 재생, 결과/대기 화면에선 정지
+  useEffect(() => {
+    const ocean = oceanAudioRef.current;
+    if (!ocean) return;
+    const shouldPlay = phase === "tutorial" || phase === "playing" || phase === "between";
+    if (shouldPlay) {
+      if (ocean.paused) {
+        const promise = ocean.play();
+        if (promise && typeof promise.catch === "function") {
+          promise.catch(() => {
+            /* autoplay 차단 / 누락 무시 */
+          });
+        }
+      }
+    } else {
+      if (!ocean.paused) ocean.pause();
+    }
+  }, [phase]);
+
   // 게임 상태에서 직접 NPC 무드 + 해일 경고 상태 감지 (rAF 기반)
   useEffect(() => {
     let raf = 0;
@@ -274,11 +365,30 @@ function App() {
       else if (s.correctStreak >= 5) next = "cheer";
       setNpcMood((prev) => (prev === next ? prev : next));
       setTsunamiWarning((prev) => (prev === tsunamiActive ? prev : tsunamiActive));
+
+      // 해일 발동 2초 전부터 효과음 재생 (사이클당 1회)
+      if (s.running && !tsunamiActive && !waveSoundFiredRef.current) {
+        const config = rounds[s.roundIdx];
+        if (config && config.shuffleEverySec > 0 && s.roundStartMs > 0) {
+          const nextTsunamiAt = s.roundStartMs + s.lastShuffleAt + config.shuffleEverySec * 1000;
+          const msUntilNext = nextTsunamiAt - now;
+          if (msUntilNext > 0 && msUntilNext <= 2000) {
+            playWaveSound();
+            waveSoundFiredRef.current = true;
+          }
+        }
+      }
+      // 해일 종료 시 다음 사이클을 위해 리셋
+      if (!tsunamiActive && wasTsunamiActiveRef.current) {
+        waveSoundFiredRef.current = false;
+      }
+      wasTsunamiActiveRef.current = tsunamiActive;
+
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, []);
+  }, [playWaveSound]);
 
   const spawnBubbles = useCallback((roundIdx: number): Bubble[] => {
     const r = rounds[roundIdx];
@@ -687,6 +797,7 @@ function App() {
       if (!hit) return;
 
       if (hit.number !== s.nextNumber || hit.isDecoy) {
+        playErrorSound();
         s.correctStreak = 0;
         s.penaltyUntil = now + rounds[s.roundIdx].penaltyMs;
         s.shakeUntil = now + 320;
@@ -727,6 +838,7 @@ function App() {
 
       hit.isPopped = true;
       hit.poppedAt = now;
+      playPopSound();
       s.nextNumber += 1;
       s.popped += 1;
       s.correctStreak += 1;
@@ -764,7 +876,7 @@ function App() {
 
       syncHud();
     },
-    [clearRound, npcSay, npcSayMaybe, syncHud]
+    [clearRound, npcSay, npcSayMaybe, playErrorSound, playPopSound, syncHud]
   );
 
   const handleCanvasHover = useCallback((event: MouseEvent) => {
