@@ -24,10 +24,12 @@ const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:8080'
 import DashDashShellAdapter from '../games/dash-dash/ShellAdapter'
 import InTheHexagonShellAdapter from '../games/in-the-hexagon/ShellAdapter'
 import WordMemoryShellAdapter from '../games/word-memory/ShellAdapter'
+import BulletDodgeShellAdapter from '../games/bullet-dodge/ShellAdapter'
 const GAME_REGISTRY: Record<string, React.FC<GameModuleProps>> = {
   DASH_DASH:      DashDashShellAdapter,
   IN_THE_HEXAGON: InTheHexagonShellAdapter,
   WORD_MEMORY:    WordMemoryShellAdapter,
+  BULLET_DODGE:   BulletDodgeShellAdapter,
   // DRAWING: DrawingGame,
   // SPEED_KEYBOARD: SpeedKeyboardGame,
 }
