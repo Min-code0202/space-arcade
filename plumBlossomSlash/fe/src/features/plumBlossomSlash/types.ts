@@ -131,6 +131,7 @@ export interface PlumBlossomSlashSnapshot {
   realm: RealmName;
   bestScore: number;
   bestFloor: number;
+  bestLastSuccessAt: number;
   lastSuccessAt: number;
   rank: number;
   timeLeftMs: number;
@@ -152,8 +153,12 @@ export interface PlumBlossomSlashSnapshot {
 export interface PlumBlossomSlashModuleProps {
   onFinish?: (result: PlumBlossomSlashResult) => void;
   playerName?: string;
-  accessToken?: string;
-  roomId?: string;
-  rankingSeed?: RankingParticipant[];
+  gameLoadAt: number;
   liveRanking?: RankingParticipant[] | null;
+  sendScore: (payload: {
+    score: number;
+    floor: number;
+    lastSuccessAt: number;
+  }) => void;
+  sendEnd: (payload: { score: number }) => void;
 }

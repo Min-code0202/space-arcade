@@ -1,4 +1,4 @@
-import { memo, useDeferredValue, useState } from "react";
+import { memo, useState } from "react";
 import { PLUM_BLOSSOM_ASSETS } from "../assets";
 import { SCORE_RULES } from "../config";
 import type {
@@ -108,7 +108,7 @@ export const PlumBlossomSlashRanking = memo(
   }: {
     snapshot: PlumBlossomSlashSnapshot;
   }) {
-    const rankingBoard = useDeferredValue(snapshot.rankingBoard);
+    const rankingBoard = snapshot.rankingBoard;
 
     return (
       <aside className="absolute left-5 top-[54%] z-20 flex w-[210px] -translate-y-1/2 flex-col gap-2.5 rounded-[14px] border border-[rgba(217,182,122,0.4)] bg-[linear-gradient(180deg,rgba(46,30,24,0.88),rgba(24,16,14,0.94))] px-3 py-5 shadow-[0_8px_28px_rgba(8,4,2,0.55),inset_0_0_0_1px_rgba(217,182,122,0.1)] backdrop-blur-[8px] sm:left-6 lg:left-8">

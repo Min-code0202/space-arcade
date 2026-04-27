@@ -1,5 +1,4 @@
 ﻿import {
-  DEFAULT_RANKING_SEED,
   DIFFICULTY_TIERS,
   PLUM_BLOSSOM_WORLD,
   READY_SEQUENCE,
@@ -7,12 +6,7 @@
   SCORE_RULES,
   STAGE_LINES,
 } from "./config";
-import type {
-  AccuracyTier,
-  RankingParticipant,
-  RealmName,
-  ReadyDisplay,
-} from "./types";
+import type { AccuracyTier, RealmName, ReadyDisplay } from "./types";
 
 let entityId = 0;
 
@@ -110,14 +104,12 @@ export function getStatusLine(floor: number) {
 }
 
 export function buildRankingBoard(
-  seed: RankingParticipant[] | undefined,
   score: number,
   floor: number,
   lastSuccessAt: number,
   playerName: string,
 ) {
   const merged = [
-    ...(seed ?? DEFAULT_RANKING_SEED),
     {
       nickname: playerName,
       score,
