@@ -15,13 +15,11 @@ import { GAME_ASSETS } from "./config/gameAssets";
 import { GAME_TITLE, PHASE2_CONFIG, SCORE_RULES } from "./config/gameConfig";
 import { useCarrotDefenseGame } from "./hooks/useCarrotDefenseGame";
 import { useMinigameRanking } from "./hooks/useMinigameRanking";
-import { useCarrotRaidSocket } from "./socket/useCarrotRaidSocket";
 import { resolvePhase1EntitySize } from "./utils/phase1Layout";
 import { resolvePhase2GridEntitySize } from "./utils/phase2Layout";
 import type {
   CarrotDefenseGameProps,
   CharacterType,
-  EndMinigameMessage,
   GameResult,
   Point,
   Size,
@@ -136,8 +134,11 @@ export function CarrotDefenseGame({
   className,
   seed,
   nickname = "Me",
-  roomId,
-  accessToken,
+  matchInfo,
+  liveRanking,
+  finalRanking,
+  sendScore,
+  sendEnd,
 }: CarrotDefenseGameProps) {
   const playAreaRef = useRef<HTMLDivElement | null>(null);
   const [playAreaSize, setPlayAreaSize] = useState<Size>(DEFAULT_SIZE);
@@ -177,18 +178,12 @@ export function CarrotDefenseGame({
     PHASE2_CONFIG.rows,
     PHASE2_CONFIG.columns,
   );
-  const { matchInfo, liveRanking, finalRanking, sendScore, sendEnd } =
-    useCarrotRaidSocket({
-      accessToken,
-      roomId,
-    });
-  const waitForMatch = Boolean(accessToken && roomId);
   const game = useCarrotDefenseGame({
     playAreaSize: phase2SpawnAreaSize,
     onFinish: handleGameFinish,
     seed,
     matchInfo,
-    waitForMatch,
+    waitForMatch: true,
   });
   const { ranking } = useMinigameRanking({
     currentScore: game.score,
@@ -781,15 +776,4 @@ export function CarrotDefenseGame({
       <HammerCursor containerRef={playAreaRef} />
     </div>
   );
-}
-
-export function createEndMinigamePayload(
-  result: GameResult,
-): EndMinigameMessage {
-  return {
-    type: "END_MINIGAME" as const,
-    payload: {
-      score: result.score,
-    },
-  };
 }

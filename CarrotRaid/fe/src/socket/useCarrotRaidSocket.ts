@@ -6,13 +6,15 @@ import {
   CARROT_EVENT_TYPES,
   CARROT_TYPES,
   type EndMinigamePayload,
+  type GameLoadPayload,
   type RankMinigamePayload,
   type RankUpdateMinigamePayload,
   type ScoreUpdateMinigamePayload,
-  type SocketEnvelope,
   type SocketErrorPayload,
   type StartMinigamePayload,
 } from "./types";
+
+const CARROT_RAID_GAME_TYPE = "CARROT_RAID";
 
 function roomActionDest(roomId: string) {
   return `/app/room/${roomId}`;
@@ -25,17 +27,33 @@ function roomTopic(roomId: string) {
 const PRIVATE_QUEUE = "/user/queue/private";
 const ERROR_QUEUE = "/user/queue/errors";
 
-function parseEnvelope<T = unknown>(body: string): SocketEnvelope<T> | null {
+interface ParsedEnvelope {
+  key: string;
+  eventType?: string;
+  type?: string;
+  payload: unknown;
+}
+
+function parseEnvelope(body: string): ParsedEnvelope | null {
   try {
-    const parsed = JSON.parse(body) as unknown;
-    if (
-      !parsed ||
-      typeof parsed !== "object" ||
-      typeof (parsed as { type?: unknown }).type !== "string"
-    ) {
+    const parsed = JSON.parse(body) as {
+      eventType?: unknown;
+      type?: unknown;
+      payload?: unknown;
+    };
+    const eventType =
+      typeof parsed.eventType === "string" ? parsed.eventType : undefined;
+    const type = typeof parsed.type === "string" ? parsed.type : undefined;
+    const key = eventType ?? type;
+    if (!key) {
       return null;
     }
-    return parsed as SocketEnvelope<T>;
+    return {
+      key,
+      eventType,
+      type,
+      payload: parsed.payload,
+    };
   } catch {
     return null;
   }
@@ -52,6 +70,7 @@ export interface UseCarrotRaidSocketResult {
   liveRanking: RankUpdateMinigamePayload | null;
   finalRanking: RankMinigamePayload | null;
   lastError: SocketErrorPayload | null;
+  gameLoadAt: number | null;
   sendScore: (payload: ScoreUpdateMinigamePayload) => void;
   sendEnd: (payload: EndMinigamePayload) => void;
 }
@@ -67,6 +86,7 @@ export function useCarrotRaidSocket({
   const [finalRanking, setFinalRanking] =
     useState<RankMinigamePayload | null>(null);
   const [lastError, setLastError] = useState<SocketErrorPayload | null>(null);
+  const [gameLoadAt, setGameLoadAt] = useState<number | null>(null);
 
   const clientRef = useRef<Client | null>(null);
   const roomIdRef = useRef<string | undefined>(roomId);
@@ -86,36 +106,45 @@ export function useCarrotRaidSocket({
 
     const handleIncoming = (message: IMessage) => {
       const envelope = parseEnvelope(message.body);
-      if (!envelope) {
+      if (!envelope || !envelope.eventType) {
         return;
       }
-      switch (envelope.type) {
+      switch (envelope.key) {
         case CARROT_TYPES.START:
-          setMatchInfo(
-            (envelope as SocketEnvelope<StartMinigamePayload>).payload,
-          );
+          setMatchInfo(envelope.payload as StartMinigamePayload);
           break;
         case CARROT_TYPES.RANK_UPDATE:
-          setLiveRanking(
-            (envelope as SocketEnvelope<RankUpdateMinigamePayload>).payload,
-          );
+          setLiveRanking(envelope.payload as RankUpdateMinigamePayload);
           break;
         case CARROT_TYPES.RANK_FINAL:
-          setFinalRanking(
-            (envelope as SocketEnvelope<RankMinigamePayload>).payload,
-          );
+          setFinalRanking(envelope.payload as RankMinigamePayload);
           break;
+        case CARROT_TYPES.GAME_LOAD: {
+          const payload = envelope.payload as GameLoadPayload | undefined;
+          if (payload?.gameType !== CARROT_RAID_GAME_TYPE) {
+            break;
+          }
+          setGameLoadAt(Date.now());
+          break;
+        }
         default:
           break;
       }
     };
 
     const handleError = (message: IMessage) => {
-      const envelope = parseEnvelope<SocketErrorPayload>(message.body);
-      if (!envelope) {
+      const envelope = parseEnvelope(message.body);
+      if (!envelope || !envelope.type) {
         return;
       }
-      setLastError(envelope.payload ?? { message: "unknown" });
+      if (envelope.key !== CARROT_TYPES.ERROR) {
+        return;
+      }
+      setLastError(
+        (envelope.payload as SocketErrorPayload | undefined) ?? {
+          message: "unknown",
+        },
+      );
     };
 
     client.onConnect = () => {
@@ -123,13 +152,6 @@ export function useCarrotRaidSocket({
       client.subscribe(roomTopic(roomId), handleIncoming);
       client.subscribe(PRIVATE_QUEUE, handleIncoming);
       client.subscribe(ERROR_QUEUE, handleError);
-      client.publish({
-        destination: roomActionDest(roomId),
-        body: JSON.stringify({
-          eventType: CARROT_EVENT_TYPES.READY,
-          payload: {},
-        }),
-      });
     };
 
     client.onDisconnect = () => {
@@ -148,6 +170,24 @@ export function useCarrotRaidSocket({
       endSentRef.current = false;
     };
   }, [accessToken, roomId]);
+
+  useEffect(() => {
+    if (gameLoadAt === null) {
+      return;
+    }
+    const client = clientRef.current;
+    const currentRoomId = roomIdRef.current;
+    if (!client?.connected || !currentRoomId) {
+      return;
+    }
+    client.publish({
+      destination: roomActionDest(currentRoomId),
+      body: JSON.stringify({
+        eventType: CARROT_EVENT_TYPES.READY,
+        payload: {},
+      }),
+    });
+  }, [gameLoadAt]);
 
   const sendScore = useCallback((payload: ScoreUpdateMinigamePayload) => {
     const client = clientRef.current;
@@ -189,6 +229,7 @@ export function useCarrotRaidSocket({
     liveRanking,
     finalRanking,
     lastError,
+    gameLoadAt,
     sendScore,
     sendEnd,
   };

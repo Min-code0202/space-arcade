@@ -1,3 +1,10 @@
+import type {
+  EndMinigamePayload,
+  RankMinigamePayload,
+  RankUpdateMinigamePayload,
+  ScoreUpdateMinigamePayload,
+  StartMinigamePayload,
+} from "../socket/types";
 import type { GameSeed } from "../utils/seededRandom";
 
 export type CharacterType = 'rabbit' | 'fox';
@@ -117,13 +124,6 @@ export interface GameResult {
   finishedAt: string;
 }
 
-export interface EndMinigameMessage {
-  type: "END_MINIGAME";
-  payload: {
-    score: number;
-  };
-}
-
 export interface RankingEntry {
   id: string;
   name: string;
@@ -151,8 +151,11 @@ export interface CarrotDefenseGameProps {
   className?: string;
   seed?: GameSeed;
   nickname?: string;
-  roomId?: string;
-  accessToken?: string;
+  matchInfo: StartMinigamePayload | null;
+  liveRanking: RankUpdateMinigamePayload | null;
+  finalRanking: RankMinigamePayload | null;
+  sendScore: (payload: ScoreUpdateMinigamePayload) => void;
+  sendEnd: (payload: EndMinigamePayload) => void;
 }
 
 export interface CarrotDefenseGameState {
