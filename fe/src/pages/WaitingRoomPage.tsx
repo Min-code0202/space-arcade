@@ -26,7 +26,6 @@ export default function WaitingRoomPage() {
   useEffect(() => {
     if (import.meta.env.DEV) { setJoined(true); return }
     if (!roomId || !token) return
-    if (isHost) { setJoined(true); return }
 
     fetch(`${API_BASE}/api/v1/rooms/${roomId}`, {
       method: 'POST',
