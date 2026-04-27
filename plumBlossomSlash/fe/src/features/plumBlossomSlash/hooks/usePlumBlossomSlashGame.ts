@@ -38,7 +38,6 @@ import type {
 
 interface GameRuntime {
   playerName: string;
-  rankingSeed: PlumBlossomSlashModuleProps["rankingSeed"];
   liveRanking: RankingParticipant[] | null;
   status: PlumBlossomSlashSnapshot["status"];
   score: number;
@@ -118,7 +117,6 @@ function updateRankingState(runtime: GameRuntime) {
     return;
   }
   runtime.rankingBoard = buildRankingBoard(
-    runtime.rankingSeed,
     runtime.bestScore,
     runtime.bestFloor,
     runtime.bestLastSuccessAt,
@@ -244,12 +242,10 @@ function finalizeSession(runtime: GameRuntime) {
 
 function createInitialRuntime(
   playerName: string,
-  rankingSeed: PlumBlossomSlashModuleProps["rankingSeed"],
   createdAt: number,
 ): GameRuntime {
   const runtime: GameRuntime = {
     playerName,
-    rankingSeed,
     liveRanking: null,
     status: "ready",
     score: 0,
@@ -721,14 +717,13 @@ function stepRuntime(runtime: GameRuntime, time: number, deltaSeconds: number) {
 export function usePlumBlossomSlashGame({
   onFinish,
   playerName = "나",
-  rankingSeed,
   liveRanking,
   renderTickRef,
 }: PlumBlossomSlashModuleProps & {
   renderTickRef?: RefObject<(() => void) | null>;
 }) {
   const runtimeRef = useRef<GameRuntime>(
-    createInitialRuntime(playerName, rankingSeed, nowMs()),
+    createInitialRuntime(playerName, nowMs()),
   );
   const activePlatformMotionRef = useRef<ActivePlatformMotionState | null>(
     getActivePlatformMotionState(runtimeRef.current),

@@ -154,6 +154,5 @@ export interface PlumBlossomSlashModuleProps {
   playerName?: string;
   accessToken?: string;
   roomId?: string;
-  rankingSeed?: RankingParticipant[];
   liveRanking?: RankingParticipant[] | null;
 }
