@@ -57,16 +57,16 @@ export function PlumBlossomSlashModule(props: PlumBlossomSlashModuleProps) {
       return;
     }
     sendScore({
-      score: snapshot.score,
-      floor: snapshot.floor,
-      lastSuccessAt: snapshot.lastSuccessAt,
+      score: snapshot.bestScore,
+      floor: snapshot.bestFloor,
+      lastSuccessAt: snapshot.bestLastSuccessAt,
     });
   }, [
     sendScore,
     snapshot.status,
-    snapshot.score,
-    snapshot.floor,
-    snapshot.lastSuccessAt,
+    snapshot.bestScore,
+    snapshot.bestFloor,
+    snapshot.bestLastSuccessAt,
   ]);
 
   return (

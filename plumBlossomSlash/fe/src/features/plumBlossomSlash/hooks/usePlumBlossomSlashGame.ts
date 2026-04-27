@@ -310,6 +310,7 @@ function makeSnapshot(
     realm,
     bestScore: runtime.bestScore,
     bestFloor: runtime.bestFloor,
+    bestLastSuccessAt: runtime.bestLastSuccessAt,
     lastSuccessAt: runtime.lastSuccessAt,
     rank: runtime.rank,
     timeLeftMs,

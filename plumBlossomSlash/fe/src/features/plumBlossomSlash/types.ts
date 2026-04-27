@@ -131,6 +131,7 @@ export interface PlumBlossomSlashSnapshot {
   realm: RealmName;
   bestScore: number;
   bestFloor: number;
+  bestLastSuccessAt: number;
   lastSuccessAt: number;
   rank: number;
   timeLeftMs: number;
