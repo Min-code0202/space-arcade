@@ -10,6 +10,7 @@ import com.ssafy.be.domain.mirrortyping.dto.response.MirrorScoreUpdateResponse;
 import com.ssafy.be.domain.mirrortyping.dto.response.MirrorStartResponse;
 import com.ssafy.be.domain.mirrortyping.exception.MirrorTypingErrorType;
 import com.ssafy.be.domain.mirrortyping.model.MirrorTypingSession;
+import com.ssafy.be.domain.mirrortyping.repository.MirrorTypingScoreRepository;
 import com.ssafy.be.domain.mirrortyping.repository.MirrorTypingSessionRepository;
 import com.ssafy.be.domain.mirrortyping.repository.MirrorTypingSubmittedRepository;
 import com.ssafy.be.domain.room.model.Room;
@@ -47,6 +48,7 @@ public class MirrorTypingHandler implements GameHandler {
     private final ApplicationEventPublisher eventPublisher;
     private final MirrorTypingSessionRepository sessionRepository;
     private final MirrorTypingSubmittedRepository submittedRepository;
+    private final MirrorTypingScoreRepository scoreRepository;
     private final RoomTotalScoreRepository roomTotalScoreRepository;
     private final GuestRepository guestRepository;
 
@@ -62,6 +64,7 @@ public class MirrorTypingHandler implements GameHandler {
         // 이전 잔존 데이터 정리 (재시작/이상 종료 대비)
         sessionRepository.delete(roomId);
         submittedRepository.delete(roomId);
+        scoreRepository.delete(roomId);
     }
 
     @Override
@@ -97,9 +100,17 @@ public class MirrorTypingHandler implements GameHandler {
             return;
         }
 
+        // 자체 게임 점수를 누적 점수(RoomTotalScoreRepository)에 일괄 누적
+        // 미제출자도 자체 zset에 점수가 있으면 누적되어 데이터 손실 방지
+        List<TotalScore> gameScores = scoreRepository.findAllRanked(roomId);
+        for (TotalScore entry : gameScores) {
+            roomTotalScoreRepository.save(roomId, entry.userId(), entry.score());
+        }
+
         // Redis 정리
         sessionRepository.delete(roomId);
         submittedRepository.delete(roomId);
+        scoreRepository.delete(roomId);
 
         // 다음 게임으로 자동 진행
         eventPublisher.publishEvent(new GameEndedEvent(roomId));
@@ -110,11 +121,11 @@ public class MirrorTypingHandler implements GameHandler {
         sessionRepository.findById(roomId)
                 .orElseThrow(() -> new WebSocketException(MirrorTypingErrorType.SESSION_NOT_FOUND));
 
-        // 누적 점수 증가 (zIncrBy)
-        roomTotalScoreRepository.save(roomId, userId, delta);
+        // 자체 게임 점수만 증가 (누적 점수와 분리 — 단일 게임 랭킹 표시용)
+        scoreRepository.save(roomId, userId, delta);
 
-        // 갱신된 랭킹 조회
-        List<TotalScore> ranked = roomTotalScoreRepository.findAllRanked(roomId);
+        // 자체 게임 zset 기준으로 갱신된 랭킹 조회
+        List<TotalScore> ranked = scoreRepository.findAllRanked(roomId);
         long currentScore = 0L;
         int rank = 0;
         for (int i = 0; i < ranked.size(); i++) {

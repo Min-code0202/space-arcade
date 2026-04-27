@@ -10,6 +10,7 @@ public class MirrorTypingRedisKeys {
     private static final String MIRROR_TYPING = ":mirror-typing";
     private static final String SESSION = ":session";
     private static final String SUBMITTED = ":submitted";
+    private static final String SCORES = ":scores";
 
     public static String getSessionKey(String roomId) {
         return ROOM + roomId + GAMES + MIRROR_TYPING + SESSION;
@@ -17,5 +18,9 @@ public class MirrorTypingRedisKeys {
 
     public static String getSubmittedKey(String roomId) {
         return ROOM + roomId + GAMES + MIRROR_TYPING + SUBMITTED;
+    }
+
+    public static String getScoresKey(String roomId) {
+        return ROOM + roomId + GAMES + MIRROR_TYPING + SCORES;
     }
 }
