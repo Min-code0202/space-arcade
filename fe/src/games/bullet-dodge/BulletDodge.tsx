@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
-import { BulletDodgeGame } from '../core/BulletDodgeGame';
-import type { GameSnapshot } from '../core/BulletDodgeGame';
-import type { BulletDodgeEvent, BulletDodgeResult } from '../core/types';
-import { CanvasRenderer } from '../render/CanvasRenderer';
-import { AssetLoader } from '../render/AssetLoader';
-import { GAME_ASSETS, type GameAssetKey } from '../render/assetRegistry';
-import { GAME_DURATION_SEC } from '../core/constants';
+import { BulletDodgeGame } from './core/BulletDodgeGame';
+import type { GameSnapshot } from './core/BulletDodgeGame';
+import type { BulletDodgeEvent, BulletDodgeResult } from './core/types';
+import { CanvasRenderer } from './render/CanvasRenderer';
+import { AssetLoader } from './render/AssetLoader';
+import { GAME_ASSETS, type GameAssetKey } from './render/assetRegistry';
+import { GAME_DURATION_SEC } from './core/constants';
 import { useGameLoop } from './useGameLoop';
 
 /**
