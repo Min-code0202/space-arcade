@@ -8,7 +8,7 @@ interface ActiveGameProps {
   words: string[];
   serverStartAt: number;
   onProgress: (score: number) => void;
-  onComplete: (result: { score: number; detail: string }) => void;
+  onComplete: (result: { score: number; detail: string; correctWords: string[] }) => void;
 }
 
 /**

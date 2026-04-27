@@ -1,8 +1,0 @@
-{
-  "//": "Project References 패턴: 앱 소스와 Node 설정파일의 타입 환경 분리",
-  "files": [],
-  "references": [
-    { "path": "./tsconfig.app.json" },
-    { "path": "./tsconfig.node.json" }
-  ]
-}

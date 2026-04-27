@@ -22,7 +22,8 @@ import ruinBackground from './assets/ruin-background.png';
  * [콜백]
  *   - onReady(): 배경 이미지 로드 완료 시 1회. Shell이 LOAD→START 전환 가능.
  *   - onProgress({ score }): 정답 맞을 때마다 throttle(200ms) 호출.
- *   - onComplete({ score, detail }): 90초 경과 시 1회.
+ *   - onComplete({ score, detail, correctWords }): 90초 경과 시 1회.
+ *     correctWords는 서버 검증용 — Shell 어댑터가 SUBMIT envelope으로 송신.
  */
 interface WordMemoryGameProps {
   config: {
@@ -31,7 +32,7 @@ interface WordMemoryGameProps {
   };
   onReady: () => void;
   onProgress: (progress: { score: number }) => void;
-  onComplete: (result: { score: number; detail: string }) => void;
+  onComplete: (result: { score: number; detail: string; correctWords: string[] }) => void;
 }
 
 export function WordMemoryGame({
