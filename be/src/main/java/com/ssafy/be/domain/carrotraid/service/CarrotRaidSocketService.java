@@ -88,6 +88,7 @@ public class CarrotRaidSocketService {
 
     private final ScheduledExecutorService broadcastExecutor = Executors.newScheduledThreadPool(1);
     private final ConcurrentHashMap<String, ScheduledFuture<?>> rankingTasks = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, List<PlayerScoreEntry>> lastBroadcastSnapshots = new ConcurrentHashMap<>();
 
     public void handle(CarrotRaidSocketRequest request, String roomId, Principal principal) {
         handle(request, roomId, principal, resolveCurrentSessionId());
@@ -216,6 +217,7 @@ public class CarrotRaidSocketService {
         if (rankingTask != null) {
             rankingTask.cancel(false);
         }
+        lastBroadcastSnapshots.remove(roomId);
 
         // Redis 정리
         cleanupRedis(roomId);
@@ -331,6 +333,16 @@ public class CarrotRaidSocketService {
         if (snapshot.rankedPlayers().isEmpty()) {
             return;
         }
+
+        // 이전 broadcast와 동일한 (userId, score, rank) 조합이면 skip
+        List<PlayerScoreEntry> currentEntries = snapshot.rankedPlayers().stream()
+                .map(rp -> new PlayerScoreEntry(rp.player().userId(), rp.player().score(), rp.rank()))
+                .toList();
+        List<PlayerScoreEntry> previous = lastBroadcastSnapshots.get(roomId);
+        if (previous != null && previous.equals(currentEntries)) {
+            return;
+        }
+        lastBroadcastSnapshots.put(roomId, currentEntries);
 
         for (RankedPlayer rankedPlayer : snapshot.rankedPlayers()) {
             MinigameRankingUpdatePayload payload = MinigameRankingUpdatePayload.builder()
@@ -487,6 +499,13 @@ public class CarrotRaidSocketService {
             List<RankedPlayer> rankedPlayers,
             List<MinigameParticipantResponse> topParticipants,
             Instant updatedAt
+    ) {
+    }
+
+    private record PlayerScoreEntry(
+            Long userId,
+            int score,
+            int rank
     ) {
     }
 }
