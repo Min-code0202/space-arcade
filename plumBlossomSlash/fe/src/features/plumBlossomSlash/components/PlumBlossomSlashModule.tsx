@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useRef } from "react";
 import {
   PlumBlossomSlashHud,
   PlumBlossomSlashInfo,
@@ -8,35 +8,15 @@ import {
 import { PLUM_BLOSSOM_ASSETS } from "../assets";
 import { PlumBlossomSlashScene } from "./PlumBlossomSlashScene";
 import { usePlumBlossomSlashGame } from "../hooks/usePlumBlossomSlashGame";
-import { usePlumBlossomSlashSocket } from "../socket/usePlumBlossomSlashSocket";
 import type {
   PlumBlossomSlashModuleProps,
   PlumBlossomSlashResult,
-  RankingParticipant,
 } from "../types";
 
 export function PlumBlossomSlashModule(props: PlumBlossomSlashModuleProps) {
   const renderTickRef = useRef<(() => void) | null>(null);
   const playerName = props.playerName ?? "나";
-  const { liveRanking: serverRanking, sendScore, sendEnd } =
-    usePlumBlossomSlashSocket({
-      accessToken: props.accessToken,
-      roomId: props.roomId,
-    });
-
-  const liveRankingForGame = useMemo<RankingParticipant[] | null>(() => {
-    if (!serverRanking) {
-      return null;
-    }
-    return serverRanking.participants.map((entry) => ({
-      nickname: entry.nickname,
-      score: entry.score,
-      floor: entry.floor,
-      lastSuccessAt: entry.lastSuccessAt,
-      rank: entry.rank,
-      isCurrentPlayer: entry.nickname === playerName,
-    }));
-  }, [serverRanking, playerName]);
+  const { sendScore, sendEnd, gameLoadAt, liveRanking } = props;
 
   const handleFinish = (result: PlumBlossomSlashResult) => {
     sendEnd({ score: result.score });
@@ -47,7 +27,8 @@ export function PlumBlossomSlashModule(props: PlumBlossomSlashModuleProps) {
     usePlumBlossomSlashGame({
       ...props,
       playerName,
-      liveRanking: liveRankingForGame,
+      liveRanking: liveRanking ?? null,
+      gameLoadAt,
       onFinish: handleFinish,
       renderTickRef,
     });

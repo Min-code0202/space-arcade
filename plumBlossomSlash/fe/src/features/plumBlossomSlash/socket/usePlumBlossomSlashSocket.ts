@@ -7,10 +7,13 @@ import {
   type BlossomRankingUpdatePayload,
   type BlossomScoreUpdatePayload,
   type EndMinigamePayload,
+  type GameLoadPayload,
   type IncomingMessage,
   type RankMinigamePayload,
   type SocketErrorPayload,
 } from "./types";
+
+const PLUM_BLOSSOM_SLASH_GAME_TYPE = "PLUM_BLOSSOM_SLASH";
 
 const SCORE_SEND_INTERVAL_MS = 1000;
 
@@ -60,6 +63,7 @@ export interface UsePlumBlossomSlashSocketResult {
   liveRanking: BlossomRankingUpdatePayload | null;
   finalRanking: RankMinigamePayload | null;
   lastError: SocketErrorPayload | null;
+  gameLoadAt: number | null;
   sendScore: (payload: BlossomScoreUpdatePayload) => void;
   sendEnd: (payload: EndMinigamePayload) => void;
 }
@@ -74,6 +78,7 @@ export function usePlumBlossomSlashSocket({
   const [finalRanking, setFinalRanking] =
     useState<RankMinigamePayload | null>(null);
   const [lastError, setLastError] = useState<SocketErrorPayload | null>(null);
+  const [gameLoadAt, setGameLoadAt] = useState<number | null>(null);
 
   const clientRef = useRef<Client | null>(null);
   const roomIdRef = useRef<string | undefined>(roomId);
@@ -105,6 +110,14 @@ export function usePlumBlossomSlashSocket({
         case BLOSSOM_EVENT_TYPES.FINAL_RANKING:
           setFinalRanking(envelope.payload as RankMinigamePayload);
           break;
+        case BLOSSOM_EVENT_TYPES.GAME_LOAD: {
+          const payload = envelope.payload as GameLoadPayload | undefined;
+          if (payload?.gameType !== PLUM_BLOSSOM_SLASH_GAME_TYPE) {
+            break;
+          }
+          setGameLoadAt(Date.now());
+          break;
+        }
         default:
           break;
       }
@@ -218,6 +231,7 @@ export function usePlumBlossomSlashSocket({
     liveRanking,
     finalRanking,
     lastError,
+    gameLoadAt,
     sendScore,
     sendEnd,
   };

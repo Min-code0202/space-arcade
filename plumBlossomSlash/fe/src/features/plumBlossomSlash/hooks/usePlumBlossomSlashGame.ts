@@ -243,6 +243,7 @@ function finalizeSession(runtime: GameRuntime) {
 function createInitialRuntime(
   playerName: string,
   createdAt: number,
+  readyEndsAt: number,
 ): GameRuntime {
   const runtime: GameRuntime = {
     playerName,
@@ -282,6 +283,7 @@ function createInitialRuntime(
   };
 
   resetAttemptState(runtime, createdAt, "ready");
+  runtime.readyEndsAt = readyEndsAt;
   updateRankingState(runtime);
   return runtime;
 }
@@ -719,12 +721,22 @@ export function usePlumBlossomSlashGame({
   onFinish,
   playerName = "나",
   liveRanking,
+  gameLoadAt,
   renderTickRef,
 }: PlumBlossomSlashModuleProps & {
   renderTickRef?: RefObject<(() => void) | null>;
 }) {
   const runtimeRef = useRef<GameRuntime>(
-    createInitialRuntime(playerName, nowMs()),
+    (() => {
+      const mountAtPerf = nowMs();
+      const readyEndsAtWall = gameLoadAt + READY_SEQUENCE.totalDuration;
+      const remainingMs = Math.max(0, readyEndsAtWall - Date.now());
+      return createInitialRuntime(
+        playerName,
+        mountAtPerf,
+        mountAtPerf + remainingMs,
+      );
+    })(),
   );
   const activePlatformMotionRef = useRef<ActivePlatformMotionState | null>(
     getActivePlatformMotionState(runtimeRef.current),

@@ -63,4 +63,17 @@ export const BLOSSOM_EVENT_TYPES = {
   RANKING_UPDATE: "BLOSSOM_RANKING_UPDATE",
   FINAL_RANKING: "BLOSSOM_FINAL_RANKING",
   ERROR: "BLOSSOM_ERROR",
+  GAME_LOAD: "GAME_LOAD",
 } as const;
+
+export interface GameLoadTimer {
+  durationSeconds: number;
+  serverNow: string;
+  serverStartedAt: string;
+}
+
+export interface GameLoadPayload {
+  gameType: string;
+  estimatedSeconds?: number;
+  timer: GameLoadTimer;
+}
