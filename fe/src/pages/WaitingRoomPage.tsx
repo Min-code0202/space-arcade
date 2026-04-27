@@ -58,6 +58,15 @@ export default function WaitingRoomPage() {
     navigate('/rooms')
   }
 
+  const handleStart = () => {
+    const client = useSocketStore.getState().client
+    if (!client?.connected || !roomId) return
+    client.publish({
+      destination: `/app/room/${roomId}`,
+      body: JSON.stringify({ eventType: 'GAME_START', payload: null }),
+    })
+  }
+
   return (
     <div className="relative flex flex-col min-h-screen text-white">
       <SpaceBackground />
@@ -138,6 +147,7 @@ export default function WaitingRoomPage() {
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.9 }}
                 disabled={participants.length < 2}
+                onClick={handleStart}
                 className="flex-1 py-3 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-40 font-bold transition"
               >
                 게임 시작
