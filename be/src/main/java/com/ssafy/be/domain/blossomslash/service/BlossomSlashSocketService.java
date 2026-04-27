@@ -13,24 +13,34 @@ import com.ssafy.be.domain.blossomslash.model.BlossomSlashMatch;
 import com.ssafy.be.domain.blossomslash.model.BlossomSlashPlayer;
 import com.ssafy.be.domain.blossomslash.repository.BlossomSlashMatchRepository;
 import com.ssafy.be.domain.blossomslash.repository.BlossomSlashPlayerRepository;
+import com.ssafy.be.domain.blossomslash.util.BlossomSlashRedisKeys;
 import com.ssafy.be.domain.game.entity.type.GameType;
 import com.ssafy.be.domain.game.service.GameService;
 import com.ssafy.be.domain.room.exception.RoomErrorType;
 import com.ssafy.be.domain.room.model.Room;
 import com.ssafy.be.domain.room.repository.RoomParticipantRepository;
 import com.ssafy.be.domain.room.repository.RoomRepository;
+import com.ssafy.be.domain.room.repository.RoomTotalScoreRepository;
 import com.ssafy.be.domain.room.service.RoomService;
 import com.ssafy.be.domain.user.model.Guest;
 import com.ssafy.be.domain.user.repository.GuestRepository;
 import com.ssafy.be.global.exception.BusinessException;
 import com.ssafy.be.global.infra.redis.RedisOperator;
 import com.ssafy.be.global.util.JsonConverter;
+import com.ssafy.be.global.websocket.dto.RoomPublishTask;
+import com.ssafy.be.global.websocket.publisher.RoomPublisher;
 import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.messaging.simp.SimpAttributesContextHolder;
 import org.springframework.stereotype.Service;
+
+import static com.ssafy.be.global.websocket.publisher.type.DestType.BROADCAST;
+import static com.ssafy.be.global.websocket.publisher.type.DestType.PRIVATE;
+import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.BLOSSOM_FINAL_RANKING;
+import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.BLOSSOM_RANKING_UPDATE;
 
 import java.security.Principal;
 import java.time.Instant;
@@ -54,11 +64,8 @@ import java.util.concurrent.TimeUnit;
 public class BlossomSlashSocketService {
     private static final String BLOSSOM_JOIN = "BLOSSOM_JOIN";
     private static final String BLOSSOM_SCORE_UPDATE = "BLOSSOM_SCORE_UPDATE";
-    private static final String BLOSSOM_RANKING_UPDATE = "BLOSSOM_RANKING_UPDATE";
     private static final String END_MINIGAME = "END_MINIGAME";
-    private static final String RANK_MINIGAME = "RANK_MINIGAME";
     private static final String ERROR_TYPE = "BLOSSOM_ERROR";
-    private static final String PRIVATE_DESTINATION = "/queue/private";
     private static final String ERROR_DESTINATION = "/queue/errors";
     private static final long RANK_BROADCAST_INTERVAL_MS = 1000L;
 
@@ -73,6 +80,9 @@ public class BlossomSlashSocketService {
     private final GuestRepository guestRepository;
     private final RedisOperator redisOperator;
     private final SimpMessagingTemplate messagingTemplate;
+    private final RoomPublisher roomPublisher;
+    private final RoomTotalScoreRepository roomTotalScoreRepository;
+    private final ObjectProvider<BlossomSlashHandler> handlerProvider;
 
     private final ConcurrentHashMap<String, ScheduledFuture<?>> rankingTasks = new ConcurrentHashMap<>();
     private final ScheduledExecutorService rankingExecutor = Executors.newScheduledThreadPool(1);
@@ -94,8 +104,11 @@ public class BlossomSlashSocketService {
         }
         sessionRegistry.bind(sessionId, roomId, userId);
 
-        ensurePlayersInitialized(roomId);
-        ensureMatch(roomId);
+        Room room = roomRepository.findById(roomId).orElse(null);
+        if (room != null) {
+            initializeMatch(room);
+            startMatch(room);
+        }
 
         switch (request.type()) {
             case BLOSSOM_JOIN -> handleJoin(roomId, userId, request);
@@ -115,7 +128,7 @@ public class BlossomSlashSocketService {
                 .ifPresent(player -> {
                     blossomSlashPlayerRepository.save(binding.roomId(), player.disconnect(Instant.now()));
                     publishRankingUpdate(binding.roomId());
-                    publishFinalRankingIfComplete(binding.roomId());
+                    tryAutoComplete(binding.roomId());
                 });
     }
 
@@ -171,15 +184,27 @@ public class BlossomSlashSocketService {
         }
 
         publishRankingUpdate(roomId);
-        publishFinalRankingIfComplete(roomId);
+        tryAutoComplete(roomId);
     }
 
-    private BlossomSlashMatch ensureMatch(String roomId) {
+    public void initializeMatch(Room room) {
+        String roomId = room.roomId();
+        ensurePlayersInitialized(roomId);
+        blossomSlashMatchRepository.findByRoomId(roomId)
+                .orElseGet(() -> {
+                    BlossomSlashMatch match = BlossomSlashMatch.create(roomId);
+                    blossomSlashMatchRepository.save(match);
+                    return match;
+                });
+    }
+
+    public void startMatch(Room room) {
+        String roomId = room.roomId();
         rankingTasks.computeIfAbsent(roomId, ignored -> rankingExecutor.scheduleAtFixedRate(
                 () -> {
                     try {
                         publishRankingUpdate(roomId);
-                        publishFinalRankingIfComplete(roomId);
+                        tryAutoComplete(roomId);
                     } catch (Exception exception) {
                         log.error("Failed to publish blossom slash ranking. roomId={}", roomId, exception);
                     }
@@ -188,34 +213,49 @@ public class BlossomSlashSocketService {
                 RANK_BROADCAST_INTERVAL_MS,
                 TimeUnit.MILLISECONDS
         ));
-
-        return blossomSlashMatchRepository.findByRoomId(roomId)
-                .orElseGet(() -> {
-                    BlossomSlashMatch match = BlossomSlashMatch.create(roomId);
-                    blossomSlashMatchRepository.save(match);
-                    return match;
-                });
+        publishRankingUpdate(roomId);
     }
 
-    private void publishRankingUpdate(String roomId) {
-        RankingSnapshot snapshot = buildRankingSnapshot(roomId);
-        if (snapshot.participants().isEmpty()) {
-            return;
+    public boolean finalizeMatch(Room room) {
+        String roomId = room.roomId();
+        BlossomSlashMatch match = blossomSlashMatchRepository.findByRoomId(roomId).orElse(null);
+        if (match == null || match.finalRankingPublished()) {
+            return false;
         }
 
-        messagingTemplate.convertAndSend(
-                "/topic/room/" + roomId,
-                BlossomSlashSocketMessage.of(
-                        BLOSSOM_RANKING_UPDATE,
-                        BlossomRankingUpdatePayload.builder()
-                                .participants(snapshot.participants())
-                                .updatedAt(snapshot.updatedAt())
-                                .build()
-                )
-        );
+        blossomSlashMatchRepository.save(match.publishFinalRanking(Instant.now()));
+
+        List<BlossomSlashPlayer> players = blossomSlashPlayerRepository.findAllByRoomId(roomId);
+
+        // 누적 점수 반영 (게임당 1회)
+        for (BlossomSlashPlayer player : players) {
+            roomTotalScoreRepository.save(roomId, player.userId(), player.score());
+        }
+
+        // 최종 랭킹 private 전달
+        RankingSnapshot snapshot = buildRankingSnapshot(players);
+        for (RankedPlayer rankedPlayer : snapshot.rankedPlayers()) {
+            RankMinigamePayload payload = RankMinigamePayload.builder()
+                    .rank(rankedPlayer.rank())
+                    .score(rankedPlayer.player().score())
+                    .participants(snapshot.participants())
+                    .build();
+            roomPublisher.publish(RoomPublishTask.of(PRIVATE, BLOSSOM_FINAL_RANKING, roomId, rankedPlayer.player().userId(), payload));
+        }
+
+        // 1초 주기 broadcast 스케줄러 종료
+        ScheduledFuture<?> rankingTask = rankingTasks.remove(roomId);
+        if (rankingTask != null) {
+            rankingTask.cancel(false);
+        }
+
+        // Redis 정리
+        cleanupRedis(roomId);
+
+        return true;
     }
 
-    private void publishFinalRankingIfComplete(String roomId) {
+    private void tryAutoComplete(String roomId) {
         BlossomSlashMatch match = blossomSlashMatchRepository.findByRoomId(roomId).orElse(null);
         if (match == null || match.finalRankingPublished()) {
             return;
@@ -236,22 +276,34 @@ public class BlossomSlashSocketService {
             return;
         }
 
-        blossomSlashMatchRepository.save(match.publishFinalRanking(Instant.now()));
-
-        RankingSnapshot snapshot = buildRankingSnapshot(players);
-        for (RankedPlayer rankedPlayer : snapshot.rankedPlayers()) {
-            RankMinigamePayload payload = RankMinigamePayload.builder()
-                    .rank(rankedPlayer.rank())
-                    .score(rankedPlayer.player().score())
-                    .participants(snapshot.participants())
-                    .build();
-            sendToUser(rankedPlayer.player().userId(), BlossomSlashSocketMessage.of(RANK_MINIGAME, payload));
+        Room room = roomRepository.findById(roomId).orElse(null);
+        if (room == null) {
+            return;
         }
 
-        ScheduledFuture<?> rankingTask = rankingTasks.remove(roomId);
-        if (rankingTask != null) {
-            rankingTask.cancel(false);
+        // 핸들러를 통해 종료 → finalizeMatch + GameEndedEvent
+        handlerProvider.getObject().end(room);
+    }
+
+    private void cleanupRedis(String roomId) {
+        redisOperator.delete(BlossomSlashRedisKeys.getMatchKey(roomId));
+        Set<String> keys = redisOperator.getKeys(BlossomSlashRedisKeys.getPlayerKeyPattern(roomId));
+        if (keys != null) {
+            keys.forEach(redisOperator::delete);
         }
+    }
+
+    private void publishRankingUpdate(String roomId) {
+        RankingSnapshot snapshot = buildRankingSnapshot(roomId);
+        if (snapshot.participants().isEmpty()) {
+            return;
+        }
+
+        BlossomRankingUpdatePayload payload = BlossomRankingUpdatePayload.builder()
+                .participants(snapshot.participants())
+                .updatedAt(snapshot.updatedAt())
+                .build();
+        roomPublisher.publish(RoomPublishTask.of(BROADCAST, BLOSSOM_RANKING_UPDATE, roomId, null, payload));
     }
 
     private RankingSnapshot buildRankingSnapshot(String roomId) {
@@ -420,18 +472,10 @@ public class BlossomSlashSocketService {
         if (userId == null) {
             return;
         }
-        sendToUser(userId, ERROR_DESTINATION, BlossomSlashSocketMessage.of(ERROR_TYPE, new BlossomErrorPayload(message, code)));
-    }
-
-    private void sendToUser(Long userId, BlossomSlashSocketMessage message) {
-        sendToUser(userId, PRIVATE_DESTINATION, message);
-    }
-
-    private void sendToUser(Long userId, String destination, BlossomSlashSocketMessage message) {
         messagingTemplate.convertAndSendToUser(
                 String.valueOf(userId),
-                destination,
-                message
+                ERROR_DESTINATION,
+                BlossomSlashSocketMessage.of(ERROR_TYPE, new BlossomErrorPayload(message, code))
         );
     }
 

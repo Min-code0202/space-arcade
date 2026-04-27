@@ -27,6 +27,8 @@ public enum RoomEventType {
     BLOSSOM_JOIN("매화일섬 입장"),
     BLOSSOM_SCORE_UPDATE("매화일섬 점수 갱신"),
     BLOSSOM_END_MINIGAME("매화일섬 종료"),
+    BLOSSOM_RANKING_UPDATE("매화일섬 랭킹 갱신"),
+    BLOSSOM_FINAL_RANKING("매화일섬 최종 랭킹"),
     ;
 
     private final String description;
