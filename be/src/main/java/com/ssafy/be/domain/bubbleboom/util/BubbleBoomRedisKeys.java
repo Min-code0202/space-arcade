@@ -10,6 +10,7 @@ public class BubbleBoomRedisKeys {
     private static final String BUBBLE_BOOM = ":bubble-boom";
     private static final String SESSION = ":session";
     private static final String SUBMITTED = ":submitted";
+    private static final String SCORES = ":scores";
 
     public static String getSessionKey(String roomId) {
         return ROOM + roomId + GAMES + BUBBLE_BOOM + SESSION;
@@ -17,5 +18,9 @@ public class BubbleBoomRedisKeys {
 
     public static String getSubmittedKey(String roomId) {
         return ROOM + roomId + GAMES + BUBBLE_BOOM + SUBMITTED;
+    }
+
+    public static String getScoresKey(String roomId) {
+        return ROOM + roomId + GAMES + BUBBLE_BOOM + SCORES;
     }
 }

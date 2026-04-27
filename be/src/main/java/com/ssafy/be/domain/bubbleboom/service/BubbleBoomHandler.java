@@ -6,6 +6,7 @@ import com.ssafy.be.domain.bubbleboom.dto.response.BubbleScoreUpdateResponse;
 import com.ssafy.be.domain.bubbleboom.dto.response.BubbleStartResponse;
 import com.ssafy.be.domain.bubbleboom.exception.BubbleBoomErrorType;
 import com.ssafy.be.domain.bubbleboom.model.BubbleBoomSession;
+import com.ssafy.be.domain.bubbleboom.repository.BubbleBoomScoreRepository;
 import com.ssafy.be.domain.bubbleboom.repository.BubbleBoomSessionRepository;
 import com.ssafy.be.domain.bubbleboom.repository.BubbleBoomSubmittedRepository;
 import com.ssafy.be.domain.game.dto.response.TimerDto;
@@ -47,6 +48,7 @@ public class BubbleBoomHandler implements GameHandler {
     private final ApplicationEventPublisher eventPublisher;
     private final BubbleBoomSessionRepository sessionRepository;
     private final BubbleBoomSubmittedRepository submittedRepository;
+    private final BubbleBoomScoreRepository scoreRepository;
     private final RoomTotalScoreRepository roomTotalScoreRepository;
     private final GuestRepository guestRepository;
 
@@ -62,6 +64,7 @@ public class BubbleBoomHandler implements GameHandler {
         // 이전 잔존 데이터 정리 (재시작/이상 종료 대비)
         sessionRepository.delete(roomId);
         submittedRepository.delete(roomId);
+        scoreRepository.delete(roomId);
     }
 
     @Override
@@ -97,9 +100,17 @@ public class BubbleBoomHandler implements GameHandler {
             return;
         }
 
+        // 자체 게임 점수를 누적 점수(RoomTotalScoreRepository)에 일괄 누적
+        // 미제출자도 자체 zset에 점수가 있으면 누적되어 데이터 손실 없음
+        List<TotalScore> gameScores = scoreRepository.findAllRanked(roomId);
+        for (TotalScore entry : gameScores) {
+            roomTotalScoreRepository.save(roomId, entry.userId(), entry.score());
+        }
+
         // Redis 정리
         sessionRepository.delete(roomId);
         submittedRepository.delete(roomId);
+        scoreRepository.delete(roomId);
 
         // 다음 게임으로 자동 진행
         eventPublisher.publishEvent(new GameEndedEvent(roomId));
@@ -110,11 +121,11 @@ public class BubbleBoomHandler implements GameHandler {
         sessionRepository.findById(roomId)
                 .orElseThrow(() -> new WebSocketException(BubbleBoomErrorType.SESSION_NOT_FOUND));
 
-        // 누적 점수 증가 (zIncrBy)
-        roomTotalScoreRepository.save(roomId, userId, delta);
+        // 자체 게임 점수만 증가 (누적 점수와 분리 — 단일 게임 랭킹 표시용)
+        scoreRepository.save(roomId, userId, delta);
 
-        // 갱신된 랭킹 조회
-        List<TotalScore> ranked = roomTotalScoreRepository.findAllRanked(roomId);
+        // 자체 게임 zset 기준으로 갱신된 랭킹 조회
+        List<TotalScore> ranked = scoreRepository.findAllRanked(roomId);
         long currentScore = 0L;
         int rank = 0;
         for (int i = 0; i < ranked.size(); i++) {
