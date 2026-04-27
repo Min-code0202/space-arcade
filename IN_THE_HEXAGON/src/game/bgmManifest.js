@@ -6,18 +6,21 @@
 //   재산출은 `scripts/analyze_bgm_highlights.py` 실행.
 //
 // 라이선스 요약:
-//   Ketsa (Ketsa.uk)            — CC-BY 4.0  [barrel_roll, confidence, slow_hands_jazz, real_joint, devolution, bap_boom]
-//   Kevin MacLeod (incompetech)  — CC-BY 4.0  [sugar_plum, sinfonia_5, divertimento_k131]
-//   Lemon Knife                   — CC-BY 4.0  [glide, ship_of_theseus, space_gambler]
-//   1000 Handz (1000Handz.com)    — CC-BY 4.0  [handz_strobe, handz_in_search_of_sunrise, handz_faxing_berlin]
+//   Shane Ivers (silvermansound.com) — CC-BY 4.0  [swing_has_swung, speakeasy, strollin_cat]
+//   Kevin MacLeod (incompetech.com)  — CC-BY 4.0  [sugar_plum, sinfonia_5, divertimento_k131]
+//   Ketsa (Ketsa.uk)                  — CC-BY 4.0  [real_joint, devolution, bap_boom]
+//   Lemon Knife                        — CC-BY 4.0  [glide, ship_of_theseus, space_gambler]
+//   1000 Handz (1000Handz.com)         — CC-BY 4.0  [handz_strobe, handz_in_search_of_sunrise, handz_faxing_berlin]
 //
 // 경로: /music_asset/bgm/{phase}/{file}.mp3 (Vite public 디렉토리 기준 절대경로)
 
 export const BGM_MANIFEST = {
+  // 1930s-40s 빅밴드 스윙 — Shane Ivers (silvermansound.com)
+  // BPM은 felt-pulse 기준 (silvermansound 표기 195/205는 double-time eighth-note)
   JAZZ: [
-    { file: 'barrel_roll',     bpm: 85,  key: 'F# minor',  highlight:  62.0, artist: 'Ketsa' },
-    { file: 'confidence',      bpm: 90,  key: 'G major',   highlight: 165.0, artist: 'Ketsa' },
-    { file: 'slow_hands_jazz', bpm: 126, key: 'F major',   highlight: 135.0, artist: 'Ketsa' },
+    { file: 'swing_has_swung', bpm: 97,  key: 'C minor',  highlight: 116.0, artist: 'Shane Ivers' },  // big band 1930s-40s · Camelot 5A
+    { file: 'speakeasy',       bpm: 103, key: 'C# major', highlight:  66.0, artist: 'Shane Ivers' },  // 1920s prohibition wah-wah
+    { file: 'strollin_cat',    bpm: 73,  key: 'C major',  highlight: 116.0, artist: 'Shane Ivers' },  // swing + early rock · Camelot 8B
   ],
   CLASSICAL: [
     { file: 'sugar_plum',        bpm: 109, key: 'E minor',   highlight: 60.0, artist: 'Kevin MacLeod (Tchaikovsky)' },

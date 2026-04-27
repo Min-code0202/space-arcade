@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
-# FMA BGM 일괄 다운로드 스크립트.
-# 각 페이지에서 storage URL의 MP3 hash를 추출 → curl로 직접 다운로드.
+# BGM 일괄 다운로드 — FMA(silvermansound 호환) 양쪽 지원.
+# FMA 페이지: HTML 안의 storage MP3 URL을 grep으로 추출
+# silvermansound: HTML에 직접 wp-content MP3 URL 있어 동일 grep으로 매칭됨
 
 set -u
 
 BGM_ROOT="$(cd "$(dirname "$0")/.." && pwd)/public/music_asset/bgm"
 
-# phase|filename|fma_page_url
+# phase|filename|page_url
 TRACKS=(
-  "jazz|barrel_roll|https://freemusicarchive.org/music/Ketsa/the-unveiling/barrel-roll/"
-  "jazz|confidence|https://freemusicarchive.org/music/Ketsa/concrete-flowers/confidence/"
-  "jazz|slow_hands_jazz|https://freemusicarchive.org/music/Ketsa/the-unveiling/slow-hands-jazz/"
+  "jazz|swing_has_swung|https://www.silvermansound.com/free-music/swing-has-swung"
+  "jazz|speakeasy|https://www.silvermansound.com/free-music/speakeasy"
+  "jazz|strollin_cat|https://www.silvermansound.com/free-music/strollin-cat"
   "classical|sugar_plum|https://freemusicarchive.org/music/Kevin_MacLeod/Classical_Sampler/Dance_of_the_Sugar_Plum_Fairy/"
   "classical|sinfonia_5|https://freemusicarchive.org/music/Kevin_MacLeod/Classical_Sampler/Sinfonia_Number_5/"
   "classical|divertimento_k131|https://freemusicarchive.org/music/Kevin_MacLeod/Classical_Sampler/Divertimento_K131/"
@@ -39,10 +40,10 @@ for entry in "${TRACKS[@]}"; do
     continue
   fi
 
-  # 페이지에서 첫 storage MP3 URL 추출 (Jackson serialized JSON 안의 escape된 슬래시 처리)
-  # 두 패턴 모두 지원: tracks/{hash}.mp3 (신규) / music/no_curator/.../{name}.mp3 (Kevin MacLeod 등 레거시)
+  # 두 호스트 모두 지원: FMA(files.freemusicarchive.org) + silvermansound(silvermansound.com/wp-content)
+  # FMA는 escape된 \/ 처리 필요, silvermansound는 raw URL이라 둘 다 정규화
   mp3_url=$(curl -s -L -A "$UA" "$page_url" \
-    | grep -oE '"https:\\/\\/files\.freemusicarchive\.org\\/[^"]+\.mp3"' \
+    | grep -oE '"https:(\\\/\\\/|//)(files\.freemusicarchive\.org|www\.silvermansound\.com)[^"]+\.mp3"' \
     | head -1 \
     | sed -e 's|^"||' -e 's|"$||' -e 's|\\/|/|g')
 

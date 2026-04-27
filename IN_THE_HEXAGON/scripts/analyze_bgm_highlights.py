@@ -32,9 +32,9 @@ EDGE_PENALTY     = 0.10   # 인트로/아웃트로 페널티 (10%)
 EDGE_FRAC        = 0.08   # 양 끝 8% 영역에 페널티
 
 TRACKS = [
-    ("jazz",      "barrel_roll"),
-    ("jazz",      "confidence"),
-    ("jazz",      "slow_hands_jazz"),
+    ("jazz",      "swing_has_swung"),
+    ("jazz",      "speakeasy"),
+    ("jazz",      "strollin_cat"),
     ("classical", "sugar_plum"),
     ("classical", "sinfonia_5"),
     ("classical", "divertimento_k131"),
