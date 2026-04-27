@@ -32,6 +32,11 @@ public enum RoomEventType {
     BUBBLE_START("풍선터뜨리기 시작"),
     BUBBLE_SCORE_UPDATE("풍선터뜨리기 점수 갱신"),
     BUBBLE_END_MINIGAME("풍선터뜨리기 종료"),
+
+    // MIRROR TYPING
+    MIRROR_START("거울타자 시작"),
+    MIRROR_SCORE_UPDATE("거울타자 점수 갱신"),
+    MIRROR_END_MINIGAME("거울타자 종료"),
     ;
 
     private final String description;
