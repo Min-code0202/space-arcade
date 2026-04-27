@@ -4,14 +4,24 @@ import com.ssafy.be.domain.game.entity.Game;
 import com.ssafy.be.domain.game.repository.GameRepository;
 import com.ssafy.be.domain.room.dto.request.RoomCreateRequest;
 import com.ssafy.be.domain.room.dto.response.RoomCreateResponse;
+import com.ssafy.be.domain.room.dto.response.RoomJoinResponse;
 import com.ssafy.be.domain.room.dto.response.RoomListResponse;
+import com.ssafy.be.domain.room.dto.response.RoomSyncResponse;
 import com.ssafy.be.domain.room.exception.RoomErrorType;
 import com.ssafy.be.domain.room.model.Participant;
 import com.ssafy.be.domain.room.model.Room;
 import com.ssafy.be.domain.room.repository.RoomGamesRepository;
 import com.ssafy.be.domain.room.repository.RoomParticipantRepository;
 import com.ssafy.be.domain.room.repository.RoomRepository;
+import com.ssafy.be.domain.user.exception.UserErrorType;
+import com.ssafy.be.domain.user.model.Guest;
+import com.ssafy.be.domain.user.repository.GuestRepository;
 import com.ssafy.be.global.exception.BusinessException;
+import com.ssafy.be.global.websocket.dto.RoomPublishTask;
+import com.ssafy.be.global.websocket.publisher.type.DestType;
+
+import java.util.stream.Collectors;
+
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,12 +30,17 @@ import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
+import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.ROOM_JOIN;
+import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.ROOM_SYNC;
+import static java.util.stream.Collectors.toList;
+
 @RequiredArgsConstructor
 @Service
 public class RoomService {
     private final RoomRepository roomRepository;
     private final RoomGamesRepository roomGamesRepository;
     private final RoomParticipantRepository roomParticipantRepository;
+    private final GuestRepository guestRepository;
     private final GameRepository gameRepository;
 
     public RoomCreateResponse createRoom(RoomCreateRequest request, Long userId) {
@@ -60,24 +75,65 @@ public class RoomService {
                 }).toList();
     }
 
-    public void joinRoom(String roomId, Long userId) {
+    public RoomPublishTask joinRoom(String roomId, Long userId) {
         Room room = roomRepository.findById(roomId)
                 .orElseThrow(() -> new BusinessException(RoomErrorType.ROOM_NOT_FOUND));
 
+        Guest guest = guestRepository.findById(userId)
+                .orElseThrow(() -> new BusinessException(UserErrorType.USER_NOT_FOUND));
+
+        // 방 검증
+        validateRoomWaiting(room);
+
+        validateAlreadyJoined(roomId, userId);
+
+        validateRoomFull(room);
+
+        // 참가자 정보 저장
+        Participant participant = Participant.create(userId);
+        roomParticipantRepository.save(roomId, userId, participant);
+
+        // 참가자수 증가
+        int updatedParticipantCount = room.participantCount() + 1;
+        roomRepository.updateParticipantCount(roomId, updatedParticipantCount);
+
+        RoomJoinResponse response = RoomJoinResponse.of(guest.nickname(), updatedParticipantCount);
+        return RoomPublishTask.of(DestType.BROADCAST, ROOM_JOIN, roomId, userId, response);
+    }
+
+    @Transactional(readOnly = true)
+    public RoomPublishTask syncRoom(String roomId, Long userId) {
+        Room room = roomRepository.findById(roomId)
+                .orElseThrow(() -> new BusinessException(RoomErrorType.ROOM_NOT_FOUND));
+
+        Guest host = guestRepository.findById(room.hostId())
+                .orElseThrow(() -> new BusinessException(UserErrorType.USER_NOT_FOUND));
+
+        List<String> participantNicknames = roomParticipantRepository.findAll(roomId).stream()
+                .map(participant -> guestRepository.findById(participant.userId())
+                        .map(Guest::nickname)
+                        .orElse(null)
+                ).toList();
+
+        RoomSyncResponse response = RoomSyncResponse.of(room, host.nickname(), participantNicknames);
+        return RoomPublishTask.of(DestType.PRIVATE, ROOM_SYNC, roomId, userId, response);
+    }
+
+    private static void validateRoomWaiting(Room room) {
         if (!room.isWaiting()) {
             throw new BusinessException(RoomErrorType.ROOM_NOT_WAITING);
         }
+    }
 
+    private void validateAlreadyJoined(String roomId, Long userId) {
         if (roomParticipantRepository.existsBy(roomId, userId)) {
             throw new BusinessException(RoomErrorType.ALREADY_JOINED_ROOM);
         }
+    }
 
+    private static void validateRoomFull(Room room) {
         if (room.isMaxParticipantCount()) {
             throw new BusinessException(RoomErrorType.ROOM_FULL);
         }
-
-        Participant participant = Participant.create(userId);
-        roomParticipantRepository.save(roomId, userId, participant);
-        roomRepository.updateParticipantCount(roomId, room.participantCount() + 1);
     }
 }

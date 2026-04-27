@@ -248,6 +248,16 @@ export class CanvasRenderer {
   private drawOverlayText(snapshot: GameSnapshot): void {
     if (!snapshot.bannerText) return;
 
+    // 페이즈 전환 배너("Phase 1!" 등)는 그리지 않는다.
+    // 화면 중앙에 큼지막하게 떠서 잠깐이지만 총알을 가려 회피를 방해함.
+    // 카운트다운/사망/클리어 같은 다른 배너는 그대로 유지.
+    if (
+      snapshot.phase === 'PLAYING' &&
+      snapshot.bannerText.startsWith('Phase')
+    ) {
+      return;
+    }
+
     const color = this.pickBannerColor(snapshot);
     const lines = snapshot.bannerText.split('\n');
     const ctx = this.ctx;
