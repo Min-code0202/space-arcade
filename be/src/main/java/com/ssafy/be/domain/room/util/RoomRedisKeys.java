@@ -22,6 +22,10 @@ public class RoomRedisKeys {
         return ROOM + roomId + PARTICIPANT + userId;
     }
 
+    public static String getRoomParticipantKeyPattern(String roomId) {
+        return ROOM + roomId + PARTICIPANT + "*";
+    }
+
     public static String getTotalScoresKey(String roomId) {
         return ROOM + roomId + TOTAL_SCORES;
     }
