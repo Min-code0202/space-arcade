@@ -27,6 +27,13 @@ public enum RoomEventType {
     BLOSSOM_JOIN("매화일섬 입장"),
     BLOSSOM_SCORE_UPDATE("매화일섬 점수 갱신"),
     BLOSSOM_END_MINIGAME("매화일섬 종료"),
+
+    // BULLET DODGE
+    BULLET_DODGE_START("총알 피하기 시작 (seed 분배)"),
+    BULLET_DODGE_DEATH("총알 피하기 사망 보고"),
+    BULLET_DODGE_CLEAR("총알 피하기 60초 클리어 보고"),
+    BULLET_DODGE_UPDATE("총알 피하기 참가자 사망/클리어 알림"),
+    BULLET_DODGE_END("총알 피하기 라운드 종료"),
     ;
 
     private final String description;
