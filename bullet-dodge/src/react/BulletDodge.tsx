@@ -5,6 +5,7 @@ import type { BulletDodgeEvent, BulletDodgeResult } from '../core/types';
 import { CanvasRenderer } from '../render/CanvasRenderer';
 import { AssetLoader } from '../render/AssetLoader';
 import { GAME_ASSETS, type GameAssetKey } from '../render/assetRegistry';
+import { GAME_DURATION_SEC } from '../core/constants';
 import { useGameLoop } from './useGameLoop';
 
 /**
@@ -31,10 +32,10 @@ export interface BulletDodgeProps {
  * 2. 로드 완료되면 CanvasRenderer + BulletDodgeGame 생성
  * 3. autoStart면 카운트다운 시작
  *
- * [설계 원칙]
- * - 에셋 로딩 전에는 "로딩 중" UI를 보여준다.
- * - 에셋 실패 시에도 fallback 모드로 게임은 정상 동작.
- * - 게임 상태는 React state에 두지 않음 (매 프레임 setState 방지).
+ * [HUD 타이머 — wall-clock 방식]
+ *   PLAYING 진입 시각을 한 번 잡고, 그 후엔 항상 (실제 경과시간) 기준으로 표시.
+ *   사망/클리어 후에도 시간은 계속 흐른다 — 멀티플레이에서 모든 플레이어가
+ *   같은 남은 시간을 보도록 보장하기 위함. 게임 로직(snapshot)의 시간과는 분리.
  */
 export function BulletDodge({
   seed,
@@ -50,18 +51,14 @@ export function BulletDodge({
   // 에셋 로딩 상태. 로딩 끝나야 게임 인스턴스 생성 진행.
   const [assetsReady, setAssetsReady] = useState(false);
 
-  // HUD용 경량 state.
-  const [hud, setHud] = useState<{
-    remainingSec: number;
-    currentPhase: number;
-    maxPhase: number;
-    isFinished: boolean;
-  }>({
-    remainingSec: 60,
-    currentPhase: 1,
-    maxPhase: 6,
-    isFinished: false,
+  // HUD용 경량 state. 남은 시간 1자리 소수만 표시.
+  const [hud, setHud] = useState<{ remainingSec: number }>({
+    remainingSec: GAME_DURATION_SEC,
   });
+
+  // PLAYING 진입 시점 (performance.now). 사망/클리어와 무관하게 흐르는 wall-clock 기준점.
+  // 게임 인스턴스 재생성 시 null로 리셋.
+  const playStartTimeRef = useRef<number | null>(null);
 
   // 히트박스 표시 여부. 토글 UI는 제거됐고 prop으로만 제어 (개발 디버깅용).
   const showHitbox = initialShowHitbox;
@@ -115,6 +112,7 @@ export function BulletDodge({
 
     gameRef.current = game;
     rendererRef.current = renderer;
+    playStartTimeRef.current = null;
 
     if (autoStart) {
       game.startCountdown();
@@ -125,6 +123,7 @@ export function BulletDodge({
       renderer.dispose();
       gameRef.current = null;
       rendererRef.current = null;
+      playStartTimeRef.current = null;
     };
     // showHitbox는 의존성에 넣지 않음 — 재생성 방지. 대신 아래 effect에서 반영.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -162,39 +161,25 @@ export function BulletDodge({
     // 렌더는 마지막 한 번만 (background 시엔 어차피 안 그려짐)
     renderer.render(snapshot, dtSec);
 
-    const isFinished = snapshot.phase === 'DEAD' || snapshot.phase === 'CLEARED';
-    const nextRemaining = Math.ceil(snapshot.remainingSec * 10) / 10;
-    setHud((prev) => {
-      if (
-        prev.remainingSec === nextRemaining &&
-        prev.currentPhase === snapshot.currentPhase &&
-        prev.maxPhase === snapshot.maxPhase &&
-        prev.isFinished === isFinished
-      ) {
-        return prev;
-      }
-      return {
-        remainingSec: nextRemaining,
-        currentPhase: snapshot.currentPhase,
-        maxPhase: snapshot.maxPhase,
-        isFinished,
-      };
-    });
+    // PLAYING 진입 시 wall-clock 기준점 캡처. 이후 사망/클리어 무관하게 흐름.
+    if (playStartTimeRef.current === null && snapshot.phase === 'PLAYING') {
+      playStartTimeRef.current = performance.now();
+    }
+    let displayRemainingSec: number;
+    if (playStartTimeRef.current !== null) {
+      const elapsedSec = (performance.now() - playStartTimeRef.current) / 1000;
+      displayRemainingSec = Math.max(0, GAME_DURATION_SEC - elapsedSec);
+    } else {
+      // 카운트다운 단계 등 PLAYING 진입 전엔 게임 스냅샷 값 사용
+      displayRemainingSec = snapshot.remainingSec;
+    }
+
+    const nextRemaining = Math.ceil(displayRemainingSec * 10) / 10;
+    setHud((prev) => (prev.remainingSec === nextRemaining ? prev : { remainingSec: nextRemaining }));
   }, []);
 
   // 에셋 준비되기 전에는 루프 돌릴 필요 없음
   useGameLoop(tickAndRender, assetsReady);
-
-  // ============================================================
-  //  재시작
-  // ============================================================
-
-  const handleRestart = useCallback(() => {
-    const game = gameRef.current;
-    if (!game) return;
-    game.restart();
-    game.startCountdown();
-  }, []);
 
   // ============================================================
   //  렌더
@@ -209,16 +194,9 @@ export function BulletDodge({
       {/* HUD: 캔버스 위에 absolute 오버레이 (word-memory와 동일한 패턴) */}
       <div style={styles.hud}>
         <div>남은 시간: {hud.remainingSec.toFixed(1)}s</div>
-        <div>Phase {hud.currentPhase} / {hud.maxPhase}</div>
       </div>
 
       {!assetsReady && <div style={styles.loadingOverlay}>에셋 로딩 중...</div>}
-
-      {hud.isFinished && (
-        <button type="button" onClick={handleRestart} style={styles.restartBtn}>
-          다시 도전하기
-        </button>
-      )}
     </div>
   );
 }
@@ -271,20 +249,5 @@ const styles = {
     color: '#ffffff',
     fontSize: 20,
     zIndex: 20,
-  },
-  restartBtn: {
-    position: 'absolute' as const,
-    bottom: 32,
-    left: '50%',
-    transform: 'translateX(-50%)',
-    padding: '12px 24px',
-    fontSize: 18,
-    fontWeight: 'bold' as const,
-    backgroundColor: '#00ffcc',
-    color: '#000000',
-    border: 'none',
-    borderRadius: 8,
-    cursor: 'pointer',
-    zIndex: 10,
   },
 };
