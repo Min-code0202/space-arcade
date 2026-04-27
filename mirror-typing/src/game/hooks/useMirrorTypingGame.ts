@@ -209,7 +209,7 @@ export function useMirrorTypingGame() {
     setSessionSeed(nextSeed);
     setIsIntro(false);
     setIsNPCVisible(false);
-    setGamePhase("chapter-intro");
+    setGamePhase("playing");
     setCurrentRound(1);
     setRoundSet(createRoundSet(nextSeed));
     setScore(0);

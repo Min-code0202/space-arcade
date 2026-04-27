@@ -7,9 +7,11 @@ import { InputPanel } from "./game/components/InputPanel";
 import { IntroTutorialOverlay } from "./game/components/IntroTutorialOverlay";
 import { MirrorBoard } from "./game/components/MirrorBoard";
 import { NPCContainer } from "./game/components/NPCContainer";
+import { RankingPanel } from "./game/components/RankingPanel";
 import { useAudio } from "./game/hooks/useAudio";
 import { useMirrorTypingGame } from "./game/hooks/useMirrorTypingGame";
 import { usePhaseCountdown } from "./game/hooks/usePhaseCountdown";
+import { useRanking } from "./game/hooks/useRanking";
 import type { GameResult, RoundNumber } from "./game/types";
 
 type AppProps = {
@@ -48,7 +50,6 @@ function App({ onComplete }: AppProps) {
     result,
     setUserInput,
     startGame,
-    beginPlay,
     startNextRound,
     judgeAnswer
   } = useMirrorTypingGame();
@@ -57,6 +58,7 @@ function App({ onComplete }: AppProps) {
   const [chapterIntroFor, setChapterIntroFor] = useState<RoundNumber | null>(null);
   const prevFeedbackRef = useRef(feedbackState);
   const completeFiredRef = useRef(false);
+  const ranking = useRanking(score);
 
   useEffect(() => {
     window.dispatchEvent(new CustomEvent("mirror-typing:ready"));
@@ -103,7 +105,6 @@ function App({ onComplete }: AppProps) {
     enabled: isIntro,
     seconds: 5,
     onComplete: () => {
-      setChapterIntroFor(1);
       startGame();
     }
   });
@@ -116,34 +117,14 @@ function App({ onComplete }: AppProps) {
   }, [currentRound, gamePhase, totalRounds]);
 
   const chapterIntroCountdown = usePhaseCountdown({
-    enabled: chapterIntroFor !== null && (gamePhase === "round-clear" || gamePhase === "chapter-intro"),
-    seconds: 2,
+    enabled: chapterIntroFor !== null && gamePhase === "round-clear",
+    seconds: 3,
     onComplete: () => {
       if (chapterIntroFor === null) return;
-      if (gamePhase === "round-clear") startNextRound();
-      else if (gamePhase === "chapter-intro") beginPlay();
+      startNextRound();
       setChapterIntroFor(null);
     }
   });
-
-  const handleSkipChapterIntro = () => {
-    if (chapterIntroFor === null) return;
-    if (gamePhase === "round-clear") startNextRound();
-    else if (gamePhase === "chapter-intro") beginPlay();
-    setChapterIntroFor(null);
-  };
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Enter" && chapterIntroFor !== null) {
-        event.preventDefault();
-        handleSkipChapterIntro();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chapterIntroFor, gamePhase]);
 
   if (isIntro) {
     return (
@@ -182,6 +163,7 @@ function App({ onComplete }: AppProps) {
               cycleKey={npcDialogCycle}
               dimSpeech={userInput.length > 0}
             />
+            <RankingPanel top3={ranking.top3} myRank={ranking.myRank} myScore={ranking.myScore} />
           </aside>
           <div className="hud-wing">
             <GameHud
@@ -229,7 +211,6 @@ function App({ onComplete }: AppProps) {
           title={chapterTitle}
           narration={chapterNarration}
           countdown={chapterIntroCountdown}
-          onSkip={handleSkipChapterIntro}
         />
       ) : null}
     </main>
