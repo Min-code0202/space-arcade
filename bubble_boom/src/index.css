@@ -529,7 +529,7 @@ button {
   left: 22px;
   bottom: 22px;
   z-index: 11;
-  /* 160×160 이미지 (scale 1.6 시 시각적 256) + 말풍선 공간 확보 */
+  /* 박스 크기는 그대로 유지하고 안의 NPC 이미지만 144px(원래 160의 90%)로 표시 */
   width: clamp(220px, 17vw, 240px);
   min-height: 280px;
   display: flex;
@@ -725,7 +725,8 @@ button {
   /* 캐릭터를 박스 하단에 앉혀 바닥 공간을 꽉 채움 */
   align-items: flex-end;
   justify-content: center;
-  height: clamp(200px, 22vw, 260px);
+  /* 박스 크기는 유지하고 캐릭터(130px)만 작게 표시 */
+  height: clamp(150px, 16vw, 195px);
   overflow: visible;
 }
 
@@ -753,13 +754,13 @@ button {
    * 이미지 박스를 160×160 고정으로 두고 transform: scale()로 캐릭터를 확대함.
    * !important로 다른 규칙 덮어쓰기 방지.
    */
-  width: 160px !important;
-  height: 160px !important;
-  max-width: 160px !important;
-  max-height: 160px !important;
-  min-width: 160px !important;
-  min-height: 160px !important;
-  flex: 0 0 160px !important;
+  width: 130px !important;
+  height: 130px !important;
+  max-width: 130px !important;
+  max-height: 130px !important;
+  min-width: 130px !important;
+  min-height: 130px !important;
+  flex: 0 0 130px !important;
   image-rendering: pixelated !important;
   image-rendering: -moz-crisp-edges !important;
   image-rendering: crisp-edges !important;
@@ -813,8 +814,8 @@ button {
   z-index: 12;
   right: 32px;
   top: 46%;
-  width: clamp(160px, 14vw, 220px);
-  min-height: clamp(160px, 14vw, 220px);
+  width: clamp(72px, 6.3vw, 99px);
+  min-height: clamp(72px, 6.3vw, 99px);
   pointer-events: none;
   animation: event-npc-anim 2200ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
   filter:
