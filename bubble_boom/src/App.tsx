@@ -225,6 +225,8 @@ function App() {
   const prevComboForEventRef = useRef<number>(0);
   // 해일 경고: 엔진의 tsunamiPendingUntil/tsunamiUntil을 구독해 상단 배너 표시
   const [tsunamiWarning, setTsunamiWarning] = useState(false);
+  const [tsunamiPopup, setTsunamiPopup] = useState<{ key: number; text: string } | null>(null);
+  const tsunamiPopupSeenRef = useRef(0);
   const [hint, setHint] = useState("");
   const [isTutorialPlaying, setIsTutorialPlaying] = useState(false);
   // 튜토리얼 자동 시작까지 남은 초수 (5 → 0)
@@ -383,6 +385,16 @@ function App() {
         waveSoundFiredRef.current = false;
       }
       wasTsunamiActiveRef.current = tsunamiActive;
+
+      // WAVE! 팝업: tsunamiPopupUntil 활성 시작 시점마다 1회 트리거 + 만료 시 해제
+      const popupActive = s.tsunamiPopupUntil > now;
+      if (popupActive && s.tsunamiPopupUntil !== tsunamiPopupSeenRef.current) {
+        tsunamiPopupSeenRef.current = s.tsunamiPopupUntil;
+        setTsunamiPopup({ key: s.tsunamiPopupUntil, text: s.tsunamiPopupText || "WAVE!" });
+      } else if (!popupActive && tsunamiPopupSeenRef.current !== 0) {
+        tsunamiPopupSeenRef.current = 0;
+        setTsunamiPopup(null);
+      }
 
       raf = requestAnimationFrame(tick);
     };
@@ -1090,6 +1102,12 @@ function App() {
 
       {/* ─── 해일 경고: 얇은 상단 배너(붉은 톤 펄싱) ─── */}
       {tsunamiWarning ? <div className="tsunami-banner" role="status" aria-label="해일 경고" /> : null}
+
+      {tsunamiPopup ? (
+        <div key={tsunamiPopup.key} className="tsunami-popup" aria-hidden>
+          {tsunamiPopup.text}
+        </div>
+      ) : null}
 
       {/* ─── 플로팅 HUD: 상단 좌측(라운드/진행) / 중앙(시간) / 우측(점수·콤보) ─── */}
       <section className="hud-floating" aria-label="게임 상태">
