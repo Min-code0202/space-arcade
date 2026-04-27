@@ -1,9 +1,12 @@
 package com.ssafy.be.domain.wordmemory.service;
 
 import com.ssafy.be.domain.wordmemory.dto.outbound.LeaderboardSnapshot;
+import com.ssafy.be.global.websocket.dto.RoomPublishTask;
+import com.ssafy.be.global.websocket.publisher.RoomPublisher;
+import com.ssafy.be.global.websocket.publisher.type.DestType;
+import com.ssafy.be.global.websocket.publisher.type.RoomEventType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -20,16 +23,15 @@ import java.util.concurrent.ConcurrentHashMap;
  * [왜 500ms 틱인가]
  *   - 이벤트 드리븐(맞출 때마다 push)은 100명 방에서 초당 수천 메시지 발생 → 망함
  *   - 500ms 스냅샷은 체감 실시간 + 서버 부담 양립
- *   - 단어 외우기는 카트라이더 아님. 250ms까진 과함.
  *
  * [활성 세션 관리]
  *   - 게임 시작 시 registerSession(), 종료 시 unregisterSession()
+ *   - 참가자는 JOIN 메시지 시점에 동적으로 추가됨 (addParticipant)
  *   - 세션 없으면 tick이 아무것도 안 함 → 오버헤드 0
  *
- * [@Scheduled 주의]
- *   - Spring 기본은 싱글스레드. 세션 많아지면 TaskScheduler 풀 설정 필요.
- *   - 100명 × 10개 방 = 1000명 처리를 500ms 안에 끝내야 함.
- *     → 실측 후 fixedRate 조정 or 병렬 처리 (활성 세션을 워커 풀에 분배)
+ * [공통 envelope 패턴]
+ *   RoomPublisher를 통해 PRIVATE 채널(/user/{userId}/queue/private)로
+ *   `WORD_MEMORY_LEADERBOARD` envelope을 push.
  */
 @Slf4j
 @Component
@@ -37,31 +39,38 @@ import java.util.concurrent.ConcurrentHashMap;
 public class LeaderboardBroadcaster {
 
     private static final int NEIGHBOR_RANGE = 2;  // 내 위/아래 2명 (5줄)
-    private static final String USER_DEST = "/queue/game/word-memory/leaderboard";
 
     private final WordMemoryScoreService scoreService;
     private final LeaderboardAssembler assembler;
-    private final SimpMessagingTemplate messagingTemplate;
+    private final RoomPublisher roomPublisher;
 
     /** 등록 후 이 시간 지나도 unregister 안 되면 stale로 간주하고 정리. */
     private static final Duration SESSION_STALE_THRESHOLD = Duration.ofMinutes(15);
 
     /**
      * 활성 세션 레지스트리.
-     *   Key: sessionId
+     *   Key: sessionId (= roomId)
      *   Value: 참가자 + 등록 시각
      *
-     * 등록 시각을 함께 들고 있는 이유:
-     *   게임 중 예외로 unregisterSession이 누락되면 entry가 영구 잔존하며
-     *   500ms 틱마다 Redis를 쓸모없이 폴링함 → 주기적으로 stale 정리.
+     * 참가자 set은 동적으로 자라남 — JOIN 메시지마다 addParticipant() 호출.
      */
     private final ConcurrentHashMap<String, SessionEntry> activeSessions = new ConcurrentHashMap<>();
 
-    public void registerSession(String sessionId, Set<String> participantIds) {
-        Set<String> safe = ConcurrentHashMap.newKeySet(participantIds.size());
-        safe.addAll(participantIds);
+    /**
+     * 빈 참가자 set으로 세션 등록. 이후 addParticipant로 점차 채워짐.
+     */
+    public void registerSession(String sessionId) {
+        Set<String> safe = ConcurrentHashMap.newKeySet();
         activeSessions.put(sessionId, new SessionEntry(safe, Instant.now()));
-        log.info("Leaderboard 세션 등록: {} ({}명)", sessionId, participantIds.size());
+        log.info("Leaderboard 세션 등록: {}", sessionId);
+    }
+
+    /** JOIN 시점에 호출 — 등록된 사용자만 매 틱 랭킹 push 받음. */
+    public void addParticipant(String sessionId, String userId) {
+        SessionEntry entry = activeSessions.get(sessionId);
+        if (entry != null) {
+            entry.participants().add(userId);
+        }
     }
 
     public void unregisterSession(String sessionId) {
@@ -71,15 +80,8 @@ public class LeaderboardBroadcaster {
 
     /**
      * 500ms마다 모든 활성 세션의 각 플레이어에게 개인화된 랭킹 push.
-     *
-     * [성능 주의]
-     *   - 플레이어 수 N × 세션 수 M 만큼 Redis 왕복 발생
-     *   - N=100, M=10이면 1000 요청/500ms = 2000 req/s
-     *   - Redis가 잘 버티지만, 문제 생기면:
-     *     1) batch 조회 (ZSET 한 번 전체 조회 후 메모리에서 이웃 추출)
-     *     2) 틱 간격 늘리기 (1초)
-     *     3) 세션을 여러 스케줄러로 분산
      */
+    @SuppressWarnings("unchecked") // RoomPublishTask.of()가 raw type 반환 (framework)
     @Scheduled(fixedRate = 500)
     public void broadcastTick() {
         if (activeSessions.isEmpty()) return;
@@ -101,32 +103,34 @@ public class LeaderboardBroadcaster {
                 continue;
             }
 
-            for (String userId : session.participants()) {
+            for (String userIdStr : session.participants()) {
                 try {
-                    var raw = scoreService.getNeighborhood(sessionId, userId, NEIGHBOR_RANGE);
-                    LeaderboardSnapshot snapshot = assembler.assemble(sessionId, userId, raw);
+                    var raw = scoreService.getNeighborhood(sessionId, userIdStr, NEIGHBOR_RANGE);
+                    LeaderboardSnapshot snapshot = assembler.assemble(sessionId, userIdStr, raw);
 
-                    // /user/{userId}/queue/... 로 개인 채널 push
-                    messagingTemplate.convertAndSendToUser(userId, USER_DEST, snapshot);
+                    Long userId = Long.parseLong(userIdStr);
+                    roomPublisher.publish(RoomPublishTask.of(
+                            DestType.PRIVATE,
+                            RoomEventType.WORD_MEMORY_LEADERBOARD,
+                            sessionId,
+                            userId,
+                            snapshot
+                    ));
                     totalPushed++;
                 } catch (Exception e) {
-                    // 한 플레이어 실패가 전체 틱을 죽이면 안 됨
-                    log.warn("Leaderboard push 실패 session={} user={}", sessionId, userId, e);
+                    log.warn("Leaderboard push 실패 session={} user={}", sessionId, userIdStr, e);
                 }
             }
         }
 
         long elapsed = System.currentTimeMillis() - start;
         if (elapsed > 300) {
-            // 틱 간격(500ms)의 60% 넘으면 경고
             log.warn("Leaderboard 틱 처리 지연: {}ms, {} pushes", elapsed, totalPushed);
         }
     }
 
     /**
      * 활성 세션 엔트리.
-     *   participants: 이 세션의 유저 ID 집합
-     *   registeredAt: 등록 시각 - stale 판정용
      */
     private record SessionEntry(Set<String> participants, Instant registeredAt) {}
 }

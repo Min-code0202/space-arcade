@@ -34,6 +34,14 @@ public enum RoomEventType {
     BULLET_DODGE_CLEAR("총알 피하기 60초 클리어 보고"),
     BULLET_DODGE_UPDATE("총알 피하기 참가자 사망/클리어 알림"),
     BULLET_DODGE_END("총알 피하기 라운드 종료"),
+
+    // WORD MEMORY
+    WORD_MEMORY_JOIN("단어 외우기 입장 (클라→서버: 셔플 단어 요청)"),
+    WORD_MEMORY_START("단어 외우기 개인별 셔플 단어 회신"),
+    WORD_MEMORY_PROGRESS("단어 외우기 진행도 (200ms throttle)"),
+    WORD_MEMORY_SUBMIT("단어 외우기 최종 제출"),
+    WORD_MEMORY_LEADERBOARD("단어 외우기 개인화 랭킹 (500ms 틱)"),
+    WORD_MEMORY_END("단어 외우기 라운드 종료"),
     ;
 
     private final String description;
