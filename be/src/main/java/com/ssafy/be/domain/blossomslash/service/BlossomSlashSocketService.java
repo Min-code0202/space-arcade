@@ -14,17 +14,13 @@ import com.ssafy.be.domain.blossomslash.model.BlossomSlashPlayer;
 import com.ssafy.be.domain.blossomslash.repository.BlossomSlashMatchRepository;
 import com.ssafy.be.domain.blossomslash.repository.BlossomSlashPlayerRepository;
 import com.ssafy.be.domain.blossomslash.util.BlossomSlashRedisKeys;
-import com.ssafy.be.domain.game.entity.type.GameType;
-import com.ssafy.be.domain.game.service.GameService;
 import com.ssafy.be.domain.room.exception.RoomErrorType;
 import com.ssafy.be.domain.room.model.Room;
 import com.ssafy.be.domain.room.repository.RoomParticipantRepository;
 import com.ssafy.be.domain.room.repository.RoomRepository;
 import com.ssafy.be.domain.room.repository.RoomTotalScoreRepository;
-import com.ssafy.be.domain.room.service.RoomService;
 import com.ssafy.be.domain.user.model.Guest;
 import com.ssafy.be.domain.user.repository.GuestRepository;
-import com.ssafy.be.global.exception.BusinessException;
 import com.ssafy.be.global.infra.redis.RedisOperator;
 import com.ssafy.be.global.util.JsonConverter;
 import com.ssafy.be.global.websocket.dto.RoomPublishTask;
@@ -75,8 +71,6 @@ public class BlossomSlashSocketService {
     private final BlossomSlashSessionRegistry sessionRegistry;
     private final RoomRepository roomRepository;
     private final RoomParticipantRepository roomParticipantRepository;
-    private final RoomService roomService;
-    private final GameService gameService;
     private final GuestRepository guestRepository;
     private final RedisOperator redisOperator;
     private final SimpMessagingTemplate messagingTemplate;
@@ -380,16 +374,7 @@ public class BlossomSlashSocketService {
             sendError(userId, "Player is not in room.", "BLOSSOM_408");
             return false;
         }
-
-        try {
-            if (gameService.getCurrentGame(roomId) != GameType.PLUM_BLOSSOM_SLASH) {
-                sendError(userId, "Invalid game context.", "BLOSSOM_409");
-                return false;
-            }
-        } catch (BusinessException exception) {
-            sendError(userId, exception.getErrorType().getMessage(), exception.getErrorType().getCode());
-            return false;
-        }
+        // 현재 게임이 PLUM_BLOSSOM_SLASH인지 검증은 RoomEventDispatcher가 GameEventHandler에 대해 수행함
         return true;
     }
 
