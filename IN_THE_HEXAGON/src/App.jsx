@@ -6,9 +6,9 @@ import { HUD }                from './components/HUD.jsx';
 import { RankingBoard }       from './components/RankingBoard.jsx';
 
 const PRIVATE_QUEUE = '/user/queue/private';
+const ROOM_TOPIC    = (roomId) => `/topic/room/${roomId}`;
 
 // 통합 플랫폼 모드 전용 컴포넌트 — GameModuleProps 인터페이스 준수.
-// 싱글플레이(MenuScreen, 재도전, 나가기)는 제거됨.
 export default function App({
   roomId,
   myNickname,
@@ -17,20 +17,19 @@ export default function App({
 }) {
   const nickname = myNickname?.trim() || 'Me';
   const { state, onStateChange } = useGameState();
-  const [seed, setSeed]                 = useState(() => Math.floor(Math.random() * 1_000_000) + 1);
-  const [liveRanking, setLiveRanking]   = useState(null);
-  const [finalRanking, setFinalRanking] = useState(null);
+  const [seed, setSeed]               = useState(() => Math.floor(Math.random() * 1_000_000) + 1);
+  const [liveRanking, setLiveRanking] = useState(null);
   const endSentRef = useRef(false);
 
   // 게임별 서버 메시지 구독 + READY 전송
   useEffect(() => {
     if (!socket || !roomId) return;
 
-    const sub = socket.subscribe(PRIVATE_QUEUE, (message) => {
+    const dispatch = (message) => {
       try {
         const env = JSON.parse(message.body);
-        if (!env || typeof env.type !== 'string') return;
-        switch (env.type) {
+        if (!env || typeof env.eventType !== 'string') return;
+        switch (env.eventType) {
           case 'IN_THE_HEXAGON_START':
             if (env.payload?.seed && Number.isFinite(env.payload.seed)) {
               setSeed(env.payload.seed);
@@ -39,23 +38,26 @@ export default function App({
           case 'IN_THE_HEXAGON_RANKING_UPDATE':
             setLiveRanking(env.payload);
             break;
-          case 'RANK_MINIGAME':
-            setFinalRanking(env.payload);
-            break;
           default:
             break;
         }
       } catch {
         // ignore malformed frames
       }
-    });
+    };
+
+    const subPrivate = socket.subscribe(PRIVATE_QUEUE, dispatch);
+    const subRoom    = socket.subscribe(ROOM_TOPIC(roomId), dispatch);
 
     socket.publish({
       destination: `/app/room/${roomId}`,
       body: JSON.stringify({ eventType: 'IN_THE_HEXAGON_READY', payload: {} }),
     });
 
-    return () => sub.unsubscribe();
+    return () => {
+      subPrivate.unsubscribe();
+      subRoom.unsubscribe();
+    };
   }, [socket, roomId]);
 
   // 실시간 점수 브로드캐스트
@@ -96,7 +98,6 @@ export default function App({
     currentScore: state.coinScore,
     nickname,
     liveRanking,
-    finalRanking,
   });
 
   return (

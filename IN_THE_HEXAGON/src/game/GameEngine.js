@@ -4,6 +4,9 @@ import { checkCollisions } from './CollisionSystem.js';
 import { createScore, onHit, onWallPassed, toPayload } from './ScoreManager.js';
 import { render } from './Renderer.js';
 import { ParticleSystem } from './ParticleSystem.js';
+import { AudioManager } from './AudioManager.js';
+import { selectBgmBySeed } from './bgmManifest.js';
+import { SeededRandom } from './SeededRandom.js';
 import { CANVAS, WALL, PHASE, PHASE_TIMELINE, SCORE, FINISH, COUNTDOWN, DIFF, DASH, PLAYER, PHASE_CLEAR_BONUS, TRANSITION_WAVE, TELEGRAPH } from './constants.js';
 import { gapCenterNow, normAngle } from './PolygonGeometry.js';
 
@@ -28,8 +31,17 @@ export class GameEngine {
   }
 
   init() {
-    this.allWalls = generateWallMap(this.seed);
+    // BGM 시드 분리 — wall RNG와 호출 순서가 섞이면 같은 시드라도 wall map 변동.
+    // 시드를 단순 변형해 독립 RNG 생성.
+    const bgmRng = new SeededRandom(((this.seed * 2654435761) ^ 0x9e3779b9) >>> 0);
+    this.selectedBgms = selectBgmBySeed(bgmRng);
+
+    this.allWalls = generateWallMap(this.seed, this.selectedBgms);
     // radius/_initialized 는 lazy (첫 등장 시 경과시간 반영해 초기화)
+
+    // BGM 매니저 — preload는 lazy (첫 user gesture에서 audio context 활성화 후)
+    this.audio = new AudioManager(this.selectedBgms);
+    this.audio.preload();
 
     this.player = createPlayer();
     this.score  = createScore(this.allWalls.length);
@@ -82,6 +94,7 @@ export class GameEngine {
   destroy() {
     cancelAnimationFrame(this.rafId);
     this._unbindInput();
+    this.audio?.stop();
   }
 
   _emitInitial() {
@@ -138,6 +151,7 @@ export class GameEngine {
 
     if (this.countdownTimer <= 0) {
       this.isPlaying = true;
+      this.audio?.playPhase(this.currentPhase);  // 첫 페이즈(JAZZ) BGM 시작
       this.gateEffect = { phase: this.currentPhase, alpha: 1, timer: 0.6 };
       this.particles.emitGate(CANVAS.CX, CANVAS.CY, this.currentPhase);
       this.onStateChange({
@@ -376,6 +390,7 @@ export class GameEngine {
     const fromN = this.polygonN;
     const toN   = PHASE[name].n;
     this.currentPhase = name;
+    this.audio?.playPhase(name);
     // 피드백 #6: 전환 이펙트 완화 — morph/flash 짧게, shake 약하게
     this.polyTransition = { timer: 0.5, fromN, toN, half: false };
     // snappier 전환 — 미니게임 flow: 과도한 연출 제거
@@ -472,6 +487,7 @@ export class GameEngine {
       }
     }
     cancelAnimationFrame(this.rafId);
+    this.audio?.stop();
     const payload = toPayload(this.score, this.seed, this.roomId, this.userId, reason);
     payload.phaseClears = this.phaseClears;
     if (import.meta.env?.DEV) {

@@ -1,0 +1,108 @@
+// HEX BGM 재생 매니저 — 시드로 선택된 5트랙을 페이즈 전환에 맞춰 크로스페이드.
+// HTMLAudioElement 기반 (간결, MP3 디코딩 자동, 모바일 호환).
+// Web Audio API는 정밀 동기화가 필요하면 후속 도입 (현재 spawn 정렬은 사전 계산이라 불필요).
+
+import { bgmSrc } from './bgmManifest.js';
+
+const FADE_MS = 250;
+
+export class AudioManager {
+  constructor(selectedBgms) {
+    this.selected = selectedBgms;
+    this.elements = {};   // phase -> HTMLAudioElement
+    this.current  = null; // active phase name
+    this.muted    = false;
+    this.volume   = 0.55;
+    this._fadeTimer = null;
+  }
+
+  /** init 직후 한 번 호출 — 5개 audio 엘리먼트 생성 + preload */
+  preload() {
+    for (const phase of Object.keys(this.selected)) {
+      const track = this.selected[phase];
+      const el = new Audio(bgmSrc(phase, track.file));
+      el.loop      = true;            // 12s 페이즈 안에서 안 끝나는 트랙도 있어 안전 루프
+      el.preload   = 'auto';
+      el.volume    = 0;
+      el.crossOrigin = 'anonymous';
+      this.elements[phase] = el;
+    }
+  }
+
+  /** 페이즈 전환 시 호출 — 이전 트랙 페이드아웃 + 새 트랙 페이드인 (하이라이트 구간부터) */
+  playPhase(phase) {
+    const next = this.elements[phase];
+    if (!next) return;
+    if (this.current === phase) return;
+
+    const prev = this.current ? this.elements[this.current] : null;
+    this.current = phase;
+
+    // 하이라이트 offset으로 seek — 인트로 회피, 코러스/드롭부터 12s 노출.
+    // duration 미로드 상태(메타데이터 안 옴)면 0으로 폴백.
+    const highlight = this.selected[phase]?.highlight ?? 0;
+    const safeOffset = (Number.isFinite(next.duration) && next.duration > highlight + 0.5)
+      ? highlight
+      : 0;
+    try {
+      next.currentTime = safeOffset;
+    } catch {
+      next.currentTime = 0;
+    }
+    const playPromise = next.play();
+    if (playPromise && playPromise.catch) {
+      playPromise.catch(() => {/* autoplay 정책 — user gesture 전에는 무시 */});
+    }
+    this._fadeTo(next, this.muted ? 0 : this.volume);
+    if (prev && prev !== next) this._fadeTo(prev, 0, () => prev.pause());
+  }
+
+  /** 게임 종료 / 컴포넌트 언마운트 시 호출 */
+  stop() {
+    for (const el of Object.values(this.elements)) {
+      this._fadeTo(el, 0, () => {
+        el.pause();
+        el.currentTime = 0;
+      });
+    }
+    this.current = null;
+  }
+
+  setVolume(v) {
+    this.volume = Math.max(0, Math.min(1, v));
+    if (this.current && !this.muted) {
+      this.elements[this.current].volume = this.volume;
+    }
+  }
+
+  toggleMute() {
+    this.muted = !this.muted;
+    if (this.current) {
+      this.elements[this.current].volume = this.muted ? 0 : this.volume;
+    }
+    return this.muted;
+  }
+
+  // ── 내부 ──
+  _fadeTo(el, target, onDone) {
+    if (this._fadeTimer) clearInterval(this._fadeTimer);
+    const start = el.volume;
+    const diff = target - start;
+    if (Math.abs(diff) < 0.005) {
+      el.volume = target;
+      onDone?.();
+      return;
+    }
+    const steps = 12;
+    let step = 0;
+    const id = setInterval(() => {
+      step += 1;
+      const t = step / steps;
+      el.volume = Math.max(0, Math.min(1, start + diff * t));
+      if (step >= steps) {
+        clearInterval(id);
+        onDone?.();
+      }
+    }, FADE_MS / steps);
+  }
+}

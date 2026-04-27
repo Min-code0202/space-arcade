@@ -66,7 +66,7 @@ export function Countdown({ countdown, phase }) {
           alignItems: 'center',
         }}>
           <KeyCell keys={['Space', '↑']} />
-          <LabelCell color="#ffe080">점프 (연타 점프 가능)</LabelCell>
+          <LabelCell color="#ffe080">점프 (한 번씩 눌러서 점프)</LabelCell>
 
           <KeyCell keys={['Astral 중']} />
           <LabelCell color="#8ab8d4">방향 토글 (상/하 비행)</LabelCell>

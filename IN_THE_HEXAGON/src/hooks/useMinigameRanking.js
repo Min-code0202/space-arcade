@@ -58,12 +58,11 @@ function buildLiveRanking(payload, nickname) {
   return { entries, displayedEntries, myEntry, isLive: true };
 }
 
-export function useMinigameRanking({ currentScore, nickname = 'Me', liveRanking, finalRanking }) {
+export function useMinigameRanking({ currentScore, nickname = 'Me', liveRanking }) {
   const ranking = useMemo(() => {
-    if (finalRanking) return buildLiveRanking(finalRanking, nickname);
-    if (liveRanking)  return buildLiveRanking(liveRanking,  nickname);
+    if (liveRanking) return buildLiveRanking(liveRanking, nickname);
     return buildPreviewRanking(currentScore, nickname);
-  }, [currentScore, finalRanking, liveRanking, nickname]);
+  }, [currentScore, liveRanking, nickname]);
 
   return { ranking };
 }

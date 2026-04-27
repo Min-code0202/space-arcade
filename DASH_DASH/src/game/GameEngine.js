@@ -4,6 +4,7 @@ import { checkCollisions } from './CollisionSystem.js';
 import { createScore, onObstaclePassed, onCoinCollected, onHit, toPayload } from './ScoreManager.js';
 import { render } from './Renderer.js';
 import { ParticleSystem } from './ParticleSystem.js';
+import { SoundManager } from './SoundManager.js';
 import { CANVAS, SCORE, PHASE as P, FINISH, COUNTDOWN, PHASE_CLEAR_BONUS } from './constants.js';
 
 export class GameEngine {
@@ -51,6 +52,7 @@ export class GameEngine {
     this.gateEffect      = null;
     this.shake           = { x: 0, y: 0, timer: 0, intensity: 0 };
     this.particles       = new ParticleSystem();
+    this.sound           = this.sound ?? new SoundManager();
     this.trail           = [];
     this.timeoutPending  = false;
     this.timeoutTimer    = 0;
@@ -296,6 +298,7 @@ export class GameEngine {
 
   _onHit() {
     onHit(this.score);
+    this.sound.play('hit');
     this.player.isInvincible    = true;
     this.player.invincibleTimer = SCORE.INVINCIBLE_DURATION;
     this.player.blinkTimer      = 0;
@@ -309,6 +312,7 @@ export class GameEngine {
   _onCoin(obj) {
     const prev = this.score.coinScore;
     onCoinCollected(this.score);
+    this.sound.play('coin');
     const gained = this.score.coinScore - prev;
     const cx = obj.screenX + obj.w / 2;
     const cy = obj.y + obj.h / 2;
@@ -337,6 +341,7 @@ export class GameEngine {
       if (milestone) {
         this._milestoneTick += 1;
         this._lastMilestone = { ...milestone, tick: this._milestoneTick };
+        this.sound.play('milestone');
         this.particles.emitSparkBurst(this.player.x + 28, this.player.y + 16, 12, 180);
         this.shake.timer = 0.18; this.shake.intensity = 4;
       }
@@ -358,6 +363,7 @@ export class GameEngine {
   _finish(reason) {
     if (this.finished) return;
     this.finished = true;
+    this.sound.play('clear');
     // 마지막 페이즈 퍼펙트 체크 — cleared 시
     if (reason === 'cleared' && this.score.missCount === this._phaseStartMissCount) {
       const bonus = PHASE_CLEAR_BONUS[this.currentPhase] ?? 0;
@@ -413,6 +419,7 @@ export class GameEngine {
     this._phaseStartMissCount = this.score.missCount;
 
     this.currentPhase = phase;
+    this.sound.play('phase_transition');
 
     switch (phase) {
       case 'FLIGHT':
@@ -456,8 +463,13 @@ export class GameEngine {
     this._onKeyDown = (e) => {
       if (e.code === 'Space' || e.code === 'ArrowUp') {
         e.preventDefault();
+        // 브라우저 autoplay 정책: 첫 user gesture에서 AudioContext 활성화
+        this.sound.unlock();
         if (!this.isPlaying || this.timeoutPending || this.exitPending || this.isPaused) return;
-        if (!this.input.jump) this.input.jumpJustPressed = true;
+        if (!this.input.jump) {
+          this.input.jumpJustPressed = true;
+          this.sound.play('jump');
+        }
         this.input.jump = true;
       }
       if (e.code === 'Escape' || e.code === 'KeyP') {

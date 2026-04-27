@@ -15,7 +15,11 @@ import {
 //   closingGap/pulsing/swing: 페이즈 기믹 플래그
 //   consumed:  통과 판정
 // }
-export function generateWallMap(seed) {
+//
+// selectedBgms?: { JAZZ:{bpm,...}, CLASSICAL:{...}, ... } — 시드 기반으로 미리 고른 BGM
+//   주어지면 페이즈별 wall spawn 간격 = 60/bpm * cfg.beatsPerWall (음악 동기화)
+//   미주어지면 cfg.wallInterval 기존 정적값 사용 (BGM 미로드 fallback)
+export function generateWallMap(seed, selectedBgms = null) {
   const rng = new SeededRandom(seed);
 
   // ── 시드별 flavor — 같은 시드만 동일. 다른 시드는 기믹 강도/guest 확률 ±30% 변주 ──
@@ -26,6 +30,11 @@ export function generateWallMap(seed) {
   for (let pi = 0; pi < PHASE_TIMELINE.length; pi++) {
     const phase = PHASE_TIMELINE[pi];
     const cfg = PHASE[phase.name];
+    // BGM 선택 시점에 BPM 받아 effective interval로 덮어쓰기. 같은 시드는 같은 결과 유지.
+    const bpm = selectedBgms?.[phase.name]?.bpm;
+    const wallInterval = bpm
+      ? (60 / bpm) * (cfg.beatsPerWall ?? 1.5)
+      : cfg.wallInterval;
     const pf  = flavor[phase.name];
     // D2: 모든 페이즈 시작 시 1s 유예 — 전환 웨이브가 이 윈도우를 채움
     let t = phase.start + 1000;
@@ -62,7 +71,7 @@ export function generateWallMap(seed) {
 
       // EDM spiral triplet — 시드에 따라 5~14%
       if (phase.name === 'EDM' && rng.next() < pf.spiralChance) {
-        const { next, used } = makeSpiralTriplet(rng, cfg, t);
+        const { next, used } = makeSpiralTriplet(rng, cfg, t, wallInterval);
         walls.push(...next);
         t += used * tempoMul;
         phaseWallCount += 3;
@@ -78,7 +87,7 @@ export function generateWallMap(seed) {
         walls.push(makeWall(rng, phase.name, cfg, t, phaseWallCount, pf));
         t += ROCK_THRASH.THRASH_MS;
         walls.push(makeWall(rng, phase.name, cfg, t, phaseWallCount + 1, pf));
-        t += cfg.wallInterval * 1000 * ROCK_THRASH.POST_MUL * tempoMul;
+        t += wallInterval * 1000 * ROCK_THRASH.POST_MUL * tempoMul;
         phaseWallCount += 2;
         continue;
       }
@@ -87,9 +96,9 @@ export function generateWallMap(seed) {
 
       if (phase.name === 'HIPHOP') {
         const mul = HIPHOP_SYNCOPATION[phaseWallCount % HIPHOP_SYNCOPATION.length];
-        t += cfg.wallInterval * 1000 * mul * tempoMul;
+        t += wallInterval * 1000 * mul * tempoMul;
       } else {
-        t += cfg.wallInterval * 1000 * tempoMul;
+        t += wallInterval * 1000 * tempoMul;
       }
       phaseWallCount += 1;
     }
@@ -177,7 +186,7 @@ function rollFlavors(rng) {
 }
 
 // ── EDM spiral triplet ─────────────────────────────
-function makeSpiralTriplet(rng, cfg, t0) {
+function makeSpiralTriplet(rng, cfg, t0, wallInterval) {
   const baseRot = rng.nextRange(0, 2 * Math.PI);
   const dir     = rng.next() < 0.5 ? -1 : 1;
   const step    = (Math.PI / 6) * dir;
@@ -194,7 +203,7 @@ function makeSpiralTriplet(rng, cfg, t0) {
       consumed:  false,
     });
   }
-  const used = spacing * 3 + cfg.wallInterval * 500;
+  const used = spacing * 3 + wallInterval * 500;
   return { next: walls, used };
 }
 

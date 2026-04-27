@@ -1,14 +1,9 @@
 package com.ssafy.be.domain.dashdash.service;
 
-import com.ssafy.be.domain.auth.exception.AuthErrorType;
 import com.ssafy.be.domain.dashdash.dto.request.DashEndPayload;
 import com.ssafy.be.domain.dashdash.dto.request.DashScoreUpdatePayload;
-import com.ssafy.be.domain.dashdash.dto.request.DashSocketRequest;
-import com.ssafy.be.domain.dashdash.dto.response.DashErrorPayload;
-import com.ssafy.be.domain.dashdash.dto.response.DashFinalRankingPayload;
 import com.ssafy.be.domain.dashdash.dto.response.DashParticipantResponse;
 import com.ssafy.be.domain.dashdash.dto.response.DashRankingUpdatePayload;
-import com.ssafy.be.domain.dashdash.dto.response.DashSocketMessage;
 import com.ssafy.be.domain.dashdash.dto.response.DashStartPayload;
 import com.ssafy.be.domain.dashdash.exception.DashDashErrorType;
 import com.ssafy.be.domain.dashdash.model.DashMatch;
@@ -16,26 +11,25 @@ import com.ssafy.be.domain.dashdash.model.DashPlayer;
 import com.ssafy.be.domain.dashdash.repository.DashMatchRepository;
 import com.ssafy.be.domain.dashdash.repository.DashPlayerRepository;
 import com.ssafy.be.domain.game.entity.type.GameType;
-import com.ssafy.be.domain.game.service.GameService;
+import com.ssafy.be.domain.game.event.GameEndedEvent;
+import com.ssafy.be.domain.game.service.GameHandler;
 import com.ssafy.be.domain.room.exception.RoomErrorType;
 import com.ssafy.be.domain.room.model.Room;
 import com.ssafy.be.domain.room.repository.RoomParticipantRepository;
 import com.ssafy.be.domain.room.repository.RoomRepository;
+import com.ssafy.be.domain.room.repository.RoomTotalScoreRepository;
 import com.ssafy.be.domain.user.model.Guest;
 import com.ssafy.be.domain.user.repository.GuestRepository;
 import com.ssafy.be.global.exception.BusinessException;
 import com.ssafy.be.global.infra.redis.RedisOperator;
-import com.ssafy.be.global.response.error.BaseErrorType;
-import com.ssafy.be.global.response.error.GlobalErrorType;
-import com.ssafy.be.global.util.JsonConverter;
-import com.ssafy.be.global.websocket.exception.WebSocketException;
+import com.ssafy.be.global.websocket.dto.RoomPublishTask;
+import com.ssafy.be.global.websocket.publisher.RoomPublisher;
 import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
-import java.security.Principal;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
@@ -52,79 +46,90 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 
+import static com.ssafy.be.global.websocket.publisher.type.DestType.BROADCAST;
+import static com.ssafy.be.global.websocket.publisher.type.DestType.PRIVATE;
+import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.DASH_DASH_RANKING_UPDATE;
+import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.DASH_DASH_START;
+
 @Slf4j
-@RequiredArgsConstructor
 @Service
-public class DashSocketService {
-    private static final String DASH_DASH_START = "DASH_DASH_START";
-    private static final String DASH_DASH_RANKING_UPDATE = "DASH_DASH_RANKING_UPDATE";
-    private static final String RANK_MINIGAME = "RANK_MINIGAME";
-    private static final String ERROR_TYPE = "DASH_DASH_ERROR";
-    private static final String PRIVATE_DESTINATION = "/queue/private";
-    private static final String ERROR_DESTINATION = "/queue/errors";
+@RequiredArgsConstructor
+public class DashDashHandler implements GameHandler {
     private static final long RANK_BROADCAST_INTERVAL_MS = 300L;
     private static final Duration MATCH_START_DELAY = Duration.ofSeconds(5);
 
     private final DashMatchRepository matchRepository;
     private final DashPlayerRepository playerRepository;
+    private final DashDashSessionRegistry sessionRegistry;
     private final RoomRepository roomRepository;
     private final RoomParticipantRepository roomParticipantRepository;
-    private final GameService gameService;
+    private final RoomTotalScoreRepository roomTotalScoreRepository;
     private final GuestRepository guestRepository;
     private final RedisOperator redisOperator;
-    private final JsonConverter jsonConverter;
-    private final SimpMessagingTemplate messagingTemplate;
+    private final RoomPublisher roomPublisher;
+    private final ApplicationEventPublisher eventPublisher;
 
     private final ScheduledExecutorService broadcastExecutor = Executors.newScheduledThreadPool(1);
     private final ConcurrentHashMap<String, ScheduledFuture<?>> rankingTasks = new ConcurrentHashMap<>();
 
-    public void handle(DashSocketRequest request, String roomId, Principal principal) {
-        Long userId = null;
-        String requestType = request != null ? request.type() : null;
+    @Override
+    public GameType getType() {
+        return GameType.DASH_DASH;
+    }
 
-        try {
-            if (requestType == null || requestType.isBlank()) {
-                userId = extractUserId(principal);
-                sendError(userId, DashDashErrorType.INVALID_MESSAGE_TYPE);
-                return;
-            }
+    @Override
+    public void init(Room room) {
+        String roomId = room.roomId();
+        ensureMatch(roomId);
+        ensurePlayersInitialized(roomId);
+    }
 
-            userId = extractUserId(principal);
-            validateRoomContext(roomId, userId);
-            ensurePlayersInitialized(roomId);
+    @Override
+    public void start(Room room) {
+        String roomId = room.roomId();
+        DashMatch match = matchRepository.findByRoomId(roomId)
+                .orElseGet(() -> ensureMatch(roomId));
 
-            switch (requestType) {
-                case "DASH_DASH_READY" -> handleReady(roomId, userId);
-                case "DASH_DASH_SCORE_UPDATE" -> handleScoreUpdate(roomId, userId, request);
-                case "DASH_DASH_END_MINIGAME" -> handleGameEnd(roomId, userId, request);
-                default -> throw new WebSocketException(DashDashErrorType.INVALID_MESSAGE_TYPE);
-            }
-        } catch (WebSocketException e) {
-            sendError(userId, e.getErrorType());
-        } catch (Exception e) {
-            log.error("Unexpected dash dash socket error. roomId={}, userId={}, type={}", roomId, userId, requestType, e);
-            sendError(userId, GlobalErrorType.INTERNAL_SERVER_ERROR);
+        roomPublisher.publish(RoomPublishTask.of(BROADCAST, DASH_DASH_START, roomId, null, DashStartPayload.from(match)));
+        startRankingTicker(roomId);
+    }
+
+    @Override
+    public void end(Room room) {
+        String roomId = room.roomId();
+        DashMatch match = matchRepository.findByRoomId(roomId).orElse(null);
+        if (match == null || match.finalRankingPublished()) {
+            stopRankingTicker(roomId);
+            return;
         }
+
+        DashMatch publishedMatch = match.publishFinalRanking(Instant.now());
+        matchRepository.save(publishedMatch);
+
+        RankingSnapshot snapshot = buildRankingSnapshot(roomId);
+        persistTotalScores(roomId, snapshot);
+        stopRankingTicker(roomId);
+
+        eventPublisher.publishEvent(new GameEndedEvent(roomId));
     }
 
-    @PreDestroy
-    public void shutdown() {
-        broadcastExecutor.shutdownNow();
+    public void handleReady(String roomId, Long userId, String sessionId) {
+        validateRoomContext(roomId, userId);
+        sessionRegistry.bind(sessionId, roomId, userId);
+        ensurePlayer(roomId, userId, Instant.now());
+
+        DashMatch match = matchRepository.findByRoomId(roomId)
+                .orElseGet(() -> ensureMatch(roomId));
+        roomPublisher.publish(RoomPublishTask.of(PRIVATE, DASH_DASH_START, roomId, userId, DashStartPayload.from(match)));
     }
 
-    private void handleReady(String roomId, Long userId) {
-        DashMatch match = ensureMatch(roomId);
-        ensureRankingTask(roomId);
-        sendToUser(userId, DashSocketMessage.of(DASH_DASH_START, DashStartPayload.from(match)));
-    }
-
-    private void handleScoreUpdate(String roomId, Long userId, DashSocketRequest request) {
-        DashScoreUpdatePayload payload = convertPayload(request, DashScoreUpdatePayload.class);
+    public void handleScoreUpdate(String roomId, Long userId, DashScoreUpdatePayload payload) {
+        validateRoomContext(roomId, userId);
         Instant now = Instant.now();
         Instant clientSentAt = parseInstant(payload.sentAt());
 
         DashPlayer current = playerRepository.findByRoomIdAndUserId(roomId, userId)
-                .orElseGet(() -> createPlayer(roomId, userId, now));
+                .orElseGet(() -> ensurePlayer(roomId, userId, now));
 
         if (current.finished() || isStale(current.lastClientSentAt(), clientSentAt)) {
             return;
@@ -138,26 +143,46 @@ public class DashSocketService {
         ));
     }
 
-    private void handleGameEnd(String roomId, Long userId, DashSocketRequest request) {
-        DashEndPayload payload = convertPayload(request, DashEndPayload.class);
+    public void handleGameEnd(String roomId, Long userId, DashEndPayload payload) {
+        validateRoomContext(roomId, userId);
         Instant now = Instant.now();
 
         DashPlayer current = playerRepository.findByRoomIdAndUserId(roomId, userId)
-                .orElseGet(() -> createPlayer(roomId, userId, now));
+                .orElseGet(() -> ensurePlayer(roomId, userId, now));
 
         playerRepository.save(roomId, current.finish(Math.max(0, payload.score()), now));
 
         publishRankingUpdate(roomId);
-        publishFinalRankingIfComplete(roomId);
+        endIfAllFinished(roomId);
+    }
+
+    public void handleDisconnect(String sessionId) {
+        DashDashSessionRegistry.SessionBinding binding = sessionRegistry.remove(sessionId);
+        if (binding == null || sessionRegistry.hasActiveSession(binding.roomId(), binding.userId())) {
+            return;
+        }
+
+        playerRepository.findByRoomIdAndUserId(binding.roomId(), binding.userId())
+                .ifPresent(player -> {
+                    playerRepository.save(binding.roomId(), player.markDisconnected(Instant.now()));
+                    publishRankingUpdate(binding.roomId());
+                    endIfAllFinished(binding.roomId());
+                });
+    }
+
+    @PreDestroy
+    public void shutdown() {
+        broadcastExecutor.shutdownNow();
     }
 
     private DashMatch ensureMatch(String roomId) {
         return matchRepository.findByRoomId(roomId)
                 .orElseGet(() -> {
+                    Instant now = Instant.now();
                     DashMatch match = DashMatch.create(
                             roomId,
-                            Instant.now(),
-                            Instant.now().plus(MATCH_START_DELAY),
+                            now,
+                            now.plus(MATCH_START_DELAY),
                             ThreadLocalRandom.current().nextInt(1, Integer.MAX_VALUE)
                     );
                     matchRepository.save(match);
@@ -165,7 +190,21 @@ public class DashSocketService {
                 });
     }
 
-    private void ensureRankingTask(String roomId) {
+    private void ensurePlayersInitialized(String roomId) {
+        Instant now = Instant.now();
+        for (Long uid : resolveRoomUserIds(roomId)) {
+            playerRepository.findByRoomIdAndUserId(roomId, uid)
+                    .orElseGet(() -> ensurePlayer(roomId, uid, now));
+        }
+    }
+
+    private DashPlayer ensurePlayer(String roomId, Long userId, Instant now) {
+        DashPlayer player = DashPlayer.create(userId, resolveNickname(userId), now);
+        playerRepository.save(roomId, player);
+        return player;
+    }
+
+    private void startRankingTicker(String roomId) {
         rankingTasks.computeIfAbsent(roomId, ignored -> broadcastExecutor.scheduleAtFixedRate(
                 () -> {
                     try {
@@ -180,23 +219,18 @@ public class DashSocketService {
         ));
     }
 
-    private void ensurePlayersInitialized(String roomId) {
-        Instant now = Instant.now();
-        for (Long uid : resolveRoomUserIds(roomId)) {
-            playerRepository.findByRoomIdAndUserId(roomId, uid)
-                    .orElseGet(() -> createPlayer(roomId, uid, now));
+    private void stopRankingTicker(String roomId) {
+        ScheduledFuture<?> task = rankingTasks.remove(roomId);
+        if (task != null) {
+            task.cancel(false);
         }
-    }
-
-    private DashPlayer createPlayer(String roomId, Long userId, Instant now) {
-        DashPlayer player = DashPlayer.create(userId, resolveNickname(userId), now);
-        playerRepository.save(roomId, player);
-        return player;
     }
 
     private void publishRankingUpdate(String roomId) {
         RankingSnapshot snapshot = buildRankingSnapshot(roomId);
-        if (snapshot.rankedPlayers().isEmpty()) return;
+        if (snapshot.rankedPlayers().isEmpty()) {
+            return;
+        }
 
         for (RankedPlayer rp : snapshot.rankedPlayers()) {
             DashRankingUpdatePayload payload = DashRankingUpdatePayload.builder()
@@ -205,38 +239,34 @@ public class DashSocketService {
                     .participants(snapshot.topParticipants())
                     .updatedAt(snapshot.updatedAt().toString())
                     .build();
-            sendToUser(rp.player().userId(), DashSocketMessage.of(DASH_DASH_RANKING_UPDATE, payload));
+            roomPublisher.publish(RoomPublishTask.of(PRIVATE, DASH_DASH_RANKING_UPDATE, roomId, rp.player().userId(), payload));
         }
     }
 
-    private void publishFinalRankingIfComplete(String roomId) {
-        DashMatch match = matchRepository.findByRoomId(roomId).orElse(null);
-        if (match == null || match.finalRankingPublished()) return;
+    private void persistTotalScores(String roomId, RankingSnapshot snapshot) {
+        for (RankedPlayer rp : snapshot.rankedPlayers()) {
+            roomTotalScoreRepository.save(roomId, rp.player().userId(), rp.player().score());
+        }
+    }
 
+    private void endIfAllFinished(String roomId) {
+        if (!isAllFinished(roomId)) {
+            return;
+        }
+        Room room = roomRepository.findById(roomId)
+                .orElseThrow(() -> new BusinessException(RoomErrorType.ROOM_NOT_FOUND));
+        end(room);
+    }
+
+    private boolean isAllFinished(String roomId) {
         List<DashPlayer> players = playerRepository.findAllByRoomId(roomId);
-        if (players.isEmpty()) return;
-
+        if (players.isEmpty()) {
+            return false;
+        }
         List<Long> expectedUserIds = resolveRoomUserIds(roomId);
-        boolean completed = expectedUserIds.stream()
+        return expectedUserIds.stream()
                 .map(uid -> players.stream().filter(p -> p.userId().equals(uid)).findFirst())
                 .allMatch(opt -> opt.isPresent() && (opt.get().finished() || opt.get().disconnected()));
-
-        if (!completed) return;
-
-        matchRepository.save(match.publishFinalRanking(Instant.now()));
-
-        RankingSnapshot snapshot = buildRankingSnapshot(roomId);
-        for (RankedPlayer rp : snapshot.rankedPlayers()) {
-            DashFinalRankingPayload payload = DashFinalRankingPayload.builder()
-                    .rank(String.valueOf(rp.rank()))
-                    .score(String.valueOf(rp.player().score()))
-                    .participants(snapshot.topParticipants())
-                    .build();
-            sendToUser(rp.player().userId(), DashSocketMessage.of(RANK_MINIGAME, payload));
-        }
-
-        ScheduledFuture<?> task = rankingTasks.remove(roomId);
-        if (task != null) task.cancel(false);
     }
 
     private RankingSnapshot buildRankingSnapshot(String roomId) {
@@ -262,28 +292,22 @@ public class DashSocketService {
 
     private void validateRoomContext(String roomId, Long userId) {
         Room room = roomRepository.findById(roomId)
-                .orElseThrow(() -> new WebSocketException(RoomErrorType.ROOM_NOT_FOUND));
+                .orElseThrow(() -> new BusinessException(RoomErrorType.ROOM_NOT_FOUND));
 
         boolean isHost = room.hostId() != null && room.hostId().equals(userId);
         if (!isHost && !roomParticipantRepository.existsBy(roomId, userId)) {
-            throw new WebSocketException(DashDashErrorType.PLAYER_NOT_IN_ROOM);
-        }
-
-        try {
-            if (gameService.getCurrentGame(roomId) != GameType.DASH_DASH) {
-                throw new WebSocketException(DashDashErrorType.INVALID_GAME_CONTEXT);
-            }
-        } catch (BusinessException e) {
-            throw new WebSocketException(e.getErrorType());
+            throw new BusinessException(DashDashErrorType.PLAYER_NOT_IN_ROOM);
         }
     }
 
     private List<Long> resolveRoomUserIds(String roomId) {
         Room room = roomRepository.findById(roomId)
-                .orElseThrow(() -> new WebSocketException(RoomErrorType.ROOM_NOT_FOUND));
+                .orElseThrow(() -> new BusinessException(RoomErrorType.ROOM_NOT_FOUND));
 
         Set<Long> userIds = new LinkedHashSet<>();
-        if (room.hostId() != null) userIds.add(room.hostId());
+        if (room.hostId() != null) {
+            userIds.add(room.hostId());
+        }
 
         Set<String> participantKeys = redisOperator.getKeys("room:" + roomId + ":participant:*");
         if (participantKeys != null) {
@@ -298,7 +322,9 @@ public class DashSocketService {
 
     private Optional<Long> extractUserIdFromKey(String key) {
         int idx = key.lastIndexOf(':');
-        if (idx < 0 || idx == key.length() - 1) return Optional.empty();
+        if (idx < 0 || idx == key.length() - 1) {
+            return Optional.empty();
+        }
         try {
             return Optional.of(Long.parseLong(key.substring(idx + 1)));
         } catch (NumberFormatException e) {
@@ -313,17 +339,10 @@ public class DashSocketService {
                 .orElse("Player-" + userId);
     }
 
-    private <T> T convertPayload(DashSocketRequest request, Class<T> type) {
-        if (request.payload() == null) throw new WebSocketException(DashDashErrorType.INVALID_PAYLOAD);
-        try {
-            return jsonConverter.convert(request.payload(), type);
-        } catch (IllegalArgumentException e) {
-            throw new WebSocketException(DashDashErrorType.INVALID_PAYLOAD);
-        }
-    }
-
     private Instant parseInstant(String raw) {
-        if (raw == null || raw.isBlank()) return null;
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
         try {
             return Instant.parse(raw);
         } catch (DateTimeParseException e) {
@@ -335,30 +354,13 @@ public class DashSocketService {
         return prev != null && incoming != null && incoming.isBefore(prev);
     }
 
-    private Long extractUserId(Principal principal) {
-        if (principal == null || principal.getName() == null || principal.getName().isBlank()) {
-            throw new WebSocketException(AuthErrorType.FAILED_AUTHENTICATION);
-        }
-        try {
-            return Long.parseLong(principal.getName());
-        } catch (NumberFormatException e) {
-            throw new WebSocketException(AuthErrorType.FAILED_AUTHENTICATION);
-        }
+    private record RankedPlayer(DashPlayer player, int rank) {
     }
 
-    private void sendToUser(Long userId, DashSocketMessage message) {
-        messagingTemplate.convertAndSendToUser(String.valueOf(userId), PRIVATE_DESTINATION, message);
+    private record RankingSnapshot(
+            List<RankedPlayer> rankedPlayers,
+            List<DashParticipantResponse> topParticipants,
+            Instant updatedAt
+    ) {
     }
-
-    private void sendError(Long userId, BaseErrorType errorType) {
-        if (userId == null || errorType == null) return;
-        messagingTemplate.convertAndSendToUser(
-                String.valueOf(userId),
-                ERROR_DESTINATION,
-                DashSocketMessage.of(ERROR_TYPE, new DashErrorPayload(errorType.getMessage(), errorType.getCode()))
-        );
-    }
-
-    private record RankedPlayer(DashPlayer player, int rank) {}
-    private record RankingSnapshot(List<RankedPlayer> rankedPlayers, List<DashParticipantResponse> topParticipants, Instant updatedAt) {}
 }

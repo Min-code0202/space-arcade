@@ -29,14 +29,20 @@ public enum RoomEventType {
     BLOSSOM_END_MINIGAME("매화일섬 종료"),
 
     // DASH DASH
-    DASH_DASH_READY("지오메트리 준비"),
-    DASH_DASH_SCORE_UPDATE("지오메트리 점수 갱신"),
-    DASH_DASH_END_MINIGAME("지오메트리 종료"),
+    DASH_DASH_READY("대쉬대쉬 준비"),
+    DASH_DASH_SCORE_UPDATE("대쉬대쉬 점수 갱신"),
+    DASH_DASH_END_MINIGAME("대쉬대쉬 종료"),
 
     // IN THE HEXAGON
-    IN_THE_HEXAGON_READY("슈퍼헥사곤 준비"),
-    IN_THE_HEXAGON_SCORE_UPDATE("슈퍼헥사곤 점수 갱신"),
-    IN_THE_HEXAGON_END_MINIGAME("슈퍼헥사곤 종료"),
+    IN_THE_HEXAGON_READY("인더헥사곤 준비"),
+    IN_THE_HEXAGON_SCORE_UPDATE("인더헥사곤 점수 갱신"),
+    IN_THE_HEXAGON_END_MINIGAME("인더헥사곤 종료"),
+
+    // 서버 → 클라이언트 게임별 이벤트 (게임 시작 broadcast / 라이브 랭킹 갱신)
+    DASH_DASH_START("대쉬대쉬 시작"),
+    DASH_DASH_RANKING_UPDATE("대쉬대쉬 라이브 랭킹"),
+    IN_THE_HEXAGON_START("인더헥사곤 시작"),
+    IN_THE_HEXAGON_RANKING_UPDATE("인더헥사곤 라이브 랭킹"),
     ;
 
     private final String description;

@@ -54,7 +54,8 @@ export const PHASE = {
     n:           4,
     rotSpeed:    8.0,                    // 워밍업이지만 손맛 있게
     wallSpeed:   270,
-    wallInterval:1.00,                   // 1.18 → 1.00 (너무 쉬웠음)
+    wallInterval:1.00,                   // BGM 미로드 시 fallback (1.18 → 1.00 너무 쉬웠음)
+    beatsPerWall:1.5,                    // BGM 동기화: 선택 트랙 BPM × 이 값 = 실제 spawn 간격(s)
     gapWidth:    Math.PI / 2,
     camRotDir:   1,
     camSpdMul:   1,
@@ -73,6 +74,7 @@ export const PHASE = {
     rotSpeed:    8.4,
     wallSpeed:   305,
     wallInterval:0.92,
+    beatsPerWall:2.0,                    // 클래식: half note breath
     gapWidth:    (2 * Math.PI) / 5,
     camRotDir:   1,                      // 방향 통일 — 페이즈 전환 시 방향 반전 stutter 제거
     camSpdMul:   1,
@@ -91,6 +93,7 @@ export const PHASE = {
     rotSpeed:    8.7,
     wallSpeed:   320,
     wallInterval:0.88,
+    beatsPerWall:1.5,                    // 힙합: 보ombap 그루브
     gapWidth:    Math.PI / 3,
     camRotDir:   1,
     camSpdMul:   1.1,
@@ -109,6 +112,7 @@ export const PHASE = {
     rotSpeed:    9.0,
     wallSpeed:   340,
     wallInterval:0.80,
+    beatsPerWall:1.5,                    // 록: 드라이빙 펄스 (1.0으로 낮추면 더 격렬)
     gapWidth:    (2 * Math.PI) / 7,
     camRotDir:   1,                      // 방향 통일 — 페이즈 전환 시 방향 반전 stutter 제거
     camSpdMul:   1.3,
@@ -127,6 +131,7 @@ export const PHASE = {
     rotSpeed:    9.3,
     wallSpeed:   355,
     wallInterval:0.78,
+    beatsPerWall:1.5,                    // EDM: 4-on-the-floor (1.0으로 낮추면 풀 펌핑)
     gapWidth:    (Math.PI / 3.6),         // 50° — EDM 원형이라 방향 찾기 어려움 → gap 더 넓게
     multiGapChance: 0.08,                 // v5 0.12 → 0.08 (이중 gap 혼란 추가 완화)
     camRotDir:   1,

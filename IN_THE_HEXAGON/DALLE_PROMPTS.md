@@ -599,7 +599,7 @@ def extract_alpha(src, dst, threshold=28, soft=20):
 for name in ["cursor_jazz", "cursor_classical", "cursor_hiphop",
              "cursor_rock", "cursor_edm",
              "particle_warm", "particle_strobe", "mascot"]:
-    extract_alpha(f"new_asset/{name}.png", f"super-hexa-st/public/assets/{name}.png")
+    extract_alpha(f"new_asset/{name}.png", f"IN_THE_HEXAGON/public/music_asset/{name}.png")
 ```
 
 ## B. 배경 PNG 유지
@@ -636,7 +636,7 @@ for name in ["cursor_jazz", "cursor_classical", "cursor_hiphop",
 
 ## 후처리
 - [ ] cursor_*, particle_*, mascot 알파 추출 (Python 스크립트 A)
-- [ ] `super-hexa-st/public/assets/` 에 배치
+- [ ] `IN_THE_HEXAGON/public/music_asset/` 에 배치
 - [ ] `npm run dev` 로 렌더 확인
 
 ---
