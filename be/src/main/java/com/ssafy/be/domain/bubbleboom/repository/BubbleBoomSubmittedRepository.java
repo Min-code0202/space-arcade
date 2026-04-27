@@ -20,6 +20,10 @@ public class BubbleBoomSubmittedRepository {
         );
     }
 
+    public long count(String roomId) {
+        return redisOperator.setSize(BubbleBoomRedisKeys.getSubmittedKey(roomId));
+    }
+
     public void save(String roomId, Long userId) {
         String key = BubbleBoomRedisKeys.getSubmittedKey(roomId);
 

@@ -64,6 +64,11 @@ public class RedisOperator {
         redisTemplate.opsForSet().add(key, value);
     }
 
+    public long setSize(String key) {
+        Long size = redisTemplate.opsForSet().size(key);
+        return size == null ? 0 : size;
+    }
+
     /* ZSet (Sorted Set) */
     public void zAdd(String key, double score, String member) {
         redisTemplate.opsForZSet().add(key, member, score);
