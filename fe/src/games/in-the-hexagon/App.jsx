@@ -116,15 +116,15 @@ export default function App({
 
   return (
     <div style={{
-      width: '100vw', height: '100vh',
+      width: '100%', height: '100%',
       background: '#05080a', overflow: 'hidden',
       display: 'flex', alignItems: 'center', justifyContent: 'center',
     }}>
       <div style={{
         position: 'relative',
         aspectRatio: '16 / 9',
-        width: 'min(100vw, calc(100vh * 16 / 9))',
-        height: 'min(100vh, calc(100vw * 9 / 16))',
+        width: 'min(100%, calc(100% * 16 / 9))',
+        height: 'min(100%, calc(100% * 9 / 16))',
         overflow: 'hidden',
         boxShadow: '0 0 40px rgba(0,0,0,0.7)',
       }}>

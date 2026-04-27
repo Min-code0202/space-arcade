@@ -64,7 +64,7 @@ export default function WaitingRoomPage() {
     if (client?.connected && roomId) {
       client.publish({
         destination: `/app/room/${roomId}`,
-        body: JSON.stringify({ type: 'LEAVE_ROOM', payload: { roomId } }),
+        body: JSON.stringify({ eventType: 'LEAVE_ROOM', payload: { roomId } }),
       })
     }
     setIsHost(false)

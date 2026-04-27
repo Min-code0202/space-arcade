@@ -21,12 +21,11 @@ const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:8080'
 
 // ─── Game module registry ─────────────────────────────────────────────────────
 // 각 게임 팀이 컴포넌트를 완성하면 GameType을 key로 등록
-// TODO: 빌드 통합 후 아래 import 주석 해제
-// import DashDashGame    from '../../DASH_DASH/src/App'
-// import InTheHexagonGame from '../../IN_THE_HEXAGON/src/App'
+import DashDashShellAdapter from '../games/dash-dash/ShellAdapter'
+import InTheHexagonShellAdapter from '../games/in-the-hexagon/ShellAdapter'
 const GAME_REGISTRY: Record<string, React.FC<GameModuleProps>> = {
-  // DASH_DASH:      DashDashGame,
-  // IN_THE_HEXAGON: InTheHexagonGame,
+  DASH_DASH:      DashDashShellAdapter,
+  IN_THE_HEXAGON: InTheHexagonShellAdapter,
   // DRAWING: DrawingGame,
   // SPEED_KEYBOARD: SpeedKeyboardGame,
 }
@@ -135,7 +134,7 @@ export default function GamePage() {
     if (!client?.connected || !roomId) return
     client.publish({
       destination: `/app/room/${roomId}`,
-      body: JSON.stringify({ type: 'END_MINIGAME', payload: { score } }),
+      body: JSON.stringify({ eventType: 'END_MINIGAME', payload: { score } }),
     })
     setPhase({ kind: 'loading' })
   }
@@ -174,7 +173,6 @@ export default function GamePage() {
             exit={{ opacity: 0, scale: 0.95 }}
           >
             <phase.GameComponent
-              roomId={roomId ?? ''}
               config={phase.config}
               timer={phase.timer}
               players={phase.players}

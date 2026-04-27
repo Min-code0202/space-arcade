@@ -1,16 +1,4 @@
-*, *::before, *::after { box-sizing: border-box; }
-
-body {
-  margin: 0;
-  overflow: hidden;
-  background: #05060a;
-}
-
-#root {
-  width: 100vw;
-  height: 100vh;
-  overflow: hidden;
-}
+/* IN_THE_HEXAGON HUD 애니메이션 — fe 셸과 충돌 방지 위해 body/#root 글로벌 룰 제거 */
 
 @keyframes hudFadeInOut {
   0%   { opacity: 0; }
