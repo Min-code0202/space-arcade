@@ -131,7 +131,7 @@ export default function GamePage() {
     if (!client?.connected || !roomId) return
     client.publish({
       destination: `/app/room/${roomId}`,
-      body: JSON.stringify({ type: 'END_MINIGAME', payload: { score } }),
+      body: JSON.stringify({ eventType: 'END_MINIGAME', payload: { score } }),
     })
     setPhase({ kind: 'loading' })
   }
