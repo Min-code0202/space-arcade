@@ -79,6 +79,7 @@ public class BlossomSlashSocketService {
     private final ObjectProvider<BlossomSlashHandler> handlerProvider;
 
     private final ConcurrentHashMap<String, ScheduledFuture<?>> rankingTasks = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, List<BlossomParticipantResponse>> lastBroadcastSnapshots = new ConcurrentHashMap<>();
     private final ScheduledExecutorService rankingExecutor = Executors.newScheduledThreadPool(1);
 
     public void handle(BlossomSlashSocketRequest request, String roomId, Principal principal) {
@@ -242,6 +243,7 @@ public class BlossomSlashSocketService {
         if (rankingTask != null) {
             rankingTask.cancel(false);
         }
+        lastBroadcastSnapshots.remove(roomId);
 
         // Redis 정리
         cleanupRedis(roomId);
@@ -292,6 +294,13 @@ public class BlossomSlashSocketService {
         if (snapshot.participants().isEmpty()) {
             return;
         }
+
+        // 이전 broadcast와 동일하면 skip (9초 ready 구간 등 변화 없는 시점에 불필요한 트래픽 차단)
+        List<BlossomParticipantResponse> previous = lastBroadcastSnapshots.get(roomId);
+        if (previous != null && previous.equals(snapshot.participants())) {
+            return;
+        }
+        lastBroadcastSnapshots.put(roomId, snapshot.participants());
 
         BlossomRankingUpdatePayload payload = BlossomRankingUpdatePayload.builder()
                 .participants(snapshot.participants())
