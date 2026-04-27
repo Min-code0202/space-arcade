@@ -159,7 +159,6 @@ export default function WaitingRoomPage() {
                 initial={{ opacity: 0, scale: 0.9 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.9 }}
-                disabled={participants.length < 2}
                 onClick={handleStart}
                 className="flex-1 py-3 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-40 font-bold transition"
               >
@@ -168,10 +167,6 @@ export default function WaitingRoomPage() {
             )}
           </AnimatePresence>
         </div>
-
-        {isHost && participants.length < 2 && (
-          <p className="text-white/30 text-sm">최소 2명이 필요합니다</p>
-        )}
 
         {/* DEV 패널 */}
         {import.meta.env.DEV && (
