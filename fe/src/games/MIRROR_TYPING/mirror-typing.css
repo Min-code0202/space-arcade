@@ -60,7 +60,7 @@ body {
     radial-gradient(circle at 12% 14%, rgba(168, 85, 247, 0.1) 0%, rgba(168, 85, 247, 0) 40%),
     radial-gradient(circle at 86% 18%, rgba(56, 189, 248, 0.08) 0%, rgba(56, 189, 248, 0) 38%),
     linear-gradient(180deg, rgba(10, 8, 20, 0.78) 0%, rgba(6, 4, 12, 0.92) 100%),
-    url("/img/castle.png");
+    url("./assets/img/castle.png");
   background-size: auto, auto, auto, cover;
   background-position: center top, center top, center top, center;
   background-repeat: no-repeat;
@@ -90,7 +90,7 @@ input {
 .mirror-board-bg {
   position: absolute;
   inset: 0;
-  background-image: linear-gradient(to bottom, rgba(6, 13, 27, 0.24), rgba(1, 4, 9, 0.62)), url("/img/castle.png");
+  background-image: linear-gradient(to bottom, rgba(6, 13, 27, 0.24), rgba(1, 4, 9, 0.62)), url("./assets/img/castle.png");
   background-size: cover;
   background-position: center;
 }
@@ -1428,7 +1428,7 @@ input {
 .mirror-world-bg {
   position: absolute;
   inset: 0;
-  background-image: linear-gradient(to bottom, rgba(7, 14, 25, 0.38), rgba(4, 8, 15, 0.62)), url("/img/castle.png");
+  background-image: linear-gradient(to bottom, rgba(7, 14, 25, 0.38), rgba(4, 8, 15, 0.62)), url("./assets/img/castle.png");
   background-size: cover;
   background-position: center;
   z-index: 1;

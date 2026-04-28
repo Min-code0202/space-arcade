@@ -1,4 +1,5 @@
 ﻿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Client } from "@stomp/stompjs";
 import {
   ROUND2_EVENT_LOCK_AFTER_TSUNAMI_MS,
   ROUND2_STABILIZE_MS,
@@ -7,6 +8,19 @@ import {
   npcLines,
   rounds
 } from "./game/config";
+import bubblePopSoundUrl from "./assets/sounds/bubble_pop.mp3";
+import errorSoundUrl from "./assets/sounds/error.mp3";
+import waveSoundUrl from "./assets/sounds/wave.mp3";
+import oceanSoundUrl from "./assets/sounds/ocean.mp3";
+import farImgUrl from "./assets/img/underwater-fantasy-files/far.png";
+import sandImgUrl from "./assets/img/underwater-fantasy-files/sand.png";
+import fg1ImgUrl from "./assets/img/underwater-fantasy-files/foreground-1.png";
+import fg2ImgUrl from "./assets/img/underwater-fantasy-files/foreground-2.png";
+import bubbleImgUrl from "./assets/img/Bubble/bubble.png";
+import bubbleSheetImgUrl from "./assets/img/Bubble/bubble_sheet.png";
+import npc1ImgUrl from "./assets/img/npc/npc1.gif";
+import npc2ImgUrl from "./assets/img/npc/npc2.gif";
+import scenePreviewUrl from "./assets/img/underwater-fantasy-files/underwater-fantasy-preview.png";
 import type { Bubble, GameState, NpcSpeaker, OverlayState } from "./game/types";
 import { calculateClearBonus, calculateHitGain, isRound1 } from "./game/rounds/round1";
 import { applyRound2DynamicModifiers, assignFixedFastBubblesForRound2, isRound2, pickRound2DecoyTargetWeighted } from "./game/rounds/round2";
@@ -106,7 +120,14 @@ const getPanelOverlap = (
   return null;
 };
 
-function App() {
+type BubbleBoomGameProps = {
+  roomId: string;
+  myNickname: string;
+  socket: Client;
+  onEnd: (score: number) => void;
+};
+
+export function BubbleBoomGame({ roomId, socket, onEnd }: BubbleBoomGameProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rafRef = useRef<number | null>(null);
   // 캔버스 크기: 화면 전체 사용. 콜백 안정성을 위해 ref와 state를 함께 유지
@@ -127,22 +148,22 @@ function App() {
   const waveSoundFiredRef = useRef(false);
 
   useEffect(() => {
-    const pop = new Audio("/sounds/bubble_pop.mp3");
+    const pop = new Audio(bubblePopSoundUrl);
     pop.preload = "auto";
     pop.volume = 0.7;
     popAudioRef.current = pop;
 
-    const err = new Audio("/sounds/error.mp3");
+    const err = new Audio(errorSoundUrl);
     err.preload = "auto";
     err.volume = 0.7;
     errorAudioRef.current = err;
 
-    const wave = new Audio("/sounds/wave.mp3");
+    const wave = new Audio(waveSoundUrl);
     wave.preload = "auto";
     wave.volume = 1.0;
     waveAudioRef.current = wave;
 
-    const ocean = new Audio("/sounds/ocean.mp3");
+    const ocean = new Audio(oceanSoundUrl);
     ocean.preload = "auto";
     ocean.loop = true;
     ocean.volume = 0.25;
@@ -179,6 +200,40 @@ function App() {
     }
   }, []);
 
+  // ─── 백엔드 통신 ─────────────────────────────────────────
+  const sendScoreDelta = useCallback(
+    (delta: number) => {
+      if (!socket?.connected || !roomId || delta <= 0) return;
+      socket.publish({
+        destination: `/app/room/${roomId}`,
+        body: JSON.stringify({
+          eventType: "BUBBLE_SCORE_UPDATE",
+          payload: { delta }
+        })
+      });
+    },
+    [socket, roomId]
+  );
+
+  const sendGameEndOnceRef = useRef(false);
+  const sendGameEnd = useCallback(
+    (finalScore: number, maxCombo: number, cleared: boolean) => {
+      if (sendGameEndOnceRef.current) return;
+      sendGameEndOnceRef.current = true;
+      if (socket?.connected && roomId) {
+        socket.publish({
+          destination: `/app/room/${roomId}`,
+          body: JSON.stringify({
+            eventType: "BUBBLE_END_MINIGAME",
+            payload: { finalScore, maxCombo, cleared }
+          })
+        });
+      }
+      onEnd(finalScore);
+    },
+    [socket, roomId, onEnd]
+  );
+
   const playWaveSound = useCallback(() => {
     const base = waveAudioRef.current;
     if (!base) return;
@@ -194,12 +249,12 @@ function App() {
 
   const assets = useMemo(
     () => ({
-      far: img("/img/underwater-fantasy-files/far.png"),
-      sand: img("/img/underwater-fantasy-files/sand.png"),
-      fg1: img("/img/underwater-fantasy-files/foreground-1.png"),
-      fg2: img("/img/underwater-fantasy-files/foreground-2.png"),
-      bubble: img("/img/Bubble/bubble.png"),
-      bubbleSheet: img("/img/Bubble/bubble_sheet.png")
+      far: img(farImgUrl),
+      sand: img(sandImgUrl),
+      fg1: img(fg1ImgUrl),
+      fg2: img(fg2ImgUrl),
+      bubble: img(bubbleImgUrl),
+      bubbleSheet: img(bubbleSheetImgUrl)
     }),
     []
   );
@@ -596,6 +651,14 @@ function App() {
     }, 1000);
   }, [clearTutorialTimers, npcSay, showOverlay, startGame]);
 
+  // fe 통합 환경: 마운트 즉시 튜토리얼 자동 진입 (시작 버튼 우회)
+  const autoStartedRef = useRef(false);
+  useEffect(() => {
+    if (autoStartedRef.current) return;
+    autoStartedRef.current = true;
+    startTutorial();
+  }, [startTutorial]);
+
   const endGame = useCallback(
     (success: boolean, reason = "") => {
       const s = stateRef.current;
@@ -645,8 +708,9 @@ function App() {
       setHint("다음 숫자를 정확히 누르며 콤보를 유지하세요.");
       npcSay(success ? "right" : "left", success ? pickOne(npcLines.endSuccess) : pickOne(npcLines.endFail));
       syncHud();
+      sendGameEnd(s.score, s.correctStreak, success);
     },
-    [npcSay, showOverlay, startRound, syncHud]
+    [npcSay, sendGameEnd, showOverlay, startRound, syncHud]
   );
 
   const clearRound = useCallback(() => {
@@ -859,6 +923,7 @@ function App() {
       const isFastBubble = isRound2(s.roundIdx) && hit.speedMultiplier >= 1.5;
       const gainedScore = isFastBubble ? gain * 2 : gain;
       s.score += gainedScore;
+      sendScoreDelta(gainedScore);
 
       // 플로팅 점수: "+N"만 간결히 — 콤보 강조색은 청록 계열로 통일
       const comboColor = s.correctStreak >= 7 ? "#7bf0ff" : s.correctStreak >= 4 ? "#a7f3ff" : "#d9fbff";
@@ -880,7 +945,9 @@ function App() {
       }
 
       if (s.popped >= rounds[s.roundIdx].targetCount) {
-        s.score += calculateClearBonus(s.roundIdx, s.remainMs);
+        const clearBonus = calculateClearBonus(s.roundIdx, s.remainMs);
+        s.score += clearBonus;
+        sendScoreDelta(clearBonus);
         syncHud();
         clearRound();
         return;
@@ -888,7 +955,7 @@ function App() {
 
       syncHud();
     },
-    [clearRound, npcSay, npcSayMaybe, playErrorSound, playPopSound, syncHud]
+    [clearRound, npcSay, npcSayMaybe, playErrorSound, playPopSound, sendScoreDelta, syncHud]
   );
 
   const handleCanvasHover = useCallback((event: MouseEvent) => {
@@ -1058,7 +1125,7 @@ function App() {
   const progressRatio = targetDisplay > 0 ? Math.max(0, Math.min(1, poppedDisplay / targetDisplay)) : 0;
 
   // 상시 NPC는 항상 산호 요정(npc1). 해마 선생(npc2)은 이벤트 시만 등장
-  const npcPortraitSrc = "/img/npc/npc1.gif";
+  const npcPortraitSrc = npc1ImgUrl;
   const npcName = "산호 요정";
   const npcRoleLine = isRound2Active
     ? "해일이 올지 몰라. 다음 숫자만 놓치지 마!"
@@ -1069,7 +1136,7 @@ function App() {
       {/* ─── 배경 씬: 픽셀아트 수중 풍경 ─── */}
       <img
         className="scene-backdrop-img"
-        src="/img/underwater-fantasy-files/underwater-fantasy-preview.png"
+        src=scenePreviewUrl
         alt=""
         aria-hidden
       />
@@ -1168,7 +1235,7 @@ function App() {
       {eventNpc ? (
         <div className="event-npc" key={eventNpc.id}>
           <div className="event-npc-bubble">{eventNpc.line}</div>
-          <img src="/img/npc/npc2.gif" alt="해마 선생" />
+          <img src=npc2ImgUrl alt="해마 선생" />
         </div>
       ) : null}
 
@@ -1205,4 +1272,4 @@ function App() {
   );
 }
 
-export default App;
+export default BubbleBoomGame;

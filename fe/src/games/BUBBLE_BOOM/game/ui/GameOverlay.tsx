@@ -1,4 +1,5 @@
 import type { OverlayState } from "../types";
+import bubbleImgUrl from "../../assets/img/Bubble/bubble.png";
 
 type GameOverlayProps = {
   overlay: OverlayState;
@@ -40,7 +41,7 @@ export function GameOverlay({
             <div className="tutorial-bubbles">
               {[1, 2, 3, 4].map((n) => (
                 <div key={n} className={`tutorial-bubble tutorial-bubble-${n}`}>
-                  <img src="/img/Bubble/bubble.png" alt="" />
+                  <img src={bubbleImgUrl} alt="" />
                   <span>{n}</span>
                 </div>
               ))}

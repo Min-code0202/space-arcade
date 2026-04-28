@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { Client } from "@stomp/stompjs";
 import { BUTLER_DIALOG } from "./game/constants/butlerDialog";
 import { ChapterIntro } from "./game/components/ChapterIntro";
 import { ComboBadge } from "./game/components/ComboBadge";
@@ -12,13 +13,16 @@ import { useAudio } from "./game/hooks/useAudio";
 import { useMirrorTypingGame } from "./game/hooks/useMirrorTypingGame";
 import { usePhaseCountdown } from "./game/hooks/usePhaseCountdown";
 import { useRanking } from "./game/hooks/useRanking";
-import type { GameResult, RoundNumber } from "./game/types";
+import type { RoundNumber } from "./game/types";
 
-type AppProps = {
-  onComplete?: (result: GameResult) => void;
+type MirrorTypingGameProps = {
+  roomId: string;
+  myNickname: string;
+  socket: Client;
+  onEnd: (score: number) => void;
 };
 
-function App({ onComplete }: AppProps) {
+export function MirrorTypingGame({ roomId, socket, onEnd }: MirrorTypingGameProps) {
   const {
     gamePhase,
     currentRound,
@@ -58,11 +62,30 @@ function App({ onComplete }: AppProps) {
   const [chapterIntroFor, setChapterIntroFor] = useState<RoundNumber | null>(null);
   const prevFeedbackRef = useRef(feedbackState);
   const completeFiredRef = useRef(false);
+  const prevScoreRef = useRef(0);
   const ranking = useRanking(score);
 
+  // ─── 백엔드 통신 ─────────────────────────────────────────
+  const sendScoreDelta = useCallback(
+    (delta: number) => {
+      if (!socket?.connected || !roomId || delta <= 0) return;
+      socket.publish({
+        destination: `/app/room/${roomId}`,
+        body: JSON.stringify({
+          eventType: "MIRROR_SCORE_UPDATE",
+          payload: { delta }
+        })
+      });
+    },
+    [socket, roomId]
+  );
+
+  // 점수 변동 추적: score 증가분만 MIRROR_SCORE_UPDATE로 송신
   useEffect(() => {
-    window.dispatchEvent(new CustomEvent("mirror-typing:ready"));
-  }, []);
+    const delta = score - prevScoreRef.current;
+    prevScoreRef.current = score;
+    if (delta > 0) sendScoreDelta(delta);
+  }, [score, sendScoreDelta]);
 
   useEffect(() => {
     if (gamePhase !== "result") {
@@ -71,9 +94,24 @@ function App({ onComplete }: AppProps) {
     }
     if (completeFiredRef.current) return;
     completeFiredRef.current = true;
-    window.dispatchEvent(new CustomEvent("mirror-typing:complete", { detail: result }));
-    onComplete?.(result);
-  }, [gamePhase, onComplete, result]);
+    if (socket?.connected && roomId) {
+      socket.publish({
+        destination: `/app/room/${roomId}`,
+        body: JSON.stringify({
+          eventType: "MIRROR_END_MINIGAME",
+          payload: {
+            finalScore: result.score,
+            maxCombo: result.maxCombo,
+            perfectCount: result.perfectCount,
+            round1Score: result.round1Score,
+            round2Score: result.round2Score,
+            round3Score: result.round3Score
+          }
+        })
+      });
+    }
+    onEnd(result.score);
+  }, [gamePhase, onEnd, result, socket, roomId]);
 
   useEffect(() => {
     if (gamePhase === "result") {
@@ -243,4 +281,4 @@ const ROUND_TITLES: Record<RoundNumber, string> = {
   3: "깨진 거울"
 };
 
-export default App;
+export default MirrorTypingGame;
