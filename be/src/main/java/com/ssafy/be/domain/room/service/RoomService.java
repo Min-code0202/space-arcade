@@ -22,6 +22,7 @@ import com.ssafy.be.global.websocket.publisher.type.DestType;
 
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,6 +33,7 @@ import java.util.UUID;
 import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.ROOM_JOIN;
 import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.ROOM_SYNC;
 
+@Slf4j
 @RequiredArgsConstructor
 @Service
 public class RoomService {
@@ -59,16 +61,22 @@ public class RoomService {
 
     @Transactional(readOnly = true)
     public List<RoomListResponse> getAllRooms() {
-        return roomRepository.findAll().stream()
-                .map(room -> {
-                    List<Long> gameIds = roomGamesRepository.findAll(room.roomId());
+        try {
+            return roomRepository.findAll().stream()
+                    .map(room -> {
+                        List<Long> gameIds = roomGamesRepository.findAll(room.roomId());
 
-                    int estimatedSeconds = gameRepository.findAllById(gameIds).stream()
-                            .mapToInt(Game::getEstimatedSeconds)
-                            .sum();
+                        int estimatedSeconds = gameRepository.findAllById(gameIds).stream()
+                                .mapToInt(Game::getEstimatedSeconds)
+                                .sum();
 
-                    return RoomListResponse.of(room, estimatedSeconds);
-                }).toList();
+                        return RoomListResponse.of(room, estimatedSeconds);
+                    }).toList();
+        } catch (Exception e) {
+            log.error("방 목록 조회 문제 발생: {}" , e.getMessage(), e);
+        }
+
+        return List.of();
     }
 
     public RoomPublishTask joinRoom(String roomId, Long userId) {
