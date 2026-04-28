@@ -48,7 +48,7 @@ import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.MIRROR_
 @Service
 @RequiredArgsConstructor
 public class MirrorTypingHandler implements GameHandler {
-    private static final int GAME_TIME_LIMIT_SECONDS = 120;
+    private static final int GAME_TIME_LIMIT_SECONDS = 150;
     private static final long RANK_BROADCAST_INTERVAL_MS = 300L;
 
     private final RoomScheduler roomScheduler;

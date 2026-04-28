@@ -22,7 +22,7 @@ const ROUND_RULES: RoundRule[] = [
     speedMs: 5000,
     minLength: 2,
     maxLength: 2,
-    count: 6,
+    count: 8,
     withoutReflectionRatio: 0.3
   },
   {
@@ -32,7 +32,7 @@ const ROUND_RULES: RoundRule[] = [
     speedMs: 4000,
     minLength: 2,
     maxLength: 3,
-    count: 7,
+    count: 10,
     withoutReflectionRatio: 0.6
   },
   {
@@ -42,7 +42,7 @@ const ROUND_RULES: RoundRule[] = [
     speedMs: 3500,
     minLength: 3,
     maxLength: 3,
-    count: 7,
+    count: 10,
     withoutReflectionRatio: 0.55,
     gimmicks: ["shake", "blink", "double-reflection", "shard-cover"]
   }
