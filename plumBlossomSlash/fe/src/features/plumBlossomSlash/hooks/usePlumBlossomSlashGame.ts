@@ -1,4 +1,4 @@
-﻿import { useEffect, useEffectEvent, useRef, useState } from "react";
+﻿import { useCallback, useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { PLUM_BLOSSOM_SOUNDS } from "../assets";
 import {
@@ -755,19 +755,32 @@ export function usePlumBlossomSlashGame({
   const perfectAudioRef = useRef<HTMLAudioElement | null>(null);
   const failAudioRef = useRef<HTMLAudioElement | null>(null);
 
-  const refreshSnapshot = useEffectEvent((time: number) => {
+  const refreshSnapshotImplRef = useRef<(time: number) => void>(
+    () => {},
+  );
+  refreshSnapshotImplRef.current = (time: number) => {
     activePlatformMotionRef.current = getActivePlatformMotionState(
       runtimeRef.current,
     );
     discipleMotionRef.current = getDiscipleMotionState(runtimeRef.current);
     setSnapshot(makeSnapshot(runtimeRef.current, time));
-  });
+  };
+  const refreshSnapshot = useCallback((time: number) => {
+    refreshSnapshotImplRef.current(time);
+  }, []);
 
-  const notifyFinish = useEffectEvent((result: PlumBlossomSlashResult) => {
+  const notifyFinishImplRef = useRef<(result: PlumBlossomSlashResult) => void>(
+    () => {},
+  );
+  notifyFinishImplRef.current = (result: PlumBlossomSlashResult) => {
     onFinish?.(result);
-  });
+  };
+  const notifyFinish = useCallback((result: PlumBlossomSlashResult) => {
+    notifyFinishImplRef.current(result);
+  }, []);
 
-  const handleSlash = useEffectEvent(() => {
+  const handleSlashImplRef = useRef<() => void>(() => {});
+  handleSlashImplRef.current = () => {
     const runtime = runtimeRef.current;
     if (
       runtime.status !== "playing" ||
@@ -790,7 +803,10 @@ export function usePlumBlossomSlashGame({
 
     resolveSlash(runtime, nowMs());
     refreshSnapshot(nowMs());
-  });
+  };
+  const handleSlash = useCallback(() => {
+    handleSlashImplRef.current();
+  }, []);
 
   useEffect(() => {
     let animationFrame = 0;

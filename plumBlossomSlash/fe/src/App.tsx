@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import {
   PlumBlossomSlashModule,
   usePlumBlossomSlashSocket,
@@ -14,18 +14,27 @@ function resolveQueryParam(key: string) {
 }
 
 function App() {
-  const playerName =
-    resolveQueryParam("nickname") ??
-    `수련자#${Math.floor(Math.random() * 9000) + 1000}`;
+  const [playerName] = useState(
+    () =>
+      resolveQueryParam("nickname") ??
+      `수련자#${Math.floor(Math.random() * 9000) + 1000}`,
+  );
   const roomId = resolveQueryParam("roomId") ?? undefined;
   const accessToken = resolveQueryParam("token") ?? undefined;
 
+  const offlineMode = !accessToken || !roomId;
+  const [offlineGameLoadAt] = useState(() =>
+    offlineMode ? Date.now() : null,
+  );
+
   const {
     liveRanking: serverRanking,
-    gameLoadAt,
+    gameLoadAt: serverGameLoadAt,
     sendScore,
     sendEnd,
   } = usePlumBlossomSlashSocket({ accessToken, roomId });
+
+  const gameLoadAt = serverGameLoadAt ?? offlineGameLoadAt;
 
   const liveRanking = useMemo<RankingParticipant[] | null>(() => {
     if (!serverRanking) {
