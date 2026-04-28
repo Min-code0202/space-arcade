@@ -2,19 +2,18 @@ package com.ssafy.be.domain.mirrortyping.dto.response;
 
 import lombok.Builder;
 
+import java.time.LocalDateTime;
+import java.util.List;
+
 @Builder
 public record MirrorScoreUpdateResponse(
-        Long userId,
-        String nickname,
-        long currentScore,
-        int rank
+        List<MirrorParticipantResponse> participants,
+        LocalDateTime updatedAt
 ) {
-    public static MirrorScoreUpdateResponse of(Long userId, String nickname, long currentScore, int rank) {
+    public static MirrorScoreUpdateResponse of(List<MirrorParticipantResponse> participants, LocalDateTime updatedAt) {
         return MirrorScoreUpdateResponse.builder()
-                .userId(userId)
-                .nickname(nickname)
-                .currentScore(currentScore)
-                .rank(rank)
+                .participants(participants)
+                .updatedAt(updatedAt)
                 .build();
     }
 }
