@@ -204,6 +204,49 @@ button {
   animation: tsunami-banner-pulse 640ms ease-in-out infinite;
 }
 
+/* 해일 발동 시 화면 가운데 큰 문구 (1100ms 동안 등장→유지→퇴장) */
+.tsunami-popup {
+  position: fixed;
+  left: 50%;
+  top: 38%;
+  transform: translate(-50%, -50%);
+  z-index: 25;
+  pointer-events: none;
+  user-select: none;
+  font-family: var(--font-pixel);
+  font-size: clamp(72px, 13vw, 168px);
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  color: var(--px-aqua);
+  text-shadow:
+    4px 4px 0 rgba(10, 21, 48, 0.95),
+    0 0 24px rgba(123, 240, 255, 0.6),
+    0 0 48px rgba(78, 205, 196, 0.42);
+  animation: tsunami-popup-burst 1100ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes tsunami-popup-burst {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.4);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.18);
+  }
+  32% {
+    transform: translate(-50%, -50%) scale(1);
+  }
+  78% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.06);
+  }
+}
+
 @keyframes tsunami-banner-pulse {
   0%,
   100% {
@@ -486,7 +529,7 @@ button {
   left: 22px;
   bottom: 22px;
   z-index: 11;
-  /* 160×160 이미지 (scale 1.6 시 시각적 256) + 말풍선 공간 확보 */
+  /* 박스 크기는 그대로 유지하고 안의 NPC 이미지만 144px(원래 160의 90%)로 표시 */
   width: clamp(220px, 17vw, 240px);
   min-height: 280px;
   display: flex;
@@ -682,7 +725,8 @@ button {
   /* 캐릭터를 박스 하단에 앉혀 바닥 공간을 꽉 채움 */
   align-items: flex-end;
   justify-content: center;
-  height: clamp(200px, 22vw, 260px);
+  /* 박스 크기는 유지하고 캐릭터(130px)만 작게 표시 */
+  height: clamp(150px, 16vw, 195px);
   overflow: visible;
 }
 
@@ -710,13 +754,13 @@ button {
    * 이미지 박스를 160×160 고정으로 두고 transform: scale()로 캐릭터를 확대함.
    * !important로 다른 규칙 덮어쓰기 방지.
    */
-  width: 160px !important;
-  height: 160px !important;
-  max-width: 160px !important;
-  max-height: 160px !important;
-  min-width: 160px !important;
-  min-height: 160px !important;
-  flex: 0 0 160px !important;
+  width: 130px !important;
+  height: 130px !important;
+  max-width: 130px !important;
+  max-height: 130px !important;
+  min-width: 130px !important;
+  min-height: 130px !important;
+  flex: 0 0 130px !important;
   image-rendering: pixelated !important;
   image-rendering: -moz-crisp-edges !important;
   image-rendering: crisp-edges !important;
@@ -770,8 +814,8 @@ button {
   z-index: 12;
   right: 32px;
   top: 46%;
-  width: clamp(160px, 14vw, 220px);
-  min-height: clamp(160px, 14vw, 220px);
+  width: clamp(72px, 6.3vw, 99px);
+  min-height: clamp(72px, 6.3vw, 99px);
   pointer-events: none;
   animation: event-npc-anim 2200ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
   filter:
@@ -1243,7 +1287,9 @@ button {
 .tutorial-cursor {
   position: absolute;
   bottom: -4px;
-  left: 0;
+  left: 6px;          /* tutorial-bubbles 의 left padding 과 일치 */
+  width: 64px;        /* tutorial-bubble 폭과 동일 — 텍스트 중앙정렬 시 방울 중심에 맞춤 */
+  text-align: center;
   font-size: 30px;
   line-height: 1;
   animation: tutorial-cursor-move 4s steps(1, end) infinite;
@@ -1473,4 +1519,33 @@ button {
     right: 12px;
     bottom: 12px;
   }
+}
+
+/* ──────────────────────────────────────────────
+   라운드 처리 — 정보 패널들의 모서리만 둥글게
+   (게임 캔버스/방울/픽셀 요소는 직각 유지)
+   ────────────────────────────────────────────── */
+
+/* 큰 패널 — 12px */
+.hint-toast,
+.round-intro-banner,
+.pixel-panel,
+.hud-floating-dock,
+.npc-floating,
+.npc-speech,
+.event-npc-bubble,
+.ranking-floating,
+.overlay-card,
+.overlay-button {
+  border-radius: 12px;
+}
+
+/* 내부 박스 / 진행 바 — 8px */
+.hud-primary-bar,
+.hud-primary-bar-fill,
+.hud-round-progress,
+.hud-round-progress-fill,
+.ranking-compact-item,
+.ranking-compact-me {
+  border-radius: 8px;
 }

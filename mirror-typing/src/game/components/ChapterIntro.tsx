@@ -6,7 +6,6 @@ type ChapterIntroProps = {
   title: string;
   narration: string;
   countdown: number;
-  onSkip: () => void;
 };
 
 const ROUND_TONE: Record<RoundNumber, string> = {
@@ -21,7 +20,7 @@ const ROUND_ACCENT: Record<RoundNumber, string> = {
   3: "거울이 균열을 일으킵니다. 규칙이 흔들립니다."
 };
 
-export function ChapterIntro({ round, title, narration, countdown, onSkip }: ChapterIntroProps) {
+export function ChapterIntro({ round, title, narration, countdown }: ChapterIntroProps) {
   const [mounted, setMounted] = useState(false);
   useEffect(() => {
     const raf = requestAnimationFrame(() => setMounted(true));
@@ -29,11 +28,11 @@ export function ChapterIntro({ round, title, narration, countdown, onSkip }: Cha
   }, []);
 
   return (
-    <section className={`chapter-intro ${ROUND_TONE[round]} ${mounted ? "chapter-intro-mounted" : ""}`} onClick={onSkip}>
+    <section className={`chapter-intro ${ROUND_TONE[round]} ${mounted ? "chapter-intro-mounted" : ""}`}>
       <div className="chapter-intro-dim" />
       {round === 3 ? <div className="chapter-intro-cracks" aria-hidden /> : null}
       {round === 2 ? <div className="chapter-intro-flip" aria-hidden /> : null}
-      <div className="chapter-intro-body" onClick={(event) => event.stopPropagation()}>
+      <div className="chapter-intro-body">
         <p className="chapter-intro-label">Chapter {round}</p>
         <h1 className="chapter-intro-title">{title}</h1>
         <p className="chapter-intro-accent">{ROUND_ACCENT[round]}</p>
@@ -43,9 +42,6 @@ export function ChapterIntro({ round, title, narration, countdown, onSkip }: Cha
         </div>
         <div className="chapter-intro-footer">
           <span className="chapter-intro-countdown">{countdown}초 후 자동 시작</span>
-          <button type="button" className="chapter-intro-skip" onClick={onSkip}>
-            지금 시작 (Enter)
-          </button>
         </div>
       </div>
     </section>

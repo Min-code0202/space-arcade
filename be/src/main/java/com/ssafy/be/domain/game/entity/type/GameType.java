@@ -29,6 +29,9 @@ public enum GameType {
     // 채윤
     DRAWING("그림 유사도 게임"),
     MZ_TYPING("MZ 타자 배틀"),
+
+    // 추가
+    MIRROR_TYPING("거울 타자"),
     ;
 
     private final String value;

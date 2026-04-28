@@ -3645,3 +3645,244 @@ input {
   }
 }
 
+/* ──────────────────────────────────────────────
+   랭킹 패널 — 다크 고딕 + 미러 매직 톤
+   박쥐(NPC) 아래쪽 좌측에 작은 오버레이로 띄움
+   ────────────────────────────────────────────── */
+
+.butler-wing {
+  position: relative;
+}
+
+.ranking-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 12;
+  width: 220px;
+  padding: 10px 12px 9px;
+  border-radius: 10px;
+  border: 1px solid rgba(168, 85, 247, 0.28);
+  background:
+    linear-gradient(180deg, rgba(30, 24, 56, 0.62) 0%, rgba(20, 16, 40, 0.7) 100%);
+  box-shadow:
+    0 12px 28px rgba(0, 0, 0, 0.5),
+    0 0 0 1px rgba(56, 189, 248, 0.06) inset,
+    0 0 20px rgba(168, 85, 247, 0.1);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  user-select: none;
+  opacity: 0.78;
+  transition: opacity 200ms ease, box-shadow 200ms ease;
+  animation: ranking-panel-fade-in 360ms ease;
+}
+
+.ranking-panel:hover {
+  opacity: 1;
+  box-shadow:
+    0 14px 32px rgba(0, 0, 0, 0.58),
+    0 0 0 1px rgba(56, 189, 248, 0.12) inset,
+    0 0 28px rgba(168, 85, 247, 0.18);
+}
+
+@keyframes ranking-panel-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.ranking-panel-head {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 0 2px 5px;
+}
+
+.ranking-panel-head::after {
+  content: "";
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  bottom: 0;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(168, 85, 247, 0.5),
+    rgba(56, 189, 248, 0.45),
+    transparent
+  );
+}
+
+.ranking-panel-icon {
+  font-size: 12px;
+  color: var(--color-mirror-off-glow);
+  text-shadow: 0 0 8px rgba(216, 180, 254, 0.6);
+}
+
+.ranking-panel-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--color-text-primary);
+  text-transform: uppercase;
+}
+
+.ranking-panel-subtitle {
+  margin-left: auto;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  color: var(--color-text-secondary);
+}
+
+.ranking-panel-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ranking-panel-item {
+  display: grid;
+  grid-template-columns: 18px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  transition: background 200ms ease, transform 160ms ease;
+}
+
+.ranking-panel-item:hover {
+  background: rgba(168, 85, 247, 0.08);
+}
+
+.ranking-panel-rank {
+  font-weight: 800;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.ranking-panel-name {
+  font-weight: 500;
+  color: var(--color-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ranking-panel-score {
+  font-weight: 700;
+  font-size: 11px;
+  color: var(--color-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.ranking-panel-item.is-top1 .ranking-panel-rank {
+  color: var(--color-score);
+  text-shadow: 0 0 10px rgba(251, 191, 36, 0.55);
+}
+
+.ranking-panel-item.is-top1 .ranking-panel-score {
+  color: var(--color-score);
+}
+
+.ranking-panel-item.is-top2 .ranking-panel-rank {
+  color: #cfd9ec;
+  text-shadow: 0 0 6px rgba(207, 217, 236, 0.3);
+}
+
+.ranking-panel-item.is-top3 .ranking-panel-rank {
+  color: #d4a373;
+  text-shadow: 0 0 6px rgba(212, 163, 115, 0.3);
+}
+
+.ranking-panel-item.is-me {
+  background: rgba(56, 189, 248, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.45);
+}
+
+.ranking-panel-item.is-me .ranking-panel-rank,
+.ranking-panel-item.is-me .ranking-panel-name {
+  color: var(--color-mirror-on);
+  text-shadow: 0 0 6px rgba(125, 211, 252, 0.4);
+}
+
+.ranking-panel-divider {
+  height: 1px;
+  margin: 1px 4px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(56, 189, 248, 0.36),
+    transparent
+  );
+}
+
+.ranking-panel-me {
+  padding: 5px 10px 6px;
+  border-radius: 6px;
+  background: rgba(10, 8, 20, 0.6);
+  border: 1px solid rgba(56, 189, 248, 0.32);
+}
+
+.ranking-panel-me-label {
+  display: block;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--color-mirror-on);
+  text-align: center;
+  margin-bottom: 3px;
+  text-transform: uppercase;
+}
+
+.ranking-panel-me-row {
+  display: grid;
+  grid-template-columns: 22px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.ranking-panel-me-row .ranking-panel-rank {
+  font-weight: 800;
+  color: var(--color-mirror-on);
+  font-size: 12px;
+  text-shadow: 0 0 6px rgba(125, 211, 252, 0.45);
+}
+
+.ranking-panel-me-row .ranking-panel-name {
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.ranking-panel-me-row .ranking-panel-score {
+  font-weight: 800;
+  font-size: 12px;
+  color: var(--color-score);
+  text-shadow: 0 0 6px rgba(251, 191, 36, 0.4);
+}
+
+/* 좁은 화면: 더 작게 + 더 투명하게 */
+@media (max-width: 900px) {
+  .ranking-panel {
+    width: 180px;
+    opacity: 0.65;
+  }
+}
