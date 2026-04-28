@@ -44,7 +44,7 @@ public class GameService {
     private final RoomScheduler roomScheduler;
     private final RoomPublisher roomPublisher;
 
-    public RoomPublishTask startGame(String roomId, Long userId) {
+    public void startGame(String roomId, Long userId) {
         Room room = roomRepository.findById(roomId)
                 .orElseThrow(() -> new BusinessException(RoomErrorType.ROOM_NOT_FOUND));
 
@@ -58,10 +58,10 @@ public class GameService {
         roomRepository.updateStatus(roomId, RoomStatus.PLAYING);
         roomRepository.updateStartedAt(roomId, LocalDateTime.now());
 
+        roomPublisher.publish(RoomPublishTask.of(BROADCAST, GAME_START, roomId, userId, null));
+
         // 게임 불러옴
         loadNextGame(room);
-
-        return RoomPublishTask.of(BROADCAST, GAME_START, roomId, userId, null);
     }
 
     private void loadNextGame(Room room) {
@@ -91,7 +91,7 @@ public class GameService {
 
     @EventListener
     public void onGameEnded(GameEndedEvent event) {
-        Room room = roomRepository.findById(event.getRoomId())
+        Room room = roomRepository.findById(event.roomId())
                 .orElseThrow(() -> new BusinessException(RoomErrorType.ROOM_NOT_FOUND));
 
         // 중간 결과 집계
