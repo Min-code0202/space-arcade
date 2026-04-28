@@ -108,14 +108,29 @@ export default function GamePage() {
     }
 
     if (event.eventType === 'GAME_INTERMEDIATE_RANK') {
-      const leaderboard = event.payload as RankPayload
-      setLiveRanking(leaderboard.participants)
+      // BE payload: RankEntry[] (자기 rank/score는 nickname으로 찾는다)
+      const ranks = event.payload as RankEntry[]
+      const me = ranks.find((r) => r.nickname === (nickname ?? ''))
+      const leaderboard: RankPayload = {
+        rank: me?.rank ?? 0,
+        score: me?.score ?? 0,
+        participants: ranks,
+      }
+      setLiveRanking(ranks)
       setPhase({ kind: 'between-games', leaderboard })
       setTimeout(() => setPhase({ kind: 'loading' }), 5000)
     }
 
     if (event.eventType === 'GAME_END') {
-      const payload = event.payload as EndRoomPayload
+      // BE payload: RankEntry[] (자기 rank/score는 nickname으로 찾는다)
+      const ranks = event.payload as RankEntry[]
+      const me = ranks.find((r) => r.nickname === (nickname ?? ''))
+      const payload: EndRoomPayload = {
+        title: useRoomStore.getState().title ?? '',
+        rank: me?.rank ?? 0,
+        score: me?.score ?? 0,
+        participants: ranks,
+      }
       wipeNavigate(`/rooms/${roomId}/result`)
       navigate(`/rooms/${roomId}/result`, { state: payload })
     }
