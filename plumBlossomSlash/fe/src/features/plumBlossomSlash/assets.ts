@@ -9,6 +9,11 @@ import player2 from "../../assets/player2.png";
 import player3 from "../../assets/player3.png";
 import player4 from "../../assets/player4.png";
 import player5 from "../../assets/player5.png";
+import bgmSrc from "../../assets/bgm.mp3";
+import slashSrc from "../../assets/slash.mp3";
+import upgradeSrc from "../../assets/upgrade.mp3";
+import perfectSrc from "../../assets/perfect.mp3";
+import failSrc from "../../assets/fail.mp3";
 
 export const PLUM_BLOSSOM_ASSETS = {
   background,
@@ -22,4 +27,12 @@ export const PLUM_BLOSSOM_ASSETS = {
   slashStart: player3,
   slashMain: player4,
   slashFinish: player5,
+} as const;
+
+export const PLUM_BLOSSOM_SOUNDS = {
+  bgm: bgmSrc,
+  slash: slashSrc,
+  upgrade: upgradeSrc,
+  perfect: perfectSrc,
+  fail: failSrc,
 } as const;

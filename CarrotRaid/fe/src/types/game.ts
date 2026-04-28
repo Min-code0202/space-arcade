@@ -22,8 +22,10 @@ export type SpawnState = 'spawning' | 'visible' | 'hit' | 'despawning';
 export type SoundEffectName =
   | 'rabbitHit'
   | 'foxHit'
-  | 'phaseTransition'
-  | 'gameEnd';
+  | 'hammerSwing'
+  | 'bgm'
+  | 'countdown'
+  | 'goldenHit';
 
 export interface Range {
   min: number;

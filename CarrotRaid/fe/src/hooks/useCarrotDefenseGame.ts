@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { MutableRefObject } from "react";
 
+import { HAMMER_SWING_EVENT } from "../components/HammerCursor";
 import { SOUND_ASSET_PATHS } from "../config/gameAssets";
 import {
   COMBO_RESET_MS,
@@ -659,7 +660,11 @@ export function useCarrotDefenseGame({
     });
   }
 
-  function handleRabbitHit(rabbitBase: number, includeComboBonus = true) {
+  function handleRabbitHit(
+    rabbitBase: number,
+    includeComboBonus = true,
+    isGolden = false,
+  ) {
     const rabbitResult = scoreRabbitHit(
       comboRef.current,
       rabbitBase,
@@ -676,7 +681,7 @@ export function useCarrotDefenseGame({
       ...currentStats,
       rabbitsHit: currentStats.rabbitsHit + 1,
     }));
-    soundPlayerRef.current.play("rabbitHit");
+    soundPlayerRef.current.play(isGolden ? "goldenHit" : "rabbitHit");
     return rabbitResult;
   }
 
@@ -728,7 +733,7 @@ export function useCarrotDefenseGame({
       : SCORE_RULES.phase1.rabbitBase;
     const hitResult =
       entity.type === "rabbit"
-        ? handleRabbitHit(rabbitBase)
+        ? handleRabbitHit(rabbitBase, true, entity.isGolden ?? false)
         : handleFoxHit(SCORE_RULES.phase1.foxPenalty);
 
     patchPhase1Entity(entityId, (currentEntity) => ({
@@ -772,7 +777,7 @@ export function useCarrotDefenseGame({
       : SCORE_RULES.phase2.rabbitBase;
     const hitResult =
       entity.type === "rabbit"
-        ? handleRabbitHit(rabbitBase)
+        ? handleRabbitHit(rabbitBase, true, entity.isGolden ?? false)
         : handleFoxHit(SCORE_RULES.phase2.foxPenalty);
 
     patchPhase2Entity(entityId, (currentEntity) => ({
@@ -847,7 +852,12 @@ export function useCarrotDefenseGame({
       setMaxCombo(0);
       clearEntityTimers();
       clearTimer(spawnLoopTimeoutRef);
-      startCountdown(matchConfigRef.current.readyDurationMs, () => {
+      const totalReadyMs = matchInfo?.readyDurationMs ?? READY_CONFIG.durationMs;
+      const remainingReadyMs = matchConfigRef.current.readyDurationMs;
+      soundPlayerRef.current.play("countdown", {
+        skipMs: Math.max(0, totalReadyMs - remainingReadyMs),
+      });
+      startCountdown(remainingReadyMs, () => {
         setPhase("phase1");
       });
       return;
@@ -875,7 +885,7 @@ export function useCarrotDefenseGame({
       resetField();
       clearEntityTimers();
       clearTimer(spawnLoopTimeoutRef);
-      soundPlayerRef.current.play("phaseTransition");
+      soundPlayerRef.current.play("countdown");
       startCountdown(matchConfigRef.current.transitionDurationMs, () => {
         setPhase("phase2");
       });
@@ -906,7 +916,6 @@ export function useCarrotDefenseGame({
     clearTimer(comboResetTimeoutRef);
     clearAnimationFrameTimer(entityLifecycleFrameRef);
     clearEntityTimers();
-    soundPlayerRef.current.play("gameEnd");
 
     if (!didFinishRef.current) {
       didFinishRef.current = true;
@@ -929,6 +938,24 @@ export function useCarrotDefenseGame({
       clearAnimationFrameTimer(entityLifecycleFrameRef);
       clearEntityTimers();
       soundPlayerRef.current.stopAll();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (phase === "ready" || phase === "phase1" || phase === "transition" || phase === "phase2") {
+      soundPlayerRef.current.play("bgm", { loop: true, volume: 0.5 });
+    } else if (phase === "finished" || phase === "waiting") {
+      soundPlayerRef.current.stop("bgm");
+    }
+  }, [phase]);
+
+  useEffect(() => {
+    function handleSwing() {
+      soundPlayerRef.current.play("hammerSwing");
+    }
+    window.addEventListener(HAMMER_SWING_EVENT, handleSwing);
+    return () => {
+      window.removeEventListener(HAMMER_SWING_EVENT, handleSwing);
     };
   }, []);
 

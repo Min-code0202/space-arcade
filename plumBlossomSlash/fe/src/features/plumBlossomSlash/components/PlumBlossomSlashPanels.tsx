@@ -406,7 +406,7 @@ function PlumBlossomSlashResultCard({
       <span className="inline-flex items-center justify-center gap-3 text-[1.84rem] font-semibold tracking-[0.2em] text-[#d9b67a] before:h-px before:w-16 before:bg-current before:opacity-50 before:content-[''] after:h-px after:w-16 after:bg-current after:opacity-50 after:content-['']">
         게임 종료
       </span>
-      <strong className="whitespace-nowrap text-[clamp(1.2rem,1.6vw,1.8rem)] font-semibold text-[#f5e8d0]">
+      <strong className="whitespace-nowrap text-[clamp(1.3rem,1.7vw,1.9rem)] font-semibold text-[#f5e8d0]">
         당신의 경지는...{" "}
         <span className="text-[#d9b67a] [text-shadow:0_0_18px_rgba(217,182,122,0.55),0_2px_6px_rgba(0,0,0,0.5)]">
           「{result.realm}」

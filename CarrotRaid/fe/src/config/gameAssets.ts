@@ -11,6 +11,12 @@ import rabbitHit from "../assets/rabbit_hit.png";
 import rabbitNormal from "../assets/rabbit_normal.png";
 import rabbitScore from "../assets/rabbit_score.png";
 import foxScore from "../assets/fox_score.png";
+import bgmSrc from "../assets/carrot_bgm.mp3";
+import hammerSwingSrc from "../assets/hammer.mp3";
+import rabbitHitSrc from "../assets/hit_rabbit.mp3";
+import foxHitSrc from "../assets/miss.mp3";
+import countdownSrc from "../assets/countdown.mp3";
+import goldenHitSrc from "../assets/gold.mp3";
 
 export const GAME_ASSETS = {
   background,
@@ -35,8 +41,10 @@ export const GAME_ASSETS = {
 } as const;
 
 export const SOUND_ASSET_PATHS = {
-  rabbitHit: "/sounds/carrot-defense/rabbit-hit.mp3",
-  foxHit: "/sounds/carrot-defense/fox-hit.mp3",
-  phaseTransition: "/sounds/carrot-defense/phase-transition.mp3",
-  gameEnd: "/sounds/carrot-defense/game-end.mp3",
+  rabbitHit: rabbitHitSrc,
+  foxHit: foxHitSrc,
+  hammerSwing: hammerSwingSrc,
+  bgm: bgmSrc,
+  countdown: countdownSrc,
+  goldenHit: goldenHitSrc,
 } as const;
