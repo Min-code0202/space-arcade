@@ -6,10 +6,7 @@ import {
   type FloatingScoreEventDetail,
 } from "./components/FloatingEffects";
 import { GameHUD } from "./components/GameHUD";
-import {
-  HAMMER_HIT_EVENT,
-  HammerCursor,
-} from "./components/HammerCursor";
+import { HAMMER_HIT_EVENT, HammerCursor } from "./components/HammerCursor";
 import { Phase1HoleGrid } from "./components/Phase1HoleGrid";
 import { Phase2SpawnLayer } from "./components/Phase2SpawnLayer";
 import { PhaseOverlay } from "./components/PhaseOverlay";
@@ -196,7 +193,7 @@ export function CarrotDefenseGame({
         window.dispatchEvent(new Event(HAMMER_HIT_EVENT));
       }
     };
-  }, [game.hitPhase1Entity]);
+  }, [game, game.hitPhase1Entity]);
 
   useEffect(() => {
     phase2HitHandlerRef.current = (entityId, point, type) => {
@@ -218,7 +215,7 @@ export function CarrotDefenseGame({
         window.dispatchEvent(new Event(HAMMER_HIT_EVENT));
       }
     };
-  }, [game.hitPhase2Entity]);
+  }, [game, game.hitPhase2Entity]);
 
   const handlePhase1Hit = useCallback(
     (entityId: string, point: Point, type: CharacterType) => {
@@ -356,7 +353,7 @@ export function CarrotDefenseGame({
                       >
                         <span
                           aria-hidden="true"
-                          className="absolute left-[-5px] top-1/2 h-[10px] w-[10px] -translate-y-1/2 rotate-45 border-b border-l border-[#ffe8bb]/42 bg-[rgba(73,42,18,0.9)]"
+                          className="absolute -left-1.25 top-1/2 h-2.5 w-2.5 -translate-y-1/2 rotate-45 border-b border-l border-[#ffe8bb]/42 bg-[rgba(73,42,18,0.9)]"
                         />
                         점수 산정 방식
                       </div>

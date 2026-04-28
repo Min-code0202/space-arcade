@@ -221,7 +221,10 @@ const ImperativeMotionLayer = memo(function ImperativeMotionLayer({
           const bgSizeX = (100 / textureSpan).toFixed(3);
           const bgPositionX =
             textureSpan < 1
-              ? ((activeMotion.textureOffset / (1 - textureSpan)) * 100).toFixed(3)
+              ? (
+                  (activeMotion.textureOffset / (1 - textureSpan)) *
+                  100
+                ).toFixed(3)
               : "0";
           platformNode.style.backgroundSize = `${bgSizeX}% 100%`;
           platformNode.style.backgroundPosition = `${bgPositionX}% center`;
@@ -311,14 +314,14 @@ const ImperativeMotionLayer = memo(function ImperativeMotionLayer({
     <>
       <div
         ref={platformWrapperRef}
-        className="pointer-events-none absolute left-0 top-0 z-[3] [will-change:transform]"
+        className="pointer-events-none absolute left-0 top-0 z-3 will-change-transform"
         style={{
           transform: "translate3d(0, -9999px, 0)",
         }}
       >
         <div
           ref={platformRef}
-          className="absolute left-0 top-0 [will-change:transform]"
+          className="absolute left-0 top-0 will-change-transform"
           style={{
             opacity: 0,
             transform: "translate3d(0, 0, 0)",
@@ -330,7 +333,7 @@ const ImperativeMotionLayer = memo(function ImperativeMotionLayer({
       </div>
       <div
         ref={containerRef}
-        className="pointer-events-none absolute left-0 top-0 z-[5] origin-bottom"
+        className="pointer-events-none absolute left-0 top-0 z-5 origin-bottom"
         style={{
           transform: "translate3d(-9999px, -9999px, 0)",
         }}
@@ -368,9 +371,9 @@ export function PlumBlossomSlashScene({
       ? "bg-[radial-gradient(circle_at_50%_35%,rgba(255,200,228,0.85),rgba(255,140,190,0.5),rgba(255,100,160,0.18),transparent_70%)]"
       : snapshot.flashTone === "realm"
         ? "bg-[radial-gradient(circle_at_50%_30%,rgba(180,220,255,0.75),rgba(120,180,230,0.45),rgba(60,120,200,0.18),transparent_75%)]"
-      : snapshot.flashTone === "failure"
-        ? "bg-[linear-gradient(180deg,rgba(255,118,118,0.18),rgba(35,4,4,0.52))]"
-        : "";
+        : snapshot.flashTone === "failure"
+          ? "bg-[linear-gradient(180deg,rgba(255,118,118,0.18),rgba(35,4,4,0.52))]"
+          : "";
   const worldTransform = `translate3d(0, ${(snapshot.focusY / PLUM_BLOSSOM_WORLD.height) * 100}%, 0)`;
   const visiblePlatformFloor =
     snapshot.focusY - PLUM_BLOSSOM_WORLD.platformHeight * 6;
@@ -379,24 +382,29 @@ export function PlumBlossomSlashScene({
   );
   return (
     <button
-      className="relative aspect-video w-full overflow-hidden rounded-[24px] border border-white/15 text-left shadow-[inset_0_0_0_1px_rgba(255,255,255,0.16)] outline-none sm:rounded-[30px]"
+      className="relative aspect-video w-full overflow-hidden rounded-3xl border border-white/15 text-left shadow-[inset_0_0_0_1px_rgba(255,255,255,0.16)] outline-none sm:rounded-[30px]"
       type="button"
       onPointerDown={onSlash}
       aria-label="ï§ã…½ì†•?ì‡±ê½Ÿ ?ëš®ì …???ê³¸ë¿­"
-      style={{
-        backgroundImage: `linear-gradient(180deg, rgba(18, 10, 18, 0.08), rgba(11, 7, 10, 0.55)), url(${PLUM_BLOSSOM_ASSETS.background})`,
-        backgroundPosition: "center",
-        backgroundSize: "cover",
-      }}
     >
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_18%_22%,rgba(255,233,243,0.38),transparent_26%),linear-gradient(180deg,rgba(12,8,18,0.04),rgba(16,8,16,0.3)_60%,rgba(10,7,10,0.7))]" />
+      <picture className="pointer-events-none absolute inset-0 z-0">
+        <source srcSet={PLUM_BLOSSOM_ASSETS.backgroundWebp} type="image/webp" />
+        <img
+          src={PLUM_BLOSSOM_ASSETS.background}
+          alt=""
+          className="h-full w-full object-cover"
+          draggable={false}
+        />
+      </picture>
+      <div className="pointer-events-none absolute inset-0 z-0 bg-[linear-gradient(180deg,rgba(18,10,18,0.08),rgba(11,7,10,0.55))]" />
+      <div className="pointer-events-none absolute inset-0 z-0 bg-[radial-gradient(circle_at_18%_22%,rgba(255,233,243,0.38),transparent_26%),linear-gradient(180deg,rgba(12,8,18,0.04),rgba(16,8,16,0.3)_60%,rgba(10,7,10,0.7))]" />
       <div
         className={`pointer-events-none absolute inset-0 transition-opacity duration-150 ${flashClass}`}
         style={{ opacity: snapshot.flashProgress }}
       />
       <div ref={viewportRef} className="absolute inset-0">
         <div
-          className="absolute inset-0 [will-change:transform]"
+          className="absolute inset-0 will-change-transform"
           style={{ transform: worldTransform }}
         >
           {visiblePlatforms.map((platform) => (
@@ -407,7 +415,7 @@ export function PlumBlossomSlashScene({
             <div
               key={text.id}
               className={[
-                "pointer-events-none absolute z-[6] flex flex-col items-center gap-0.5 text-center [text-shadow:0_4px_10px_rgba(23,10,20,0.45)]",
+                "pointer-events-none absolute z-6 flex flex-col items-center gap-0.5 text-center [text-shadow:0_4px_10px_rgba(23,10,20,0.45)]",
                 text.accent === "manrihyang"
                   ? "text-[#d4537a]"
                   : text.accent === "bunbun"

@@ -1,4 +1,5 @@
 import background from "./assets/background.png";
+import backgroundWebp from "./assets/background.webp";
 import frame from "./assets/frame.png";
 import frameHorizontal from "./assets/frame_horizontal.png";
 import frameSquare from "./assets/frame_squre.png";
@@ -17,6 +18,7 @@ import failSrc from "./assets/fail.mp3";
 
 export const PLUM_BLOSSOM_ASSETS = {
   background,
+  backgroundWebp,
   frame,
   frameHorizontal,
   frameSquare,
