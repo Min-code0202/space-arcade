@@ -197,7 +197,7 @@ function Phase2SpawnLayerComponent({
         const entity = entityBySlotIndex.get(slot.index) ?? null;
         return (
           <Phase2HoleSlot
-            key={entity?.id ?? `slot-${slot.index}`}
+            key={`slot-${slot.index}`}
             entity={entity}
             onHit={onEntityHit}
             entitySize={entitySize}
