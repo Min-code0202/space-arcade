@@ -76,15 +76,35 @@ function App({ onComplete }: AppProps) {
   }, [gamePhase, onComplete, result]);
 
   useEffect(() => {
+    if (gamePhase === "result") {
+      audio.stopBgm();
+      return;
+    }
     if (isIntro) {
       audio.playBgm("ambient");
-    } else if (gamePhase === "result") {
-      audio.playBgm("result");
     } else if (currentRound === 3 && gamePhase === "playing") {
       audio.playBgm("round3");
     } else if (gamePhase === "playing") {
       audio.playBgm("ambient");
     }
+  }, [audio, currentRound, gamePhase, isIntro]);
+
+  // autoplay 정책 우회: 첫 사용자 인터랙션 시 BGM 강제 재시도
+  useEffect(() => {
+    const retryBgm = () => {
+      if (gamePhase === "result") return;
+      if (isIntro) audio.playBgm("ambient");
+      else if (currentRound === 3 && gamePhase === "playing") audio.playBgm("round3");
+      else if (gamePhase === "playing") audio.playBgm("ambient");
+      window.removeEventListener("pointerdown", retryBgm);
+      window.removeEventListener("keydown", retryBgm);
+    };
+    window.addEventListener("pointerdown", retryBgm);
+    window.addEventListener("keydown", retryBgm);
+    return () => {
+      window.removeEventListener("pointerdown", retryBgm);
+      window.removeEventListener("keydown", retryBgm);
+    };
   }, [audio, currentRound, gamePhase, isIntro]);
 
   useEffect(() => {

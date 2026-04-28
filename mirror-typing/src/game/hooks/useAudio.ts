@@ -31,9 +31,9 @@ const SFX_SRC: Record<SfxKey, string> = {
 };
 
 const BGM_SRC: Record<BgmKey, string> = {
-  ambient: "/audio/bgm-ambient.mp3",
-  round3: "/audio/bgm-round3.mp3",
-  result: "/audio/bgm-result.mp3"
+  ambient: "/sounds/mirror.mp3",
+  round3: "/sounds/mirror.mp3",
+  result: "/sounds/mirror.mp3"
 };
 
 const readSettings = (): AudioSettings => {
