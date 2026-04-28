@@ -10,9 +10,10 @@ interface RoundResultScreenProps {
   sentenceLength: number;
 }
 
-function calcTypingSpeed(sentenceLength: number, elapsedMs: number): number {
+function calcTypingSpeed(sentenceLength: number, elapsedMs: number, accuracy: number): number {
   if (elapsedMs <= 0 || sentenceLength <= 0) return 0;
-  return Math.round((sentenceLength * 60000) / elapsedMs);
+  const correctChars = Math.round(sentenceLength * accuracy / 100);
+  return Math.round((correctChars * 60000) / elapsedMs);
 }
 
 function rowStyle(isMe: boolean) {
@@ -58,7 +59,7 @@ export function RoundResultScreen({
       <div className="w-full flex flex-col gap-3">
         {leaderboard.map((entry, idx) => {
           const isMe = entry.nickname === nickname;
-          const speed = calcTypingSpeed(sentenceLength, entry.elapsedMs);
+          const speed = calcTypingSpeed(sentenceLength, entry.elapsedMs, entry.accuracy);
           const s = rowStyle(isMe);
 
           return (

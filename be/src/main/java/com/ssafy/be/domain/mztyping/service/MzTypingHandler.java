@@ -152,24 +152,23 @@ public class MzTypingHandler implements GameHandler {
         roomPublisher.publish(RoomPublishTask.of(PRIVATE, TYPING_RESULT, roomId, userId, response));
     }
 
-    /**
-     * [ 프로토타입 ]
+    /*
      * 두 문자열을 앞에서부터 문자 단위로 비교해 정확도(%) 반환.
-     * original 길이 기준으로 계산하며, 0~100 사이 값.
      */
     private double calculateAccuracy(String submitted, String original) {
-        if (original == null || original.isEmpty()) return 0.0;
-        String s = (submitted == null) ? "" : submitted;
         int matches = 0;
-        int len = Math.min(s.length(), original.length());
+
+        int len = Math.min(submitted.length(), original.length());
+
         for (int i = 0; i < len; i++) {
-            if (s.charAt(i) == original.charAt(i)) matches++;
+            if (submitted.charAt(i) == original.charAt(i)) matches++;
         }
+
         return Math.round((double) matches / original.length() * 1000.0) / 10.0;
     }
 
     private int calculateScore(double accuracy, int remainingSec) {
-        int base = (int) (accuracy * 100);
+        int base = (int) (accuracy * 10);
         int speed = remainingSec * 10;
 
         // TODO: 추후 콤보 점수 추가
