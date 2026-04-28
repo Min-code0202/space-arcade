@@ -10,10 +10,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 @RequiredArgsConstructor
@@ -36,17 +34,6 @@ public class RoomRepository {
                 ROOM_EXPIRATION,
                 TimeUnit.MILLISECONDS
         );
-    }
-
-    public List<Room> findAll() {
-        Set<String> keys = redisOperator.getKeys(RoomRedisKeys.getRoomKey("*"));
-
-        return keys.stream()
-                .filter(key -> key.split(":").length == 2)
-                .map(key -> {
-                    Map<Object, Object> entries = redisOperator.getHashEntries(key);
-                    return jsonConverter.convert(entries, Room.class);
-                }).toList();
     }
 
     public Optional<Room> findById(String roomId) {

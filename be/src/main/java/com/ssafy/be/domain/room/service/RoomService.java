@@ -11,6 +11,7 @@ import com.ssafy.be.domain.room.exception.RoomErrorType;
 import com.ssafy.be.domain.room.model.Participant;
 import com.ssafy.be.domain.room.model.Room;
 import com.ssafy.be.domain.room.repository.RoomGamesRepository;
+import com.ssafy.be.domain.room.repository.RoomListRepository;
 import com.ssafy.be.domain.room.repository.RoomParticipantRepository;
 import com.ssafy.be.domain.room.repository.RoomRepository;
 import com.ssafy.be.domain.user.exception.UserErrorType;
@@ -22,22 +23,22 @@ import com.ssafy.be.global.websocket.publisher.type.DestType;
 
 
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.ROOM_JOIN;
 import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.ROOM_SYNC;
 
-@Slf4j
 @RequiredArgsConstructor
 @Service
 public class RoomService {
     private final RoomRepository roomRepository;
+    private final RoomListRepository roomListRepository;
     private final RoomGamesRepository roomGamesRepository;
     private final RoomParticipantRepository roomParticipantRepository;
     private final GuestRepository guestRepository;
@@ -51,6 +52,7 @@ public class RoomService {
         String roomId = UUID.randomUUID().toString();
         Room room = request.toEntity(roomId, userId);
         roomRepository.save(roomId, room);
+        roomListRepository.save(roomId);
 
         Collections.shuffle(gameIds);
         List<Long> selectedIds = gameIds.subList(0, request.gameCount());
@@ -61,22 +63,19 @@ public class RoomService {
 
     @Transactional(readOnly = true)
     public List<RoomListResponse> getAllRooms() {
-        try {
-            return roomRepository.findAll().stream()
-                    .map(room -> {
-                        List<Long> gameIds = roomGamesRepository.findAll(room.roomId());
+        return roomListRepository.findAll().stream()
+                .map(roomRepository::findById)
+                .filter(Optional::isPresent)
+                .map(Optional::get)
+                .map(room -> {
+                    List<Long> gameIds = roomGamesRepository.findAll(room.roomId());
 
-                        int estimatedSeconds = gameRepository.findAllById(gameIds).stream()
-                                .mapToInt(Game::getEstimatedSeconds)
-                                .sum();
+                    int estimatedSeconds = gameRepository.findAllById(gameIds).stream()
+                                    .mapToInt(Game::getEstimatedSeconds)
+                                    .sum();
 
-                        return RoomListResponse.of(room, estimatedSeconds);
-                    }).toList();
-        } catch (Exception e) {
-            log.error("방 목록 조회 문제 발생: {}" , e.getMessage(), e);
-        }
-
-        return List.of();
+                    return RoomListResponse.of(room, estimatedSeconds);
+                }).toList();
     }
 
     public RoomPublishTask joinRoom(String roomId, Long userId) {

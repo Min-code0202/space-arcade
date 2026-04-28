@@ -6,9 +6,14 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public class RoomRedisKeys {
     private static final String ROOM = "room:";
+    private static final String ROOM_LIST = "rooms:list";
     private static final String GAMES = ":games";
     private static final String PARTICIPANT = ":participant:";
     private static final String TOTAL_SCORES = ":total-scores";
+
+    public static String getRoomListKey() {
+        return ROOM_LIST;
+    }
 
     public static String getRoomKey(String roomId) {
         return ROOM + roomId;
