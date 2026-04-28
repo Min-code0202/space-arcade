@@ -13,7 +13,7 @@ public enum GameType {
 
     // 재민
     BUBBLE_BOOM("풍선터뜨리기"),
-    SPEED_KEYBOARD("엇박자타자"),
+    MIRROR_TYPING("거울 타자"),
 
     // 민재84
     BULLET_DODGE("총알 피하기"),
@@ -30,8 +30,6 @@ public enum GameType {
     DRAWING("그림 유사도 게임"),
     MZ_TYPING("MZ 타자 배틀"),
 
-    // 추가
-    MIRROR_TYPING("거울 타자"),
     ;
 
     private final String value;

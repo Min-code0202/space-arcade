@@ -1,4 +1,5 @@
 import { useWordMemoryGame } from '../hooks/useWordMemoryGame';
+import { useWordMemorySounds } from '../sounds/useWordMemorySounds';
 import { MemorizeView } from './MemorizeView';
 import { InputView } from './InputView';
 import { RuinCollapseOverlay } from './RuinCollapseOverlay';
@@ -29,6 +30,9 @@ export function ActiveGame({
 }: ActiveGameProps) {
   const { phase, remainingMs, correctWords, feedback, submitWord } =
     useWordMemoryGame({ words, serverStartAt, onProgress, onComplete });
+
+  // phase/feedback 변화를 자동 감지해서 BGM·SFX 트리거. 컴포넌트 unmount 시 stopAll.
+  useWordMemorySounds({ phase, feedback });
 
   return (
     <>

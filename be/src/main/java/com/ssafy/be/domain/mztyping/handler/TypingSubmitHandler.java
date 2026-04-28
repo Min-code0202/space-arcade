@@ -33,7 +33,5 @@ public class TypingSubmitHandler implements GameEventHandler {
         TypingSubmitRequest payload = jsonConverter.convert(request.payload(), TypingSubmitRequest.class);
 
         mzTypingHandler.submitTyping(payload, roomId, Long.parseLong(principal.getName()));
-
-
     }
 }
