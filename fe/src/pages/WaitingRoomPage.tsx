@@ -6,6 +6,7 @@ import { useUserStore } from '../store/userStore'
 import { useRoomStore } from '../store/roomStore'
 import { useSocketStore } from '../store/socketStore'
 import { useRoomSocket } from '../hooks/useRoomSocket'
+import type { GameLoadPayload } from '../types/game'
 
 const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:8080'
 
@@ -52,6 +53,10 @@ export default function WaitingRoomPage() {
 
   // 방 브로드캐스트 이벤트 구독
   useRoomSocket(joined ? roomId : undefined, (event) => {
+    // mount 갭 사이에 도착해 GamePage가 놓치지 않도록 store에 보관
+    if (event.eventType === 'GAME_LOAD') {
+      useRoomStore.getState().setCurrentGameLoad(event.payload as GameLoadPayload)
+    }
     if (event.eventType === 'GAME_START') {
       navigatingToGame.current = true
       navigate(`/rooms/${roomId}/game`)

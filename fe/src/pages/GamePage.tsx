@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import SpaceBackground from '../components/SpaceBackground'
 import { useWipeNavigate } from '../components/PageTransition'
 import { useUserStore } from '../store/userStore'
+import { useRoomStore } from '../store/roomStore'
 import { useSocketStore } from '../store/socketStore'
 import { useRoomSocket } from '../hooks/useRoomSocket'
 import type {
@@ -71,6 +72,21 @@ export default function GamePage() {
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' })
   const [liveRanking, setLiveRanking] = useState<RankEntry[]>([])
   const playersRef = useRef<Player[]>([])
+
+  // WaitingRoomPage가 미리 받아둔 GAME_LOAD가 있으면 즉시 phase 전환 (mount 갭 보완)
+  useEffect(() => {
+    const initial = useRoomStore.getState().currentGameLoad
+    if (!initial) return
+    const GameComponent = GAME_REGISTRY[initial.gameType] ?? PlaceholderGame
+    setPhase({
+      kind: 'playing',
+      GameComponent,
+      timer: initial.timer,
+      config: initial.config,
+      players: playersRef.current,
+    })
+    useRoomStore.getState().setCurrentGameLoad(null)
+  }, [])
 
   useRoomSocket(roomId, (event) => {
     if (event.eventType === 'GAME_LOAD') {
