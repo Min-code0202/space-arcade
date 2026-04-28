@@ -4,7 +4,7 @@ import { useRoomStore } from '../store/roomStore'
 import { useSocketStore } from '../store/socketStore'
 import { useToastStore } from '../store/toastStore'
 import { createSocketClient } from '../lib/socket'
-import type { SocketEvent, EnterRoomPayload } from '../types/game'
+import type { SocketEvent, EnterRoomPayload, GameLoadPayload } from '../types/game'
 
 export function useSocketLifecycle() {
   const token = useUserStore((s) => s.token)
@@ -31,6 +31,19 @@ export function useSocketLifecycle() {
           }
         } catch {
           console.error('[private parse error]', msg.body)
+        }
+      })
+
+      // 방 브로드캐스트 채널: 페이지 전환 갭에서 GAME_LOAD 누락을 방지하기 위한 전역 구독
+      client.subscribe(`/topic/room/${roomId}`, (msg) => {
+        try {
+          const event = JSON.parse(msg.body) as SocketEvent
+          console.log(`[GLOBAL ${new Date().toISOString()}]`, event.eventType, event.payload)
+          if (event.eventType === 'GAME_LOAD') {
+            useRoomStore.getState().setCurrentGameLoad(event.payload as GameLoadPayload)
+          }
+        } catch {
+          console.error('[global room event parse error]', msg.body)
         }
       })
 
