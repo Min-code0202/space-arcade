@@ -1,3 +1,5 @@
+import batGifUrl from "../../assets/img/bat.gif";
+
 type RoundClearOverlayProps = {
   nextRound: number;
   onContinue: () => void;
@@ -8,7 +10,7 @@ export function RoundClearOverlay({ nextRound, onContinue }: RoundClearOverlayPr
     <section className="mx-auto mt-10 w-full max-w-3xl rounded-2xl border border-cyan-100/25 bg-slate-950/80 p-7 shadow-2xl backdrop-blur-sm">
       <div className="flex flex-col gap-6 md:flex-row md:items-center">
         <div className="mx-auto shrink-0 rounded-2xl border border-cyan-200/25 bg-black/25 p-3">
-          <img src="/assets/mirror-typing/img/bat.gif" alt="npc bat" className="h-28 w-28 object-contain" />
+          <img src={batGifUrl} alt="npc bat" className="h-28 w-28 object-contain" />
         </div>
         <div className="flex-1">
           <p className="text-xs font-black tracking-[0.2em] text-cyan-100/80">ROUND BRIEFING</p>

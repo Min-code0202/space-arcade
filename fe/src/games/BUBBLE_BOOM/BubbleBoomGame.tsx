@@ -8,6 +8,19 @@ import {
   npcLines,
   rounds
 } from "./game/config";
+import bubblePopSoundUrl from "./assets/sounds/bubble_pop.mp3";
+import errorSoundUrl from "./assets/sounds/error.mp3";
+import waveSoundUrl from "./assets/sounds/wave.mp3";
+import oceanSoundUrl from "./assets/sounds/ocean.mp3";
+import farImgUrl from "./assets/img/underwater-fantasy-files/far.png";
+import sandImgUrl from "./assets/img/underwater-fantasy-files/sand.png";
+import fg1ImgUrl from "./assets/img/underwater-fantasy-files/foreground-1.png";
+import fg2ImgUrl from "./assets/img/underwater-fantasy-files/foreground-2.png";
+import bubbleImgUrl from "./assets/img/Bubble/bubble.png";
+import bubbleSheetImgUrl from "./assets/img/Bubble/bubble_sheet.png";
+import npc1ImgUrl from "./assets/img/npc/npc1.gif";
+import npc2ImgUrl from "./assets/img/npc/npc2.gif";
+import scenePreviewUrl from "./assets/img/underwater-fantasy-files/underwater-fantasy-preview.png";
 import type { Bubble, GameState, NpcSpeaker, OverlayState } from "./game/types";
 import { calculateClearBonus, calculateHitGain, isRound1 } from "./game/rounds/round1";
 import { applyRound2DynamicModifiers, assignFixedFastBubblesForRound2, isRound2, pickRound2DecoyTargetWeighted } from "./game/rounds/round2";
@@ -135,22 +148,22 @@ export function BubbleBoomGame({ roomId, socket, onEnd }: BubbleBoomGameProps) {
   const waveSoundFiredRef = useRef(false);
 
   useEffect(() => {
-    const pop = new Audio("/assets/bubble-boom/sounds/bubble_pop.mp3");
+    const pop = new Audio(bubblePopSoundUrl);
     pop.preload = "auto";
     pop.volume = 0.7;
     popAudioRef.current = pop;
 
-    const err = new Audio("/assets/bubble-boom/sounds/error.mp3");
+    const err = new Audio(errorSoundUrl);
     err.preload = "auto";
     err.volume = 0.7;
     errorAudioRef.current = err;
 
-    const wave = new Audio("/assets/bubble-boom/sounds/wave.mp3");
+    const wave = new Audio(waveSoundUrl);
     wave.preload = "auto";
     wave.volume = 1.0;
     waveAudioRef.current = wave;
 
-    const ocean = new Audio("/assets/bubble-boom/sounds/ocean.mp3");
+    const ocean = new Audio(oceanSoundUrl);
     ocean.preload = "auto";
     ocean.loop = true;
     ocean.volume = 0.25;
@@ -236,12 +249,12 @@ export function BubbleBoomGame({ roomId, socket, onEnd }: BubbleBoomGameProps) {
 
   const assets = useMemo(
     () => ({
-      far: img("/assets/bubble-boom/img/underwater-fantasy-files/far.png"),
-      sand: img("/assets/bubble-boom/img/underwater-fantasy-files/sand.png"),
-      fg1: img("/assets/bubble-boom/img/underwater-fantasy-files/foreground-1.png"),
-      fg2: img("/assets/bubble-boom/img/underwater-fantasy-files/foreground-2.png"),
-      bubble: img("/assets/bubble-boom/img/Bubble/bubble.png"),
-      bubbleSheet: img("/assets/bubble-boom/img/Bubble/bubble_sheet.png")
+      far: img(farImgUrl),
+      sand: img(sandImgUrl),
+      fg1: img(fg1ImgUrl),
+      fg2: img(fg2ImgUrl),
+      bubble: img(bubbleImgUrl),
+      bubbleSheet: img(bubbleSheetImgUrl)
     }),
     []
   );
@@ -1104,7 +1117,7 @@ export function BubbleBoomGame({ roomId, socket, onEnd }: BubbleBoomGameProps) {
   const progressRatio = targetDisplay > 0 ? Math.max(0, Math.min(1, poppedDisplay / targetDisplay)) : 0;
 
   // 상시 NPC는 항상 산호 요정(npc1). 해마 선생(npc2)은 이벤트 시만 등장
-  const npcPortraitSrc = "/assets/bubble-boom/img/npc/npc1.gif";
+  const npcPortraitSrc = npc1ImgUrl;
   const npcName = "산호 요정";
   const npcRoleLine = isRound2Active
     ? "해일이 올지 몰라. 다음 숫자만 놓치지 마!"
@@ -1115,7 +1128,7 @@ export function BubbleBoomGame({ roomId, socket, onEnd }: BubbleBoomGameProps) {
       {/* ─── 배경 씬: 픽셀아트 수중 풍경 ─── */}
       <img
         className="scene-backdrop-img"
-        src="/assets/bubble-boom/img/underwater-fantasy-files/underwater-fantasy-preview.png"
+        src=scenePreviewUrl
         alt=""
         aria-hidden
       />
@@ -1214,7 +1227,7 @@ export function BubbleBoomGame({ roomId, socket, onEnd }: BubbleBoomGameProps) {
       {eventNpc ? (
         <div className="event-npc" key={eventNpc.id}>
           <div className="event-npc-bubble">{eventNpc.line}</div>
-          <img src="/assets/bubble-boom/img/npc/npc2.gif" alt="해마 선생" />
+          <img src=npc2ImgUrl alt="해마 선생" />
         </div>
       ) : null}
 

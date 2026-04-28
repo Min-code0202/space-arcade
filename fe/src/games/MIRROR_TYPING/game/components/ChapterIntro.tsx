@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { RoundNumber } from "../types";
+import batGifUrl from "../../assets/img/bat.gif";
 
 type ChapterIntroProps = {
   round: RoundNumber;
@@ -37,7 +38,7 @@ export function ChapterIntro({ round, title, narration, countdown }: ChapterIntr
         <h1 className="chapter-intro-title">{title}</h1>
         <p className="chapter-intro-accent">{ROUND_ACCENT[round]}</p>
         <div className="chapter-intro-butler">
-          <img src="/assets/mirror-typing/img/bat.gif" alt="집사 베르나르" className="chapter-intro-avatar" />
+          <img src={batGifUrl} alt="집사 베르나르" className="chapter-intro-avatar" />
           <p className="chapter-intro-narration">{narration}</p>
         </div>
         <div className="chapter-intro-footer">

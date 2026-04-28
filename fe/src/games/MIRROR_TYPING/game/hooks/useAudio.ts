@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AUDIO_DEFAULT, AUDIO_SETTINGS_KEY } from "../constants/gameConfig";
+import mirrorBgmUrl from "../../assets/sounds/mirror.mp3";
 
 export type SfxKey =
   | "keystroke"
@@ -31,9 +32,9 @@ const SFX_SRC: Record<SfxKey, string> = {
 };
 
 const BGM_SRC: Record<BgmKey, string> = {
-  ambient: "/assets/mirror-typing/sounds/mirror.mp3",
-  round3: "/assets/mirror-typing/sounds/mirror.mp3",
-  result: "/assets/mirror-typing/sounds/mirror.mp3"
+  ambient: mirrorBgmUrl,
+  round3: mirrorBgmUrl,
+  result: mirrorBgmUrl
 };
 
 const readSettings = (): AudioSettings => {
