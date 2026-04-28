@@ -19,16 +19,11 @@
   --font-joseon-nums: "Joseon100Years", "JoseonPalace", serif;
 }
 
-/* 게임 루트 안에서만 적용되도록 스코프. 공통 fe의 `* { font-family }`보다
-   클래스 셀렉터가 specificity 우위라 자연스럽게 덮어쓴다. */
 .plum-blossom-slash-root,
 .plum-blossom-slash-root * {
   font-family: var(--font-joseon);
 }
 
-/* Tailwind 유틸 클래스(`.font-joseon-nums`/`.font-serif`)와
-   `.plum-blossom-slash-root *`이 specificity가 같아 cascade 순서가 결정짓는다.
-   확실하게 분리되도록 명시적 override (specificity 0,2,0). */
 .plum-blossom-slash-root .font-joseon-nums {
   font-family: var(--font-joseon-nums);
 }
@@ -47,92 +42,112 @@
 }
 
 @keyframes demoPiece1 {
-  0%, 8% {
+  0%,
+  8% {
     opacity: 0;
     transform: translateY(-14px);
   }
-  14%, 90% {
+  14%,
+  90% {
     opacity: 1;
     transform: translateY(0);
   }
-  98%, 100% {
+  98%,
+  100% {
     opacity: 0;
     transform: translateY(0);
   }
 }
 
 @keyframes demoPiece2 {
-  0%, 35% {
+  0%,
+  35% {
     opacity: 0;
     transform: translateY(-14px);
   }
-  41%, 90% {
+  41%,
+  90% {
     opacity: 1;
     transform: translateY(0);
   }
-  98%, 100% {
+  98%,
+  100% {
     opacity: 0;
     transform: translateY(0);
   }
 }
 
 @keyframes demoPiece3 {
-  0%, 62% {
+  0%,
+  62% {
     opacity: 0;
     transform: translateY(-14px);
   }
-  68%, 90% {
+  68%,
+  90% {
     opacity: 1;
     transform: translateY(0);
   }
-  98%, 100% {
+  98%,
+  100% {
     opacity: 0;
     transform: translateY(0);
   }
 }
 
 @keyframes demoCursorPulse {
-  0%, 100% {
+  0%,
+  100% {
     opacity: 0.9;
     transform: translateX(-50%) scale(1);
   }
-  6%, 12% {
+  6%,
+  12% {
     opacity: 1;
     transform: translateX(-50%) scale(1.3) translateY(2px);
   }
-  18%, 32% {
+  18%,
+  32% {
     opacity: 0.85;
     transform: translateX(-50%) scale(1);
   }
-  33%, 39% {
+  33%,
+  39% {
     opacity: 1;
     transform: translateX(-50%) scale(1.3) translateY(2px);
   }
-  45%, 60% {
+  45%,
+  60% {
     opacity: 0.85;
     transform: translateX(-50%) scale(1);
   }
-  60%, 66% {
+  60%,
+  66% {
     opacity: 1;
     transform: translateX(-50%) scale(1.3) translateY(2px);
   }
-  72%, 100% {
+  72%,
+  100% {
     opacity: 0.85;
     transform: translateX(-50%) scale(1);
   }
 }
 
 @keyframes demoClickHint {
-  0%, 100% {
+  0%,
+  100% {
     opacity: 0.85;
   }
-  6%, 12% {
+  6%,
+  12% {
     opacity: 1;
   }
-  33%, 39% {
+  33%,
+  39% {
     opacity: 1;
   }
-  60%, 66% {
+  60%,
+  66% {
     opacity: 1;
   }
 }

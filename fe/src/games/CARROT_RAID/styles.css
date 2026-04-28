@@ -6,8 +6,6 @@
     format("opentype");
 }
 
-/* 게임 루트 안에서만 적용되도록 스코프. 공통 fe의 `* { font-family }`보다
-   클래스 셀렉터가 specificity 우위라 자연스럽게 덮어쓴다. */
 .carrot-raid-root,
 .carrot-raid-root * {
   font-family: "DNFBitBitv2", sans-serif;
@@ -28,7 +26,9 @@
 }
 
 @keyframes overlayDemoHammer {
-  0%, 28%, 100% {
+  0%,
+  28%,
+  100% {
     transform: translate(0, 0) rotate(-16deg) scale(1);
   }
   42% {
@@ -40,7 +40,8 @@
 }
 
 @keyframes overlayDemoTarget {
-  0%, 100% {
+  0%,
+  100% {
     transform: translateY(0) scale(1);
   }
   45% {
@@ -52,7 +53,9 @@
 }
 
 @keyframes overlayDemoPing {
-  0%, 30%, 100% {
+  0%,
+  30%,
+  100% {
     opacity: 0;
     transform: translateX(-50%) scale(0.5);
   }
@@ -67,7 +70,9 @@
 }
 
 @keyframes overlayDemoCarrot {
-  0%, 34%, 100% {
+  0%,
+  34%,
+  100% {
     opacity: 0;
     transform: translate3d(0, 8px, 0) rotate(0deg) scale(0.72);
   }
@@ -77,22 +82,27 @@
   }
   62% {
     opacity: 1;
-    transform:
-      translate3d(var(--overlay-demo-carrot-dx), var(--overlay-demo-carrot-dy), 0)
-      rotate(var(--overlay-demo-carrot-rotate))
-      scale(1);
+    transform: translate3d(
+        var(--overlay-demo-carrot-dx),
+        var(--overlay-demo-carrot-dy),
+        0
+      )
+      rotate(var(--overlay-demo-carrot-rotate)) scale(1);
   }
   82% {
     opacity: 0;
-    transform:
-      translate3d(calc(var(--overlay-demo-carrot-dx) * 1.18), calc(var(--overlay-demo-carrot-dy) * 1.14 + 8px), 0)
-      rotate(calc(var(--overlay-demo-carrot-rotate) + 18deg))
-      scale(0.88);
+    transform: translate3d(
+        calc(var(--overlay-demo-carrot-dx) * 1.18),
+        calc(var(--overlay-demo-carrot-dy) * 1.14 + 8px),
+        0
+      )
+      rotate(calc(var(--overlay-demo-carrot-rotate) + 18deg)) scale(0.88);
   }
 }
 
 @keyframes goldenPulse {
-  0%, 100% {
+  0%,
+  100% {
     transform: scale(1);
   }
   50% {
