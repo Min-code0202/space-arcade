@@ -20,7 +20,6 @@ import com.ssafy.be.global.exception.BusinessException;
 import com.ssafy.be.global.websocket.dto.RoomPublishTask;
 import com.ssafy.be.global.websocket.publisher.type.DestType;
 
-import java.util.stream.Collectors;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -32,7 +31,6 @@ import java.util.UUID;
 
 import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.ROOM_JOIN;
 import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.ROOM_SYNC;
-import static java.util.stream.Collectors.toList;
 
 @RequiredArgsConstructor
 @Service
@@ -46,9 +44,7 @@ public class RoomService {
     public RoomCreateResponse createRoom(RoomCreateRequest request, Long userId) {
         List<Long> gameIds = gameRepository.findAllIds();
 
-        if (request.gameCount() <= 1 || request.gameCount() > gameIds.size()) {
-            throw new BusinessException(RoomErrorType.INVALID_GAME_COUNT);
-        }
+        validateGameCount(request, gameIds);
 
         String roomId = UUID.randomUUID().toString();
         Room room = request.toEntity(roomId, userId);
@@ -117,6 +113,12 @@ public class RoomService {
 
         RoomSyncResponse response = RoomSyncResponse.of(room, host.nickname(), participantNicknames);
         return RoomPublishTask.of(DestType.PRIVATE, ROOM_SYNC, roomId, userId, response);
+    }
+
+    private void validateGameCount(RoomCreateRequest request, List<Long> gameIds) {
+        if (request.gameCount() <= 0 || request.gameCount() > gameIds.size()) {
+            throw new BusinessException(RoomErrorType.INVALID_GAME_COUNT);
+        }
     }
 
     private static void validateRoomWaiting(Room room) {
