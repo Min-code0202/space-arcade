@@ -75,12 +75,13 @@ export default function GamePage() {
 
   // store에 보관된 GAME_LOAD를 phase 'playing'으로 띄움.
   // 결과 화면(minigame-result / between-games) 중이면 phase를 유지해
-  // setTimeout이 끝날 때까지 대기 (그 후 다시 호출됨).
-  const advanceToNextGame = () => {
+  // setTimeout이 끝날 때까지 대기 (그 후 force=true로 다시 호출됨).
+  // force=true이면 게이트 무시하고 강제 transition (between-games 5초 종료 시점).
+  const advanceToNextGame = (force = false) => {
     const next = useRoomStore.getState().currentGameLoad
     if (!next) return
     setPhase((prev) => {
-      if (prev.kind === 'minigame-result' || prev.kind === 'between-games') {
+      if (!force && (prev.kind === 'minigame-result' || prev.kind === 'between-games')) {
         return prev
       }
       const GameComponent = GAME_REGISTRY[next.gameType] ?? PlaceholderGame
@@ -127,7 +128,7 @@ export default function GamePage() {
     if (event.eventType === 'RANK_MINIGAME') {
       const result = event.payload as RankPayload
       setPhase({ kind: 'minigame-result', result })
-      setTimeout(() => advanceToNextGame(), 5000)
+      setTimeout(() => advanceToNextGame(true), 5000)
     }
 
     if (event.eventType === 'GAME_INTERMEDIATE_RANK') {
@@ -141,7 +142,7 @@ export default function GamePage() {
       }
       setLiveRanking(ranks)
       setPhase({ kind: 'between-games', leaderboard })
-      setTimeout(() => advanceToNextGame(), 5000)
+      setTimeout(() => advanceToNextGame(true), 5000)
     }
 
     if (event.eventType === 'GAME_END') {
