@@ -651,6 +651,14 @@ export function BubbleBoomGame({ roomId, socket, onEnd }: BubbleBoomGameProps) {
     }, 1000);
   }, [clearTutorialTimers, npcSay, showOverlay, startGame]);
 
+  // fe 통합 환경: 마운트 즉시 튜토리얼 자동 진입 (시작 버튼 우회)
+  const autoStartedRef = useRef(false);
+  useEffect(() => {
+    if (autoStartedRef.current) return;
+    autoStartedRef.current = true;
+    startTutorial();
+  }, [startTutorial]);
+
   const endGame = useCallback(
     (success: boolean, reason = "") => {
       const s = stateRef.current;
