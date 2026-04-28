@@ -10,11 +10,12 @@
   font-display: swap;
 }
 
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+/* ──────────────────────────────────────────────
+   bubble-boom 게임 전용 스타일 — .bubble-boom-game 스코프로 격리
+   (글로벌 :root, body, #root, *, button 등 누출 방지)
+   ────────────────────────────────────────────── */
 
-:root {
+.bubble-boom-game {
   /* UI 기본 폰트: 픽셀 */
   font-family: "DungGeunMo", "Pixelify Sans", "Pretendard", "Noto Sans KR", "Malgun Gothic", sans-serif;
   color: #eaf3ff;
@@ -51,32 +52,17 @@
   --font-pixel-num: "Pixelify Sans", "DungGeunMo", "Pretendard", "Malgun Gothic", monospace;
   /* 작은 HUD 숫자 전용: Press Start 2P가 작은 사이즈에서 가장 또렷함 */
   --font-pixel-hud: "Press Start 2P", "DungGeunMo", "Pretendard", monospace;
-}
 
-* {
-  box-sizing: border-box;
-}
-
-/* 전역 픽셀 이미지 렌더링 (블러 방지) */
-img,
-canvas {
-  image-rendering: pixelated;
-  image-rendering: -moz-crisp-edges;
-  image-rendering: crisp-edges;
-}
-
-body {
-  margin: 0;
+  /* 게임 컨테이너 자체 박스 (기존 body 스타일을 wrapper로 이동) */
+  position: relative;
   width: 100%;
-  height: 100dvh;
-  min-height: 100dvh;
+  height: 100%;
+  min-height: 100%;
   overflow: hidden;
-  color: var(--text-primary);
   background-color: #0a2942;
   background-image:
     radial-gradient(ellipse at 50% 0%, rgba(140, 244, 255, 0.2) 0%, transparent 46%),
     linear-gradient(180deg, #1a4c78 0%, #0f3456 30%, #07223d 70%, #04162a 100%);
-  font-family: var(--font-pixel);
   letter-spacing: 0.01em;
   /* 픽셀 폰트 크리스프 렌더링 — 안티앨리어싱 끄기 */
   -webkit-font-smoothing: none;
@@ -84,9 +70,23 @@ body {
   font-smooth: never;
 }
 
-body::before {
+.bubble-boom-game *,
+.bubble-boom-game *::before,
+.bubble-boom-game *::after {
+  box-sizing: border-box;
+}
+
+/* 게임 내부 픽셀 이미지 렌더링 (블러 방지) */
+.bubble-boom-game img,
+.bubble-boom-game canvas {
+  image-rendering: pixelated;
+  image-rendering: -moz-crisp-edges;
+  image-rendering: crisp-edges;
+}
+
+.bubble-boom-game::before {
   content: "";
-  position: fixed;
+  position: absolute;
   inset: 0;
   pointer-events: none;
   z-index: 1;
@@ -94,12 +94,12 @@ body::before {
 }
 
 /* ─── 배경 씬 (픽셀아트 합성 프리뷰) ─── */
-.scene-backdrop-img {
-  position: fixed;
+.bubble-boom-game .scene-backdrop-img {
+  position: absolute;
   left: 50%;
   bottom: 0;
   transform: translateX(-50%);
-  width: max(100vw, 1600px);
+  width: max(100%, 1600px);
   height: auto;
   pointer-events: none;
   user-select: none;
@@ -110,14 +110,7 @@ body::before {
   animation: scene-sway 8s ease-in-out infinite;
 }
 
-#root {
-  position: relative;
-  height: 100dvh;
-  min-height: 100dvh;
-  overflow: hidden;
-}
-
-button {
+.bubble-boom-game button {
   font: inherit;
   font-family: var(--font-pixel);
 }
