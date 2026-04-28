@@ -31,13 +31,6 @@ export interface SocketEvent<T = unknown> {
   payload: T
 }
 
-export interface EnterRoomPayload {
-  roomId: string
-  title: string
-  gameCount: number
-  participants: Player[]
-}
-
 export interface RoomSyncPayload {
   title: string
   hostNickname: string
@@ -49,6 +42,11 @@ export interface RoomSyncPayload {
 }
 
 export interface RoomJoinPayload {
+  nickname: string
+  participantCount: number
+}
+
+export interface RoomLeavePayload {
   nickname: string
   participantCount: number
 }

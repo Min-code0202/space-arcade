@@ -5,8 +5,8 @@ import SpaceBackground from '../components/SpaceBackground'
 import { useUserStore } from '../store/userStore'
 import { useRoomStore } from '../store/roomStore'
 import { useSocketStore } from '../store/socketStore'
-import { useRoomSocket } from '../hooks/useRoomSocket'
-import type { GameLoadPayload } from '../types/game'
+import { registerRoomListener, unregisterRoomListener } from '../lib/roomEvents'
+import type { SocketEvent } from '../types/game'
 
 const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:8080'
 
@@ -51,24 +51,42 @@ export default function WaitingRoomPage() {
     }).catch(() => navigate('/rooms'))
   }, [roomId, token])
 
-  // 방 브로드캐스트 이벤트 구독
-  useRoomSocket(joined ? roomId : undefined, (event) => {
-    // mount 갭 사이에 도착해 GamePage가 놓치지 않도록 store에 보관
-    if (event.eventType === 'GAME_LOAD') {
-      useRoomStore.getState().setCurrentGameLoad(event.payload as GameLoadPayload)
-    }
+  // 방 브로드캐스트 이벤트 listener 등록 (글로벌 단일 subscription에 콜백만 hook).
+  // GAME_LOAD 같은 sticky 데이터는 useSocketLifecycle이 store에 직접 저장하므로 여기선 처리 불필요.
+  const handlerRef = useRef<(event: SocketEvent) => void>(() => {})
+  handlerRef.current = (event) => {
     if (event.eventType === 'GAME_START') {
       navigatingToGame.current = true
       navigate(`/rooms/${roomId}/game`)
     }
-  })
+  }
+  useEffect(() => {
+    if (!joined) return
+    const dispatch = (event: SocketEvent) => handlerRef.current(event)
+    registerRoomListener(dispatch)
+    return () => unregisterRoomListener(dispatch)
+  }, [joined])
+
+  // joined 직후 BE에 ROOM_SYNC 요청해 전체 참가자 리스트 확보
+  // ROOM_JOIN 브로드캐스트만으로는 합류 시점 이전 참가자를 알 수 없음
+  // 소켓 연결 완료 후에 보내야 publish가 유실되지 않으므로 connected도 deps에 포함
+  const socketConnected = useSocketStore((s) => s.connected)
+  useEffect(() => {
+    if (!joined || !roomId || !socketConnected) return
+    const client = useSocketStore.getState().client
+    if (!client) return
+    client.publish({
+      destination: `/app/room/${roomId}`,
+      body: JSON.stringify({ eventType: 'ROOM_SYNC', payload: null }),
+    })
+  }, [joined, roomId, socketConnected])
 
   const handleLeave = () => {
     const client = useSocketStore.getState().client
     if (client?.connected && roomId) {
       client.publish({
         destination: `/app/room/${roomId}`,
-        body: JSON.stringify({ eventType: 'LEAVE_ROOM', payload: { roomId } }),
+        body: JSON.stringify({ eventType: 'ROOM_LEAVE', payload: null }),
       })
     }
     setIsHost(false)
