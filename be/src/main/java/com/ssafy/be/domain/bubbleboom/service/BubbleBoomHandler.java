@@ -2,6 +2,7 @@ package com.ssafy.be.domain.bubbleboom.service;
 
 import com.ssafy.be.domain.bubbleboom.dto.request.BubbleEndMinigameRequest;
 import com.ssafy.be.domain.bubbleboom.dto.response.BubbleEndResponse;
+import com.ssafy.be.domain.bubbleboom.dto.response.BubbleParticipantResponse;
 import com.ssafy.be.domain.bubbleboom.dto.response.BubbleScoreUpdateResponse;
 import com.ssafy.be.domain.bubbleboom.dto.response.BubbleStartResponse;
 import com.ssafy.be.domain.bubbleboom.exception.BubbleBoomErrorType;
@@ -22,14 +23,20 @@ import com.ssafy.be.domain.user.repository.GuestRepository;
 import com.ssafy.be.global.websocket.dto.RoomPublishTask;
 import com.ssafy.be.global.websocket.exception.WebSocketException;
 import com.ssafy.be.global.websocket.publisher.RoomPublisher;
+import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 
 import static com.ssafy.be.global.websocket.publisher.type.DestType.BROADCAST;
 import static com.ssafy.be.global.websocket.publisher.type.DestType.PRIVATE;
@@ -42,6 +49,7 @@ import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.BUBBLE_
 @RequiredArgsConstructor
 public class BubbleBoomHandler implements GameHandler {
     private static final int GAME_TIME_LIMIT_SECONDS = 75;
+    private static final long RANK_BROADCAST_INTERVAL_MS = 300L;
 
     private final RoomScheduler roomScheduler;
     private final RoomPublisher roomPublisher;
@@ -51,6 +59,14 @@ public class BubbleBoomHandler implements GameHandler {
     private final BubbleBoomScoreRepository scoreRepository;
     private final RoomTotalScoreRepository roomTotalScoreRepository;
     private final GuestRepository guestRepository;
+
+    private final ScheduledExecutorService broadcastExecutor = Executors.newScheduledThreadPool(1);
+    private final ConcurrentHashMap<String, ScheduledFuture<?>> rankingTasks = new ConcurrentHashMap<>();
+
+    @PreDestroy
+    public void shutdown() {
+        broadcastExecutor.shutdownNow();
+    }
 
     @Override
     public GameType getType() {
@@ -87,6 +103,9 @@ public class BubbleBoomHandler implements GameHandler {
         );
         roomPublisher.publish(RoomPublishTask.of(BROADCAST, BUBBLE_START, roomId, null, response));
 
+        // 300ms 주기 랭킹 배치 태스크 시작
+        ensureRankingTask(roomId);
+
         // 타임아웃 안전망: 클라가 결과 미제출 시 자동 종료
         roomScheduler.scheduleTask(roomId, GAME_TIME_LIMIT_SECONDS, () -> end(room));
     }
@@ -99,6 +118,9 @@ public class BubbleBoomHandler implements GameHandler {
         if (sessionRepository.findById(roomId).isEmpty()) {
             return;
         }
+
+        // 랭킹 배치 태스크 중지
+        cancelRankingTask(roomId);
 
         // 자체 게임 점수를 누적 점수(RoomTotalScoreRepository)에 일괄 누적
         // 미제출자도 자체 zset에 점수가 있으면 누적되어 데이터 손실 없음
@@ -121,30 +143,8 @@ public class BubbleBoomHandler implements GameHandler {
         sessionRepository.findById(roomId)
                 .orElseThrow(() -> new WebSocketException(BubbleBoomErrorType.SESSION_NOT_FOUND));
 
-        // 자체 게임 점수만 증가 (누적 점수와 분리 — 단일 게임 랭킹 표시용)
+        // 자체 게임 점수만 증가 (브로드캐스트는 300ms 배치 태스크가 처리)
         scoreRepository.save(roomId, userId, delta);
-
-        // 자체 게임 zset 기준으로 갱신된 랭킹 조회
-        List<TotalScore> ranked = scoreRepository.findAllRanked(roomId);
-        long currentScore = 0L;
-        int rank = 0;
-        for (int i = 0; i < ranked.size(); i++) {
-            if (Objects.equals(ranked.get(i).userId(), userId)) {
-                currentScore = (long) ranked.get(i).score();
-                rank = i + 1;
-                break;
-            }
-        }
-
-        String nickname = guestRepository.findById(userId)
-                .map(Guest::nickname)
-                .orElse(null);
-
-        // 변경된 사용자 1명의 점수+순위만 브로드캐스트
-        BubbleScoreUpdateResponse response = BubbleScoreUpdateResponse.of(
-                userId, nickname, currentScore, rank
-        );
-        roomPublisher.publish(RoomPublishTask.of(BROADCAST, BUBBLE_SCORE_UPDATE, roomId, null, response));
     }
 
     public void applyEnd(Room room, Long userId, BubbleEndMinigameRequest request) {
@@ -171,5 +171,48 @@ public class BubbleBoomHandler implements GameHandler {
             roomScheduler.cancelScheduledTask(roomId);
             end(room);
         }
+    }
+
+    private void ensureRankingTask(String roomId) {
+        rankingTasks.computeIfAbsent(roomId, ignored -> broadcastExecutor.scheduleAtFixedRate(
+                () -> {
+                    try {
+                        publishRankingUpdate(roomId);
+                    } catch (Exception exception) {
+                        log.error("Failed to publish bubble boom ranking. roomId={}", roomId, exception);
+                    }
+                },
+                RANK_BROADCAST_INTERVAL_MS,
+                RANK_BROADCAST_INTERVAL_MS,
+                TimeUnit.MILLISECONDS
+        ));
+    }
+
+    private void cancelRankingTask(String roomId) {
+        ScheduledFuture<?> future = rankingTasks.remove(roomId);
+        if (future != null) {
+            future.cancel(false);
+        }
+    }
+
+    private void publishRankingUpdate(String roomId) {
+        List<TotalScore> ranked = scoreRepository.findAllRanked(roomId);
+        if (ranked.isEmpty()) return;
+
+        List<BubbleParticipantResponse> participants = new ArrayList<>(ranked.size());
+        for (int i = 0; i < ranked.size(); i++) {
+            TotalScore entry = ranked.get(i);
+            String nickname = guestRepository.findById(entry.userId())
+                    .map(Guest::nickname)
+                    .orElse(null);
+            participants.add(BubbleParticipantResponse.of(
+                    entry.userId(), nickname, (long) entry.score(), i + 1
+            ));
+        }
+
+        BubbleScoreUpdateResponse response = BubbleScoreUpdateResponse.of(
+                participants, LocalDateTime.now()
+        );
+        roomPublisher.publish(RoomPublishTask.of(BROADCAST, BUBBLE_SCORE_UPDATE, roomId, null, response));
     }
 }
