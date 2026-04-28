@@ -17,6 +17,7 @@ export function useRoomSocket(roomId: string | undefined, handler: Handler) {
     const sub = client.subscribe(`/topic/room/${roomId}`, (msg) => {
       try {
         const event = JSON.parse(msg.body) as SocketEvent
+        console.log(`[ROOM ${new Date().toISOString()}]`, event.eventType, event.payload)
         handlerRef.current(event)
       } catch {
         console.error('[room event parse error]', msg.body)

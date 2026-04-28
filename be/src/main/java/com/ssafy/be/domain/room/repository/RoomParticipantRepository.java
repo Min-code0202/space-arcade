@@ -8,7 +8,10 @@ import com.ssafy.be.global.util.JsonConverter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 @RequiredArgsConstructor
@@ -36,5 +39,19 @@ public class RoomParticipantRepository {
     public boolean existsBy(String roomId, Long userId) {
         String key = RoomRedisKeys.getRoomParticipantKey(roomId, userId);
         return redisOperator.containsKey(key);
+    }
+
+    public List<Participant> findAll(String roomId) {
+        String pattern = RoomRedisKeys.getRoomParticipantKeyPattern(roomId);
+
+        Set<String> keys = redisOperator.getKeys(pattern);
+
+        if (keys == null || keys.isEmpty()) return List.of();
+
+        return keys.stream()
+                .map(key ->
+                        jsonConverter.convert(redisOperator.getHashEntries(key), Participant.class)
+                )
+                .toList();
     }
 }

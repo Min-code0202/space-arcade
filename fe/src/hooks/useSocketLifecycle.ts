@@ -24,6 +24,7 @@ export function useSocketLifecycle() {
       client.subscribe('/user/queue/private', (msg) => {
         try {
           const event = JSON.parse(msg.body) as SocketEvent
+          console.log(`[PRIVATE ${new Date().toISOString()}]`, event.eventType, event.payload)
           if (event.eventType === 'ENTER_ROOM') {
             const payload = event.payload as EnterRoomPayload
             useRoomStore.getState().setParticipants(payload.participants)

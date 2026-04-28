@@ -1,0 +1,115 @@
+import type { AccuracyTier, RealmName } from "./types";
+
+export const PLUM_BLOSSOM_WORLD = {
+  width: 1280,
+  height: 720,
+  baseY: 78,
+  platformHeight: 30,
+  basePlatformWidth: 170,
+  activeSpawnInset: 350,
+  activeFadeDuration: 120,
+  discipleSlashReadyDuration: 100,
+  discipleSlashStartDuration: 100,
+  discipleSlashMainDuration: 130,
+  discipleSlashFinishDuration: 150,
+  settleDuration: 140,
+  perfectFlashDuration: 520,
+  failureDuration: 780,
+  playerWidth: 214,
+  playerHeight: 286,
+  playerLift: 18,
+  playerDepthOffset: -14,
+  cameraLead: 280,
+  cameraSmoothing: 5.8,
+  gravity: 1480,
+} as const;
+
+export const GAME_SESSION = {
+  durationMs: 60000,
+  gameOverHoldMs: 1200,
+} as const;
+
+export const SCORE_RULES = {
+  baseScore: 10,
+  manrihyangThreshold: 0.97,
+  bunbunThreshold: 0.9,
+  jeomjeomThreshold: 0.8,
+  mangaeThreshold: 0.6,
+  rakrakThreshold: 0.4,
+  bonuses: {
+    manrihyang: 10,
+    bunbun: 8,
+    jeomjeom: 6,
+    mangae: 4,
+    rakrak: 2,
+    normal: 0,
+    miss: 0,
+  } satisfies Record<AccuracyTier, number>,
+  labels: {
+    manrihyang: "매화만리향",
+    bunbun: "매화분분",
+    jeomjeom: "매화점점",
+    mangae: "매화만개",
+    rakrak: "매화락락",
+    normal: "일반 절단",
+    miss: "수련 실패",
+  } satisfies Record<AccuracyTier, string>,
+} as const;
+
+export const READY_SEQUENCE = {
+  totalDuration: 9000,
+  subtitle: "제한 시간 내에 가장 많이 베어 올리세요!",
+} as const;
+
+export const STAGE_LINES = [
+  "이십사수매화검법",
+  "검로가 이어진다",
+  "꽃잎이 검기를 따른다",
+] as const;
+
+export const DIFFICULTY_TIERS = [
+  { minFloor: 0, maxFloor: 5, speedMin: 400, speedMax: 500, spawnDelay: 215 },
+  {
+    minFloor: 6,
+    maxFloor: 15,
+    speedMin: 500,
+    speedMax: 650,
+    spawnDelay: 195,
+  },
+  {
+    minFloor: 16,
+    maxFloor: 26,
+    speedMin: 650,
+    speedMax: 830,
+    spawnDelay: 175,
+  },
+  {
+    minFloor: 27,
+    maxFloor: 40,
+    speedMin: 830,
+    speedMax: 1070,
+    spawnDelay: 160,
+  },
+  {
+    minFloor: 41,
+    maxFloor: Number.POSITIVE_INFINITY,
+    speedMin: 1070,
+    speedMax: 1370,
+    spawnDelay: 150,
+  },
+] as const;
+
+export const REALM_THRESHOLDS: Array<{ minFloor: number; realm: RealmName }> = [
+  { minFloor: 0, realm: "이류" },
+  { minFloor: 6, realm: "초절정" },
+  { minFloor: 16, realm: "화경" },
+  { minFloor: 27, realm: "현경" },
+  { minFloor: 41, realm: "생사경" },
+];
+
+export const REALM_MILESTONES = [
+  { floor: 6, title: "초절정의 경지" },
+  { floor: 16, title: "화경의 문턱" },
+  { floor: 27, title: "현경의 기세" },
+  { floor: 41, title: "생사경에 이르렀다" },
+] as const;

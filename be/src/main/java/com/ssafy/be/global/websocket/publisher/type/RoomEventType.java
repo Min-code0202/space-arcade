@@ -7,6 +7,9 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public enum RoomEventType {
     // COMMON
+    ROOM_SYNC("방 정보 동기화"),
+    ROOM_JOIN("방 참가"),
+
     GAME_START("방 전체 게임 시작"),
     GAME_LOAD("게임 불러오기"),
     GAME_INTERMEDIATE_RANK("게임 중간 랭킹 전달"),
@@ -22,6 +25,9 @@ public enum RoomEventType {
     CARROT_READY("당근 레이드 준비"),
     CARROT_SCORE_UPDATE("당근 레이드 점수 갱신"),
     CARROT_END_MINIGAME("당근 레이드 종료"),
+    CARROT_START("당근 레이드 시작"),
+    CARROT_RANKING_UPDATE("당근 레이드 랭킹 갱신"),
+    CARROT_FINAL_RANKING("당근 레이드 최종 랭킹"),
 
     // BLOSSOM
     BLOSSOM_JOIN("매화일섬 입장"),
@@ -37,6 +43,39 @@ public enum RoomEventType {
     MIRROR_START("거울타자 시작"),
     MIRROR_SCORE_UPDATE("거울타자 점수 갱신"),
     MIRROR_END_MINIGAME("거울타자 종료"),
+    
+    BLOSSOM_RANKING_UPDATE("매화일섬 랭킹 갱신"),
+    BLOSSOM_FINAL_RANKING("매화일섬 최종 랭킹"),
+
+    // DASH DASH
+    DASH_DASH_READY("대쉬대쉬 준비"),
+    DASH_DASH_SCORE_UPDATE("대쉬대쉬 점수 갱신"),
+    DASH_DASH_END_MINIGAME("대쉬대쉬 종료"),
+
+    // IN THE HEXAGON
+    IN_THE_HEXAGON_READY("인더헥사곤 준비"),
+    IN_THE_HEXAGON_SCORE_UPDATE("인더헥사곤 점수 갱신"),
+    IN_THE_HEXAGON_END_MINIGAME("인더헥사곤 종료"),
+
+    // 서버 → 클라이언트 게임별 이벤트 (게임 시작 broadcast / 라이브 랭킹 갱신)
+    DASH_DASH_START("대쉬대쉬 시작"),
+    DASH_DASH_RANKING_UPDATE("대쉬대쉬 라이브 랭킹"),
+    IN_THE_HEXAGON_START("인더헥사곤 시작"),
+    IN_THE_HEXAGON_RANKING_UPDATE("인더헥사곤 라이브 랭킹"),
+    // BULLET DODGE
+    BULLET_DODGE_START("총알 피하기 시작 (seed 분배)"),
+    BULLET_DODGE_DEATH("총알 피하기 사망 보고"),
+    BULLET_DODGE_CLEAR("총알 피하기 60초 클리어 보고"),
+    BULLET_DODGE_UPDATE("총알 피하기 참가자 사망/클리어 알림"),
+    BULLET_DODGE_END("총알 피하기 라운드 종료"),
+
+    // WORD MEMORY
+    WORD_MEMORY_JOIN("단어 외우기 입장 (클라→서버: 셔플 단어 요청)"),
+    WORD_MEMORY_START("단어 외우기 개인별 셔플 단어 회신"),
+    WORD_MEMORY_PROGRESS("단어 외우기 진행도 (200ms throttle)"),
+    WORD_MEMORY_SUBMIT("단어 외우기 최종 제출"),
+    WORD_MEMORY_LEADERBOARD("단어 외우기 개인화 랭킹 (500ms 틱)"),
+    WORD_MEMORY_END("단어 외우기 라운드 종료"),
     ;
 
     private final String description;

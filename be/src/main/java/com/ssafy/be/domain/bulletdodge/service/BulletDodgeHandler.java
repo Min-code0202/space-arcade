@@ -1,0 +1,254 @@
+package com.ssafy.be.domain.bulletdodge.service;
+
+import com.ssafy.be.domain.bulletdodge.constant.BulletDodgeConstants;
+import com.ssafy.be.domain.bulletdodge.domain.model.BulletDodgeParticipant;
+import com.ssafy.be.domain.bulletdodge.domain.model.BulletDodgeSession;
+import com.ssafy.be.domain.bulletdodge.dto.response.BulletDodgeEndResponse;
+import com.ssafy.be.domain.bulletdodge.dto.response.BulletDodgeStartResponse;
+import com.ssafy.be.domain.bulletdodge.dto.response.BulletDodgeUpdateResponse;
+import com.ssafy.be.domain.game.entity.type.GameType;
+import com.ssafy.be.domain.game.event.GameEndedEvent;
+import com.ssafy.be.domain.game.service.GameHandler;
+import com.ssafy.be.domain.room.model.Room;
+import com.ssafy.be.domain.room.repository.RoomTotalScoreRepository;
+import com.ssafy.be.domain.room.scheduler.RoomScheduler;
+import com.ssafy.be.domain.user.model.Guest;
+import com.ssafy.be.domain.user.repository.GuestRepository;
+import com.ssafy.be.global.websocket.dto.RoomPublishTask;
+import com.ssafy.be.global.websocket.publisher.RoomPublisher;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.ThreadLocalRandom;
+
+import static com.ssafy.be.global.websocket.publisher.type.DestType.BROADCAST;
+import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.BULLET_DODGE_END;
+import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.BULLET_DODGE_START;
+import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.BULLET_DODGE_UPDATE;
+
+/**
+ * BulletDodge 라운드 라이프사이클 (GameHandler 구현).
+ *
+ * 흐름:
+ *   init  → 이전 잔재 정리
+ *   start → seed 생성, BULLET_DODGE_START broadcast, GAME_DURATION_SEC 후 강제 종료 예약
+ *   onDeath/onClear → atomic 처리 + BULLET_DODGE_UPDATE broadcast,
+ *                     전원 결과 확정이면 즉시 end 진입
+ *   end   → 점수 계산 + RoomTotalScoreRepository 누적 + BULLET_DODGE_END broadcast
+ *           + 세션/스케줄러 정리 + GameEndedEvent 발행
+ *
+ * end()는 정상 흐름(전원 결과 확정)과 timeout(60초 경과) 두 경로에서 호출되므로 멱등 처리.
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+@SuppressWarnings("unchecked") // RoomPublishTask.of()가 raw type 반환 (framework)
+public class BulletDodgeHandler implements GameHandler {
+
+    private final BulletDodgeSessionManager sessionManager;
+    private final RoomScheduler roomScheduler;
+    private final RoomPublisher roomPublisher;
+    private final RoomTotalScoreRepository totalScoreRepository;
+    private final GuestRepository guestRepository;
+    private final ApplicationEventPublisher eventPublisher;
+
+    @Override
+    public GameType getType() {
+        return GameType.BULLET_DODGE;
+    }
+
+    @Override
+    public void init(Room room) {
+        // 이전 라운드 잔재(예: 비정상 종료)를 정리
+        sessionManager.remove(room.roomId());
+    }
+
+    @Override
+    public void start(Room room) {
+        long seed = ThreadLocalRandom.current().nextLong();
+        Instant startedAt = Instant.now();
+
+        BulletDodgeSession session = sessionManager.create(new BulletDodgeSession(
+                room.roomId(), seed, startedAt, room.participantCount()
+        ));
+
+        BulletDodgeStartResponse payload = new BulletDodgeStartResponse(
+                seed,
+                startedAt.toEpochMilli(),
+                BulletDodgeConstants.GAME_DURATION_SEC,
+                BulletDodgeConstants.PHASE_DURATION_SEC
+        );
+        roomPublisher.publish(RoomPublishTask.of(BROADCAST, BULLET_DODGE_START, room.roomId(), null, payload));
+
+        // GAME_DURATION_SEC 후 강제 종료. 전원이 일찍 끝나면 onDeath/onClear에서 cancel 후 즉시 end.
+        roomScheduler.scheduleTask(
+                room.roomId(),
+                BulletDodgeConstants.GAME_DURATION_SEC,
+                () -> end(room)
+        );
+
+        log.info("BulletDodge 시작 room={} seed={} expected={}",
+                room.roomId(), seed, session.expectedParticipantCount());
+    }
+
+    @Override
+    public void end(Room room) {
+        terminate(room.roomId());
+    }
+
+    // ============================================================
+    //  GameEventHandler에서 호출하는 진입점
+    // ============================================================
+
+    public void onDeath(String roomId, Long userId, double survivalTimeSec) {
+        sessionManager.find(roomId).ifPresent(session -> {
+            String nickname = lookupNickname(userId);
+            double clamped = clampSurvivalTime(session, survivalTimeSec);
+
+            boolean applied = session.markDead(userId, nickname, clamped);
+            if (!applied) {
+                log.debug("사망 보고 무시(이미 종료) room={} user={}", roomId, userId);
+                return;
+            }
+
+            broadcastUpdate(session, userId, nickname, clamped, false);
+
+            if (session.isAllFinished()) {
+                terminate(roomId);
+            }
+        });
+    }
+
+    public void onClear(String roomId, Long userId) {
+        sessionManager.find(roomId).ifPresent(session -> {
+            String nickname = lookupNickname(userId);
+
+            boolean applied = session.markCleared(userId, nickname);
+            if (!applied) {
+                log.debug("클리어 보고 무시(이미 종료) room={} user={}", roomId, userId);
+                return;
+            }
+
+            broadcastUpdate(session, userId, nickname,
+                    BulletDodgeConstants.CLEAR_SURVIVAL_TIME_SEC, true);
+
+            if (session.isAllFinished()) {
+                terminate(roomId);
+            }
+        });
+    }
+
+    // ============================================================
+    //  내부
+    // ============================================================
+
+    /**
+     * 라운드 종료 처리. 정상 전원 종료와 60초 timeout 두 경로에서 호출되므로 멱등 보장.
+     * sessionManager.remove() 자체가 atomic하므로 두 번째 호출자는 빈 Optional을 받고 즉시 빠짐.
+     */
+    private void terminate(String roomId) {
+        Optional<BulletDodgeSession> removed = sessionManager.remove(roomId);
+        if (removed.isEmpty()) {
+            log.debug("terminate 중복 호출(이미 종료됨) room={}", roomId);
+            return;
+        }
+        BulletDodgeSession session = removed.get();
+
+        roomScheduler.cancelScheduledTask(roomId);
+
+        // 점수 계산 + 응답 조립
+        List<BulletDodgeEndResponse.RankEntry> entries = computeRankings(session);
+
+        // 누적 점수 저장소(공통)에 기록 — 다음 게임/최종 랭킹에 자동 반영
+        for (BulletDodgeEndResponse.RankEntry e : entries) {
+            totalScoreRepository.save(roomId, e.userId(), (double) e.score());
+        }
+
+        BulletDodgeEndResponse payload = new BulletDodgeEndResponse(entries, System.currentTimeMillis());
+        roomPublisher.publish(RoomPublishTask.of(BROADCAST, BULLET_DODGE_END, roomId, null, payload));
+
+        log.info("BulletDodge 종료 room={} winner={}",
+                roomId,
+                entries.isEmpty() ? "없음"
+                        : entries.get(0).nickname() + "(" + entries.get(0).score() + "점)");
+
+        // 다음 게임 트리거
+        eventPublisher.publishEvent(new GameEndedEvent(roomId));
+    }
+
+    /**
+     * 점수 산정. 생존시간 내림차순 → 스포츠 랭킹(공동 N등 k명 → 다음 N+k등)
+     * → 점수 = expectedParticipantCount − (rank − 1).
+     */
+    public List<BulletDodgeEndResponse.RankEntry> computeRankings(BulletDodgeSession session) {
+        int total = session.expectedParticipantCount();
+        if (total == 0) return List.of();
+
+        // 시간 내림차순 정렬 (alive로 등록된 미완료자는 0초로 처리)
+        List<BulletDodgeParticipant> sorted = new ArrayList<>(session.participants());
+        sorted.sort(Comparator.comparingDouble(
+                (BulletDodgeParticipant p) -> p.survivalTimeSec() == null ? 0.0 : p.survivalTimeSec()
+        ).reversed());
+
+        List<BulletDodgeEndResponse.RankEntry> entries = new ArrayList<>(sorted.size());
+        int currentRank = 1;
+        int sameScoreCount = 0;
+        Double prevTime = null;
+
+        for (BulletDodgeParticipant p : sorted) {
+            double t = p.survivalTimeSec() == null ? 0.0 : p.survivalTimeSec();
+
+            if (prevTime != null && Double.compare(prevTime, t) == 0) {
+                sameScoreCount++;
+            } else {
+                currentRank += sameScoreCount;
+                sameScoreCount = 1;
+            }
+
+            int score = total - (currentRank - 1);
+
+            entries.add(new BulletDodgeEndResponse.RankEntry(
+                    p.userId(), p.nickname(), t, currentRank, score, p.cleared()
+            ));
+            prevTime = t;
+        }
+        return entries;
+    }
+
+    private void broadcastUpdate(BulletDodgeSession session, Long userId,
+                                  String nickname, double survivalTimeSec, boolean cleared) {
+        BulletDodgeUpdateResponse payload = new BulletDodgeUpdateResponse(
+                session.finishedCount(),
+                session.expectedParticipantCount(),
+                userId,
+                nickname,
+                survivalTimeSec,
+                cleared
+        );
+        roomPublisher.publish(RoomPublishTask.of(
+                BROADCAST, BULLET_DODGE_UPDATE, session.sessionId(), null, payload
+        ));
+    }
+
+    /**
+     * 클라가 신고한 survivalTime을 서버 경과시간 기준으로 검증.
+     * 너무 큰 값은 GAME_DURATION_SEC + 허용 오차로 클램프 (치트 방지).
+     */
+    private double clampSurvivalTime(BulletDodgeSession session, double reported) {
+        double serverElapsed = (System.currentTimeMillis() - session.startedAt().toEpochMilli()) / 1000.0;
+        double allowed = serverElapsed + BulletDodgeConstants.SURVIVAL_TIME_TOLERANCE_SEC;
+        double clampedToAllowed = Math.min(reported, allowed);
+        return Math.max(0.0, Math.min(clampedToAllowed, BulletDodgeConstants.GAME_DURATION_SEC));
+    }
+
+    private String lookupNickname(Long userId) {
+        return guestRepository.findById(userId).map(Guest::nickname).orElse("?");
+    }
+}

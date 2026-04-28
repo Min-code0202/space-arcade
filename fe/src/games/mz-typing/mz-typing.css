@@ -1,0 +1,67 @@
+/**
+ * mz-typing 게임 전용 CSS — ShellAdapter.tsx에서만 import.
+ * 공통 index.css를 건드리지 않고 이 파일 안에서 Tailwind 시맨틱 컬러 토큰과
+ * 게임 전용 CSS 변수를 모두 선언한다.
+ */
+
+/* Tailwind 시맨틱 컬러 유틸리티 매핑 (bg-background, text-primary 등 활성화) */
+@theme inline {
+  --color-background: hsl(var(--background));
+  --color-foreground: hsl(var(--foreground));
+  --color-border: hsl(var(--border));
+  --color-input: hsl(var(--input));
+  --color-ring: hsl(var(--ring));
+  --color-card: hsl(var(--card));
+  --color-card-foreground: hsl(var(--card-foreground));
+  --color-primary: hsl(var(--primary));
+  --color-primary-foreground: hsl(var(--primary-foreground));
+  --color-secondary: hsl(var(--secondary));
+  --color-secondary-foreground: hsl(var(--secondary-foreground));
+  --color-muted: hsl(var(--muted));
+  --color-muted-foreground: hsl(var(--muted-foreground));
+  --color-accent: hsl(var(--accent));
+  --color-accent-foreground: hsl(var(--accent-foreground));
+  --color-destructive: hsl(var(--destructive));
+  --color-destructive-foreground: hsl(var(--destructive-foreground));
+}
+
+/**
+ * .mz-typing-game 스코프로 CSS 변수 값을 격리.
+ * 이 클래스 밖에서는 --background 등이 미정의라 Tailwind 유틸리티가
+ * 빈 hsl()로 평가되어 다른 컴포넌트에 영향을 주지 않는다.
+ */
+.mz-typing-game {
+  /* Dark background with neon accents */
+  --background: 240 10% 4%;
+  --foreground: 0 0% 98%;
+
+  --card: 240 10% 6%;
+  --card-foreground: 0 0% 98%;
+
+  /* Electric Purple */
+  --primary: 262 83% 58%;
+  --primary-foreground: 0 0% 98%;
+
+  /* Hot Pink */
+  --secondary: 330 81% 60%;
+  --secondary-foreground: 0 0% 98%;
+
+  --muted: 240 10% 12%;
+  --muted-foreground: 240 5% 65%;
+
+  /* Neon Green */
+  --accent: 142 71% 45%;
+  --accent-foreground: 0 0% 9%;
+
+  --destructive: 0 84% 60%;
+  --destructive-foreground: 0 0% 98%;
+
+  --border: 240 10% 12%;
+  --input: 240 10% 12%;
+  --ring: 262 83% 58%;
+
+  --radius: 0.5rem;
+
+  color-scheme: dark;
+  font-family: 'Inter', 'Galmuri11', sans-serif;
+}

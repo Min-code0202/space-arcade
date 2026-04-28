@@ -6,6 +6,7 @@ import { useUserStore } from '../store/userStore'
 import { useRoomStore } from '../store/roomStore'
 import { useSocketStore } from '../store/socketStore'
 import { useRoomSocket } from '../hooks/useRoomSocket'
+import type { GameLoadPayload } from '../types/game'
 
 const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:8080'
 
@@ -26,21 +27,37 @@ export default function WaitingRoomPage() {
   useEffect(() => {
     if (import.meta.env.DEV) { setJoined(true); return }
     if (!roomId || !token) return
-    if (isHost) { setJoined(true); return }
 
     fetch(`${API_BASE}/api/v1/rooms/${roomId}`, {
       method: 'POST',
       headers: { ...authHeader },
       credentials: 'include',
-    }).then((res) => {
-      if (!res.ok && res.status !== 409) throw new Error()
-      setJoined(true)
+    }).then(async (res) => {
+      if (res.ok) {
+        setJoined(true)
+        return
+      }
+      // ALREADY_JOINED_ROOM은 재진입으로 보고 통과 (BE가 400으로 응답하므로 code로 식별)
+      try {
+        const body = await res.json()
+        if (body?.code === 'ROOM_005') {
+          setJoined(true)
+          return
+        }
+      } catch {
+        // 본문 파싱 실패는 일반 오류로
+      }
+      throw new Error()
     }).catch(() => navigate('/rooms'))
   }, [roomId, token])
 
   // 방 브로드캐스트 이벤트 구독
   useRoomSocket(joined ? roomId : undefined, (event) => {
-    if (event.eventType === 'START_GAME') {
+    // mount 갭 사이에 도착해 GamePage가 놓치지 않도록 store에 보관
+    if (event.eventType === 'GAME_LOAD') {
+      useRoomStore.getState().setCurrentGameLoad(event.payload as GameLoadPayload)
+    }
+    if (event.eventType === 'GAME_START') {
       navigatingToGame.current = true
       navigate(`/rooms/${roomId}/game`)
     }
@@ -51,11 +68,21 @@ export default function WaitingRoomPage() {
     if (client?.connected && roomId) {
       client.publish({
         destination: `/app/room/${roomId}`,
-        body: JSON.stringify({ type: 'LEAVE_ROOM', payload: { roomId } }),
+        body: JSON.stringify({ eventType: 'LEAVE_ROOM', payload: { roomId } }),
       })
     }
     setIsHost(false)
     navigate('/rooms')
+  }
+
+  const handleStart = () => {
+    const client = useSocketStore.getState().client
+    if (!client?.connected || !roomId) return
+    console.log(`[SEND ${new Date().toISOString()}] GAME_START`)
+    client.publish({
+      destination: `/app/room/${roomId}`,
+      body: JSON.stringify({ eventType: 'GAME_START', payload: null }),
+    })
   }
 
   return (
@@ -137,7 +164,7 @@ export default function WaitingRoomPage() {
                 initial={{ opacity: 0, scale: 0.9 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.9 }}
-                disabled={participants.length < 2}
+                onClick={handleStart}
                 className="flex-1 py-3 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-40 font-bold transition"
               >
                 게임 시작
@@ -145,10 +172,6 @@ export default function WaitingRoomPage() {
             )}
           </AnimatePresence>
         </div>
-
-        {isHost && participants.length < 2 && (
-          <p className="text-white/30 text-sm">최소 2명이 필요합니다</p>
-        )}
 
         {/* DEV 패널 */}
         {import.meta.env.DEV && (
@@ -168,7 +191,7 @@ export default function WaitingRoomPage() {
               onClick={() => { navigatingToGame.current = true; navigate(`/rooms/${roomId}/game`) }}
               className="px-3 py-1.5 rounded-lg bg-purple-600/60 hover:bg-purple-500/60 text-white transition"
             >
-              START_GAME 시뮬
+              GAME_START 시뮬
             </button>
           </div>
         )}

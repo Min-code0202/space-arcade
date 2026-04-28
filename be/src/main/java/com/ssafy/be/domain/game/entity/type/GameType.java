@@ -8,8 +8,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public enum GameType {
     // 재유
-    DASH_DASH("지오메트리st"),
-    IN_THE_HEXAGON("슈퍼헥사곤st"),
+    DASH_DASH("대쉬대쉬"),
+    IN_THE_HEXAGON("인더헥사곤"),
 
     // 재민
     BUBBLE_BOOM("풍선터뜨리기"),

@@ -38,8 +38,8 @@
 
 ## Week 3 — Game Orchestration
 
-- [ ] Handle `START_GAME` → transition to game flow
-- [ ] Handle `LOAD_MINIGAME` → dynamically import game module
+- [ ] Handle `GAME_START` → transition to game flow
+- [ ] Handle `GAME_LOAD` → dynamically import game module
 - [ ] Handle `START_MINIGAME` → mount module, start time sync
 - [ ] Time sync logic (`durationSeconds`, `serverNow`, `serverStartedAt`)
 - [ ] 차원 이동 (dimension travel) animation between games
@@ -51,8 +51,8 @@
 
 - [ ] `END_MINIGAME` send on game end
 - [ ] `RANK_MINIGAME` — individual game result screen (top 10 + my rank/score)
-- [ ] `RANK_GAME` — intermediate leaderboard (top 10 + my rank/score)
-- [ ] `END_ROOM` — final ranking screen (top 10 + my rank/score)
+- [ ] `GAME_INTERMEDIATE_RANK` — intermediate leaderboard (top 10 + my rank/score)
+- [ ] `GAME_END` — final ranking screen (top 10 + my rank/score)
 - [ ] Tie handling (shared rank)
 - [ ] Medal display reflecting tie rules (Gold/Silver/Bronze)
 

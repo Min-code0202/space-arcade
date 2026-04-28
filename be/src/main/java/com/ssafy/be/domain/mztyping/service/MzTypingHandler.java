@@ -46,14 +46,14 @@ public class MzTypingHandler implements GameHandler {
     private static final int ROUND_TIME_LIMIT_SECONDS = 10;
     private static final int ROUND_INTERVAL_SECONDS = 3;
 
-    private final RoomScheduler roomScheduler;
-    private final RoomPublisher roomPublisher;
-    private final ApplicationEventPublisher eventPublisher;
     private final SentenceRepository sentenceRepository;
     private final MZTypingRoundRepository roundRepository;
     private final MZTypingSubmittedRepository submittedRepository;
     private final MZTypingSubmissionRepository submissionRepository;
     private final GuestRepository guestRepository;
+    private final RoomScheduler roomScheduler;
+    private final RoomPublisher roomPublisher;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     public GameType getType() {
