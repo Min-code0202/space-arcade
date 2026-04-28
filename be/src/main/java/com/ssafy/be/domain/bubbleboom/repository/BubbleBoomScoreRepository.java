@@ -3,7 +3,6 @@ package com.ssafy.be.domain.bubbleboom.repository;
 import com.ssafy.be.domain.bubbleboom.util.BubbleBoomRedisKeys;
 import com.ssafy.be.domain.room.model.TotalScore;
 import com.ssafy.be.global.infra.redis.RedisOperator;
-import com.ssafy.be.global.util.JsonConverter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.ZSetOperations;
 import org.springframework.stereotype.Repository;
@@ -15,7 +14,6 @@ import java.util.Set;
 @Repository
 public class BubbleBoomScoreRepository {
     private final RedisOperator redisOperator;
-    private final JsonConverter jsonConverter;
 
     public void save(String roomId, Long userId, double score) {
         String key = BubbleBoomRedisKeys.getScoresKey(roomId);
@@ -27,7 +25,8 @@ public class BubbleBoomScoreRepository {
         Set<ZSetOperations.TypedTuple<String>> tuples = redisOperator.zRevRangeWithScores(key, 0, -1);
 
         return tuples.stream()
-                .map(tuple -> jsonConverter.convert(tuple, TotalScore.class))
+                .filter(tuple -> tuple.getValue() != null)
+                .map(tuple -> TotalScore.of(Long.parseLong(tuple.getValue()), tuple.getScore()))
                 .toList();
     }
 
