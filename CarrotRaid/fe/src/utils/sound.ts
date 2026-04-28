@@ -3,6 +3,7 @@ import type { SoundEffectName } from '../types/game';
 export interface SoundPlayOptions {
   loop?: boolean;
   volume?: number;
+  skipMs?: number;
 }
 
 export interface SoundPlayer {
@@ -42,7 +43,8 @@ export function createSoundPlayer(
             void audio.play().catch(() => {});
           }
         } else {
-          audio.currentTime = 0;
+          const skipSeconds = Math.max(0, (options?.skipMs ?? 0) / 1000);
+          audio.currentTime = skipSeconds;
           void audio.play().catch(() => {
             // Missing files or autoplay blocks should not break the game loop.
           });

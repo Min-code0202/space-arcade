@@ -23,7 +23,9 @@ export type SoundEffectName =
   | 'rabbitHit'
   | 'foxHit'
   | 'hammerSwing'
-  | 'bgm';
+  | 'bgm'
+  | 'countdown'
+  | 'goldenHit';
 
 export interface Range {
   min: number;

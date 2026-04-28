@@ -660,7 +660,11 @@ export function useCarrotDefenseGame({
     });
   }
 
-  function handleRabbitHit(rabbitBase: number, includeComboBonus = true) {
+  function handleRabbitHit(
+    rabbitBase: number,
+    includeComboBonus = true,
+    isGolden = false,
+  ) {
     const rabbitResult = scoreRabbitHit(
       comboRef.current,
       rabbitBase,
@@ -677,7 +681,7 @@ export function useCarrotDefenseGame({
       ...currentStats,
       rabbitsHit: currentStats.rabbitsHit + 1,
     }));
-    soundPlayerRef.current.play("rabbitHit");
+    soundPlayerRef.current.play(isGolden ? "goldenHit" : "rabbitHit");
     return rabbitResult;
   }
 
@@ -729,7 +733,7 @@ export function useCarrotDefenseGame({
       : SCORE_RULES.phase1.rabbitBase;
     const hitResult =
       entity.type === "rabbit"
-        ? handleRabbitHit(rabbitBase)
+        ? handleRabbitHit(rabbitBase, true, entity.isGolden ?? false)
         : handleFoxHit(SCORE_RULES.phase1.foxPenalty);
 
     patchPhase1Entity(entityId, (currentEntity) => ({
@@ -773,7 +777,7 @@ export function useCarrotDefenseGame({
       : SCORE_RULES.phase2.rabbitBase;
     const hitResult =
       entity.type === "rabbit"
-        ? handleRabbitHit(rabbitBase)
+        ? handleRabbitHit(rabbitBase, true, entity.isGolden ?? false)
         : handleFoxHit(SCORE_RULES.phase2.foxPenalty);
 
     patchPhase2Entity(entityId, (currentEntity) => ({
@@ -848,7 +852,12 @@ export function useCarrotDefenseGame({
       setMaxCombo(0);
       clearEntityTimers();
       clearTimer(spawnLoopTimeoutRef);
-      startCountdown(matchConfigRef.current.readyDurationMs, () => {
+      const totalReadyMs = matchInfo?.readyDurationMs ?? READY_CONFIG.durationMs;
+      const remainingReadyMs = matchConfigRef.current.readyDurationMs;
+      soundPlayerRef.current.play("countdown", {
+        skipMs: Math.max(0, totalReadyMs - remainingReadyMs),
+      });
+      startCountdown(remainingReadyMs, () => {
         setPhase("phase1");
       });
       return;
@@ -876,6 +885,7 @@ export function useCarrotDefenseGame({
       resetField();
       clearEntityTimers();
       clearTimer(spawnLoopTimeoutRef);
+      soundPlayerRef.current.play("countdown");
       startCountdown(matchConfigRef.current.transitionDurationMs, () => {
         setPhase("phase2");
       });
