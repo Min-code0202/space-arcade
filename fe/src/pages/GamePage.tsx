@@ -6,15 +6,15 @@ import { useWipeNavigate } from '../components/PageTransition'
 import { useUserStore } from '../store/userStore'
 import { useRoomStore } from '../store/roomStore'
 import { useSocketStore } from '../store/socketStore'
-import { useRoomSocket } from '../hooks/useRoomSocket'
+import { registerRoomListener, unregisterRoomListener } from '../lib/roomEvents'
 import type {
   GameModuleProps,
-  GameLoadPayload,
   RankPayload,
   EndRoomPayload,
   Player,
   RankEntry,
   Timer,
+  SocketEvent,
 } from '../types/game'
 
 // ─── Game module registry (자동 매핑) ─────────────────────────────────────────
@@ -103,28 +103,10 @@ export default function GamePage() {
     if (currentGameLoad) advanceToNextGame()
   }, [currentGameLoad])
 
-  useRoomSocket(roomId, (event) => {
-    if (event.eventType === 'GAME_LOAD') {
-      const payload = event.payload as GameLoadPayload
-      // BE는 GAME_INTERMEDIATE_RANK 직후(수ms 차이) GAME_LOAD를 보냄.
-      // 결과 화면 표시 중이면 phase는 유지하고 store에만 보관 →
-      // 결과 화면 5초 setTimeout이 끝날 때 advanceToNextGame이 꺼냄.
-      useRoomStore.getState().setCurrentGameLoad(payload)
-      setPhase((prev) => {
-        if (prev.kind === 'minigame-result' || prev.kind === 'between-games') {
-          return prev
-        }
-        const GameComponent = GAME_REGISTRY[payload.gameType] ?? PlaceholderGame
-        return {
-          kind: 'playing',
-          GameComponent,
-          timer: payload.timer,
-          config: payload.config,
-          players: playersRef.current,
-        }
-      })
-    }
-
+  // 방 브로드캐스트 이벤트 listener 등록.
+  // GAME_LOAD는 useSocketLifecycle이 store에 저장 → useEffect[currentGameLoad]에서 advanceToNextGame이 처리하므로 여기선 다루지 않음.
+  const handlerRef = useRef<(event: SocketEvent) => void>(() => {})
+  handlerRef.current = (event) => {
     if (event.eventType === 'RANK_MINIGAME') {
       const result = event.payload as RankPayload
       setPhase({ kind: 'minigame-result', result })
@@ -132,7 +114,6 @@ export default function GamePage() {
     }
 
     if (event.eventType === 'GAME_INTERMEDIATE_RANK') {
-      // BE payload: RankEntry[] (자기 rank/score는 nickname으로 찾는다)
       const ranks = event.payload as RankEntry[]
       const me = ranks.find((r) => r.nickname === (nickname ?? ''))
       const leaderboard: RankPayload = {
@@ -146,7 +127,6 @@ export default function GamePage() {
     }
 
     if (event.eventType === 'GAME_END') {
-      // BE payload: RankEntry[] (자기 rank/score는 nickname으로 찾는다)
       const ranks = event.payload as RankEntry[]
       const me = ranks.find((r) => r.nickname === (nickname ?? ''))
       const payload: EndRoomPayload = {
@@ -155,9 +135,6 @@ export default function GamePage() {
         score: me?.score ?? 0,
         participants: ranks,
       }
-      // GAME_INTERMEDIATE_RANK가 1ms 전 도착해 between-games를 띄워둔 상태라서,
-      // 결과 화면 노출 시간을 확보하기 위해 5초 뒤에 ResultPage로 넘긴다.
-      // GAME_END payload가 가장 최신이므로 between-games leaderboard도 한 번 덮어씀.
       const leaderboard: RankPayload = {
         rank: me?.rank ?? 0,
         score: me?.score ?? 0,
@@ -169,7 +146,12 @@ export default function GamePage() {
         wipeNavigate(`/rooms/${roomId}/result`, { state: payload })
       }, 5000)
     }
-  })
+  }
+  useEffect(() => {
+    const dispatch = (event: SocketEvent) => handlerRef.current(event)
+    registerRoomListener(dispatch)
+    return () => unregisterRoomListener(dispatch)
+  }, [])
 
   const handleGameEnd = (score: number) => {
     const client = useSocketStore.getState().client

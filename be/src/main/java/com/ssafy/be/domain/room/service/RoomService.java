@@ -11,6 +11,7 @@ import com.ssafy.be.domain.room.exception.RoomErrorType;
 import com.ssafy.be.domain.room.model.Participant;
 import com.ssafy.be.domain.room.model.Room;
 import com.ssafy.be.domain.room.repository.RoomGamesRepository;
+import com.ssafy.be.domain.room.repository.RoomListRepository;
 import com.ssafy.be.domain.room.repository.RoomParticipantRepository;
 import com.ssafy.be.domain.room.repository.RoomRepository;
 import com.ssafy.be.domain.user.exception.UserErrorType;
@@ -27,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.ROOM_JOIN;
@@ -36,6 +38,7 @@ import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.ROOM_SY
 @Service
 public class RoomService {
     private final RoomRepository roomRepository;
+    private final RoomListRepository roomListRepository;
     private final RoomGamesRepository roomGamesRepository;
     private final RoomParticipantRepository roomParticipantRepository;
     private final GuestRepository guestRepository;
@@ -49,6 +52,7 @@ public class RoomService {
         String roomId = UUID.randomUUID().toString();
         Room room = request.toEntity(roomId, userId);
         roomRepository.save(roomId, room);
+        roomListRepository.save(roomId);
 
         Collections.shuffle(gameIds);
         List<Long> selectedIds = gameIds.subList(0, request.gameCount());
@@ -59,13 +63,16 @@ public class RoomService {
 
     @Transactional(readOnly = true)
     public List<RoomListResponse> getAllRooms() {
-        return roomRepository.findAll().stream()
+        return roomListRepository.findAll().stream()
+                .map(roomRepository::findById)
+                .filter(Optional::isPresent)
+                .map(Optional::get)
                 .map(room -> {
                     List<Long> gameIds = roomGamesRepository.findAll(room.roomId());
 
                     int estimatedSeconds = gameRepository.findAllById(gameIds).stream()
-                            .mapToInt(Game::getEstimatedSeconds)
-                            .sum();
+                                    .mapToInt(Game::getEstimatedSeconds)
+                                    .sum();
 
                     return RoomListResponse.of(room, estimatedSeconds);
                 }).toList();
