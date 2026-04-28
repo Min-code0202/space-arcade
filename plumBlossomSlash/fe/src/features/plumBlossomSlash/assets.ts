@@ -12,6 +12,8 @@ import player5 from "../../assets/player5.png";
 import bgmSrc from "../../assets/bgm.mp3";
 import slashSrc from "../../assets/slash.mp3";
 import upgradeSrc from "../../assets/upgrade.mp3";
+import perfectSrc from "../../assets/perfect.mp3";
+import failSrc from "../../assets/fail.mp3";
 
 export const PLUM_BLOSSOM_ASSETS = {
   background,
@@ -31,4 +33,6 @@ export const PLUM_BLOSSOM_SOUNDS = {
   bgm: bgmSrc,
   slash: slashSrc,
   upgrade: upgradeSrc,
+  perfect: perfectSrc,
+  fail: failSrc,
 } as const;

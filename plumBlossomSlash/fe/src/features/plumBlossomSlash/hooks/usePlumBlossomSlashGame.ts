@@ -752,6 +752,8 @@ export function usePlumBlossomSlashGame({
   const slashAudioRef = useRef<HTMLAudioElement | null>(null);
   const upgradeAudioRef = useRef<HTMLAudioElement | null>(null);
   const bgmAudioRef = useRef<HTMLAudioElement | null>(null);
+  const perfectAudioRef = useRef<HTMLAudioElement | null>(null);
+  const failAudioRef = useRef<HTMLAudioElement | null>(null);
 
   const refreshSnapshot = useEffectEvent((time: number) => {
     activePlatformMotionRef.current = getActivePlatformMotionState(
@@ -843,6 +845,14 @@ export function usePlumBlossomSlashGame({
     upgradeAudio.preload = "auto";
     upgradeAudioRef.current = upgradeAudio;
 
+    const perfectAudio = new Audio(PLUM_BLOSSOM_SOUNDS.perfect);
+    perfectAudio.preload = "auto";
+    perfectAudioRef.current = perfectAudio;
+
+    const failAudio = new Audio(PLUM_BLOSSOM_SOUNDS.fail);
+    failAudio.preload = "auto";
+    failAudioRef.current = failAudio;
+
     const bgmAudio = new Audio(PLUM_BLOSSOM_SOUNDS.bgm);
     bgmAudio.preload = "auto";
     bgmAudio.loop = true;
@@ -854,6 +864,8 @@ export function usePlumBlossomSlashGame({
       bgmAudio.currentTime = 0;
       slashAudioRef.current = null;
       upgradeAudioRef.current = null;
+      perfectAudioRef.current = null;
+      failAudioRef.current = null;
       bgmAudioRef.current = null;
     };
   }, []);
@@ -863,33 +875,51 @@ export function usePlumBlossomSlashGame({
     if (!bgm) {
       return;
     }
-    if (snapshot.status === "ready" || snapshot.status === "playing") {
-      if (bgm.paused) {
-        try {
-          void bgm.play().catch(() => {});
-        } catch {
-          // ignore
-        }
-      }
-    } else {
+    if (snapshot.status === "result") {
       bgm.pause();
       bgm.currentTime = 0;
+      return;
+    }
+    if (bgm.paused) {
+      try {
+        void bgm.play().catch(() => {});
+      } catch {
+        // ignore
+      }
     }
   }, [snapshot.status]);
 
   useEffect(() => {
-    if (snapshot.flashTone !== "realm") {
-      return;
-    }
-    const upgradeAudio = upgradeAudioRef.current;
-    if (!upgradeAudio) {
-      return;
-    }
-    try {
-      upgradeAudio.currentTime = 0;
-      void upgradeAudio.play().catch(() => {});
-    } catch {
-      // ignore
+    if (snapshot.flashTone === "realm") {
+      const upgradeAudio = upgradeAudioRef.current;
+      if (upgradeAudio) {
+        try {
+          upgradeAudio.currentTime = 0;
+          void upgradeAudio.play().catch(() => {});
+        } catch {
+          // ignore
+        }
+      }
+    } else if (snapshot.flashTone === "perfect") {
+      const perfectAudio = perfectAudioRef.current;
+      if (perfectAudio) {
+        try {
+          perfectAudio.currentTime = 0;
+          void perfectAudio.play().catch(() => {});
+        } catch {
+          // ignore
+        }
+      }
+    } else if (snapshot.flashTone === "failure") {
+      const failAudio = failAudioRef.current;
+      if (failAudio) {
+        try {
+          failAudio.currentTime = 0;
+          void failAudio.play().catch(() => {});
+        } catch {
+          // ignore
+        }
+      }
     }
   }, [snapshot.flashTone]);
 
