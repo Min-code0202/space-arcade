@@ -16,7 +16,7 @@ export default function WaitingRoomPage() {
 
   const token = useUserStore((s) => s.token)
   const nickname = useUserStore((s) => s.nickname)
-  const { title, gameCount, isHost, setIsHost, participants, setParticipants } = useRoomStore()
+  const { title, gameCount, isHost, setIsHost, participants, setParticipants, addParticipant } = useRoomStore()
 
   const [joined, setJoined] = useState(false)
   const navigatingToGame = useRef(false)
@@ -118,7 +118,7 @@ export default function WaitingRoomPage() {
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="w-full max-w-md bg-black/40 border border-white/10 rounded-2xl p-8 flex flex-col gap-6"
+          className="w-full max-w-5xl bg-black/40 border border-white/10 rounded-2xl p-10 flex flex-col gap-6"
         >
           <div className="flex flex-col gap-1">
             <p className="text-white/40 text-xs tracking-widest uppercase">방 이름</p>
@@ -140,7 +140,7 @@ export default function WaitingRoomPage() {
           {participants.length > 0 && (
             <div className="flex flex-col gap-2">
               <p className="text-white/40 text-xs tracking-widest uppercase">참가자</p>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2 max-h-80 overflow-y-auto pr-1 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:bg-white/15 [&::-webkit-scrollbar-thumb]:rounded-full">
                 {participants.map((p) => (
                   <span
                     key={p.nickname}
@@ -169,7 +169,7 @@ export default function WaitingRoomPage() {
         </motion.div>
 
         {/* 버튼 */}
-        <div className="flex gap-3 w-full max-w-md">
+        <div className="flex gap-3 w-full max-w-5xl">
           <button
             onClick={handleLeave}
             className="flex-1 py-3 rounded-xl border border-white/20 text-white/60 hover:text-white transition"
@@ -203,7 +203,13 @@ export default function WaitingRoomPage() {
               ])}
               className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white/70 transition"
             >
-              참가자 3명 추가
+              ROOM_SYNC 시뮬 (3명)
+            </button>
+            <button
+              onClick={() => addParticipant(`신규#${Math.floor(Math.random() * 9000) + 1000}`)}
+              className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white/70 transition"
+            >
+              ROOM_JOIN 시뮬 (랜덤 1명)
             </button>
             <button
               onClick={() => { navigatingToGame.current = true; navigate(`/rooms/${roomId}/game`) }}
