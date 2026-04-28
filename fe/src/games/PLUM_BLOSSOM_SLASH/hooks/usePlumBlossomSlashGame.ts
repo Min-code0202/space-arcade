@@ -109,7 +109,6 @@ function getDiscipleSlashDuration() {
   );
 }
 
-
 function updateRankingState(runtime: GameRuntime) {
   if (runtime.liveRanking) {
     runtime.rankingBoard = runtime.liveRanking;
@@ -421,7 +420,8 @@ function resolveFailure(
   runtime.disciple.stateSince = time;
   runtime.disciple.rotation = 0;
   runtime.disciple.fallVelocity = 520;
-  runtime.disciple.fallAngularVelocity = (activePlatform.velocityX ?? 0) >= 0 ? 200 : -200;
+  runtime.disciple.fallAngularVelocity =
+    (activePlatform.velocityX ?? 0) >= 0 ? 200 : -200;
 }
 
 function syncActivePlatformAt(platform: PlatformEntity, time: number) {
@@ -540,8 +540,7 @@ function resolveSlash(runtime: GameRuntime, time: number) {
   const incomingFromRight = (activePlatform.velocityX ?? 0) < 0;
   const scoreSideOffset = stackedPlatform.width / 2 + 40;
   const scorePopupX = clamp(
-    resolvedCenterX +
-      (incomingFromRight ? scoreSideOffset : -scoreSideOffset),
+    resolvedCenterX + (incomingFromRight ? scoreSideOffset : -scoreSideOffset),
     140,
     PLUM_BLOSSOM_WORLD.width - 140,
   );
@@ -635,7 +634,8 @@ function updateDisciple(
   } else if (runtime.disciple.state === "falling") {
     runtime.disciple.fallVelocity += PLUM_BLOSSOM_WORLD.gravity * deltaSeconds;
     runtime.disciple.y -= runtime.disciple.fallVelocity * deltaSeconds;
-    runtime.disciple.rotation += runtime.disciple.fallAngularVelocity * deltaSeconds;
+    runtime.disciple.rotation +=
+      runtime.disciple.fallAngularVelocity * deltaSeconds;
   }
 }
 
@@ -727,26 +727,31 @@ export function usePlumBlossomSlashGame({
 }: PlumBlossomSlashModuleProps & {
   renderTickRef?: RefObject<(() => void) | null>;
 }) {
-  const runtimeRef = useRef<GameRuntime>(
-    (() => {
-      const mountAtPerf = nowMs();
-      const readyEndsAtWall = gameLoadAt + READY_SEQUENCE.totalDuration;
-      const remainingMs = Math.max(0, readyEndsAtWall - Date.now());
-      return createInitialRuntime(
-        playerName,
-        mountAtPerf,
-        mountAtPerf + remainingMs,
-      );
-    })(),
-  );
+  const [initialBundle] = useState(() => {
+    const mountAtPerf = nowMs();
+    const readyEndsAtWall = gameLoadAt + READY_SEQUENCE.totalDuration;
+    const remainingMs = Math.max(0, readyEndsAtWall - Date.now());
+    const runtime = createInitialRuntime(
+      playerName,
+      mountAtPerf,
+      mountAtPerf + remainingMs,
+    );
+    return {
+      runtime,
+      snapshot: makeSnapshot(runtime, mountAtPerf),
+      activeMotion: getActivePlatformMotionState(runtime),
+      discipleMotion: getDiscipleMotionState(runtime),
+    };
+  });
+  const runtimeRef = useRef<GameRuntime>(initialBundle.runtime);
   const activePlatformMotionRef = useRef<ActivePlatformMotionState | null>(
-    getActivePlatformMotionState(runtimeRef.current),
+    initialBundle.activeMotion,
   );
   const discipleMotionRef = useRef<DiscipleMotionState>(
-    getDiscipleMotionState(runtimeRef.current),
+    initialBundle.discipleMotion,
   );
-  const [snapshot, setSnapshot] = useState<PlumBlossomSlashSnapshot>(() =>
-    makeSnapshot(runtimeRef.current, nowMs()),
+  const [snapshot, setSnapshot] = useState<PlumBlossomSlashSnapshot>(
+    initialBundle.snapshot,
   );
   const finishNotifiedRef = useRef(false);
   const slashAudioRef = useRef<HTMLAudioElement | null>(null);
@@ -755,32 +760,24 @@ export function usePlumBlossomSlashGame({
   const perfectAudioRef = useRef<HTMLAudioElement | null>(null);
   const failAudioRef = useRef<HTMLAudioElement | null>(null);
 
-  const refreshSnapshotImplRef = useRef<(time: number) => void>(
-    () => {},
-  );
-  refreshSnapshotImplRef.current = (time: number) => {
+  const refreshSnapshot = useCallback((time: number) => {
     activePlatformMotionRef.current = getActivePlatformMotionState(
       runtimeRef.current,
     );
     discipleMotionRef.current = getDiscipleMotionState(runtimeRef.current);
     setSnapshot(makeSnapshot(runtimeRef.current, time));
-  };
-  const refreshSnapshot = useCallback((time: number) => {
-    refreshSnapshotImplRef.current(time);
   }, []);
 
-  const notifyFinishImplRef = useRef<(result: PlumBlossomSlashResult) => void>(
-    () => {},
-  );
-  notifyFinishImplRef.current = (result: PlumBlossomSlashResult) => {
-    onFinish?.(result);
-  };
+  const onFinishRef = useRef(onFinish);
+  useEffect(() => {
+    onFinishRef.current = onFinish;
+  }, [onFinish]);
+
   const notifyFinish = useCallback((result: PlumBlossomSlashResult) => {
-    notifyFinishImplRef.current(result);
+    onFinishRef.current?.(result);
   }, []);
 
-  const handleSlashImplRef = useRef<() => void>(() => {});
-  handleSlashImplRef.current = () => {
+  const handleSlash = useCallback(() => {
     const runtime = runtimeRef.current;
     if (
       runtime.status !== "playing" ||
@@ -803,10 +800,7 @@ export function usePlumBlossomSlashGame({
 
     resolveSlash(runtime, nowMs());
     refreshSnapshot(nowMs());
-  };
-  const handleSlash = useCallback(() => {
-    handleSlashImplRef.current();
-  }, []);
+  }, [refreshSnapshot]);
 
   useEffect(() => {
     let animationFrame = 0;
@@ -833,7 +827,7 @@ export function usePlumBlossomSlashGame({
     return () => {
       window.cancelAnimationFrame(animationFrame);
     };
-  }, [refreshSnapshot]);
+  }, [refreshSnapshot, renderTickRef]);
 
   useEffect(() => {
     runtimeRef.current.liveRanking = liveRanking ?? null;
@@ -946,4 +940,3 @@ export function usePlumBlossomSlashGame({
     discipleMotionRef,
   };
 }
-
