@@ -5,7 +5,13 @@ import { useSocketStore } from '../store/socketStore'
 import { useToastStore } from '../store/toastStore'
 import { createSocketClient } from '../lib/socket'
 import { dispatchRoomEvent } from '../lib/roomEvents'
-import type { SocketEvent, RoomSyncPayload, RoomJoinPayload, RoomLeavePayload, GameLoadPayload } from '../types/game'
+import type {
+  SocketEvent,
+  RoomSyncPayload,
+  RoomJoinPayload,
+  RoomLeavePayload,
+  GameLoadPayload,
+} from '../types/game'
 
 export function useSocketLifecycle() {
   const token = useUserStore((s) => s.token)
@@ -28,9 +34,11 @@ export function useSocketLifecycle() {
           console.log(`[PRIVATE ${new Date().toISOString()}]`, event.eventType, event.payload)
           if (event.eventType === 'ROOM_SYNC') {
             const payload = event.payload as RoomSyncPayload
-            useRoomStore.getState().setParticipants(
-              payload.participantNicknames.map((nickname) => ({ nickname }))
-            )
+            useRoomStore
+              .getState()
+              .setParticipants(
+                payload.participantNicknames.map((nickname) => ({ nickname })),
+              )
           }
         } catch {
           console.error('[private parse error]', msg.body)
@@ -77,6 +85,12 @@ export function useSocketLifecycle() {
           // leave body as-is
         }
         useToastStore.getState().push('error', message)
+      })
+
+      // 방 입장 직후 현재 방 상태 요청 (참가자 목록 등 hydrate)
+      client.publish({
+        destination: `/app/room/${roomId}`,
+        body: JSON.stringify({ eventType: 'ROOM_SYNC', payload: {} }),
       })
     }
 
