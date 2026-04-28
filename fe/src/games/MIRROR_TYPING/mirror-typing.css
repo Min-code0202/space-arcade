@@ -1,8 +1,9 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+/* ──────────────────────────────────────────────
+   mirror-typing 게임 전용 스타일 — .mirror-typing-game 스코프로 격리
+   (글로벌 :root, body, #root, button, input 누출 방지)
+   ────────────────────────────────────────────── */
 
-:root {
+.mirror-typing-game {
   font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
 
   /* =========================================================
@@ -49,11 +50,10 @@
   /* Structural */
   --color-border-soft: #3f3551;
   --color-border-strong: #6b5d87;
-}
 
-body {
-  margin: 0;
-  min-height: 100vh;
+  /* 게임 컨테이너 자체 박스 (기존 body 스타일을 wrapper로 이동) */
+  width: 100%;
+  min-height: 100%;
   color: var(--color-text-primary);
   background-color: var(--color-bg-deep);
   background-image:
@@ -66,12 +66,8 @@ body {
   background-repeat: no-repeat;
 }
 
-#root {
-  min-height: 100vh;
-}
-
-button,
-input {
+.mirror-typing-game button,
+.mirror-typing-game input {
   font: inherit;
 }
 
