@@ -73,29 +73,34 @@ export default function GamePage() {
   const [liveRanking, setLiveRanking] = useState<RankEntry[]>([])
   const playersRef = useRef<Player[]>([])
 
-  // store의 currentGameLoad를 꺼내 phase 'playing' 으로 (없으면 loading).
-  // 마운트 시 hydrate, 결과 화면 종료 시 다음 게임 진입에 공통 사용.
+  // store에 보관된 GAME_LOAD를 phase 'playing'으로 띄움.
+  // 결과 화면(minigame-result / between-games) 중이면 phase를 유지해
+  // setTimeout이 끝날 때까지 대기 (그 후 다시 호출됨).
   const advanceToNextGame = () => {
     const next = useRoomStore.getState().currentGameLoad
-    if (!next) {
-      setPhase({ kind: 'loading' })
-      return
-    }
-    const GameComponent = GAME_REGISTRY[next.gameType] ?? PlaceholderGame
-    setPhase({
-      kind: 'playing',
-      GameComponent,
-      timer: next.timer,
-      config: next.config,
-      players: playersRef.current,
+    if (!next) return
+    setPhase((prev) => {
+      if (prev.kind === 'minigame-result' || prev.kind === 'between-games') {
+        return prev
+      }
+      const GameComponent = GAME_REGISTRY[next.gameType] ?? PlaceholderGame
+      useRoomStore.getState().setCurrentGameLoad(null)
+      return {
+        kind: 'playing',
+        GameComponent,
+        timer: next.timer,
+        config: next.config,
+        players: playersRef.current,
+      }
     })
-    useRoomStore.getState().setCurrentGameLoad(null)
   }
 
-  // 마운트 시 WaitingRoomPage가 미리 받아둔 GAME_LOAD가 있으면 즉시 진입
+  // store의 currentGameLoad가 채워질 때마다 진입 시도 (마운트 시 + GAME_LOAD 도착 시 모두 커버).
+  // useSocketLifecycle 전역 구독이 store에 보관해도 GamePage가 자동 반응.
+  const currentGameLoad = useRoomStore((s) => s.currentGameLoad)
   useEffect(() => {
-    advanceToNextGame()
-  }, [])
+    if (currentGameLoad) advanceToNextGame()
+  }, [currentGameLoad])
 
   useRoomSocket(roomId, (event) => {
     if (event.eventType === 'GAME_LOAD') {
@@ -149,8 +154,19 @@ export default function GamePage() {
         score: me?.score ?? 0,
         participants: ranks,
       }
-      wipeNavigate(`/rooms/${roomId}/result`)
-      navigate(`/rooms/${roomId}/result`, { state: payload })
+      // GAME_INTERMEDIATE_RANK가 1ms 전 도착해 between-games를 띄워둔 상태라서,
+      // 결과 화면 노출 시간을 확보하기 위해 5초 뒤에 ResultPage로 넘긴다.
+      // GAME_END payload가 가장 최신이므로 between-games leaderboard도 한 번 덮어씀.
+      const leaderboard: RankPayload = {
+        rank: me?.rank ?? 0,
+        score: me?.score ?? 0,
+        participants: ranks,
+      }
+      setLiveRanking(ranks)
+      setPhase({ kind: 'between-games', leaderboard })
+      setTimeout(() => {
+        wipeNavigate(`/rooms/${roomId}/result`, { state: payload })
+      }, 5000)
     }
   })
 
