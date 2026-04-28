@@ -8,8 +8,7 @@ import { useSocketStore } from '../store/socketStore'
 import { useRoomSocket } from '../hooks/useRoomSocket'
 import type {
   GameModuleProps,
-  LoadMinigamePayload,
-  StartMinigamePayload,
+  GameLoadPayload,
   RankPayload,
   EndRoomPayload,
   Player,
@@ -17,22 +16,21 @@ import type {
   Timer,
 } from '../types/game'
 
-const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:8080'
-
-// ─── Game module registry ─────────────────────────────────────────────────────
-// 각 게임 팀이 컴포넌트를 완성하면 GameType을 key로 등록
-import DashDashShellAdapter from '../games/dash-dash/ShellAdapter'
-import InTheHexagonShellAdapter from '../games/in-the-hexagon/ShellAdapter'
-import WordMemoryShellAdapter from '../games/word-memory/ShellAdapter'
-import BulletDodgeShellAdapter from '../games/bullet-dodge/ShellAdapter'
-const GAME_REGISTRY: Record<string, React.FC<GameModuleProps>> = {
-  DASH_DASH:      DashDashShellAdapter,
-  IN_THE_HEXAGON: InTheHexagonShellAdapter,
-  WORD_MEMORY:    WordMemoryShellAdapter,
-  BULLET_DODGE:   BulletDodgeShellAdapter,
-  // DRAWING: DrawingGame,
-  // SPEED_KEYBOARD: SpeedKeyboardGame,
-}
+// ─── Game module registry (자동 매핑) ─────────────────────────────────────────
+// fe/src/games/<GameType>/ShellAdapter.tsx 패턴을 자동 수집.
+// 새 게임 추가 시 폴더만 만들면 GAME_REGISTRY에 자동 등록됨.
+const modules = import.meta.glob<{ default: React.FC<GameModuleProps> }>(
+  '../games/*/ShellAdapter.tsx',
+  { eager: true },
+)
+const GAME_REGISTRY: Record<string, React.FC<GameModuleProps>> = Object.fromEntries(
+  Object.entries(modules)
+    .map(([path, mod]) => {
+      const gameType = path.match(/\/games\/([^/]+)\//)?.[1]
+      return gameType ? ([gameType, mod.default] as const) : null
+    })
+    .filter((entry): entry is readonly [string, React.FC<GameModuleProps>] => entry !== null),
+)
 
 function PlaceholderGame({ timer, onEnd }: GameModuleProps) {
   const elapsed = Date.now() - new Date(timer.serverStartedAt).getTime()
@@ -76,22 +74,14 @@ export default function GamePage() {
 
   useRoomSocket(roomId, (event) => {
     if (event.eventType === 'GAME_LOAD') {
-      const { gameId } = event.payload as LoadMinigamePayload
-      loadGame(gameId)
-    }
-
-    if (event.eventType === 'START_MINIGAME') {
-      const { timer } = event.payload as StartMinigamePayload
-      setPhase((prev) => {
-        if (prev.kind !== 'loading') return prev
-        // GameComponent가 아직 없으면 PlaceholderGame 사용
-        return {
-          kind: 'playing',
-          GameComponent: PlaceholderGame,
-          timer,
-          config: null,
-          players: playersRef.current,
-        }
+      const payload = event.payload as GameLoadPayload
+      const GameComponent = GAME_REGISTRY[payload.gameType] ?? PlaceholderGame
+      setPhase({
+        kind: 'playing',
+        GameComponent,
+        timer: payload.timer,
+        config: payload.config,
+        players: playersRef.current,
       })
     }
 
@@ -114,24 +104,6 @@ export default function GamePage() {
       navigate(`/rooms/${roomId}/result`, { state: payload })
     }
   })
-
-  const loadGame = async (gameId: string) => {
-    try {
-      const res = await fetch(`${API_BASE}/api/v1/games/${gameId}`, { credentials: 'include' })
-      if (!res.ok) throw new Error()
-      const data = await res.json()
-      const gameType: string = data.data?.type ?? ''
-      const GameComponent = GAME_REGISTRY[gameType] ?? PlaceholderGame
-      // START_MINIGAME 이벤트에서 timer를 받을 때까지 대기
-      setPhase({ kind: 'loading' })
-      // GameComponent를 미리 저장해두기 위해 임시 상태 사용
-      pendingComponentRef.current = GameComponent
-    } catch {
-      pendingComponentRef.current = PlaceholderGame
-    }
-  }
-
-  const pendingComponentRef = useRef<React.FC<GameModuleProps>>(PlaceholderGame)
 
   const handleGameEnd = (score: number) => {
     const client = useSocketStore.getState().client
@@ -235,15 +207,17 @@ export default function GamePage() {
           <button
             onClick={() => {
               const mockTimer: Timer = {
-                durationSeconds: 10,
+                durationSeconds: 30,
                 serverNow: new Date().toISOString(),
                 serverStartedAt: new Date().toISOString(),
               }
-              setPhase({ kind: 'playing', GameComponent: PlaceholderGame, timer: mockTimer, config: null, players: [] })
+              const firstGameType = Object.keys(GAME_REGISTRY)[0] ?? ''
+              const GameComponent = GAME_REGISTRY[firstGameType] ?? PlaceholderGame
+              setPhase({ kind: 'playing', GameComponent, timer: mockTimer, config: '', players: [] })
             }}
             className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white/70 transition"
           >
-            START_MINIGAME 시뮬
+            GAME_LOAD 시뮬
           </button>
           <button
             onClick={() => {

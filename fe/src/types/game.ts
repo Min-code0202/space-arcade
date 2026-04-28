@@ -38,13 +38,17 @@ export interface EnterRoomPayload {
   participants: Player[]
 }
 
-export interface LoadMinigamePayload {
-  gameId: string
-  version: string | null
-}
-
-export interface StartMinigamePayload {
+export interface GameLoadPayload {
+  currentGameOrder: number
+  totalGameCount: number
+  gameId: number
+  gameType: string
+  title: string
+  description: string
+  estimatedSeconds: number
   timer: Timer
+  config: string
+  author: string
 }
 
 export interface RankPayload {
