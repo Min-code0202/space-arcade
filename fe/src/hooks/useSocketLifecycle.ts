@@ -4,7 +4,8 @@ import { useRoomStore } from '../store/roomStore'
 import { useSocketStore } from '../store/socketStore'
 import { useToastStore } from '../store/toastStore'
 import { createSocketClient } from '../lib/socket'
-import type { SocketEvent, EnterRoomPayload, GameLoadPayload } from '../types/game'
+import { dispatchRoomEvent } from '../lib/roomEvents'
+import type { SocketEvent, RoomSyncPayload, RoomJoinPayload, RoomLeavePayload, GameLoadPayload } from '../types/game'
 
 export function useSocketLifecycle() {
   const token = useUserStore((s) => s.token)
@@ -20,21 +21,24 @@ export function useSocketLifecycle() {
     client.onConnect = () => {
       useSocketStore.getState().setConnected(true)
 
-      // private 채널: ENTER_ROOM 등
+      // private 채널: ROOM_SYNC 응답 등
       client.subscribe('/user/queue/private', (msg) => {
         try {
           const event = JSON.parse(msg.body) as SocketEvent
           console.log(`[PRIVATE ${new Date().toISOString()}]`, event.eventType, event.payload)
-          if (event.eventType === 'ENTER_ROOM') {
-            const payload = event.payload as EnterRoomPayload
-            useRoomStore.getState().setParticipants(payload.participants)
+          if (event.eventType === 'ROOM_SYNC') {
+            const payload = event.payload as RoomSyncPayload
+            useRoomStore.getState().setParticipants(
+              payload.participantNicknames.map((nickname) => ({ nickname }))
+            )
           }
         } catch {
           console.error('[private parse error]', msg.body)
         }
       })
 
-      // 방 브로드캐스트 채널: 페이지 전환 갭에서 GAME_LOAD 누락을 방지하기 위한 전역 구독
+      // 방 브로드캐스트 채널: 페이지 lifecycle과 분리된 단일 subscription.
+      // 받은 메시지는 (1) sticky 데이터를 store에 저장하고, (2) 등록된 페이지 listener에 dispatch.
       client.subscribe(`/topic/room/${roomId}`, (msg) => {
         try {
           const event = JSON.parse(msg.body) as SocketEvent
@@ -42,6 +46,22 @@ export function useSocketLifecycle() {
           if (event.eventType === 'GAME_LOAD') {
             useRoomStore.getState().setCurrentGameLoad(event.payload as GameLoadPayload)
           }
+          if (event.eventType === 'ROOM_JOIN') {
+            const { nickname } = event.payload as RoomJoinPayload
+            const current = useRoomStore.getState().participants
+            // ROOM_SYNC와 ROOM_JOIN이 겹쳐 도착할 수 있어 중복 추가 방지
+            if (!current.some((p) => p.nickname === nickname)) {
+              useRoomStore.getState().setParticipants([...current, { nickname }])
+            }
+          }
+          if (event.eventType === 'ROOM_LEAVE') {
+            const { nickname } = event.payload as RoomLeavePayload
+            const current = useRoomStore.getState().participants
+            useRoomStore.getState().setParticipants(
+              current.filter((p) => p.nickname !== nickname)
+            )
+          }
+          dispatchRoomEvent(event)
         } catch {
           console.error('[global room event parse error]', msg.body)
         }
