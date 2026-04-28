@@ -7,6 +7,8 @@ import { AssetLoader } from './render/AssetLoader';
 import { GAME_ASSETS, type GameAssetKey } from './render/assetRegistry';
 import { GAME_DURATION_SEC } from './core/constants';
 import { useGameLoop } from './useGameLoop';
+import { AudioManager } from './audio/AudioManager';
+import { AUDIO_ASSETS } from './audio/audioRegistry';
 
 /**
  * BulletDodge 컴포넌트의 외부 props.
@@ -72,6 +74,24 @@ export function BulletDodge({
   // 에셋 로더를 ref에 보관 (effect 간 공유)
   const assetsRef = useRef<AssetLoader<GameAssetKey> | null>(null);
 
+  // AudioManager는 컴포넌트 lifetime 동안 유지 (게임 재시작/seed 변경에 무관).
+  const audioRef = useRef<AudioManager | null>(null);
+
+  // ============================================================
+  //  AudioManager 초기화 (마운트 시 1회)
+  // ============================================================
+  useEffect(() => {
+    audioRef.current = new AudioManager(
+      AUDIO_ASSETS.bgm,
+      AUDIO_ASSETS.hit,
+      AUDIO_ASSETS.explode,
+    );
+    return () => {
+      audioRef.current?.dispose();
+      audioRef.current = null;
+    };
+  }, []);
+
   // ============================================================
   //  에셋 로딩 (마운트 시 1회)
   // ============================================================
@@ -107,7 +127,17 @@ export function BulletDodge({
     const game = new BulletDodgeGame({
       ...(seed !== undefined && { seed }),
       onResult: (r: BulletDodgeResult) => onResultRef.current?.(r),
-      onEvent: (e: BulletDodgeEvent) => onEventRef.current?.(e),
+      onEvent: (e: BulletDodgeEvent) => {
+        // 사망: BGM 즉시 페이드아웃 + hit/explode SFX
+        // 클리어: BGM 길게 페이드아웃 (성공 여운)
+        if (e.type === 'died') {
+          audioRef.current?.stopBgm(200);
+          audioRef.current?.playDeath();
+        } else if (e.type === 'cleared') {
+          audioRef.current?.stopBgm(800);
+        }
+        onEventRef.current?.(e);
+      },
     });
 
     gameRef.current = game;
@@ -162,8 +192,10 @@ export function BulletDodge({
     renderer.render(snapshot, dtSec);
 
     // PLAYING 진입 시 wall-clock 기준점 캡처. 이후 사망/클리어 무관하게 흐름.
+    // 같은 시점에 BGM 시작 — 카운트다운까지 끝난 진짜 게임 시작 순간.
     if (playStartTimeRef.current === null && snapshot.phase === 'PLAYING') {
       playStartTimeRef.current = performance.now();
+      audioRef.current?.playBgm();
     }
     let displayRemainingSec: number;
     if (playStartTimeRef.current !== null) {
