@@ -126,10 +126,7 @@ function PhaseOverlayComponent({
     : baseTitleTextShadow;
 
   return (
-    <div
-      className="pointer-events-none fixed inset-0 z-[60]"
-      aria-live="polite"
-    >
+    <div className="pointer-events-none fixed inset-0 z-60" aria-live="polite">
       <div
         className="absolute left-1/2 top-1/2 w-[min(calc(100vw-2rem),540px)] -translate-x-1/2 -translate-y-1/2 px-4"
         style={{
@@ -137,12 +134,12 @@ function PhaseOverlayComponent({
         }}
       >
         <div
-          className="w-full overflow-hidden rounded-[32px] border border-[#fff2d4]/45 px-8 py-[34px] text-center shadow-[0_24px_54px_rgba(52,29,9,0.24)]"
+          className="w-full overflow-hidden rounded-4xl border border-[#fff2d4]/45 px-8 py-8.5 text-center shadow-[0_24px_54px_rgba(52,29,9,0.24)]"
           style={{ background: overlayPanelBackground }}
         >
           {hasLabel ? (
             <h3
-              className="m-0 block text-[clamp(2rem,4vw,3rem)] leading-[1.08] tracking-[0.05em] text-[#fff9dc]"
+              className="m-0 block text-[clamp(2rem,4vw,3rem)] leading-[1.08] tracking-wider text-[#fff9dc]"
               style={{
                 textShadow: baseTitleTextShadow,
               }}
@@ -153,17 +150,17 @@ function PhaseOverlayComponent({
           {overlay.demoClick ? (
             <div
               className={[
-                "mx-auto flex w-full max-w-[268px] items-end justify-center",
+                "mx-auto flex w-full max-w-67 items-end justify-center",
                 hasLabel ? "mt-4" : "mt-0",
               ].join(" ")}
             >
-              <div className="relative h-[136px] w-[186px]">
+              <div className="relative h-34 w-46.5">
                 {OVERLAY_DEMO_PILE_CARROTS.map((carrot) => (
                   <img
                     key={carrot.id}
                     src={GAME_ASSETS.carrot}
                     alt=""
-                    className="pointer-events-none absolute z-[1] block select-none opacity-95"
+                    className="pointer-events-none absolute z-1 block select-none opacity-95"
                     draggable={false}
                     style={{
                       left: carrot.left,
@@ -174,16 +171,16 @@ function PhaseOverlayComponent({
                   />
                 ))}
 
-                <div className="absolute left-1/2 bottom-0 h-[124px] w-[120px] -translate-x-1/2">
+                <div className="absolute left-1/2 bottom-0 h-31 w-30 -translate-x-1/2">
                   <img
                     src={GAME_ASSETS.hole}
                     alt=""
-                    className="absolute inset-x-0 bottom-0 z-[1] block w-full select-none"
+                    className="absolute inset-x-0 bottom-0 z-1 block w-full select-none"
                     draggable={false}
                   />
 
                   <div
-                    className="pointer-events-none absolute left-1/2 bottom-[11px] z-[2] h-[94px] w-[92px] -translate-x-1/2 overflow-hidden"
+                    className="pointer-events-none absolute left-1/2 bottom-2.75 z-2 h-23.5 w-23 -translate-x-1/2 overflow-hidden"
                     style={{ clipPath: "inset(0 0 26px 0)" }}
                   >
                     <img
@@ -197,7 +194,7 @@ function PhaseOverlayComponent({
                   <img
                     src={GAME_ASSETS.holeFront}
                     alt=""
-                    className="absolute inset-x-0 bottom-0 z-[3] block w-full select-none"
+                    className="absolute inset-x-0 bottom-0 z-3 block w-full select-none"
                     draggable={false}
                   />
                 </div>
@@ -205,7 +202,7 @@ function PhaseOverlayComponent({
                 <img
                   src={GAME_ASSETS.hammer}
                   alt=""
-                  className="pointer-events-none absolute left-[122px] top-[18px] z-[3] block w-[98px] origin-[18%_86%] select-none animate-[overlayDemoHammer_1.1s_ease-in-out_infinite]"
+                  className="pointer-events-none absolute left-30.5 top-4.5 z-3 block w-24.5 origin-[18%_86%] select-none animate-[overlayDemoHammer_1.1s_ease-in-out_infinite]"
                   draggable={false}
                 />
 
@@ -214,7 +211,7 @@ function PhaseOverlayComponent({
                     key={carrot.id}
                     src={GAME_ASSETS.carrot}
                     alt=""
-                    className="pointer-events-none absolute z-[2] block select-none animate-[overlayDemoCarrot_1.1s_ease-out_infinite]"
+                    className="pointer-events-none absolute z-2 block select-none animate-[overlayDemoCarrot_1.1s_ease-out_infinite]"
                     draggable={false}
                     style={{
                       left: carrot.left,
@@ -230,7 +227,7 @@ function PhaseOverlayComponent({
                 ))}
 
                 <span
-                  className="pointer-events-none absolute left-1/2 top-[50px] z-[1] block h-[50px] w-[50px] -translate-x-1/2 rounded-full animate-[overlayDemoPing_1.1s_ease-out_infinite]"
+                  className="pointer-events-none absolute left-1/2 top-12.5 z-1 block h-12.5 w-12.5 -translate-x-1/2 rounded-full animate-[overlayDemoPing_1.1s_ease-out_infinite]"
                   style={{
                     background:
                       "radial-gradient(circle, rgba(255,252,231,0.96) 0 20%, rgba(255,195,90,0.78) 21% 42%, rgba(255,134,68,0.22) 43% 70%, rgba(255,134,68,0) 71% 100%)",
@@ -242,7 +239,7 @@ function PhaseOverlayComponent({
           {hasTitle && !showMessageBeforeTitle ? (
             <h2
               className={[
-                "m-0 block text-[clamp(2rem,4vw,3rem)] leading-[1.22] tracking-[0.05em]",
+                "m-0 block text-[clamp(2rem,4vw,3rem)] leading-[1.22] tracking-wider",
                 countdownTone?.textClass ?? "text-[#fff9dc]",
                 hasLabel ? "mt-2.5" : "",
               ].join(" ")}
@@ -257,9 +254,7 @@ function PhaseOverlayComponent({
             <p
               className={[
                 "mb-0 text-[#6b340d]/85",
-                overlay.demoClick || hasLabel || hasTitle
-                  ? "mt-[14px]"
-                  : "mt-0",
+                overlay.demoClick || hasLabel || hasTitle ? "mt-3.5" : "mt-0",
               ].join(" ")}
               style={{
                 textShadow: "0 1px 0 rgba(255,255,255,0.28)",
@@ -271,9 +266,9 @@ function PhaseOverlayComponent({
           {hasTitle && showMessageBeforeTitle ? (
             <h2
               className={[
-                "m-0 block text-[clamp(2rem,4vw,3rem)] leading-[1.22] tracking-[0.05em]",
+                "m-0 block text-[clamp(2rem,4vw,3rem)] leading-[1.22] tracking-wider",
                 countdownTone?.textClass ?? "text-[#fff9dc]",
-                showMessageBeforeTitle ? "mt-[18px]" : hasLabel ? "mt-2.5" : "",
+                showMessageBeforeTitle ? "mt-4.5" : hasLabel ? "mt-2.5" : "",
               ].join(" ")}
               style={{
                 textShadow: countdownTitleTextShadow,

@@ -126,7 +126,7 @@ export function useCarrotDefenseGame({
   const soundPlayerRef = useRef(createSoundPlayer(SOUND_ASSET_PATHS));
   const randomRef = useRef(createSeededRandom(seed));
   const didFinishRef = useRef(false);
-  const phaseStartedAtRef = useRef<number>(Date.now());
+  const phaseStartedAtRef = useRef<number>(0);
   const phase1GoldenTriggersRef = useRef<number[]>([]);
   const phase2GoldenTriggersRef = useRef<number[]>([]);
 
@@ -213,9 +213,10 @@ export function useCarrotDefenseGame({
       const timers = entityTimersRef.current.get(entityId) ?? [];
       timers.forEach((timerId) => window.clearTimeout(timerId));
       entityTimersRef.current.delete(entityId);
-      pendingPhase2EntitiesRef.current = pendingPhase2EntitiesRef.current.filter(
-        (entity) => entity.id !== entityId,
-      );
+      pendingPhase2EntitiesRef.current =
+        pendingPhase2EntitiesRef.current.filter(
+          (entity) => entity.id !== entityId,
+        );
       return;
     }
 
@@ -268,13 +269,6 @@ export function useCarrotDefenseGame({
       (entity) => entity.id !== entityId,
     );
     clearEntityTimers(entityId);
-  }
-
-  function applyRabbitMiss() {
-    setStats((currentStats) => ({
-      ...currentStats,
-      rabbitsMissed: currentStats.rabbitsMissed + 1,
-    }));
   }
 
   function resolvePassiveEntityState(
@@ -552,10 +546,7 @@ export function useCarrotDefenseGame({
     phase2EntitiesRef.current.forEach(tallyEntity);
     pendingPhase2EntitiesRef.current.forEach(tallyEntity);
 
-    let rabbitCap = Math.max(
-      0,
-      PHASE2_CONFIG.maxActiveRabbits - activeRabbits,
-    );
+    let rabbitCap = Math.max(0, PHASE2_CONFIG.maxActiveRabbits - activeRabbits);
     let foxCap = Math.max(0, PHASE2_CONFIG.maxActiveFoxes - activeFoxes);
     const goldenTriggers = phase2GoldenTriggersRef.current;
     let goldenConsumedThisBurst = false;
@@ -598,10 +589,7 @@ export function useCarrotDefenseGame({
 
       const visibleDurationMs = canForceGolden
         ? GOLDEN_RABBIT_CONFIG.phase2VisibleDurationMs
-        : rampVisibleDurationMs(
-            PHASE2_CONFIG.visibleDurationMs,
-            elapsed,
-          );
+        : rampVisibleDurationMs(PHASE2_CONFIG.visibleDurationMs, elapsed);
       const entity = createPhase2Entity({
         now: spawnAt,
         config: PHASE2_CONFIG,
@@ -642,7 +630,7 @@ export function useCarrotDefenseGame({
       ...plannedEntities,
     ];
 
-    plannedEntities.forEach((entity, index) => {
+    plannedEntities.forEach((entity) => {
       const delay = Math.max(0, entity.createdAt - baseNow);
 
       const spawnTimer = window.setTimeout(() => {
@@ -650,9 +638,10 @@ export function useCarrotDefenseGame({
           return;
         }
 
-        pendingPhase2EntitiesRef.current = pendingPhase2EntitiesRef.current.filter(
-          (candidate) => candidate.id !== entity.id,
-        );
+        pendingPhase2EntitiesRef.current =
+          pendingPhase2EntitiesRef.current.filter(
+            (candidate) => candidate.id !== entity.id,
+          );
         setPhase2Entities((currentEntities) => [...currentEntities, entity]);
       }, delay);
 
@@ -742,12 +731,15 @@ export function useCarrotDefenseGame({
       state: "hit",
     }));
 
-    const fadeTimer = window.setTimeout(() => {
-      patchPhase1Entity(entityId, (currentEntity) => ({
-        ...currentEntity,
-        state: "despawning",
-      }));
-    }, Math.max(220, ENTITY_ANIMATION_MS.hit - 220));
+    const fadeTimer = window.setTimeout(
+      () => {
+        patchPhase1Entity(entityId, (currentEntity) => ({
+          ...currentEntity,
+          state: "despawning",
+        }));
+      },
+      Math.max(220, ENTITY_ANIMATION_MS.hit - 220),
+    );
 
     const removeTimer = window.setTimeout(() => {
       removePhase1Entity(entityId);
@@ -786,12 +778,15 @@ export function useCarrotDefenseGame({
       state: "hit",
     }));
 
-    const fadeTimer = window.setTimeout(() => {
-      patchPhase2Entity(entityId, (currentEntity) => ({
-        ...currentEntity,
-        state: "despawning",
-      }));
-    }, Math.max(220, ENTITY_ANIMATION_MS.hit - 220));
+    const fadeTimer = window.setTimeout(
+      () => {
+        patchPhase2Entity(entityId, (currentEntity) => ({
+          ...currentEntity,
+          state: "despawning",
+        }));
+      },
+      Math.max(220, ENTITY_ANIMATION_MS.hit - 220),
+    );
 
     const removeTimer = window.setTimeout(() => {
       removePhase2Entity(entityId);
@@ -833,8 +828,10 @@ export function useCarrotDefenseGame({
     return () => {
       clearAnimationFrameTimer(entityLifecycleFrameRef);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
 
+  /* eslint-disable react-hooks/set-state-in-effect, react-hooks/exhaustive-deps */
   useEffect(() => {
     if (phase === "waiting") {
       clearIntervalTimer(countdownIntervalRef);
@@ -843,7 +840,6 @@ export function useCarrotDefenseGame({
       clearTimer(comboResetTimeoutRef);
       clearAnimationFrameTimer(entityLifecycleFrameRef);
       clearEntityTimers();
-      setTimeRemainingMs(0);
       return;
     }
 
@@ -852,7 +848,8 @@ export function useCarrotDefenseGame({
       setMaxCombo(0);
       clearEntityTimers();
       clearTimer(spawnLoopTimeoutRef);
-      const totalReadyMs = matchInfo?.readyDurationMs ?? READY_CONFIG.durationMs;
+      const totalReadyMs =
+        matchInfo?.readyDurationMs ?? READY_CONFIG.durationMs;
       const remainingReadyMs = matchConfigRef.current.readyDurationMs;
       soundPlayerRef.current.play("countdown", {
         skipMs: Math.max(0, totalReadyMs - remainingReadyMs),
@@ -928,8 +925,10 @@ export function useCarrotDefenseGame({
       });
     }
   }, [phase]);
+  /* eslint-enable react-hooks/set-state-in-effect, react-hooks/exhaustive-deps */
 
   useEffect(() => {
+    const soundPlayer = soundPlayerRef.current;
     return () => {
       clearIntervalTimer(countdownIntervalRef);
       clearTimer(phaseTimeoutRef);
@@ -937,12 +936,17 @@ export function useCarrotDefenseGame({
       clearTimer(comboResetTimeoutRef);
       clearAnimationFrameTimer(entityLifecycleFrameRef);
       clearEntityTimers();
-      soundPlayerRef.current.stopAll();
+      soundPlayer.stopAll();
     };
   }, []);
 
   useEffect(() => {
-    if (phase === "ready" || phase === "phase1" || phase === "transition" || phase === "phase2") {
+    if (
+      phase === "ready" ||
+      phase === "phase1" ||
+      phase === "transition" ||
+      phase === "phase2"
+    ) {
       soundPlayerRef.current.play("bgm", { loop: true, volume: 0.5 });
     } else if (phase === "finished" || phase === "waiting") {
       soundPlayerRef.current.stop("bgm");
@@ -967,15 +971,13 @@ export function useCarrotDefenseGame({
 
     const serverNowMs = Date.parse(matchInfo.serverNow);
     const scheduledStartAtMs = Date.parse(matchInfo.scheduledStartAt);
-    const clientOffsetMs =
-      Number.isFinite(serverNowMs) ? Date.now() - serverNowMs : 0;
+    const clientOffsetMs = Number.isFinite(serverNowMs)
+      ? Date.now() - serverNowMs
+      : 0;
     const scheduledStartAtClientMs = Number.isFinite(scheduledStartAtMs)
       ? scheduledStartAtMs + clientOffsetMs
       : Date.now() + matchInfo.readyDurationMs;
-    const readyDurationMs = Math.max(
-      0,
-      scheduledStartAtClientMs - Date.now(),
-    );
+    const readyDurationMs = Math.max(0, scheduledStartAtClientMs - Date.now());
 
     matchConfigRef.current = {
       readyDurationMs:

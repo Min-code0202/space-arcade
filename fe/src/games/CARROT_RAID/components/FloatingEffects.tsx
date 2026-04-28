@@ -106,8 +106,7 @@ export function FloatingEffects() {
         return;
       }
       const id = floatingScoreIdRef.current++;
-      const tone: FloatingScoreTone =
-        detail.type === "rabbit" ? "good" : "bad";
+      const tone: FloatingScoreTone = detail.type === "rabbit" ? "good" : "bad";
       const comboTone = pickRandomComboTone();
 
       setFloatingScores((current) => [
@@ -181,21 +180,24 @@ export function FloatingEffects() {
   }, []);
 
   useEffect(() => {
+    const timers = floatingScoreTimersRef.current;
+    const frames = floatingScoreFramesRef.current;
+    const missTimers = missPuffTimersRef.current;
     return () => {
-      floatingScoreTimersRef.current.forEach((timerId) => {
+      timers.forEach((timerId) => {
         window.clearTimeout(timerId);
       });
-      floatingScoreFramesRef.current.forEach((frameId) => {
+      frames.forEach((frameId) => {
         window.cancelAnimationFrame(frameId);
       });
-      missPuffTimersRef.current.forEach((timerId) => {
+      missTimers.forEach((timerId) => {
         window.clearTimeout(timerId);
       });
     };
   }, []);
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-[998]">
+    <div className="pointer-events-none fixed inset-0 z-998">
       {missPuffs.map((puff) => (
         <div
           key={puff.id}
