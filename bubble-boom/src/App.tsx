@@ -129,23 +129,23 @@ function App() {
   useEffect(() => {
     const pop = new Audio("/sounds/bubble_pop.mp3");
     pop.preload = "auto";
-    pop.volume = 0.95;
+    pop.volume = 0.7;
     popAudioRef.current = pop;
 
     const err = new Audio("/sounds/error.mp3");
     err.preload = "auto";
-    err.volume = 0.95;
+    err.volume = 0.7;
     errorAudioRef.current = err;
 
     const wave = new Audio("/sounds/wave.mp3");
     wave.preload = "auto";
-    wave.volume = 0.95;
+    wave.volume = 1.0;
     waveAudioRef.current = wave;
 
     const ocean = new Audio("/sounds/ocean.mp3");
     ocean.preload = "auto";
     ocean.loop = true;
-    ocean.volume = 0.35;
+    ocean.volume = 0.25;
     oceanAudioRef.current = ocean;
 
     return () => {
@@ -374,7 +374,7 @@ function App() {
         if (config && config.shuffleEverySec > 0 && s.roundStartMs > 0) {
           const nextTsunamiAt = s.roundStartMs + s.lastShuffleAt + config.shuffleEverySec * 1000;
           const msUntilNext = nextTsunamiAt - now;
-          if (msUntilNext > 0 && msUntilNext <= 2000) {
+          if (msUntilNext > 0 && msUntilNext <= 1000) {
             playWaveSound();
             waveSoundFiredRef.current = true;
           }
