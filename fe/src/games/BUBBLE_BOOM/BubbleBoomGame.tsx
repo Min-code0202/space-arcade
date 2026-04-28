@@ -1136,7 +1136,7 @@ export function BubbleBoomGame({ roomId, socket, onEnd }: BubbleBoomGameProps) {
       {/* ─── 배경 씬: 픽셀아트 수중 풍경 ─── */}
       <img
         className="scene-backdrop-img"
-        src=scenePreviewUrl
+        src={scenePreviewUrl}
         alt=""
         aria-hidden
       />
@@ -1235,7 +1235,7 @@ export function BubbleBoomGame({ roomId, socket, onEnd }: BubbleBoomGameProps) {
       {eventNpc ? (
         <div className="event-npc" key={eventNpc.id}>
           <div className="event-npc-bubble">{eventNpc.line}</div>
-          <img src=npc2ImgUrl alt="해마 선생" />
+          <img src={npc2ImgUrl} alt="해마 선생" />
         </div>
       ) : null}
 
