@@ -73,38 +73,56 @@ export default function GamePage() {
   const [liveRanking, setLiveRanking] = useState<RankEntry[]>([])
   const playersRef = useRef<Player[]>([])
 
-  // WaitingRoomPage가 미리 받아둔 GAME_LOAD가 있으면 즉시 phase 전환 (mount 갭 보완)
-  useEffect(() => {
-    const initial = useRoomStore.getState().currentGameLoad
-    if (!initial) return
-    const GameComponent = GAME_REGISTRY[initial.gameType] ?? PlaceholderGame
+  // store의 currentGameLoad를 꺼내 phase 'playing' 으로 (없으면 loading).
+  // 마운트 시 hydrate, 결과 화면 종료 시 다음 게임 진입에 공통 사용.
+  const advanceToNextGame = () => {
+    const next = useRoomStore.getState().currentGameLoad
+    if (!next) {
+      setPhase({ kind: 'loading' })
+      return
+    }
+    const GameComponent = GAME_REGISTRY[next.gameType] ?? PlaceholderGame
     setPhase({
       kind: 'playing',
       GameComponent,
-      timer: initial.timer,
-      config: initial.config,
+      timer: next.timer,
+      config: next.config,
       players: playersRef.current,
     })
     useRoomStore.getState().setCurrentGameLoad(null)
+  }
+
+  // 마운트 시 WaitingRoomPage가 미리 받아둔 GAME_LOAD가 있으면 즉시 진입
+  useEffect(() => {
+    advanceToNextGame()
   }, [])
 
   useRoomSocket(roomId, (event) => {
     if (event.eventType === 'GAME_LOAD') {
       const payload = event.payload as GameLoadPayload
-      const GameComponent = GAME_REGISTRY[payload.gameType] ?? PlaceholderGame
-      setPhase({
-        kind: 'playing',
-        GameComponent,
-        timer: payload.timer,
-        config: payload.config,
-        players: playersRef.current,
+      // BE는 GAME_INTERMEDIATE_RANK 직후(수ms 차이) GAME_LOAD를 보냄.
+      // 결과 화면 표시 중이면 phase는 유지하고 store에만 보관 →
+      // 결과 화면 5초 setTimeout이 끝날 때 advanceToNextGame이 꺼냄.
+      useRoomStore.getState().setCurrentGameLoad(payload)
+      setPhase((prev) => {
+        if (prev.kind === 'minigame-result' || prev.kind === 'between-games') {
+          return prev
+        }
+        const GameComponent = GAME_REGISTRY[payload.gameType] ?? PlaceholderGame
+        return {
+          kind: 'playing',
+          GameComponent,
+          timer: payload.timer,
+          config: payload.config,
+          players: playersRef.current,
+        }
       })
     }
 
     if (event.eventType === 'RANK_MINIGAME') {
       const result = event.payload as RankPayload
       setPhase({ kind: 'minigame-result', result })
-      setTimeout(() => setPhase({ kind: 'loading' }), 5000)
+      setTimeout(() => advanceToNextGame(), 5000)
     }
 
     if (event.eventType === 'GAME_INTERMEDIATE_RANK') {
@@ -118,7 +136,7 @@ export default function GamePage() {
       }
       setLiveRanking(ranks)
       setPhase({ kind: 'between-games', leaderboard })
-      setTimeout(() => setPhase({ kind: 'loading' }), 5000)
+      setTimeout(() => advanceToNextGame(), 5000)
     }
 
     if (event.eventType === 'GAME_END') {
