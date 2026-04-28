@@ -14,18 +14,13 @@
   font-display: swap;
 }
 
-@theme {
-  --font-joseon: "JoseonPalace", serif;
-  --font-joseon-nums: "Joseon100Years", "JoseonPalace", serif;
-}
-
 .plum-blossom-slash-root,
 .plum-blossom-slash-root * {
-  font-family: var(--font-joseon);
+  font-family: "JoseonPalace", serif;
 }
 
 .plum-blossom-slash-root .font-joseon-nums {
-  font-family: var(--font-joseon-nums);
+  font-family: "Joseon100Years", "JoseonPalace", serif;
 }
 
 .plum-blossom-slash-root .font-serif {

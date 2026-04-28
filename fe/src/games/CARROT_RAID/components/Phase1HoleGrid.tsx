@@ -24,7 +24,7 @@ function Phase1HoleGridComponent({
     >
       {slots.map((entity, index) => (
         <Phase1HoleSlot
-          key={entity?.id ?? `slot-${index}`}
+          key={`slot-${index}`}
           entity={entity}
           onHit={onEntityHit}
           entitySize={entitySize}
