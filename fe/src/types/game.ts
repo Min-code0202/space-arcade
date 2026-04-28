@@ -38,6 +38,21 @@ export interface EnterRoomPayload {
   participants: Player[]
 }
 
+export interface RoomSyncPayload {
+  title: string
+  hostNickname: string
+  gameCount: number
+  status: string
+  participantCount: number
+  createdAt: string
+  participantNicknames: string[]
+}
+
+export interface RoomJoinPayload {
+  nickname: string
+  participantCount: number
+}
+
 export interface GameLoadPayload {
   currentGameOrder: number
   totalGameCount: number

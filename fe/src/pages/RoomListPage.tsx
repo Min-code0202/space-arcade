@@ -86,7 +86,7 @@ export default function RoomListPage() {
       navigate(`/rooms/${roomId}`)
     } catch {
       setCreateError('방 생성에 실패했습니다.')
-    } finally { 
+    } finally {
       setCreating(false)
     }
   }
