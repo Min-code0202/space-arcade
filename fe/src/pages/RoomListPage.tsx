@@ -7,9 +7,6 @@ import { useRoomStore } from '../store/roomStore'
 
 const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:8080'
 
-// TODO: 백엔드 API 생기면 그 값으로 교체
-const TOTAL_GAME_COUNT = 10
-
 interface RoomSummary {
   roomId: string
   title: string
@@ -39,6 +36,7 @@ export default function RoomListPage() {
   const setIsHost = useRoomStore((s) => s.setIsHost)
 
   const [rooms, setRooms] = useState<RoomSummary[]>([])
+  const [totalGameCount, setTotalGameCount] = useState(0)
   const [loading, setLoading] = useState(true)
   const [showCreate, setShowCreate] = useState(false)
   const [createTitle, setCreateTitle] = useState('')
@@ -65,8 +63,23 @@ export default function RoomListPage() {
     }
   }
 
+  const fetchGames = async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/v1/games`, {
+        headers: { ...authHeader },
+        credentials: 'include',
+      })
+      if (!res.ok) throw new Error()
+      const data = await res.json()
+      setTotalGameCount(Array.isArray(data.data) ? data.data.length : 0)
+    } catch {
+      setTotalGameCount(0)
+    }
+  }
+
   useEffect(() => {
     fetchRooms()
+    fetchGames()
   }, [])
 
   const handleCreate = async (e: React.FormEvent) => {
@@ -210,7 +223,7 @@ export default function RoomListPage() {
                 <div className="flex flex-col gap-2">
                   <label className="text-sm text-white/60">게임 수</label>
                   <div className="grid grid-cols-5 gap-2">
-                    {Array.from({ length: TOTAL_GAME_COUNT }, (_, i) => i + 1).map((n) => (
+                    {Array.from({ length: totalGameCount }, (_, i) => i + 1).map((n) => (
                       <button
                         key={n}
                         type="button"
