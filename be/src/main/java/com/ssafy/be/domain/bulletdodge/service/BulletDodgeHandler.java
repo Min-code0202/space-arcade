@@ -29,6 +29,7 @@ import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 
 import static com.ssafy.be.global.websocket.publisher.type.DestType.BROADCAST;
+import static com.ssafy.be.global.websocket.publisher.type.DestType.PRIVATE;
 import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.BULLET_DODGE_END;
 import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.BULLET_DODGE_START;
 import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.BULLET_DODGE_UPDATE;
@@ -126,6 +127,29 @@ public class BulletDodgeHandler implements GameHandler {
                 terminate(roomId);
             }
         });
+    }
+
+    /**
+     * 클라가 BULLET_DODGE_READY 송신 시 호출.
+     * 세션이 있으면 그 클라이언트에게 PRIVATE으로 START 재발행 — start() BROADCAST를
+     * 놓친 늦깎이 마운트(예: between-games 5초 후 마운트되는 2번째+ 게임) 보장용.
+     */
+    public void handleReady(String roomId, Long userId) {
+        sessionManager.find(roomId).ifPresentOrElse(
+                session -> {
+                    BulletDodgeStartResponse payload = new BulletDodgeStartResponse(
+                            session.seed(),
+                            session.startedAt().toEpochMilli(),
+                            BulletDodgeConstants.GAME_DURATION_SEC,
+                            BulletDodgeConstants.PHASE_DURATION_SEC
+                    );
+                    roomPublisher.publish(RoomPublishTask.of(
+                            PRIVATE, BULLET_DODGE_START, roomId, userId, payload
+                    ));
+                    log.debug("BulletDodge READY 처리: room={} user={}", roomId, userId);
+                },
+                () -> log.debug("BulletDodge READY 무시(세션 없음, start 전): room={} user={}", roomId, userId)
+        );
     }
 
     public void onClear(String roomId, Long userId) {
