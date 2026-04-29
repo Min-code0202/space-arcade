@@ -129,13 +129,13 @@ export function useMzTypingSocket({
     const subPrivate = socket.subscribe(PRIVATE_QUEUE, handlePrivateMessage);
     const subError = socket.subscribe(ERROR_QUEUE, handleError);
 
-    // 슬롯+포탈(~5.5s) 동안 broadcast된 첫 라운드 TYPING_START가 mount 전에 와서 유실되는 race 차단.
-    // useSocketLifecycle이 *_START 이벤트를 store에 buffer해둠 → mount 시 consume.
-    const buffered = useRoomStore
-      .getState()
-      .consumeGameStart("TYPING_START");
-    if (buffered) {
-      setCurrentRound(buffered as TypingStartPayload);
+    // 슬롯+포탈(~5.5s) 동안 broadcast된 TYPING_START가 mount 전에 오면 store 버퍼에만 있음.
+    // 전역 consumeGameStart는 삭제까지 하므로 Strict Mode 이중 마운트와 맞지 않음 → 여기서만 peek.
+    const bufferedPeek = useRoomStore.getState().bufferedGameStarts[
+      "TYPING_START"
+    ] as TypingStartPayload | undefined;
+    if (bufferedPeek) {
+      setCurrentRound(bufferedPeek);
       setRoundLeaderboard(null);
       setPersonalResult(null);
       submittedRef.current = false;
