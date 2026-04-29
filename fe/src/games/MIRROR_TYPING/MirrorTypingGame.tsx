@@ -16,6 +16,7 @@ import { useRanking, type LiveParticipant } from "./game/hooks/useRanking";
 import type { RoundNumber } from "./game/types";
 import { registerRoomListener, unregisterRoomListener } from "../../lib/roomEvents";
 import type { SocketEvent } from "../../types/game";
+import MinigameResultRanking from "../../components/MinigameResultRanking";
 
 type MirrorTypingGameProps = {
   roomId: string;
@@ -103,6 +104,9 @@ export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTy
     if (delta > 0) sendScoreDelta(delta);
   }, [score, sendScoreDelta]);
 
+  // 종료 시: 서버에는 즉시 MIRROR_END_MINIGAME publish, FE는 7초간 결과 랭킹 노출
+  // 후 onEnd 호출 → GamePage가 다음 게임 전환 처리
+  const [showResultOverlay, setShowResultOverlay] = useState(false);
   useEffect(() => {
     if (gamePhase !== "result") {
       completeFiredRef.current = false;
@@ -126,8 +130,13 @@ export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTy
         })
       });
     }
+    setShowResultOverlay(true);
+  }, [gamePhase, result, socket, roomId]);
+
+  const handleResultComplete = useCallback(() => {
+    setShowResultOverlay(false);
     onEnd(result.score);
-  }, [gamePhase, onEnd, result, socket, roomId]);
+  }, [onEnd, result.score]);
 
   useEffect(() => {
     if (gamePhase === "result") {
@@ -210,12 +219,14 @@ export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTy
 
   if (gamePhase === "result") {
     return (
-      <main className="mx-auto flex h-full w-full items-center justify-center px-4 py-8">
-        <section className="game-complete" aria-live="polite">
-          <p className="game-complete-label">MIRROR TYPING COMPLETE</p>
-          <p className="game-complete-score">{score}</p>
-          <p className="game-complete-hint">다음 게임으로 넘어갑니다...</p>
-        </section>
+      <main className="relative h-full w-full">
+        {showResultOverlay ? (
+          <MinigameResultRanking
+            participants={liveParticipants}
+            myNickname={myNickname ?? ""}
+            onComplete={handleResultComplete}
+          />
+        ) : null}
       </main>
     );
   }
