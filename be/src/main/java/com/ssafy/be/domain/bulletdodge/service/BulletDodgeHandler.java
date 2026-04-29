@@ -87,10 +87,12 @@ public class BulletDodgeHandler implements GameHandler {
         );
         roomPublisher.publish(RoomPublishTask.of(BROADCAST, BULLET_DODGE_START, room.roomId(), null, payload));
 
-        // GAME_DURATION_SEC 후 강제 종료. 전원이 일찍 끝나면 onDeath/onClear에서 cancel 후 즉시 end.
+        // FE 카운트다운(3초) + 실제 플레이(60초) = 63초 후 강제 종료.
+        // 그래야 FE PLAYING 진입 후 정확히 GAME_DURATION_SEC만큼 진행됨.
+        // 전원이 일찍 끝나면 onDeath/onClear에서 cancel 후 즉시 end.
         roomScheduler.scheduleTask(
                 room.roomId(),
-                BulletDodgeConstants.GAME_DURATION_SEC,
+                BulletDodgeConstants.COUNTDOWN_DURATION_SEC + BulletDodgeConstants.GAME_DURATION_SEC,
                 () -> end(room)
         );
 
