@@ -18,9 +18,8 @@ export default function MzTypingShellAdapter(props: GameModuleProps) {
 
   return (
     <div
-      className="mz-typing-game"
+      className="mz-typing-game mz-typing-rave-shell"
       style={{
-        /* 16:9 비율 유지: 너비 기준으로 맞추되 높이가 넘치면 높이 기준으로 축소 */
         width: 'min(100%, calc(100vh * 16 / 9))',
         aspectRatio: '16 / 9',
         position: 'relative',
@@ -28,12 +27,17 @@ export default function MzTypingShellAdapter(props: GameModuleProps) {
         overflow: 'hidden',
       }}
     >
-      <TypingBattleGame
-        roomId={roomId ?? ''}
-        nickname={props.myNickname}
-        socket={props.socket}
-        onEnd={props.onEnd}
-      />
+      <div className="mz-typing-rave-bg" aria-hidden />
+      <div className="mz-typing-rave-grid" aria-hidden />
+      <div className="mz-typing-rave-scan" aria-hidden />
+      <div className="mz-typing-rave-content h-full w-full min-h-0">
+        <TypingBattleGame
+          roomId={roomId ?? ''}
+          nickname={props.myNickname}
+          socket={props.socket}
+          onEnd={props.onEnd}
+        />
+      </div>
     </div>
   )
 }

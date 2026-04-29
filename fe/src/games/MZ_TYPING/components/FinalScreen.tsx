@@ -10,15 +10,15 @@ function getRankInfo(score: number): {
   title: string;
   colorClass: string;
 } {
-  if (score >= 4000)
+  if (score >= 2000)
     return {
       rank: "S",
       title: "전설의 MZ인",
       colorClass: "text-primary drop-shadow-[0_0_15px_rgba(124,58,237,0.8)]",
     };
-  if (score >= 3000)
+  if (score >= 1500)
     return { rank: "A", title: "MZ 고인물", colorClass: "text-secondary" };
-  if (score >= 2000)
+  if (score >= 1000)
     return { rank: "B", title: "MZ 입문자", colorClass: "text-accent" };
   return {
     rank: "C",
@@ -60,17 +60,15 @@ export function FinalScreen({ totalScore, nickname }: FinalScreenProps) {
           <motion.p
             initial={{ scale: 0.5 }}
             animate={{ scale: 1 }}
-            transition={{ type: "spring", bounce: 0.4, delay: 0.4 }}
-            className="text-6xl font-mono font-bold text-foreground"
+            transition={{ type: "spring", bounce: 0.4, delay: 0.35 }}
+            className="text-6xl font-mono font-bold text-foreground tabular-nums"
           >
             {totalScore}
           </motion.p>
         </div>
       </div>
 
-      <p className="text-muted-foreground text-sm">
-        게임이 종료되었습니다.
-      </p>
+      <p className="text-muted-foreground text-sm">게임이 종료되었습니다.</p>
     </motion.div>
   );
 }
