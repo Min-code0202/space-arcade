@@ -6,6 +6,7 @@ import { HUD }                from './components/HUD.jsx';
 import { RankingBoard }       from './components/RankingBoard.jsx';
 import { MuteToggle }         from './components/hud/MuteToggle.jsx';
 import { useToastStore }      from '../../store/toastStore.ts';
+import { rankBasedScore }     from '../../lib/rankScore.ts';
 
 const PRIVATE_QUEUE = '/user/queue/private';
 const ERROR_QUEUE   = '/user/queue/errors';
@@ -22,6 +23,9 @@ export default function App({
   const { state, onStateChange } = useGameState();
   const [seed, setSeed]               = useState(() => Math.floor(Math.random() * 1_000_000) + 1);
   const [liveRanking, setLiveRanking] = useState(null);
+  // handleFinish에서 항상 최신 ranking을 참조하기 위한 ref (deps 안 늘림).
+  const liveRankingRef = useRef(null);
+  useEffect(() => { liveRankingRef.current = liveRanking; }, [liveRanking]);
   const [engine, setEngine]           = useState(null);
   const endSentRef = useRef(false);
 
@@ -100,7 +104,10 @@ export default function App({
     if (endSentRef.current) return;
     endSentRef.current = true;
 
-    const score = payload?.coinScore ?? payload?.score ?? 0;
+    // raw coinScore는 더 이상 전송하지 않고, 최신 ranking 기준 "공정 점수"(N - rank + 1)로 대체.
+    // 게임마다 metric scale이 달라도 플랫폼 zIncrBy 합산이 왜곡되지 않도록.
+    void payload;
+    const score = rankBasedScore(liveRankingRef.current?.participants, nickname);
 
     socket?.publish({
       destination: `/app/room/${roomId}`,
@@ -111,7 +118,7 @@ export default function App({
     });
 
     onEnd?.(score);
-  }, [socket, roomId, onEnd]);
+  }, [socket, roomId, onEnd, nickname]);
 
   const { ranking } = useMinigameRanking({
     currentScore: state.coinScore,
