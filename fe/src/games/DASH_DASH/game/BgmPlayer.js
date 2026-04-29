@@ -1,11 +1,11 @@
 // DASH BGM 플레이어 — 단일 트랙 loop + fade in/out.
 // HEX의 AudioManager를 1트랙 단순화한 버전. 페이즈별 크로스페이드 없이 게임 전체 1곡.
 //
-// 트랙: classical 폴더의 sugar_plum.mp3 (Tchaikovsky - 호두까기 인형 사탕요정의 춤).
-// 판타지/RPG 던전 분위기에 가장 어울리는 클래식 발레 곡으로 선정.
-// 라이선스: Kevin MacLeod (incompetech) CC-BY 4.0 — 결과 화면 크레딧 노출 권장.
+// 트랙: rock 폴더의 ship_of_theseus.mp3 (Lemon Knife - "Ship of Theseus", 133 BPM).
+// 우주 항해 + 모험 + 리듬 액션 톤에 매칭. 이전 sugar_plum(클래식 발레)은 너무 정적이라 교체.
+// 라이선스: Lemon Knife — CC-BY 4.0.
 
-const TRACK_SRC = '/music_asset/bgm/classical/sugar_plum.mp3';
+const TRACK_SRC = '/music_asset/bgm/rock/ship_of_theseus.mp3';
 const FADE_MS   = 400;
 const VOLUME    = 0.42;
 
