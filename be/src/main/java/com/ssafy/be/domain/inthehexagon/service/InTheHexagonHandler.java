@@ -76,6 +76,7 @@ public class InTheHexagonHandler implements GameHandler {
 
     private final ScheduledExecutorService broadcastExecutor = Executors.newScheduledThreadPool(1);
     private final ConcurrentHashMap<String, ScheduledFuture<?>> rankingTasks = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, List<PlayerScoreEntry>> lastBroadcastSnapshots = new ConcurrentHashMap<>();
 
     @Override
     public GameType getType() {
@@ -232,6 +233,7 @@ public class InTheHexagonHandler implements GameHandler {
         if (task != null) {
             task.cancel(false);
         }
+        lastBroadcastSnapshots.remove(roomId);
     }
 
     private void publishRankingUpdate(String roomId) {
@@ -239,6 +241,16 @@ public class InTheHexagonHandler implements GameHandler {
         if (snapshot.rankedPlayers().isEmpty()) {
             return;
         }
+
+        // 이전 broadcast와 동일한 (userId, score, rank) 조합이면 skip
+        List<PlayerScoreEntry> currentEntries = snapshot.rankedPlayers().stream()
+                .map(rp -> new PlayerScoreEntry(rp.player().userId(), rp.player().score(), rp.rank()))
+                .toList();
+        List<PlayerScoreEntry> previous = lastBroadcastSnapshots.get(roomId);
+        if (previous != null && previous.equals(currentEntries)) {
+            return;
+        }
+        lastBroadcastSnapshots.put(roomId, currentEntries);
 
         for (RankedPlayer rp : snapshot.rankedPlayers()) {
             HexagonRankingUpdatePayload payload = HexagonRankingUpdatePayload.builder()
@@ -370,5 +382,8 @@ public class InTheHexagonHandler implements GameHandler {
             List<HexagonParticipantResponse> topParticipants,
             Instant updatedAt
     ) {
+    }
+
+    private record PlayerScoreEntry(Long userId, int score, int rank) {
     }
 }
