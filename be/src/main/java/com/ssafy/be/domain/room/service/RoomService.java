@@ -32,8 +32,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.ROOM_JOIN;
-import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.ROOM_SYNC;
+import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.*;
 
 @RequiredArgsConstructor
 @Service
@@ -125,7 +124,7 @@ public class RoomService {
         return RoomPublishTask.of(DestType.PRIVATE, ROOM_SYNC, roomId, userId, response);
     }
 
-    public void leaveRoom(String roomId, long userId) {
+    public RoomPublishTask leaveRoom(String roomId, long userId) {
         Room room = roomRepository.findById(roomId)
                 .orElseThrow(() -> new BusinessException(RoomErrorType.ROOM_NOT_FOUND));
 
@@ -141,6 +140,8 @@ public class RoomService {
             roomParticipantOrderRepository.findFirst(roomId)
                     .ifPresent(nextHostId -> roomRepository.updateHostId(roomId, nextHostId));
         }
+
+        return RoomPublishTask.of(DestType.PRIVATE, ROOM_LEAVE, roomId, userId, null);
     }
 
     private void validateGameCount(RoomCreateRequest request, List<Long> gameIds) {
