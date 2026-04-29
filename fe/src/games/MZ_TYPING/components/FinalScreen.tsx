@@ -34,7 +34,7 @@ export function FinalScreen({ totalScore, nickname }: FinalScreenProps) {
     <motion.div
       initial={{ opacity: 0, y: 50 }}
       animate={{ opacity: 1, y: 0 }}
-      className="flex flex-col items-center justify-center min-h-screen p-6 text-center space-y-8"
+      className="flex flex-col items-center justify-center h-full p-6 text-center space-y-8 overflow-y-auto"
     >
       <h2 className="text-4xl font-bold text-muted-foreground">최종 결과</h2>
       <p className="text-xl text-foreground/70">{nickname}</p>
