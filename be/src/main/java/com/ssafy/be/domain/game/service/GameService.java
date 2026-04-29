@@ -125,7 +125,7 @@ public class GameService {
     }
 
     private void endGame(Room room) {
-        roomRepository.updateStatus(room.roomId(), RoomStatus.ENDED);
+        roomRepository.updateStatus(room.roomId(), RoomStatus.FINISHED);
 
         // TODO: 최종 결과 broadcast
         List<TotalScore> result = roomTotalScoreRepository.findAllRanked(room.roomId());
