@@ -35,4 +35,20 @@ public class MZTypingSubmissionRepository {
                 .map(json -> jsonConverter.convert(json, Submission.class))
                 .toList();
     }
+
+    public List<Submission> findAll(String roomId, int roundNumber) {
+        String key = MZTypingRedisKeys.getSubmissionsKey(roomId, roundNumber);
+
+        Set<String> members = redisOperator.zRevRange(key, 0, -1);
+
+        return members.stream()
+                .map(json -> jsonConverter.convert(json, Submission.class))
+                .toList();
+    }
+
+    public void delete(String roomId, int roundNumber) {
+        String key = MZTypingRedisKeys.getSubmissionsKey(roomId, roundNumber);
+
+        redisOperator.delete(key);
+    }
 }

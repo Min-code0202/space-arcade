@@ -32,6 +32,7 @@ public class RoomTotalScoreRepository {
     }
 
     public void delete(String roomId) {
-        redisOperator.delete(RoomRedisKeys.getTotalScoresKey(roomId));
+        String key = RoomRedisKeys.getTotalScoresKey(roomId);
+        redisOperator.delete(key);
     }
 }

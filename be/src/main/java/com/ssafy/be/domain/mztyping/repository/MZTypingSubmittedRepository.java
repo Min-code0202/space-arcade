@@ -27,4 +27,10 @@ public class MZTypingSubmittedRepository {
 
         redisOperator.setExpire(key, ROUND_EXPIRATION, TimeUnit.MILLISECONDS);
     }
+
+    public void delete(String roomId, int roundNumber) {
+        String key = MZTypingRedisKeys.getSubmittedKey(roomId, roundNumber);
+
+        redisOperator.delete(key);
+    }
 }

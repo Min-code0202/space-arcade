@@ -34,4 +34,9 @@ public class RoomParticipantOrderRepository {
         return Optional.ofNullable(redisOperator.listIndex(key, 0))
                 .map(Long::parseLong);
     }
+
+    public void deleteAll(String roomId) {
+        String key = RoomRedisKeys.getRoomParticipantOrderKey(roomId);
+        redisOperator.delete(key);
+    }
 }

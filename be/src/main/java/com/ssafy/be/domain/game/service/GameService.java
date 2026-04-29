@@ -12,6 +12,9 @@ import com.ssafy.be.domain.room.model.Room;
 import com.ssafy.be.domain.room.model.TotalScore;
 import com.ssafy.be.domain.room.model.type.RoomStatus;
 import com.ssafy.be.domain.room.repository.RoomGamesRepository;
+import com.ssafy.be.domain.room.repository.RoomListRepository;
+import com.ssafy.be.domain.room.repository.RoomParticipantOrderRepository;
+import com.ssafy.be.domain.room.repository.RoomParticipantRepository;
 import com.ssafy.be.domain.room.repository.RoomRepository;
 import com.ssafy.be.domain.room.repository.RoomTotalScoreRepository;
 import com.ssafy.be.domain.room.scheduler.RoomScheduler;
@@ -36,7 +39,10 @@ import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.*;
 public class GameService {
     public static final int DELAY_SECONDS = 3;
     private final RoomRepository roomRepository;
+    private final RoomListRepository roomListRepository;
     private final RoomGamesRepository roomGamesRepository;
+    private final RoomParticipantRepository roomParticipantRepository;
+    private final RoomParticipantOrderRepository roomParticipantOrderRepository;
     private final RoomTotalScoreRepository roomTotalScoreRepository;
     private final GameRepository gameRepository;
     private final GuestRepository guestRepository;
@@ -151,7 +157,13 @@ public class GameService {
 
         roomPublisher.publish(RoomPublishTask.of(BROADCAST, GAME_END, room.roomId(), null, response));
 
-        // TODO: 방 정보 레디스 정리
+        // 방 관련 레디스 데이터 정리
+        roomListRepository.delete(room.roomId());
+        roomGamesRepository.delete(room.roomId());
+        roomParticipantRepository.deleteAll(room.roomId());
+        roomParticipantOrderRepository.deleteAll(room.roomId());
+        roomTotalScoreRepository.delete(room.roomId());
+        roomRepository.delete(room.roomId());
     }
 
     public GameType getCurrentGame(String roomId) {

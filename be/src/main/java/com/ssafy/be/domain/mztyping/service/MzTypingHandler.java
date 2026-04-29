@@ -17,6 +17,7 @@ import com.ssafy.be.domain.mztyping.repository.MZTypingSubmissionRepository;
 import com.ssafy.be.domain.mztyping.repository.MZTypingSubmittedRepository;
 import com.ssafy.be.domain.mztyping.repository.SentenceRepository;
 import com.ssafy.be.domain.room.model.Room;
+import com.ssafy.be.domain.room.repository.RoomTotalScoreRepository;
 import com.ssafy.be.domain.room.scheduler.RoomScheduler;
 import com.ssafy.be.domain.user.model.Guest;
 import com.ssafy.be.domain.user.repository.GuestRepository;
@@ -51,6 +52,7 @@ public class MzTypingHandler implements GameHandler {
     private final MZTypingSubmittedRepository submittedRepository;
     private final MZTypingSubmissionRepository submissionRepository;
     private final GuestRepository guestRepository;
+    private final RoomTotalScoreRepository roomTotalScoreRepository;
     private final RoomScheduler roomScheduler;
     private final RoomPublisher roomPublisher;
     private final ApplicationEventPublisher eventPublisher;
@@ -72,8 +74,16 @@ public class MzTypingHandler implements GameHandler {
 
     @Override
     public void end(Room room) {
-        // TODO: Redis 데이터 정리
-        eventPublisher.publishEvent(new GameEndedEvent(room.roomId()));
+        String roomId = room.roomId();
+
+        roundRepository.delete(roomId);
+
+        IntStream.rangeClosed(1, TOTAL_ROUNDS).forEach(roundNumber -> {
+            submittedRepository.delete(roomId, roundNumber);
+            submissionRepository.delete(roomId, roundNumber);
+        });
+
+        eventPublisher.publishEvent(new GameEndedEvent(roomId));
     }
 
     private void runRound(Room room, int roundNumber) {
@@ -116,6 +126,10 @@ public class MzTypingHandler implements GameHandler {
 
         roomPublisher.publish(RoomPublishTask.of(BROADCAST, TYPING_END, roomId, null, response));
 
+        // 라운드 전체 제출 기준으로 총점 누적 (순위 역산)
+        List<Submission> allSubmissions = submissionRepository.findAll(roomId, roundNumber);
+        increaseTotalScore(room, allSubmissions, roomId);
+
         // 라운드 남았을 경우 다음 라운드 시작 예약
         if (roundNumber < TOTAL_ROUNDS) {
             roomScheduler.scheduleTask(roomId, ROUND_INTERVAL_SECONDS, () -> runRound(room, roundNumber + 1));
@@ -124,6 +138,17 @@ public class MzTypingHandler implements GameHandler {
 
         // 게임 종료
         end(room);
+    }
+
+    private void increaseTotalScore(Room room, List<Submission> allSubmissions, String roomId) {
+        IntStream.range(0, allSubmissions.size())
+                .forEach(i -> {
+                    int rank = i + 1;
+
+                    double totalScore = room.participantCount() - rank + 1;
+
+                    roomTotalScoreRepository.save(roomId, allSubmissions.get(i).userId(), totalScore);
+                });
     }
 
     public void submitTyping(TypingSubmitRequest request, String roomId, Long userId) {
