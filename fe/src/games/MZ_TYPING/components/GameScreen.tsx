@@ -1,38 +1,100 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { motion } from "framer-motion";
-import type { TypingStartPayload } from "../socket/types";
+import type { TypingStartPayload, TypingSubmitPayload, WordResult } from "../socket/types";
 import { TimerBar } from "./TimerBar";
+import { ComboIndicator } from "./ComboIndicator";
 
 interface GameScreenProps {
   roundData: TypingStartPayload;
-  onSubmit: (text: string) => void;
+  onSubmit: (payload: TypingSubmitPayload) => void;
+}
+
+function wordAccuracyPercent(original: string, typed: string): number {
+  if (original.length === 0) return 100;
+  let correct = 0;
+  for (let i = 0; i < original.length; i++) {
+    if (typed[i] === original[i]) correct++;
+  }
+  return Math.min(100, Math.round((correct / original.length) * 100));
+}
+
+function maxComboStreak(results: WordResult[]): number {
+  let streak = 0;
+  let best = 0;
+  for (const r of results) {
+    if (wordAccuracyPercent(r.original, r.typed) >= 80) {
+      streak += 1;
+      best = Math.max(best, streak);
+    } else {
+      streak = 0;
+    }
+  }
+  return best;
+}
+
+function buildPayload(
+  words: string[],
+  results: WordResult[],
+  timeLeftSec: number,
+  serverElapsedMs: number,
+  durationCapMs: number,
+): TypingSubmitPayload {
+  const accs = results.map((r) => wordAccuracyPercent(r.original, r.typed));
+  const accuracy =
+    accs.length > 0 ? accs.reduce((a, b) => a + b, 0) / accs.length : 0;
+  const timeBonus = Math.round(Math.max(0, timeLeftSec) * 10);
+  const baseScore = Math.round(accuracy * 100);
+  const combo = maxComboStreak(results);
+  const comboBonus = combo >= 2 ? (combo - 1) * 20 : 0;
+  const score = Math.min(1_000_000, baseScore + timeBonus + comboBonus);
+  const elapsedMs = Math.min(
+    Math.max(0, Math.round(serverElapsedMs)),
+    durationCapMs,
+  );
+  return {
+    score,
+    accuracy: Math.min(100, Math.max(0, Math.round(accuracy * 10) / 10)),
+    elapsedMs,
+    combo,
+    results,
+  };
 }
 
 export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
-  const { sentence, allowPaste, roundNumber, totalRounds, timer } = roundData;
+  const {
+    roundNumber,
+    totalRounds,
+    words,
+    serverNow,
+    scheduledStartAt,
+    durationSeconds,
+  } = roundData;
 
-  const durationSec = timer.durationSeconds;
-  const startedAt = new Date(timer.serverStartedAt).getTime();
-  const serverNow = new Date(timer.serverNow).getTime();
+  const durationMs = durationSeconds * 1000;
+  const roundEndAt = scheduledStartAt + durationMs;
+
   const localOffsetRef = useRef(Date.now() - serverNow);
 
-  const calcRemaining = () => {
-    const nowElapsed = (Date.now() - localOffsetRef.current - startedAt) / 1000;
-    return Math.max(0, durationSec - nowElapsed);
-  };
+  const serverNowMs = useCallback(() => Date.now() - localOffsetRef.current, []);
+
+  const calcRemainingSec = useCallback(() => {
+    const sec = (roundEndAt - serverNowMs()) / 1000;
+    return Math.max(0, sec);
+  }, [roundEndAt, serverNowMs]);
 
   const [input, setInput] = useState("");
-  const [timeLeft, setTimeLeft] = useState(calcRemaining);
+  const [timeLeft, setTimeLeft] = useState(calcRemainingSec);
   const [isShake, setIsShake] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [wordIndex, setWordIndex] = useState(0);
+  const [comboDisplay, setComboDisplay] = useState(0);
 
   type SentenceEffect = "normal" | "corner" | "shake";
-  // cqw/cqh: ShellAdapter의 containerType="size" 기준 — vw/vh 쓰면 overflow:hidden에 잘림
   const CORNER_POSITIONS = [
-    { x: "30cqw",  y: "-20cqh" },
+    { x: "30cqw", y: "-20cqh" },
     { x: "-30cqw", y: "-20cqh" },
-    { x: "30cqw",  y: "20cqh"  },
-    { x: "-30cqw", y: "20cqh"  },
+    { x: "30cqw", y: "20cqh" },
+    { x: "-30cqw", y: "20cqh" },
   ];
   const [sentenceEffect] = useState<SentenceEffect>(() => {
     const r = Math.random();
@@ -44,52 +106,123 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
     () => CORNER_POSITIONS[Math.floor(Math.random() * CORNER_POSITIONS.length)],
   );
 
+  const currentWord = words[wordIndex] ?? "";
+  const wordStartRef = useRef(Date.now());
   const inputElRef = useRef<HTMLInputElement>(null);
   const submitRef = useRef(false);
+  const resultsRef = useRef<WordResult[]>([]);
   const inputValueRef = useRef(input);
   useEffect(() => {
     inputValueRef.current = input;
   }, [input]);
 
-  const handleSubmit = useCallback(
-    (text: string) => {
+  const onSubmitRef = useRef(onSubmit);
+  useEffect(() => {
+    onSubmitRef.current = onSubmit;
+  }, [onSubmit]);
+
+  const handleFinalSubmit = useCallback(
+    (timeLeftOnSubmit: number) => {
       if (submitRef.current) return;
       submitRef.current = true;
       setSubmitted(true);
-      onSubmit(text);
+      const serverElapsed = serverNowMs() - scheduledStartAt;
+      const payload = buildPayload(
+        words,
+        resultsRef.current,
+        timeLeftOnSubmit,
+        serverElapsed,
+        durationMs,
+      );
+      onSubmitRef.current(payload);
     },
-    [onSubmit],
+    [words, scheduledStartAt, durationMs, serverNowMs],
   );
 
   useEffect(() => {
+    localOffsetRef.current = Date.now() - serverNow;
     setInput("");
     setSubmitted(false);
     submitRef.current = false;
-    localOffsetRef.current = Date.now() - serverNow;
-    setTimeLeft(calcRemaining());
+    setWordIndex(0);
+    setComboDisplay(0);
+    resultsRef.current = [];
+    wordStartRef.current = Date.now();
+    setTimeLeft(calcRemainingSec());
     inputElRef.current?.focus();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [roundNumber]);
+  }, [roundNumber, serverNow, calcRemainingSec]);
+
+  useEffect(() => {
+    wordStartRef.current = Date.now();
+  }, [wordIndex]);
 
   useEffect(() => {
     const interval = setInterval(() => {
-      const remaining = calcRemaining();
+      if (submitRef.current) {
+        clearInterval(interval);
+        return;
+      }
+      const remaining = calcRemainingSec();
       setTimeLeft(remaining);
 
       if (remaining <= 0) {
         clearInterval(interval);
-        handleSubmit(inputValueRef.current);
+        if (submitRef.current) return;
+        const w = words;
+        const out: WordResult[] = [...resultsRef.current];
+        if (out.length < w.length) {
+          const already = out.length;
+          out.push({
+            original: w[already]!,
+            typed: inputValueRef.current,
+            elapsedMs: Math.max(0, Date.now() - wordStartRef.current),
+          });
+          for (let i = already + 1; i < w.length; i++) {
+            out.push({ original: w[i]!, typed: "", elapsedMs: 0 });
+          }
+          resultsRef.current = out;
+          setComboDisplay(maxComboStreak(out));
+        }
+        handleFinalSubmit(0);
       }
     }, 100);
 
     return () => clearInterval(interval);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [handleSubmit]);
+  }, [calcRemainingSec, handleFinalSubmit, words]);
+
+  const pushWordResult = useCallback(
+    (typed: string) => {
+      const original = words[wordIndex]!;
+      const elapsedMs = Math.max(0, Date.now() - wordStartRef.current);
+      const next = [
+        ...resultsRef.current,
+        { original, typed, elapsedMs },
+      ];
+      resultsRef.current = next;
+      setComboDisplay(maxComboStreak(next));
+    },
+    [words, wordIndex],
+  );
+
+  const tryFinishOrNext = useCallback(
+    (typed: string) => {
+      if (wordIndex >= words.length - 1) {
+        pushWordResult(typed);
+        setInput("");
+        handleFinalSubmit(calcRemainingSec());
+        return;
+      }
+      pushWordResult(typed);
+      setInput("");
+      setWordIndex((i) => i + 1);
+    },
+    [wordIndex, words.length, pushWordResult, handleFinalSubmit, calcRemainingSec],
+  );
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter" && !submitted && input.trim().length > 0) {
-      handleSubmit(input);
-    }
+    if (e.key !== "Enter" || submitted) return;
+    e.preventDefault();
+    tryFinishOrNext(input);
   };
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -97,22 +230,16 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
     const val = e.target.value;
     setInput(val);
 
-    if (val.length > 0 && val.length <= sentence.length) {
-      if (val[val.length - 1] !== sentence[val.length - 1]) {
+    if (val.length > 0 && val.length <= currentWord.length) {
+      if (val[val.length - 1] !== currentWord[val.length - 1]) {
         setIsShake(true);
         setTimeout(() => setIsShake(false), 200);
       }
     }
   };
 
-  const handlePaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
-    if (!allowPaste) {
-      e.preventDefault();
-    }
-  };
-
-  const renderSentence = () => {
-    return sentence.split("").map((char, index) => {
+  const renderWord = useMemo(() => {
+    return currentWord.split("").map((char, index) => {
       let colorClass = "text-muted-foreground";
       if (index < input.length) {
         colorClass =
@@ -129,7 +256,15 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
         </span>
       );
     });
-  };
+  }, [currentWord, input]);
+
+  if (words.length === 0) {
+    return (
+      <div className="flex items-center justify-center h-full p-6 text-destructive">
+        단어 목록이 비어 있습니다.
+      </div>
+    );
+  }
 
   return (
     <motion.div
@@ -142,9 +277,13 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
         <h2 className="text-3xl font-bold text-primary">
           라운드 {roundNumber}/{totalRounds}
         </h2>
+        <p className="text-sm text-muted-foreground tabular-nums">
+          단어 {wordIndex + 1} / {words.length}
+        </p>
+        <ComboIndicator combo={comboDisplay} />
       </div>
 
-      <TimerBar current={timeLeft} max={durationSec} />
+      <TimerBar current={timeLeft} max={durationSeconds} />
 
       <div className="my-16 text-center w-full">
         <motion.div
@@ -168,25 +307,15 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
           }
         >
           <div className="text-4xl md:text-5xl font-mono tracking-wider p-8 bg-card/50 rounded-2xl border border-border shadow-inner min-h-[160px] flex items-center justify-center">
-            <p className="text-center leading-relaxed">
-              {renderSentence()}
+            <p className="text-center leading-relaxed break-keep">
+              {renderWord}
             </p>
           </div>
         </motion.div>
 
-        {!submitted && allowPaste && (
-          <motion.div
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="inline-flex items-center gap-2 px-5 py-2 mb-4 rounded-full text-sm font-bold tracking-wide bg-accent/20 text-accent border-2 border-accent/60 shadow-[0_0_18px_rgba(34,197,94,0.25)]"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/>
-              <rect x="9" y="3" width="6" height="4" rx="1"/>
-            </svg>
-            붙여넣기 허용!
-          </motion.div>
-        )}
+        <p className="text-xs text-muted-foreground mb-2">
+          Enter로 현재 단어 제출 · 남은 단어는 타이머 종료 시 자동 제출
+        </p>
 
         <motion.div
           animate={isShake ? { x: [-10, 10, -10, 10, 0] } : {}}
@@ -198,14 +327,13 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
             value={input}
             onChange={handleInputChange}
             onKeyDown={handleKeyDown}
-            onPaste={handlePaste}
             disabled={submitted}
             className={`w-full bg-background border-2 p-6 text-3xl font-mono text-center rounded-xl focus:outline-none transition-colors disabled:opacity-60
               ${
                 submitted
                   ? "border-muted"
                   : input.length > 0
-                    ? input === sentence.substring(0, input.length)
+                    ? input === currentWord.substring(0, input.length)
                       ? "border-accent shadow-[0_0_15px_rgba(34,197,94,0.3)]"
                       : "border-destructive shadow-[0_0_15px_rgba(239,68,68,0.3)]"
                     : "border-muted focus:border-primary focus:shadow-[0_0_15px_rgba(124,58,237,0.3)]"
@@ -218,7 +346,9 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
         </motion.div>
 
         {submitted && (
-          <p className="mt-4 text-muted-foreground text-sm">전송 완료! 결과를 기다려주세요..</p>
+          <p className="mt-4 text-muted-foreground text-sm">
+            전송 완료! 결과를 기다려주세요..
+          </p>
         )}
       </div>
     </motion.div>

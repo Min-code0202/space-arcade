@@ -9,6 +9,7 @@ import type {
   TypingEndPayload,
   TypingResultPayload,
   TypingStartPayload,
+  TypingSubmitPayload,
 } from "./types";
 
 function roomTopic(roomId: string) {
@@ -50,7 +51,7 @@ export interface UseMzTypingSocketResult {
   totalScore: number;
   isGameOver: boolean;
   lastError: SocketErrorPayload | null;
-  submitTyping: (text: string) => void;
+  submitTyping: (payload: TypingSubmitPayload) => void;
 }
 
 export function useMzTypingSocket({
@@ -148,7 +149,7 @@ export function useMzTypingSocket({
   }, [socket, roomId]);
 
   const submitTyping = useCallback(
-    (text: string) => {
+    (payload: TypingSubmitPayload) => {
       if (submittedRef.current) return;
       if (!socket.connected) return;
       submittedRef.current = true;
@@ -156,7 +157,7 @@ export function useMzTypingSocket({
         destination: `/app/room/${roomId}`,
         body: JSON.stringify({
           eventType: "TYPING_SUBMIT",
-          payload: { text },
+          payload,
         }),
       });
     },

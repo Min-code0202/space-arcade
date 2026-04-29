@@ -41,15 +41,14 @@ export function TypingBattleGame({
   const [snapshotTotalRounds, setSnapshotTotalRounds] = useState(0);
   const [snapshotSentenceLength, setSnapshotSentenceLength] = useState(0);
 
-  // 라운드별 scheduledStartAt 도달 전 대기 — 모든 클라이언트 동시 라운드 시작 보장.
-  // BE가 timer.serverStartedAt(ISO)를 라운드 시작 절대시각으로 보냄.
+  // 라운드별 scheduledStartAt(epoch ms) 도달 전 대기 — 동시 시작 보장.
   const [flowStarted, setFlowStarted] = useState(false);
   useEffect(() => {
     if (!currentRound) {
       setFlowStarted(false);
       return;
     }
-    const startAt = Date.parse(currentRound.timer.serverStartedAt);
+    const startAt = currentRound.scheduledStartAt;
     const remaining = startAt - Date.now();
     if (remaining <= 0) {
       setFlowStarted(true);
@@ -58,7 +57,7 @@ export function TypingBattleGame({
     setFlowStarted(false);
     const t = window.setTimeout(() => setFlowStarted(true), remaining);
     return () => window.clearTimeout(t);
-  }, [currentRound?.roundNumber, currentRound?.timer.serverStartedAt]);
+  }, [currentRound?.roundNumber, currentRound?.scheduledStartAt]);
 
   useEffect(() => {
     if (currentRound) {
@@ -72,7 +71,9 @@ export function TypingBattleGame({
       setSnapshotResult(personalResult);
       setSnapshotRound(currentRound?.roundNumber ?? 0);
       setSnapshotTotalRounds(currentRound?.totalRounds ?? 0);
-      setSnapshotSentenceLength(currentRound?.sentence.length ?? 0);
+      setSnapshotSentenceLength(
+        (currentRound?.words ?? []).join("").length,
+      );
       setPhase("roundResult");
     }
   }, [roundLeaderboard, personalResult, currentRound]);
