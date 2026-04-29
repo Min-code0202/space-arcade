@@ -6,6 +6,7 @@ import { useUserStore } from '../store/userStore'
 import { useRoomStore } from '../store/roomStore'
 import { useSocketStore } from '../store/socketStore'
 import { registerRoomListener, unregisterRoomListener } from '../lib/roomEvents'
+import { authFetch } from '../lib/auth'
 import type { SocketEvent } from '../types/game'
 
 const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:8080'
@@ -21,17 +22,13 @@ export default function WaitingRoomPage() {
   const [joined, setJoined] = useState(false)
   const navigatingToGame = useRef(false)
 
-  const authHeader: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {}
-
   // 방 입장 REST
   useEffect(() => {
     if (import.meta.env.DEV) { setJoined(true); return }
     if (!roomId || !token) return
 
-    fetch(`${API_BASE}/api/v1/rooms/${roomId}`, {
+    authFetch(`${API_BASE}/api/v1/rooms/${roomId}`, {
       method: 'POST',
-      headers: { ...authHeader },
-      credentials: 'include',
     }).then(async (res) => {
       if (res.ok) {
         setJoined(true)

@@ -5,6 +5,7 @@ import SpaceBackground from '../components/SpaceBackground'
 import GameCountStepper from '../components/GameCountStepper'
 import { useUserStore } from '../store/userStore'
 import { useRoomStore } from '../store/roomStore'
+import { authFetch } from '../lib/auth'
 
 const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:8080'
 
@@ -31,7 +32,6 @@ const STATUS_COLOR: Record<RoomSummary['status'], string> = {
 
 export default function RoomListPage() {
   const navigate = useNavigate()
-  const token = useUserStore((s) => s.token)
   const nickname = useUserStore((s) => s.nickname)
   const setRoom = useRoomStore((s) => s.setRoom)
   const setIsHost = useRoomStore((s) => s.setIsHost)
@@ -45,15 +45,10 @@ export default function RoomListPage() {
   const [creating, setCreating] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
 
-  const authHeader: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {}
-
   const fetchRooms = async () => {
     setLoading(true)
     try {
-      const res = await fetch(`${API_BASE}/api/v1/rooms`, {
-        headers: { ...authHeader },
-        credentials: 'include',
-      })
+      const res = await authFetch(`${API_BASE}/api/v1/rooms`)
       if (!res.ok) throw new Error()
       const data = await res.json()
       setRooms(data.data ?? [])
@@ -66,10 +61,7 @@ export default function RoomListPage() {
 
   const fetchGames = async () => {
     try {
-      const res = await fetch(`${API_BASE}/api/v1/games`, {
-        headers: { ...authHeader },
-        credentials: 'include',
-      })
+      const res = await authFetch(`${API_BASE}/api/v1/games`)
       if (!res.ok) throw new Error()
       const data = await res.json()
       setTotalGameCount(Array.isArray(data.data) ? data.data.length : 0)
@@ -89,10 +81,9 @@ export default function RoomListPage() {
     setCreating(true)
     setCreateError(null)
     try {
-      const res = await fetch(`${API_BASE}/api/v1/rooms`, {
+      const res = await authFetch(`${API_BASE}/api/v1/rooms`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...authHeader },
-        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ title: createTitle.trim(), gameCount: createGameCount }),
       })
       if (!res.ok) throw new Error()
