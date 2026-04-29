@@ -4,6 +4,7 @@ import com.ssafy.be.domain.game.entity.type.GameType;
 import com.ssafy.be.domain.game.event.GameEndedEvent;
 import com.ssafy.be.domain.game.service.GameHandler;
 import com.ssafy.be.domain.mztyping.dto.request.TypingSubmitRequest;
+import com.ssafy.be.domain.mztyping.dto.request.WordResult;
 import com.ssafy.be.domain.mztyping.dto.response.TypingEndResponse;
 import com.ssafy.be.domain.mztyping.dto.response.TypingStartResponse;
 import com.ssafy.be.domain.mztyping.dto.response.TypingSubmitResponse;
@@ -32,6 +33,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import static com.ssafy.be.global.websocket.publisher.type.DestType.BROADCAST;
@@ -98,15 +100,15 @@ public class MzTypingHandler implements GameHandler {
         Round round = Round.of(roundNumber, TOTAL_ROUNDS, sentence, now);
         roundRepository.save(roomId, round);
 
-        // 문제 출제 broadcast (표준 START 페이로드: matchId, serverNow, scheduledStartAt)
         long nowEpochMs = now.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
         TypingStartResponse response = TypingStartResponse.of(
                 roomId,
                 nowEpochMs,
                 nowEpochMs,
+                sentence.getTimeLimit(),
                 roundNumber,
                 TOTAL_ROUNDS,
-                sentence
+                List.of(sentence.getContent())
         );
         roomPublisher.publish(RoomPublishTask.of(BROADCAST, TYPING_START, roomId, null, response));
 
@@ -166,14 +168,17 @@ public class MzTypingHandler implements GameHandler {
         // 이미 제출했는지 검증
         validateAlreadySubmitted(roomId, userId, round);
 
-        // 사용자 입력 타이핑 채점
+        // 사용자 입력 타이핑 채점 (배치 results: typed는 순서대로 이어붙여 단일 문장과 비교. 전체 배치 채점은 후속 커밋)
+        List<WordResult> results = request.results() != null ? request.results() : List.of();
+        String typed = results.stream().map(WordResult::typed).collect(Collectors.joining());
+
         LocalDateTime submittedAt = LocalDateTime.now();
         boolean withinLimit = round.isWithinTimeLimit(submittedAt);
 
-        long elapsedMs = ChronoUnit.MILLIS.between(round.startedAt(), submittedAt); // 타이핑 소요 시간
-        long remainingMs = (long) round.timeLimitSec() * 1000 - elapsedMs; // 남은 시간
-        double accuracy = withinLimit ? calculateAccuracy(request.text(), round.sentenceContent()) : 0.0; // 정확도
-        int score = withinLimit ? calculateScore(accuracy, (int) (remainingMs / 1000)) : 0; // 점수
+        long elapsedMs = ChronoUnit.MILLIS.between(round.startedAt(), submittedAt);
+        long remainingMs = (long) round.timeLimitSec() * 1000 - elapsedMs;
+        double accuracy = withinLimit ? calculateAccuracy(typed, round.sentenceContent()) : 0.0;
+        int score = withinLimit ? calculateScore(accuracy, (int) (remainingMs / 1000)) : 0;
 
         // 제출 정보 및 이력 저장
         Submission submission = Submission.of(userId, accuracy, elapsedMs, score);
@@ -189,6 +194,9 @@ public class MzTypingHandler implements GameHandler {
      * 두 문자열을 앞에서부터 문자 단위로 비교해 정확도(%) 반환.
      */
     private double calculateAccuracy(String submitted, String original) {
+        if (original == null || original.isEmpty()) {
+            return 0.0;
+        }
         int matches = 0;
 
         int len = Math.min(submitted.length(), original.length());
