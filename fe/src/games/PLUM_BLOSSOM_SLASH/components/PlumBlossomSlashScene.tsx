@@ -15,27 +15,30 @@ function toScenePositionX(x: number) {
   return `${(x / PLUM_BLOSSOM_WORLD.width) * 100}%`;
 }
 
-function toScenePositionY(y: number) {
-  return `${(y / PLUM_BLOSSOM_WORLD.height) * 100}%`;
+function toScenePositionYRelative(y: number, focusY: number) {
+  return `${((y - focusY) / PLUM_BLOSSOM_WORLD.height) * 100}%`;
 }
 
-function platformStyle(platform: PlatformEntity): CSSProperties {
+function platformStyle(
+  platform: PlatformEntity,
+  focusY: number,
+): CSSProperties {
   return {
     left: toScenePositionX(platform.centerX),
-    bottom: toScenePositionY(platform.y),
+    bottom: toScenePositionYRelative(platform.y, focusY),
     width: `${(platform.width / PLUM_BLOSSOM_WORLD.width) * 100}%`,
     height: `${(platform.height / PLUM_BLOSSOM_WORLD.height) * 100}%`,
   };
 }
 
-function floatingTextStyle(text: FloatingText): CSSProperties {
+function floatingTextStyle(text: FloatingText, focusY: number): CSSProperties {
   const progress = Math.min(
     (performance.now() - text.createdAt) / text.duration,
     1,
   );
   return {
     left: toScenePositionX(text.x),
-    bottom: toScenePositionY(text.y),
+    bottom: toScenePositionYRelative(text.y, focusY),
     opacity: 1 - progress,
     transform: `translate(-50%, 0) scale(${1 - progress * 0.12})`,
   };
@@ -43,9 +46,11 @@ function floatingTextStyle(text: FloatingText): CSSProperties {
 
 function BambooPlatform({
   platform,
+  focusY,
   style,
 }: {
   platform: PlatformEntity;
+  focusY: number;
   style?: CSSProperties;
 }) {
   const span = platform.textureSpan > 0 ? platform.textureSpan : 1;
@@ -57,7 +62,7 @@ function BambooPlatform({
     <div
       className="absolute -translate-x-1/2"
       style={{
-        ...platformStyle(platform),
+        ...platformStyle(platform, focusY),
         backgroundImage: `url(${PLUM_BLOSSOM_ASSETS.platform})`,
         backgroundSize: `${sizeX}% 100%`,
         backgroundPosition: `${positionX}% center`,
@@ -374,7 +379,8 @@ export function PlumBlossomSlashScene({
         : snapshot.flashTone === "failure"
           ? "bg-[linear-gradient(180deg,rgba(255,118,118,0.18),rgba(35,4,4,0.52))]"
           : "";
-  const worldTransform = `translate3d(0, ${(snapshot.focusY / PLUM_BLOSSOM_WORLD.height) * 100}%, 0)`;
+  // 카메라 transform 제거 — 자식들이 focusY 상대 위치로 직접 렌더링하므로 이중 변환 불필요.
+  // 절대 y에 비례한 큰 transform이 GPU 컴포지터 텍스처 한계를 넘는 문제를 회피.
   const visiblePlatformFloor =
     snapshot.focusY - PLUM_BLOSSOM_WORLD.platformHeight * 6;
   const visiblePlatforms = snapshot.platforms.filter(
@@ -403,12 +409,13 @@ export function PlumBlossomSlashScene({
         style={{ opacity: snapshot.flashProgress }}
       />
       <div ref={viewportRef} className="absolute inset-0">
-        <div
-          className="absolute inset-0 will-change-transform"
-          style={{ transform: worldTransform }}
-        >
+        <div className="absolute inset-0">
           {visiblePlatforms.map((platform) => (
-            <BambooPlatform key={platform.id} platform={platform} />
+            <BambooPlatform
+              key={platform.id}
+              platform={platform}
+              focusY={snapshot.focusY}
+            />
           ))}
 
           {snapshot.floatingTexts.map((text) => (
@@ -436,7 +443,7 @@ export function PlumBlossomSlashScene({
                                   ? "text-white"
                                   : "text-[#ffd9ea]",
               ].join(" ")}
-              style={floatingTextStyle(text)}
+              style={floatingTextStyle(text, snapshot.focusY)}
             >
               <strong
                 className={[

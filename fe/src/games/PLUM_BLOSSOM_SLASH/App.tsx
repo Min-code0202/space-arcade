@@ -110,7 +110,7 @@ export default function PlumBlossomSlashApp({
   const endSentRef = useRef(false);
 
   // 공용 START/JOIN 라이프사이클: buffer consume + 구독 + JOIN publish.
-  const matchInfo = useMinigameSync<BlossomMatchInfo>({
+  const matchInfoFromSync = useMinigameSync<BlossomMatchInfo>({
     startEvent: BLOSSOM_EVENTS.START,
     readyEvent: BLOSSOM_EVENTS.JOIN,
     socket,
@@ -121,6 +121,24 @@ export default function PlumBlossomSlashApp({
         setServerRanking(payload as BlossomRankingUpdatePayload),
     },
   });
+
+  // DEV: 소켓이 없으면 BE의 BLOSSOM_START 응답이 없으므로 mock matchInfo 주입.
+  const [devMatchInfo, setDevMatchInfo] = useState<BlossomMatchInfo | null>(
+    null,
+  );
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    if (socket?.connected) return;
+    if (matchInfoFromSync || devMatchInfo) return;
+    const now = Date.now();
+    setDevMatchInfo({
+      matchId: "dev-blossom",
+      serverNow: now,
+      scheduledStartAt: now + 2000, // DEV: 빠른 테스트 위해 2초 대기
+    });
+  }, [socket, matchInfoFromSync, devMatchInfo]);
+
+  const matchInfo = matchInfoFromSync ?? devMatchInfo;
 
   // scheduledStartAt까지 대기 — 도달 후 게임 모듈 시작.
   const flowStarted = useScheduledFlowStart(matchInfo);
