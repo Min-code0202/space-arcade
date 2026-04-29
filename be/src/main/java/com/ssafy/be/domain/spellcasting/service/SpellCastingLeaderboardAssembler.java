@@ -17,14 +17,14 @@ import java.util.Set;
  *
  * 책임 분리:
  *   - SpellCastingScoreService: Redis 조회 (raw 데이터 반환)
- *   - LeaderboardAssembler:      raw + 닉네임 조인 + 공동순위 계산 → DTO
+ *   - SpellCastingLeaderboardAssembler:      raw + 닉네임 조인 + 공동순위 계산 → DTO
  *
  * 공동순위 규칙: 점수 동일 → 같은 순위, 다음은 건너뛰기 (1, 2, 3, 3, 5).
  * WordMemory의 LeaderboardAssembler와 동일 로직.
  */
 @Component
 @RequiredArgsConstructor
-public class LeaderboardAssembler {
+public class SpellCastingLeaderboardAssembler {
 
     private final SpellCastingScoreService scoreService;
 

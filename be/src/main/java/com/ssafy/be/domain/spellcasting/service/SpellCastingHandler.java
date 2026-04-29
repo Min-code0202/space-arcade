@@ -64,7 +64,7 @@ public class SpellCastingHandler implements GameHandler {
     private static final int SEQUENCE_LENGTH_STEP_DIVISOR = 2;
 
     private final SpellCastingScoreService scoreService;
-    private final LeaderboardBroadcaster broadcaster;
+    private final SpellCastingLeaderboardBroadcaster broadcaster;
     private final RoomScheduler roomScheduler;
     private final RoomPublisher roomPublisher;
     private final RoomTotalScoreRepository totalScoreRepository;

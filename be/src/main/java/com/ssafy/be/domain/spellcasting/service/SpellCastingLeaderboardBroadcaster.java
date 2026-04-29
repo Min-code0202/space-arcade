@@ -26,12 +26,12 @@ import java.util.concurrent.ConcurrentHashMap;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class LeaderboardBroadcaster {
+public class SpellCastingLeaderboardBroadcaster {
 
     private static final int NEIGHBOR_RANGE = 2;
 
     private final SpellCastingScoreService scoreService;
-    private final LeaderboardAssembler assembler;
+    private final SpellCastingLeaderboardAssembler assembler;
     private final RoomPublisher roomPublisher;
 
     private static final Duration SESSION_STALE_THRESHOLD = Duration.ofMinutes(15);
