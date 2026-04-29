@@ -58,8 +58,9 @@ import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.DASH_DA
 public class DashDashHandler implements GameHandler {
     private static final long RANK_BROADCAST_INTERVAL_MS = 300L;
     private static final Duration MATCH_START_DELAY = Duration.ofSeconds(5);
-    // 안전망 — 한 명이 영원히 미완료 시 강제 종료. 게임 60s + 결과 연출 5s + 네트워크 여유 5s.
-    private static final int FORCE_END_DELAY_SECONDS = 70;
+    // 안전망 — 한 명이 영원히 미완료 시 강제 종료.
+    // 슬롯 reveal(2.5s) + slot 호흡(3s) + 포탈(3s) + mount(~1s) + 게임(60s) + 결과 연출(7s) + 여유(8.5s) = 95s.
+    private static final int FORCE_END_DELAY_SECONDS = 95;
 
     private final DashMatchRepository matchRepository;
     private final DashPlayerRepository playerRepository;
