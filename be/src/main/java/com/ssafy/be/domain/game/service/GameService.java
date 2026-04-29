@@ -35,6 +35,7 @@ import java.util.stream.IntStream;
 
 import static com.ssafy.be.global.websocket.publisher.type.DestType.BROADCAST;
 import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.*;
+import static java.util.stream.Collectors.*;
 
 @RequiredArgsConstructor
 @Service
@@ -94,7 +95,8 @@ public class GameService {
         List<Long> historyIds = allGameIds.subList(0, nextGameIndex + 1);
 
         Map<Long, GameType> gameTypeById = gameRepository.findAllById(historyIds).stream()
-                .collect(java.util.stream.Collectors.toMap(Game::getId, Game::getType));
+                .collect(toMap(Game::getId, Game::getType));
+
         List<GameType> gameHistories = historyIds.stream()
                 .map(gameTypeById::get)
                 .toList();

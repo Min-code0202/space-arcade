@@ -44,6 +44,10 @@ public class RoomService {
     public RoomCreateResponse createRoom(RoomCreateRequest request, Long userId) {
         List<Long> gameIds = gameRepository.findAllIds();
 
+        // 방 길이 검증
+        validateRoomTitleLength(request);
+
+        // 게임 개수 검증
         validateGameCount(request, gameIds);
 
         String roomId = UUID.randomUUID().toString();
@@ -167,6 +171,12 @@ public class RoomService {
         roomTotalScoreRepository.delete(roomId);
         roomListRepository.delete(roomId);
         roomRepository.delete(roomId);
+    }
+
+    private void validateRoomTitleLength(RoomCreateRequest request) {
+        if(request.title().length()>25){
+            throw new BusinessException(RoomErrorType.ROOM_TITLE_LENGTH_LONG);
+        }
     }
 
     private void validateGameCount(RoomCreateRequest request, List<Long> gameIds) {
