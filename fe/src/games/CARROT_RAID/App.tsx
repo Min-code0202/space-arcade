@@ -102,7 +102,11 @@ export default function CarrotRaidApp({
 
     const onIncoming = (message: IMessage) => {
       const env = parseEnvelope(message.body);
-      if (!env) return;
+      if (!env) {
+        console.log("[CARROT App.onIncoming] (parse fail)", message.body);
+        return;
+      }
+      console.log("[CARROT App.onIncoming]", env.key, env.payload);
       switch (env.key) {
         case CARROT_EVENTS.START:
           setMatchInfo(env.payload as StartMinigamePayload);
