@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useNavigate } from 'react-router-dom'
 import SpaceBackground from '../components/SpaceBackground'
+import GameCountStepper from '../components/GameCountStepper'
 import { useUserStore } from '../store/userStore'
 import { useRoomStore } from '../store/roomStore'
 
@@ -222,23 +223,16 @@ export default function RoomListPage() {
                 </div>
                 <div className="flex flex-col gap-2">
                   <label className="text-sm text-white/60">게임 수</label>
-                  <div className="grid grid-cols-5 gap-2">
-                    {Array.from({ length: totalGameCount }, (_, i) => i + 1).map((n) => (
-                      <button
-                        key={n}
-                        type="button"
-                        onClick={() => setCreateGameCount(n)}
-                        className={[
-                          'py-2.5 rounded-xl border text-sm font-semibold transition',
-                          createGameCount === n
-                            ? 'border-purple-400 bg-purple-600 text-white'
-                            : 'border-white/20 text-white/50 hover:border-white/40',
-                        ].join(' ')}
-                      >
-                        {n}
-                      </button>
-                    ))}
-                  </div>
+                  {totalGameCount > 0 ? (
+                    <GameCountStepper
+                      value={createGameCount}
+                      onChange={setCreateGameCount}
+                      min={1}
+                      max={totalGameCount}
+                    />
+                  ) : (
+                    <div className="text-white/40 text-sm py-2 text-center">게임 정보를 불러오는 중...</div>
+                  )}
                 </div>
                 {createError && <p className="text-red-400 text-sm">{createError}</p>}
                 <div className="flex gap-3 mt-2">
