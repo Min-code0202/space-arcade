@@ -65,8 +65,9 @@ export default function CarrotRaidApp({
   const [matchInfo, setMatchInfo] = useState<StartMinigamePayload | null>(null);
   const [liveRanking, setLiveRanking] =
     useState<RankUpdateMinigamePayload | null>(null);
-  const [finalRanking, setFinalRanking] =
-    useState<RankMinigamePayload | null>(null);
+  const [finalRanking, setFinalRanking] = useState<RankMinigamePayload | null>(
+    null,
+  );
 
   const pendingScoreRef = useRef<ScoreUpdateMinigamePayload | null>(null);
   const lastSentScoreRef = useRef<ScoreUpdateMinigamePayload | null>(null);
@@ -182,7 +183,11 @@ export default function CarrotRaidApp({
     (payload: EndMinigamePayload) => {
       if (endSentRef.current) return;
       endSentRef.current = true;
-      // 소켓이 연결되어 있을 때만 서버로 publish, 그 외엔 onEnd만 호출 (DEV에서 게임 종료 통보)
+      // 점수는 즉시 BE에 publish → BE가 모든 참가자 종료 감지하면 CARROT_FINAL_RANKING(PRIVATE) 발송 →
+      // 클라이언트 finalRanking state 자동 갱신 → FinalResultCard가 진짜 final 데이터로 갱신.
+      // onEnd는 호출하지 않는다. BE가 7초 schedule 후 GameEndedEvent → GAME_INTERMEDIATE_RANK 발송하면
+      // GamePage가 자동으로 between-games로 전환하며 게임 모듈이 unmount된다.
+      // (BE 수정 필요: CarrotRaidHandler.end()에서 finalizeMatch 후 GameEndedEvent를 7초 지연)
       if (socket?.connected && roomId) {
         socket.publish({
           destination: ROOM_DEST(roomId),
@@ -191,8 +196,10 @@ export default function CarrotRaidApp({
             payload,
           }),
         });
+      } else {
+        // DEV: 소켓이 없으면 BE 응답이 없으므로 7초 후 fallback으로 onEnd 호출.
+        window.setTimeout(() => onEnd?.(payload.score), 7000);
       }
-      onEnd?.(payload.score);
     },
     [socket, roomId, onEnd],
   );

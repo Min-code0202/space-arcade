@@ -68,6 +68,8 @@ export function CarrotDefenseGame({
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [playAreaSize, setPlayAreaSize] = useState<Size>(DEFAULT_SIZE);
   const [playAreaCenterX, setPlayAreaCenterX] = useState<number | null>(null);
+
+  const [showFinalResult, setShowFinalResult] = useState(false);
   const phase1HitHandlerRef = useRef<
     (entityId: string, point: Point, type: CharacterType) => void
   >(() => {});
@@ -129,6 +131,12 @@ export function CarrotDefenseGame({
   }
 
   useEffect(() => {
+    if (game.phase !== "finished") return;
+    const timer = window.setTimeout(() => setShowFinalResult(true), 1000);
+    return () => window.clearTimeout(timer);
+  }, [game.phase]);
+
+  useEffect(() => {
     const playArea = playAreaRef.current;
     if (!playArea) {
       return;
@@ -139,8 +147,7 @@ export function CarrotDefenseGame({
         width: playArea.clientWidth,
         height: playArea.clientHeight,
       });
-      // PhaseOverlay는 게임 컨테이너 최상위(rootRef) 기준 absolute로 그려지므로
-      // anchorX도 rootRef 기준 px로 변환. (playArea 가운데 X)
+
       const playRect = playArea.getBoundingClientRect();
       const rootRect = rootRef.current?.getBoundingClientRect();
       const rootLeft = rootRect?.left ?? 0;
@@ -420,7 +427,6 @@ export function CarrotDefenseGame({
                       />
                     ) : null}
                   </div>
-
                 </div>
               </div>
             </div>
@@ -428,14 +434,99 @@ export function CarrotDefenseGame({
         </div>
       </section>
 
-      {/*
-        FloatingEffects(점수/링/sparkle)와 PhaseOverlay, HammerCursor는 playArea의
-        overflow-hidden에 잘리지 않도록 게임 컨테이너 최상위로 이동. PhaseOverlay는
-        anchorX 없이 게임 컨테이너 전체의 가운데에 정렬되도록 left-1/2로 동작.
-      */}
       <FloatingEffects />
-      <PhaseOverlay overlay={game.overlay} anchorX={playAreaCenterX} />
+
+      {!showFinalResult && (
+        <PhaseOverlay overlay={game.overlay} anchorX={playAreaCenterX} />
+      )}
       <HammerCursor containerRef={playAreaRef} />
+
+      {showFinalResult && (
+        <FinalResultCard ranking={ranking} myScore={game.score} />
+      )}
+    </div>
+  );
+}
+
+function FinalResultCard({
+  ranking,
+  myScore,
+}: {
+  ranking: ReturnType<typeof useMinigameRanking>["ranking"];
+  myScore: number;
+}) {
+  return (
+    <div
+      className="absolute inset-0 z-50 flex items-center justify-center px-6 bg-black/45 backdrop-blur-md"
+      aria-live="polite"
+    >
+      <div className="relative w-full max-w-md overflow-hidden rounded-4xl border border-[#fff2d4]/45 bg-[linear-gradient(180deg,rgba(73,42,18,0.97),rgba(47,26,10,0.95))] px-7 py-6 text-center text-[#fff4cf] shadow-[0_24px_54px_rgba(52,29,9,0.35)]">
+        <div className="absolute top-3 left-3">
+          <CountdownRing durationSec={7} />
+        </div>
+        <p className="text-[0.9rem] tracking-[0.22em] text-[#ffd87c]">
+          최종 순위
+        </p>
+        <div className="mt-3 flex items-baseline justify-center gap-2">
+          <span className="text-[0.92rem] text-[#ffeecf]/80">내 등수</span>
+          <strong className="text-[2.6rem] leading-none text-[#ffd87c]">
+            #{ranking.myEntry?.rank ?? "-"}
+          </strong>
+        </div>
+        <div className="mt-4">
+          <RankingBoard ranking={ranking} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function CountdownRing({ durationSec }: { durationSec: number }) {
+  const size = 55;
+  const center = size / 2;
+  const radius = 18;
+  const circumference = 2 * Math.PI * radius;
+  const [offset, setOffset] = useState(0);
+
+  useEffect(() => {
+    const id = window.requestAnimationFrame(() => setOffset(circumference));
+    return () => window.cancelAnimationFrame(id);
+  }, [circumference]);
+
+  return (
+    <div className="relative flex items-center justify-center">
+      <svg
+        width={size}
+        height={size}
+        viewBox={`0 0 ${size} ${size}`}
+        className="-rotate-90"
+      >
+        <circle
+          cx={center}
+          cy={center}
+          r={radius}
+          fill="transparent"
+          stroke="rgba(255,255,255,0.15)"
+          strokeWidth={4}
+        />
+        <circle
+          cx={center}
+          cy={center}
+          r={radius}
+          fill="transparent"
+          stroke="rgb(255, 216, 124)"
+          strokeWidth={4}
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={offset}
+          style={{
+            transition: `stroke-dashoffset ${durationSec}s linear`,
+          }}
+        />
+      </svg>
+      <span className="absolute text-[0.55rem] tracking-[0.08em] text-[#ffd87c]">
+        대기
+      </span>
     </div>
   );
 }
