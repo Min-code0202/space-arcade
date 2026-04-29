@@ -101,13 +101,16 @@ type Phase =
   | {
       kind: "playing";
       GameComponent: React.FC<GameModuleProps>;
+      gameType: string;
       timer: Timer;
       config: unknown;
       players: Player[];
     }
+  | { kind: "minigame-result"; gameType: string; result: RankPayload }
   | { kind: "between-games"; leaderboard: RankPayload };
 
-const PORTAL_DURATION_MS = 1200;
+const PORTAL_DURATION_MS = 3000;
+const MINIGAME_RESULT_DURATION_MS = 5000;   // 게임 내부 랭킹 노출 시간 (다음 GAME_INTERMEDIATE_RANK 도착 전 채움)
 
 export default function GamePage() {
   const { roomId } = useParams<{ roomId: string }>();
@@ -130,7 +133,8 @@ export default function GamePage() {
     const next = useRoomStore.getState().currentGameLoad;
     if (!next) return;
     setPhase((prev) => {
-      if (!force && prev.kind === "between-games") {
+      // 결과 phase(게임 내부 랭킹 / 누적) 중이면 setTimeout 종료까지 대기.
+      if (!force && (prev.kind === "minigame-result" || prev.kind === "between-games")) {
         return prev;
       }
       const GameComponent = GAME_REGISTRY[next.gameType] ?? PlaceholderGame;
@@ -168,6 +172,7 @@ export default function GamePage() {
       return {
         kind: "playing",
         GameComponent: prev.GameComponent,
+        gameType: prev.gameType,
         timer: prev.timer,
         config: prev.config,
         players: playersRef.current,
@@ -181,6 +186,15 @@ export default function GamePage() {
   useEffect(() => {
     if (currentGameLoad) advanceToNextGame();
   }, [currentGameLoad, advanceToNextGame]);
+
+  // minigame-result phase 진입 시 5초 후 loading으로 — GAME_INTERMEDIATE_RANK / GAME_END 대기.
+  useEffect(() => {
+    if (phase.kind !== "minigame-result") return;
+    const t = window.setTimeout(() => {
+      setPhase((prev) => (prev.kind === "minigame-result" ? { kind: "loading" } : prev));
+    }, MINIGAME_RESULT_DURATION_MS);
+    return () => clearTimeout(t);
+  }, [phase.kind]);
 
   // 방 브로드캐스트 이벤트 listener 등록.
   // GAME_LOAD는 useSocketLifecycle이 store에 저장 → useEffect[currentGameLoad]에서 advanceToNextGame이 처리하므로 여기선 다루지 않음.
@@ -226,14 +240,29 @@ export default function GamePage() {
     return () => unregisterRoomListener(dispatch);
   }, []);
 
-  const handleGameEnd = (score: number) => {
+  const handleGameEnd = (score: number, finalRanking?: RankEntry[]) => {
     const client = useSocketStore.getState().client;
     if (!client?.connected || !roomId) return;
     client.publish({
       destination: `/app/room/${roomId}`,
       body: JSON.stringify({ eventType: "END_MINIGAME", payload: { score } }),
     });
-    setPhase({ kind: "loading" });
+
+    // finalRanking을 보낸 게임은 "게임 내부 랭킹" 단계 5초 노출 후 누적 랭킹/다음 게임 대기.
+    // 안 보낸 게임은 곧장 loading으로 가서 GAME_INTERMEDIATE_RANK 또는 GAME_END가 도착할 때까지 기다림.
+    setPhase((prev) => {
+      if (prev.kind !== "playing") return prev;
+      if (finalRanking && finalRanking.length > 0) {
+        const me = finalRanking.find((r) => r.nickname === (nickname ?? ""));
+        const result: RankPayload = {
+          rank: me?.rank ?? 0,
+          score: me?.score ?? 0,
+          participants: finalRanking,
+        };
+        return { kind: "minigame-result", gameType: prev.gameType, result };
+      }
+      return { kind: "loading" };
+    });
   };
 
   return (
@@ -351,6 +380,36 @@ export default function GamePage() {
             </motion.div>
           )}
 
+          {/* ── 게임 내부 랭킹 (per-game) ── */}
+          {/* 게임이 onEnd에 finalRanking을 보낸 경우에만 노출. 5초 후 자동으로
+              loading으로 돌아가 GAME_INTERMEDIATE_RANK 또는 GAME_END 대기 → between-games. */}
+          {phase.kind === "minigame-result" && (
+            <motion.div
+              key="minigame-result"
+              className="flex flex-col items-center justify-center gap-8 px-8"
+              initial={{ opacity: 0, y: 30 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -30 }}
+            >
+              <p className="text-white/50 tracking-widest text-sm uppercase">
+                이번 게임 결과
+              </p>
+              <div className="flex flex-col items-center gap-2">
+                <p className="text-5xl font-bold text-yellow-300">
+                  {phase.result.rank}위
+                </p>
+                <p className="text-xl text-white/70">
+                  {phase.result.score.toLocaleString()}점
+                </p>
+              </div>
+              <RankTable
+                entries={phase.result.participants}
+                myNickname={nickname ?? ""}
+              />
+              <p className="text-white/30 text-sm">5초 후 누적 순위...</p>
+            </motion.div>
+          )}
+
           {/* ── 중간 리더보드 ── */}
           {phase.kind === "between-games" && (
             <motion.div
@@ -408,6 +467,7 @@ export default function GamePage() {
               setPhase({
                 kind: "playing",
                 GameComponent,
+                gameType: targetGameType,
                 timer: mockTimer,
                 config: "",
                 players: [],

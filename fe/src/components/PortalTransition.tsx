@@ -1,23 +1,16 @@
-// 슬롯 reveal → 게임 시작 사이의 "차원이동(포탈 진입)" 전환 효과.
-// 순수 CSS (transform / filter / clip-path) 기반 — Canvas/WebGL 없이 GPU 가속.
-//
-// 단계:
-//   0~30%   : 화면 중앙에서 포탈(이중 회전 conic-gradient ring) FADE-IN + 빨려들어가는 zoom
-//   30~70%  : hue-rotate + chromatic split (RGB shadow), 전체 살짝 진동 (shake)
-//   70~100% : iris(clip-path circle)가 0%→150%로 확장 → 화이트아웃으로 게임 화면 노출
-//
-// 사용:
-//   <PortalTransition durationMs={1200} onComplete={() => setPhase({ kind: 'playing', ... })} />
+// 슬롯 reveal → 게임 시작 사이의 "우주 차원이동" 전환 효과.
+// 컨셉: 보라/시안 톤의 우주 웜홀로 빨려들어가는 느낌. 레인보우/conic 색조 제거.
+// 모든 색은 GamePage의 보라 우주 배경(`#06030f → #1a0f33`)과 통일.
 import { useEffect } from 'react'
 import { motion } from 'framer-motion'
 
 interface PortalTransitionProps {
-  durationMs?: number          // 기본 1200ms — SlotReveal 종료 후 게임 mount까지 흡수
+  durationMs?: number          // 기본 3000ms — SlotReveal 종료 후 게임 mount까지 흡수
   onComplete?: () => void
 }
 
 export default function PortalTransition({
-  durationMs = 1200,
+  durationMs = 3000,
   onComplete,
 }: PortalTransitionProps) {
   useEffect(() => {
@@ -31,87 +24,111 @@ export default function PortalTransition({
   return (
     <div
       className="absolute inset-0 z-50 pointer-events-none overflow-hidden"
-      style={{ perspective: '800px' }}
+      style={{
+        // 우주 배경 — 깊은 보라 vignette + 흐릿한 별 점들
+        background: `
+          radial-gradient(ellipse at center, rgba(40,20,80,0) 0%, rgba(10,5,25,0.6) 60%, rgba(2,1,8,0.95) 100%),
+          radial-gradient(2px 2px at 20% 30%, rgba(255,255,255,0.6), transparent),
+          radial-gradient(1px 1px at 70% 60%, rgba(200,180,255,0.5), transparent),
+          radial-gradient(1.5px 1.5px at 40% 80%, rgba(180,160,240,0.4), transparent),
+          radial-gradient(1px 1px at 85% 25%, rgba(220,200,255,0.5), transparent),
+          radial-gradient(2px 2px at 15% 70%, rgba(160,140,220,0.4), transparent)
+        `,
+        perspective: '1200px',
+      }}
     >
-      {/* 1) 빨려들어가는 흡입 배경 (radial vignette + 진동) */}
+      {/* 1) 별들이 중심으로 빨려들어가는 효과 — radial blur + scale */}
       <motion.div
         className="absolute inset-0"
-        initial={{ opacity: 0, scale: 1 }}
-        animate={{ opacity: [0, 1, 1, 0], scale: [1, 1.05, 1.1, 1.3] }}
-        transition={{ duration: sec, ease: 'easeInOut', times: [0, 0.2, 0.7, 1] }}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: [0, 1, 1, 0.4] }}
+        transition={{ duration: sec, ease: 'easeInOut', times: [0, 0.15, 0.8, 1] }}
         style={{
-          background:
-            'radial-gradient(ellipse at center, rgba(60,20,120,0) 0%, rgba(40,10,80,0.5) 40%, rgba(10,4,30,0.95) 100%)',
-        }}
-      />
-
-      {/* 2) 회전하는 conic 포탈 링 (외곽) */}
-      <motion.div
-        className="absolute left-1/2 top-1/2"
-        style={{
-          width: '40vmax', height: '40vmax',
-          marginLeft: '-20vmax', marginTop: '-20vmax',
-          borderRadius: '50%',
           background: `
-            conic-gradient(from 0deg,
-              #ff80ff, #80b0ff, #80ffd0, #ffe080, #ff80ff)
+            radial-gradient(circle at 50% 50%, transparent 0%, transparent 35%, rgba(80,40,160,0.15) 60%, rgba(40,20,100,0.6) 100%)
           `,
-          filter: 'blur(18px) brightness(1.3) saturate(1.4)',
-          mixBlendMode: 'screen',
         }}
-        initial={{ opacity: 0, scale: 0.2, rotate: 0 }}
-        animate={{
-          opacity: [0, 0.85, 1, 0.6, 0],
-          scale:   [0.2, 1, 1.6, 2.4, 3.2],
-          rotate:  [0, 240, 540, 780, 1080],
-        }}
-        transition={{ duration: sec, ease: [0.45, 0, 0.55, 1], times: [0, 0.25, 0.55, 0.8, 1] }}
       />
 
-      {/* 3) 안쪽 코어 (밝은 백색 동공 — 점점 확장하며 화이트아웃) */}
+      {/* 2) 외곽에서 중심으로 빨려들어가는 별 streak 라인 (radial repeating) */}
+      <motion.div
+        className="absolute inset-0"
+        initial={{ opacity: 0, scale: 0.4, rotate: 0 }}
+        animate={{
+          opacity: [0, 0.8, 0.95, 0.6, 0],
+          scale:   [0.4, 1.3, 2.0, 3.0, 4.0],
+          rotate:  [0, 80, 160, 240, 320],
+        }}
+        transition={{ duration: sec, ease: [0.3, 0.1, 0.7, 1], times: [0, 0.2, 0.45, 0.75, 1] }}
+        style={{
+          background: `
+            repeating-conic-gradient(from 0deg at 50% 50%,
+              transparent 0deg,
+              transparent 8deg,
+              rgba(140,100,220,0.35) 9deg,
+              rgba(180,150,255,0.55) 10deg,
+              transparent 11deg,
+              transparent 18deg)
+          `,
+          maskImage:        'radial-gradient(circle at center, transparent 8%, black 30%, black 70%, transparent 92%)',
+          WebkitMaskImage:  'radial-gradient(circle at center, transparent 8%, black 30%, black 70%, transparent 92%)',
+          mixBlendMode: 'screen',
+          filter: 'blur(0.5px)',
+        }}
+      />
+
+      {/* 3) 웜홀 turbulence 링 — 이중 회전, 보라/시안 단색 */}
       <motion.div
         className="absolute left-1/2 top-1/2 rounded-full"
         style={{
-          width: '8vmax', height: '8vmax',
-          marginLeft: '-4vmax', marginTop: '-4vmax',
-          background: 'radial-gradient(circle, #fff 0%, #fff 30%, rgba(255,255,255,0.4) 70%, transparent 100%)',
-          boxShadow: '0 0 80px 20px rgba(200,160,255,0.7), 0 0 200px 60px rgba(255,255,255,0.4)',
-          filter: 'blur(2px)',
+          width: '80vmin', height: '80vmin',
+          marginLeft: '-40vmin', marginTop: '-40vmin',
+          background: `
+            radial-gradient(circle at 50% 50%,
+              transparent 30%,
+              rgba(120,80,220,0.25) 45%,
+              rgba(80,160,255,0.15) 65%,
+              transparent 85%)
+          `,
+          filter: 'blur(20px)',
+          mixBlendMode: 'screen',
+        }}
+        initial={{ opacity: 0, scale: 0.5, rotate: 0 }}
+        animate={{
+          opacity: [0, 0.7, 0.9, 0.5, 0],
+          scale:   [0.5, 1, 1.4, 1.8, 2.4],
+          rotate:  [0, 180, 360, 540, 720],
+        }}
+        transition={{ duration: sec, ease: [0.4, 0.05, 0.6, 1], times: [0, 0.25, 0.5, 0.75, 1] }}
+      />
+
+      {/* 4) 중심 코어 — 작고 밝은 백색 점이 천천히 커지며 화이트아웃 */}
+      <motion.div
+        className="absolute left-1/2 top-1/2 rounded-full"
+        style={{
+          width: '6vmin', height: '6vmin',
+          marginLeft: '-3vmin', marginTop: '-3vmin',
+          background: 'radial-gradient(circle, #ffffff 0%, #d8c8ff 30%, rgba(180,140,255,0.4) 70%, transparent 100%)',
+          boxShadow: '0 0 60px 20px rgba(180,140,255,0.6), 0 0 140px 40px rgba(120,80,220,0.4)',
         }}
         initial={{ opacity: 0, scale: 0 }}
         animate={{
-          opacity: [0, 0.6, 1, 1, 0],
-          scale:   [0, 1, 2, 6, 16],
+          opacity: [0, 0.5, 0.85, 1, 0.95, 0],
+          scale:   [0, 0.8, 1.5, 3, 8, 20],
         }}
-        transition={{ duration: sec, ease: [0.6, 0, 0.4, 1], times: [0, 0.3, 0.55, 0.85, 1] }}
+        transition={{ duration: sec, ease: [0.55, 0, 0.45, 1], times: [0, 0.2, 0.4, 0.65, 0.9, 1] }}
       />
 
-      {/* 4) iris clip-path 화이트아웃 (마지막 단계에서 화면 전체를 흰빛으로 덮음) */}
+      {/* 5) 마지막 화이트아웃 iris — 중심에서 바깥으로 확장 */}
       <motion.div
         className="absolute inset-0"
-        style={{ background: '#fff' }}
+        style={{ background: 'radial-gradient(circle at 50% 50%, #ffffff 0%, #e8d8ff 40%, #b8a0ff 100%)' }}
         initial={{ clipPath: 'circle(0% at 50% 50%)', opacity: 0.95 }}
         animate={{
-          clipPath: ['circle(0% at 50% 50%)', 'circle(0% at 50% 50%)', 'circle(160% at 50% 50%)'],
+          clipPath: ['circle(0% at 50% 50%)', 'circle(0% at 50% 50%)', 'circle(180% at 50% 50%)'],
           opacity:  [0, 0, 1, 0],
         }}
-        transition={{ duration: sec, ease: [0.7, 0, 0.3, 1], times: [0, 0.55, 0.85, 1] }}
-      />
-
-      {/* 5) chromatic streak — 짧은 RGB split 줄무늬 (전체 분위기 강화) */}
-      <motion.div
-        className="absolute inset-0"
-        style={{
-          background: `
-            repeating-linear-gradient(90deg,
-              rgba(255,80,80,0.0) 0px, rgba(255,80,80,0.0) 6px,
-              rgba(120,200,255,0.18) 7px, rgba(120,200,255,0.18) 8px)
-          `,
-          mixBlendMode: 'screen',
-        }}
-        initial={{ opacity: 0, scaleX: 0.9 }}
-        animate={{ opacity: [0, 0, 0.8, 0], scaleX: [0.9, 1.1, 1.4, 2] }}
-        transition={{ duration: sec, ease: 'easeOut', times: [0, 0.3, 0.6, 1] }}
+        transition={{ duration: sec, ease: [0.7, 0, 0.3, 1], times: [0, 0.65, 0.92, 1] }}
       />
     </div>
   )
