@@ -1,149 +1,209 @@
-import { useEffect, useRef, useState } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
-import { motion, AnimatePresence } from 'framer-motion'
-import SpaceBackground from '../components/SpaceBackground'
-import { useUserStore } from '../store/userStore'
-import { useRoomStore } from '../store/roomStore'
-import { useSocketStore } from '../store/socketStore'
-import { useToastStore } from '../store/toastStore'
-import { registerRoomListener, unregisterRoomListener } from '../lib/roomEvents'
-import { joinRoom } from '../lib/api/rooms'
-import type { SocketEvent } from '../types/game'
+import { useEffect, useRef, useState } from "react";
+import { useParams, useNavigate } from "react-router-dom";
+import { motion, AnimatePresence } from "framer-motion";
+import SpaceBackground from "../components/SpaceBackground";
+import NicknameBadge from "../components/NicknameBadge";
+import { useUserStore } from "../store/userStore";
+import { useRoomStore } from "../store/roomStore";
+import { useSocketStore } from "../store/socketStore";
+import { useToastStore } from "../store/toastStore";
+import {
+  registerRoomListener,
+  unregisterRoomListener,
+} from "../lib/roomEvents";
+import { joinRoom } from "../lib/api/rooms";
+import type { SocketEvent } from "../types/game";
 
 export default function WaitingRoomPage() {
-  const { roomId } = useParams<{ roomId: string }>()
-  const navigate = useNavigate()
+  const { roomId } = useParams<{ roomId: string }>();
+  const navigate = useNavigate();
 
-  const token = useUserStore((s) => s.token)
-  const nickname = useUserStore((s) => s.nickname)
-  const { title, gameCount, isHost, setIsHost, participants, setParticipants, addParticipant } = useRoomStore()
+  const token = useUserStore((s) => s.token);
+  const nickname = useUserStore((s) => s.nickname);
+  const {
+    title,
+    gameCount,
+    isHost,
+    setIsHost,
+    participants,
+    setParticipants,
+    addParticipant,
+  } = useRoomStore();
 
-  const [joined, setJoined] = useState(false)
-  const navigatingToGame = useRef(false)
+  const [joined, setJoined] = useState(false);
+  const navigatingToGame = useRef(false);
 
   // 방 입장 REST — joinRoom이 ROOM_005(재진입)는 성공으로 처리
   useEffect(() => {
-    if (import.meta.env.DEV) { setJoined(true); return }
-    if (!roomId || !token) return
+    if (import.meta.env.DEV) {
+      setJoined(true);
+      return;
+    }
+    if (!roomId || !token) return;
     joinRoom(roomId)
       .then(() => setJoined(true))
-      .catch(() => navigate('/rooms'))
-  }, [roomId, token])
+      .catch(() => navigate("/rooms"));
+  }, [roomId, token]);
 
   // 방 브로드캐스트 이벤트 listener 등록 (글로벌 단일 subscription에 콜백만 hook).
   // GAME_LOAD 같은 sticky 데이터는 useSocketLifecycle이 store에 직접 저장하므로 여기선 처리 불필요.
-  const handlerRef = useRef<(event: SocketEvent) => void>(() => {})
+  const handlerRef = useRef<(event: SocketEvent) => void>(() => {});
   handlerRef.current = (event) => {
-    if (event.eventType === 'GAME_START') {
-      navigatingToGame.current = true
-      navigate(`/rooms/${roomId}/game`)
+    if (event.eventType === "GAME_START") {
+      navigatingToGame.current = true;
+      navigate(`/rooms/${roomId}/game`);
     }
-  }
+  };
   useEffect(() => {
-    if (!joined) return
-    const dispatch = (event: SocketEvent) => handlerRef.current(event)
-    registerRoomListener(dispatch)
-    return () => unregisterRoomListener(dispatch)
-  }, [joined])
+    if (!joined) return;
+    const dispatch = (event: SocketEvent) => handlerRef.current(event);
+    registerRoomListener(dispatch);
+    return () => unregisterRoomListener(dispatch);
+  }, [joined]);
 
   // joined 직후 BE에 ROOM_SYNC 요청해 전체 참가자 리스트 확보
   // ROOM_JOIN 브로드캐스트만으로는 합류 시점 이전 참가자를 알 수 없음
   // 소켓 연결 완료 후에 보내야 publish가 유실되지 않으므로 connected도 deps에 포함
-  const socketConnected = useSocketStore((s) => s.connected)
+  const socketConnected = useSocketStore((s) => s.connected);
   useEffect(() => {
-    if (!joined || !roomId || !socketConnected) return
-    const client = useSocketStore.getState().client
-    if (!client) return
+    if (!joined || !roomId || !socketConnected) return;
+    const client = useSocketStore.getState().client;
+    if (!client) return;
     client.publish({
       destination: `/app/room/${roomId}`,
-      body: JSON.stringify({ eventType: 'ROOM_SYNC', payload: null }),
-    })
-  }, [joined, roomId, socketConnected])
+      body: JSON.stringify({ eventType: "ROOM_SYNC", payload: null }),
+    });
+  }, [joined, roomId, socketConnected]);
 
   const handleLeave = () => {
-    const client = useSocketStore.getState().client
+    const client = useSocketStore.getState().client;
     if (client?.connected && roomId) {
       client.publish({
         destination: `/app/room/${roomId}`,
-        body: JSON.stringify({ eventType: 'ROOM_LEAVE', payload: null }),
-      })
+        body: JSON.stringify({ eventType: "ROOM_LEAVE", payload: null }),
+      });
     }
-    setIsHost(false)
-    navigate('/rooms')
-  }
+    setIsHost(false);
+    navigate("/rooms");
+  };
 
   const handleStart = () => {
-    const client = useSocketStore.getState().client
-    if (!client?.connected || !roomId) return
-    console.log(`[SEND ${new Date().toISOString()}] GAME_START`)
+    const client = useSocketStore.getState().client;
+    if (!client?.connected || !roomId) return;
+    console.log(`[SEND ${new Date().toISOString()}] GAME_START`);
     client.publish({
       destination: `/app/room/${roomId}`,
-      body: JSON.stringify({ eventType: 'GAME_START', payload: null }),
-    })
-  }
+      body: JSON.stringify({ eventType: "GAME_START", payload: null }),
+    });
+  };
 
   return (
     <div className="relative flex flex-col min-h-screen text-white">
       <SpaceBackground />
 
       <header className="relative z-10 flex items-center justify-between px-8 py-4 border-b border-white/10 bg-black/30 backdrop-blur-sm">
-        <h1 className="text-2xl font-bold tracking-widest text-purple-300">우주오락실</h1>
-        <span className="text-white/60 text-sm">{nickname}</span>
+        <h1 className="text-2xl font-bold tracking-widest text-purple-300">
+          우주오락실
+        </h1>
+        <NicknameBadge nickname={nickname} />
       </header>
 
       <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-8 py-10 gap-8">
-
-        {/* 방 정보 */}
+        {/* 우주정거장 프레임 */}
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="w-full max-w-5xl bg-black/40 border border-white/10 rounded-2xl p-10 flex flex-col gap-6"
+          className="relative w-full max-w-5xl rounded-3xl bg-linear-to-br from-indigo-950/30 via-purple-950/22 to-slate-950/35 p-10 flex flex-col gap-7 shadow-[0_0_40px_rgba(168,85,247,0.15),inset_0_0_40px_rgba(99,102,241,0.06)] backdrop-blur-md overflow-hidden"
         >
-          <div className="flex flex-col gap-1">
-            <p className="text-white/40 text-xs tracking-widest uppercase">방 이름</p>
-            <p className="text-xl font-bold">{title ?? '—'}</p>
+          {/* SF 코너 액센트 */}
+          <span className="pointer-events-none absolute top-3 left-3 w-6 h-6 border-l-2 border-t-2 border-cyan-300/70" />
+          <span className="pointer-events-none absolute top-3 right-3 w-6 h-6 border-r-2 border-t-2 border-cyan-300/70" />
+          <span className="pointer-events-none absolute bottom-3 left-3 w-6 h-6 border-l-2 border-b-2 border-cyan-300/70" />
+          <span className="pointer-events-none absolute bottom-3 right-3 w-6 h-6 border-r-2 border-b-2 border-cyan-300/70" />
+
+          {/* 상단 — 차원이동 대기 라벨 + 차원수/탑승인원 인라인 표시 */}
+          <div className="flex items-center justify-between gap-4 flex-wrap border-b border-purple-400/20 pb-4">
+            <div className="flex items-center gap-3">
+              <motion.span
+                className="w-2 h-2 rounded-full bg-cyan-300 shrink-0 shadow-[0_0_10px_rgba(103,232,249,0.9)]"
+                animate={{ opacity: [1, 0.3, 1] }}
+                transition={{ duration: 1.6, repeat: Infinity }}
+              />
+              <p className="text-cyan-300 text-xs tracking-[0.4em] font-semibold [text-shadow:0_0_8px_rgba(103,232,249,0.4)]">
+                차원이동 대기
+              </p>
+            </div>
+            <div className="flex items-center gap-5 text-sm tracking-wider">
+              <span className="flex items-baseline gap-1.5">
+                <span className="text-cyan-300/70 text-xs tracking-[0.2em] uppercase">
+                  ▸ 차원 수
+                </span>
+                <span className="text-purple-100 font-bold text-base [text-shadow:0_0_8px_rgba(168,85,247,0.5)]">
+                  {gameCount}
+                </span>
+                <span className="text-purple-300/60 text-xs">개</span>
+              </span>
+              <span className="h-4 w-px bg-purple-400/30" />
+              <span className="flex items-baseline gap-1.5">
+                <span className="text-cyan-300/70 text-xs tracking-[0.2em] uppercase">
+                  ▸ 탑승 인원
+                </span>
+                <span className="text-purple-100 font-bold text-base [text-shadow:0_0_8px_rgba(168,85,247,0.5)]">
+                  {participants.length}
+                </span>
+                <span className="text-purple-300/60 text-xs">/ 100</span>
+              </span>
+            </div>
           </div>
 
-          <div className="flex gap-8">
-            <div className="flex flex-col gap-1">
-              <p className="text-white/40 text-xs tracking-widest uppercase">게임 수</p>
-              <p className="text-lg font-semibold">{gameCount}개</p>
-            </div>
-            <div className="flex flex-col gap-1">
-              <p className="text-white/40 text-xs tracking-widest uppercase">참가 인원</p>
-              <p className="text-lg font-semibold">{participants.length} / 100명</p>
-            </div>
+          {/* 방 이름 */}
+          <div className="flex flex-col gap-2">
+            <p className="text-cyan-300/70 text-sm tracking-[0.3em] uppercase">
+              ▸ 채널명
+            </p>
+            <p className="text-3xl font-bold text-white tracking-wide [text-shadow:0_0_14px_rgba(168,85,247,0.6),0_0_3px_rgba(0,0,0,0.6)]">
+              {title ?? "—"}
+            </p>
           </div>
 
           {/* 참가자 목록 */}
-          {participants.length > 0 && (
-            <div className="flex flex-col gap-2">
-              <p className="text-white/40 text-xs tracking-widest uppercase">참가자</p>
-              <div className="flex flex-wrap gap-2 max-h-80 overflow-y-auto pr-1 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:bg-white/15 [&::-webkit-scrollbar-thumb]:rounded-full">
-                {participants.map((p) => (
+          {/* 참가자 목록 — 빈 상태에서도 동일 높이 유지 (프레임 흔들림 방지) */}
+          <div className="flex flex-col gap-3">
+            <p className="text-cyan-300/70 text-sm tracking-[0.25em] uppercase">
+              ▸ 동료 우주인
+            </p>
+            <div className="min-h-44 flex flex-wrap content-start gap-2 max-h-72 overflow-y-auto pr-1 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:bg-purple-400/30 [&::-webkit-scrollbar-thumb]:rounded-full">
+              {participants.length > 0 ? (
+                participants.map((p) => (
                   <span
                     key={p.nickname}
-                    className={`px-3 py-1 rounded-full text-sm border ${
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm border transition self-start ${
                       p.nickname === nickname
-                        ? 'border-purple-400 text-purple-300 bg-purple-600/20'
-                        : 'border-white/20 text-white/60'
+                        ? "border-purple-300 text-purple-100 bg-purple-500/30 shadow-[0_0_12px_rgba(168,85,247,0.5)] font-semibold"
+                        : "border-cyan-300/30 text-purple-100/85 bg-purple-900/30"
                     }`}
                   >
                     {p.nickname}
                   </span>
-                ))}
-              </div>
+                ))
+              ) : (
+                <div className="w-full flex items-center justify-center text-purple-300/40 text-sm tracking-[0.2em]">
+                  ◇ 합류 대기 중
+                </div>
+              )}
             </div>
-          )}
+          </div>
 
           {/* 대기 상태 */}
-          <div className="flex items-center gap-2 text-white/50 text-sm">
+          <div className="flex items-center gap-3 pt-3 border-t border-purple-400/20">
             <motion.span
-              className="w-2 h-2 rounded-full bg-green-400 shrink-0"
-              animate={{ opacity: [1, 0.2, 1] }}
+              className="w-2.5 h-2.5 rounded-full bg-emerald-300 shrink-0 shadow-[0_0_12px_rgba(110,231,183,1)]"
+              animate={{ opacity: [1, 0.2, 1], scale: [1, 1.2, 1] }}
               transition={{ duration: 1.4, repeat: Infinity }}
             />
-            {isHost ? '방장으로 대기 중...' : '방장이 시작하기를 기다리는 중...'}
+            <p className="text-emerald-200/90 text-sm tracking-wide [text-shadow:0_0_8px_rgba(110,231,183,0.4)]">
+              {isHost ? "◆ 우주인 소집 중..." : "◇  출발 신호를 대기 중..."}
+            </p>
           </div>
         </motion.div>
 
@@ -151,9 +211,9 @@ export default function WaitingRoomPage() {
         <div className="flex gap-3 w-full max-w-5xl">
           <button
             onClick={handleLeave}
-            className="flex-1 py-3 rounded-xl border border-white/20 text-white/60 hover:text-white transition"
+            className="flex-1 py-3 rounded-xl border-2 border-rose-400/30 text-rose-200/80 hover:border-rose-300/60 hover:text-rose-100 hover:bg-rose-500/10 transition tracking-wider font-semibold"
           >
-            나가기
+            ← 정거장 이탈
           </button>
           <AnimatePresence>
             {isHost && (
@@ -162,9 +222,12 @@ export default function WaitingRoomPage() {
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.9 }}
                 onClick={handleStart}
-                className="flex-1 py-3 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-40 font-bold transition"
+                className="group flex-1 py-3 rounded-xl bg-purple-600/35 hover:bg-purple-500/55 border border-purple-300/50 hover:border-cyan-200/80 hover:shadow-[0_0_24px_rgba(168,85,247,0.45)] text-white font-semibold tracking-[0.25em] transition disabled:opacity-40 backdrop-blur-sm"
               >
-                게임 시작
+                <span className="text-cyan-200/90 group-hover:text-cyan-100 transition">
+                  ▸
+                </span>{" "}
+                차원이동 개시
               </motion.button>
             )}
           </AnimatePresence>
@@ -175,34 +238,43 @@ export default function WaitingRoomPage() {
           <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 bg-black/80 border border-white/20 rounded-xl p-4 text-xs">
             <p className="text-white/40 font-bold mb-1">DEV</p>
             <button
-              onClick={() => setParticipants([
-                { nickname: nickname ?? '나' },
-                { nickname: '플레이어#1234' },
-                { nickname: '우주인#9999' },
-              ])}
+              onClick={() =>
+                setParticipants([
+                  { nickname: nickname ?? "나" },
+                  { nickname: "플레이어#1234" },
+                  { nickname: "우주인#9999" },
+                ])
+              }
               className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white/70 transition"
             >
               ROOM_SYNC 시뮬 (3명)
             </button>
             <button
-              onClick={() => addParticipant(`신규#${Math.floor(Math.random() * 9000) + 1000}`)}
+              onClick={() =>
+                addParticipant(
+                  `신규#${Math.floor(Math.random() * 9000) + 1000}`,
+                )
+              }
               className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white/70 transition"
             >
               ROOM_JOIN 시뮬 (랜덤 1명)
             </button>
             <button
               onClick={() => {
-                setIsHost(true)
+                setIsHost(true);
                 useToastStore
                   .getState()
-                  .push('info', '기존 방장이 퇴장하여 방장이 되었습니다.')
+                  .push("info", "기존 방장이 퇴장하여 방장이 되었습니다.");
               }}
               className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white/70 transition"
             >
               HOST_DELEGATE 시뮬
             </button>
             <button
-              onClick={() => { navigatingToGame.current = true; navigate(`/rooms/${roomId}/game`) }}
+              onClick={() => {
+                navigatingToGame.current = true;
+                navigate(`/rooms/${roomId}/game`);
+              }}
               className="px-3 py-1.5 rounded-lg bg-purple-600/60 hover:bg-purple-500/60 text-white transition"
             >
               GAME_START 시뮬
@@ -211,5 +283,5 @@ export default function WaitingRoomPage() {
         )}
       </main>
     </div>
-  )
+  );
 }
