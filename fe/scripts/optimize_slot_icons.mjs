@@ -1,8 +1,13 @@
 // 슬롯 아이콘 PNG → WebP lossless 변환 + 256×256 다운사이즈.
 // DALL·E 원본은 1254×1254 RGB로 ~1.5MB 씩 → 도트 슬롯 96px 표시에는 256이면 충분.
 //
-// 사용:
-//   cd fe && node scripts/optimize_slot_icons.mjs
+// ⚠️ sharp는 Linux 빌드용 lockfile(@emnapi 등) 정합성 깨짐 방지를 위해
+//    devDependencies에 넣지 않음. 변환할 때만 일회성 설치 후 사용:
+//
+//   cd fe
+//   npm install --no-save sharp
+//   node scripts/optimize_slot_icons.mjs
+//   # (선택) git checkout package-lock.json  # 락파일 변경 되돌리기
 //
 // 옵션 (env var):
 //   SIZE=256          출력 크기 (기본 256)
