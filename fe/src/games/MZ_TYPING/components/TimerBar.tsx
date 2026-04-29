@@ -5,11 +5,11 @@ interface TimerBarProps {
   max: number;
 }
 
-const FILL_COLOR = {
+const FILL_COLOR: Record<string, string> = {
   primary:     "hsl(262 83% 58%)",
   secondary:   "hsl(330 81% 60%)",
   destructive: "hsl(0 84% 60%)",
-} as const;
+};
 
 export function TimerBar({ current, max }: TimerBarProps) {
   const percentage = max > 0 ? (current / max) * 100 : 0;
