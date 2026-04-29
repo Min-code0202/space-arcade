@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
 import type { Client } from '@stomp/stompjs'
 import { BulletDodge } from './BulletDodge'
-import { useMinigameSync, type MinigameStartCommon } from '../../lib/minigameSync'
+import WaitingForOthers from '../../components/WaitingForOthers'
+import {
+  useMinigameSync,
+  useScheduledFlowStart,
+  type MinigameStartCommon,
+} from '../../lib/minigameSync'
 import type { BulletDodgeResult } from './core/types'
 import './BulletDodgeApp.css'
 
@@ -27,6 +32,9 @@ import './BulletDodgeApp.css'
 
 /** BE 종료 스케줄(대기 12 + 카운트다운 3 + 게임 60 = 75초)에 여유 */
 const SAFETY_TIMEOUT_MS = 85_000
+
+/** scheduledStartAt 도달 후 IntroOverlay 노출 시간 (게임 설명 읽고 카운트다운). */
+const INTRO_DURATION_MS = 5_000
 
 interface AppProps {
   roomId: string
@@ -128,31 +136,38 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
   })
 
   const seed = matchInfo?.seed ?? null
-  const serverStartAt = matchInfo?.scheduledStartAt ?? null
 
-  // 새 매치 도착 시 per-round 상태 리셋 (matchId가 같으면 noop)
-  // matchInfo 객체 ref가 매 START 메시지마다 새로 생성되므로 matchId만 deps로 사용.
+  // scheduledStartAt까지 대기 — 모든 클라이언트 동시 시퀀스 시작 보장.
+  const flowStarted = useScheduledFlowStart(matchInfo)
+
+  // 인트로 끝 시각: scheduledStartAt + INTRO_DURATION_MS (모든 클라이언트 동일).
+  const introEndAt = matchInfo
+    ? matchInfo.scheduledStartAt + INTRO_DURATION_MS
+    : null
+
+  // 새 매치 도착 시 per-round 상태 리셋
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!matchInfo) return
-    setIntroDone(Date.now() >= matchInfo.scheduledStartAt)
+    setIntroDone(false)
     setEndResult(null)
     setLastEvent(null)
     setIsLocalEnded(false)
     onEndSentRef.current = false
   }, [matchInfo?.matchId])
 
-  // 인트로 타이머: serverStartAt 도달 시 introDone=true
+  // 인트로 타이머: scheduledStartAt + INTRO_DURATION 도달 시 introDone=true.
+  // flowStarted=false면 아직 대기 중이라 setup 안 함.
   useEffect(() => {
-    if (serverStartAt === null || introDone) return
-    const remaining = serverStartAt - Date.now()
+    if (!flowStarted || introEndAt === null || introDone) return
+    const remaining = introEndAt - Date.now()
     if (remaining <= 0) {
       setIntroDone(true)
       return
     }
     const t = setTimeout(() => setIntroDone(true), remaining)
     return () => clearTimeout(t)
-  }, [serverStartAt, introDone])
+  }, [flowStarted, introEndAt, introDone])
 
   // 로컬 게임 종료(사망/클리어) — DEATH/CLEAR 송신 + WaitingForOthersView 노출
   const handleResult = useCallback(
@@ -194,9 +209,11 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
 
   return (
     <div style={containerStyle}>
-      {seed === null || serverStartAt === null ? (
+      {seed === null || !matchInfo ? (
         <WaitingView />
-      ) : !introDone ? (
+      ) : !flowStarted ? (
+        <WaitingForOthers />
+      ) : !introDone && introEndAt !== null ? (
         <IntroOverlay
           title="탄막 피하기"
           lines={[
@@ -205,7 +222,7 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
             '10초마다 탄막이 거세집니다.',
             '⬅ ➡ ⬆ ⬇ 화살표로 이동',
           ]}
-          serverStartAt={serverStartAt}
+          serverStartAt={introEndAt}
         />
       ) : isLocalEnded ? (
         <WaitingForOthersView lastEvent={lastEvent} />

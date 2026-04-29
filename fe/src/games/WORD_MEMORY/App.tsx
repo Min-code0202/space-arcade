@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
 import type { Client } from '@stomp/stompjs'
 import { WordMemoryGame } from './WordMemoryGame'
-import { useMinigameSync, type MinigameStartCommon } from '../../lib/minigameSync'
+import WaitingForOthers from '../../components/WaitingForOthers'
+import {
+  useMinigameSync,
+  useScheduledFlowStart,
+  type MinigameStartCommon,
+} from '../../lib/minigameSync'
 import ruinBackground from './assets/ruin-background.png'
 import './WordMemoryGame.css'
 
@@ -28,6 +33,9 @@ import './WordMemoryGame.css'
 
 /** BE 종료 스케줄(대기 12 + MEMORIZE 30 + INPUT 60 = 102초)에 여유 */
 const SAFETY_TIMEOUT_MS = 110_000
+
+/** scheduledStartAt 도달 후 IntroOverlay 노출 시간 (안내문 읽고 카운트다운). */
+const INTRO_DURATION_MS = 5_000
 
 interface AppProps {
   roomId: string
@@ -144,11 +152,19 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
     },
   })
 
+  // scheduledStartAt까지 대기 — 도달 후 IntroOverlay 시퀀스 시작.
+  const flowStarted = useScheduledFlowStart(matchInfo)
+
+  // 인트로 끝 시각: scheduledStartAt + INTRO_DURATION_MS (모든 클라이언트 동일).
+  const introEndAt = matchInfo
+    ? matchInfo.scheduledStartAt + INTRO_DURATION_MS
+    : null
+
   // 새 매치 도착 시 per-round 상태 리셋
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!matchInfo) return
-    setIntroDone(Date.now() >= matchInfo.scheduledStartAt)
+    setIntroDone(false)
     setEndResult(null)
     setIsLocalEnded(false)
     onEndSentRef.current = false
@@ -179,17 +195,18 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
     [isLocalEnded, safePublish, roomId],
   )
 
-  // 인트로 타이머: scheduledStartAt 도달 시 introDone=true
+  // 인트로 타이머: scheduledStartAt + INTRO_DURATION 도달 시 introDone=true.
+  // flowStarted=false면 아직 대기 중이라 setup 안 함.
   useEffect(() => {
-    if (!matchInfo || introDone) return
-    const remaining = matchInfo.scheduledStartAt - Date.now()
+    if (!flowStarted || introEndAt === null || introDone) return
+    const remaining = introEndAt - Date.now()
     if (remaining <= 0) {
       setIntroDone(true)
       return
     }
     const t = setTimeout(() => setIntroDone(true), remaining)
     return () => clearTimeout(t)
-  }, [matchInfo, introDone])
+  }, [flowStarted, introEndAt, introDone])
 
   // BE END 수신 → fe Shell에 onEnd 알림
   useEffect(() => {
@@ -215,7 +232,9 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
     <div style={containerStyle}>
       {!matchInfo ? (
         <WaitingView />
-      ) : !introDone ? (
+      ) : !flowStarted ? (
+        <WaitingForOthers />
+      ) : !introDone && introEndAt !== null ? (
         <IntroOverlay
           title="단어 외우기"
           lines={[
@@ -224,7 +243,7 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
             '비석이 무너진 후 60초 동안',
             '기억나는 단어를 양피지에 적으면 됩니다.',
           ]}
-          serverStartAt={matchInfo.scheduledStartAt}
+          serverStartAt={introEndAt}
         />
       ) : isLocalEnded ? (
         <WaitingForOthersView score={lastScoreRef.current} />

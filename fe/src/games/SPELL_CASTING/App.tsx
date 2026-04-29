@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
 import type { Client } from '@stomp/stompjs';
 import { SpellCasting } from './SpellCasting';
-import { useMinigameSync, type MinigameStartCommon } from '../../lib/minigameSync';
+import WaitingForOthers from '../../components/WaitingForOthers';
+import {
+  useMinigameSync,
+  useScheduledFlowStart,
+  type MinigameStartCommon,
+} from '../../lib/minigameSync';
 import type {
   SpellCastingEndPayload,
   SpellCastingLeaderboardPayload,
@@ -158,11 +163,21 @@ export default function App({ roomId, myNickname, socket, onEnd }: AppProps): Re
     onEnd(myRow?.score ?? lastScoreRef.current);
   }, [endResult, myNickname, onEnd]);
 
+  // scheduledStartAt까지 대기 — 도달 후 SpellCasting 컴포넌트 mount.
+  const flowStarted = useScheduledFlowStart(matchInfo);
+
   if (endResult) {
     return <RoundResultBoard result={endResult} />;
   }
   if (!matchInfo) {
     return <WaitingView />;
+  }
+  if (!flowStarted) {
+    return (
+      <div className="relative w-full h-full">
+        <WaitingForOthers />
+      </div>
+    );
   }
 
   // BE seed는 long(64bit) — JS number는 53bit 안전. 고비트가 필요한 결정론은

@@ -6,6 +6,7 @@ import { WaitingScreen } from "./components/WaitingScreen";
 import { GameScreen } from "./components/GameScreen";
 import { RoundResultScreen } from "./components/RoundResultScreen";
 import { FinalScreen } from "./components/FinalScreen";
+import WaitingForOthers from "../../components/WaitingForOthers";
 import type { TypingEndEntry, TypingResultPayload } from "./socket/types";
 
 type GamePhase = "waiting" | "playing" | "roundResult" | "gameOver";
@@ -39,6 +40,25 @@ export function TypingBattleGame({
   const [snapshotRound, setSnapshotRound] = useState(0);
   const [snapshotTotalRounds, setSnapshotTotalRounds] = useState(0);
   const [snapshotSentenceLength, setSnapshotSentenceLength] = useState(0);
+
+  // 라운드별 scheduledStartAt 도달 전 대기 — 모든 클라이언트 동시 라운드 시작 보장.
+  // BE가 timer.serverStartedAt(ISO)를 라운드 시작 절대시각으로 보냄.
+  const [flowStarted, setFlowStarted] = useState(false);
+  useEffect(() => {
+    if (!currentRound) {
+      setFlowStarted(false);
+      return;
+    }
+    const startAt = Date.parse(currentRound.timer.serverStartedAt);
+    const remaining = startAt - Date.now();
+    if (remaining <= 0) {
+      setFlowStarted(true);
+      return;
+    }
+    setFlowStarted(false);
+    const t = window.setTimeout(() => setFlowStarted(true), remaining);
+    return () => window.clearTimeout(t);
+  }, [currentRound?.roundNumber, currentRound?.timer.serverStartedAt]);
 
   useEffect(() => {
     if (currentRound) {
@@ -74,7 +94,11 @@ export function TypingBattleGame({
           />
         )}
 
-        {phase === "playing" && currentRound && (
+        {phase === "playing" && currentRound && !flowStarted && (
+          <WaitingForOthers key={`waiting-${currentRound.roundNumber}`} />
+        )}
+
+        {phase === "playing" && currentRound && flowStarted && (
           <GameScreen
             key={`playing-${currentRound.roundNumber}`}
             roundData={currentRound}

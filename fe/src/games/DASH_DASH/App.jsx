@@ -7,7 +7,8 @@ import { RankingBoard }       from './components/RankingBoard.jsx';
 import { MuteToggle }         from './components/hud/MuteToggle.jsx';
 import { useToastStore }      from '../../store/toastStore.ts';
 import { rankBasedScore }     from '../../lib/rankScore.ts';
-import { useMinigameSync }    from '../../lib/minigameSync.ts';
+import { useMinigameSync, useScheduledFlowStart } from '../../lib/minigameSync.ts';
+import WaitingForOthers       from '../../components/WaitingForOthers';
 
 const ERROR_QUEUE   = '/user/queue/errors';
 
@@ -126,12 +127,15 @@ export default function App({
     liveRanking,
   });
 
+  // scheduledStartAt까지 대기 — 도달 후 GameCanvas mount.
+  const flowStarted = useScheduledFlowStart(matchInfo);
+
   return (
     <div style={{
       width: '100%', height: '100%',
       background: '#0c0905', overflow: 'hidden',
       display: 'flex', alignItems: 'center', justifyContent: 'center',
-      containerType: 'size',  // 자식이 부모 크기 cqw/cqh로 참조 가능
+      containerType: 'size',
     }}>
       <div style={{
         position: 'relative',
@@ -141,6 +145,10 @@ export default function App({
         overflow: 'hidden',
         boxShadow: '0 0 40px rgba(0,0,0,0.7)',
       }}>
+        {!flowStarted ? (
+          <WaitingForOthers />
+        ) : (
+        <>
         <GameCanvas
           seed={seed}
           roomId={roomId ?? 'room_local'}
@@ -165,6 +173,8 @@ export default function App({
         />
         <RankingBoard ranking={ranking} />
         <MuteToggle soundManager={engine?.sound} bgmPlayer={engine?.bgm} />
+        </>
+        )}
       </div>
     </div>
   );

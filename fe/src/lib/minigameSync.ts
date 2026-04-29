@@ -39,6 +39,36 @@ export function isStarted(match: MinigameStartCommon): boolean {
 }
 
 // ────────────────────────────────────────────────────────────────────────────
+// useScheduledFlowStart — matchInfo의 scheduledStartAt까지 대기 후 "started=true" 전환.
+// 각 게임 App에서 시작 전엔 <WaitingForOthers />, 후엔 자기 시퀀스 렌더링.
+//
+// matchInfo.matchId가 바뀌면 (새 매치) 다시 대기 → 시작 사이클.
+// ────────────────────────────────────────────────────────────────────────────
+
+export function useScheduledFlowStart(
+  match: MinigameStartCommon | null,
+): boolean {
+  const [started, setStarted] = useState(false);
+
+  useEffect(() => {
+    if (!match) {
+      setStarted(false);
+      return;
+    }
+    const remaining = match.scheduledStartAt - Date.now();
+    if (remaining <= 0) {
+      setStarted(true);
+      return;
+    }
+    setStarted(false);
+    const t = window.setTimeout(() => setStarted(true), remaining);
+    return () => window.clearTimeout(t);
+  }, [match?.matchId, match?.scheduledStartAt]);
+
+  return started;
+}
+
+// ────────────────────────────────────────────────────────────────────────────
 // useMinigameSync — 게임 모듈 mount 시점의 표준 라이프사이클을 캡슐화.
 //
 // 역할:

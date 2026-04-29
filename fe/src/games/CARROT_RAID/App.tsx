@@ -2,8 +2,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Client, IMessage } from "@stomp/stompjs";
 
 import { CarrotDefenseGame } from "./CarrotDefenseGame";
+import WaitingForOthers from "../../components/WaitingForOthers";
 import {
   useMinigameSync,
+  useScheduledFlowStart,
   toEpochMs,
   type MinigameStartCommon,
 } from "../../lib/minigameSync";
@@ -165,6 +167,10 @@ export default function CarrotRaidApp({
 
   const matchInfo = matchInfoFromSync ?? devMatchInfo;
 
+  // scheduledStartAt까지 대기 — 모든 클라이언트 동시 시퀀스 시작 보장.
+  // 도달 전엔 WaitingForOthers, 도달 후엔 CarrotDefenseGame 자기 ready phase 시작.
+  const flowStarted = useScheduledFlowStart(matchInfo);
+
   // 에러 전용 구독 (useMinigameSync는 ROOM_TOPIC + PRIVATE만 다룸)
   useEffect(() => {
     if (!socket || !roomId) return;
@@ -235,6 +241,17 @@ export default function CarrotRaidApp({
     },
     [socket, roomId, onEnd],
   );
+
+  // matchInfo 미수신 또는 scheduledStartAt 도달 전: 대기 화면.
+  // matchInfo는 mount 시 buffer consume 또는 START 수신으로 채워짐.
+  // 도달 전에는 CarrotDefenseGame을 mount하지 않아 ready phase가 너무 일찍 시작 안 함.
+  if (!matchInfo || !flowStarted) {
+    return (
+      <div className="relative w-full h-full">
+        <WaitingForOthers />
+      </div>
+    );
+  }
 
   return (
     <CarrotDefenseGame
