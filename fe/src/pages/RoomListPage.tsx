@@ -7,6 +7,7 @@ import { useUserStore } from '../store/userStore'
 import { useRoomStore } from '../store/roomStore'
 import { listRooms, createRoom, type RoomSummary } from '../lib/api/rooms'
 import { listGames } from '../lib/api/games'
+import { validateName } from '../utils/inputValidation'
 
 const STATUS_LABEL: Record<RoomSummary['status'], string> = {
   WAITING: '대기중',
@@ -62,7 +63,11 @@ export default function RoomListPage() {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!createTitle.trim()) return
+    const result = validateName(createTitle)
+    if (!result.valid) {
+      setCreateError(result.message)
+      return
+    }
     setCreating(true)
     setCreateError(null)
     try {
