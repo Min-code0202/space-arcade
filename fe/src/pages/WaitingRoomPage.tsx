@@ -5,9 +5,9 @@ import SpaceBackground from '../components/SpaceBackground'
 import { useUserStore } from '../store/userStore'
 import { useRoomStore } from '../store/roomStore'
 import { useSocketStore } from '../store/socketStore'
-import { useRoomSocket } from '../hooks/useRoomSocket'
-
-const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:8080'
+import { registerRoomListener, unregisterRoomListener } from '../lib/roomEvents'
+import { joinRoom } from '../lib/api/rooms'
+import type { SocketEvent } from '../types/game'
 
 export default function WaitingRoomPage() {
   const { roomId } = useParams<{ roomId: string }>()
@@ -15,56 +15,56 @@ export default function WaitingRoomPage() {
 
   const token = useUserStore((s) => s.token)
   const nickname = useUserStore((s) => s.nickname)
-  const { title, gameCount, isHost, setIsHost, participants, setParticipants } = useRoomStore()
+  const { title, gameCount, isHost, setIsHost, participants, setParticipants, addParticipant } = useRoomStore()
 
   const [joined, setJoined] = useState(false)
   const navigatingToGame = useRef(false)
 
-  const authHeader: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {}
-
-  // 방 입장 REST
+  // 방 입장 REST — joinRoom이 ROOM_005(재진입)는 성공으로 처리
   useEffect(() => {
     if (import.meta.env.DEV) { setJoined(true); return }
     if (!roomId || !token) return
-    if (isHost) { setJoined(true); return }
-
-    fetch(`${API_BASE}/api/v1/rooms/${roomId}`, {
-      method: 'POST',
-      headers: { ...authHeader },
-      credentials: 'include',
-    }).then(async (res) => {
-      if (res.ok) {
-        setJoined(true)
-        return
-      }
-      // ALREADY_JOINED_ROOM은 재진입으로 보고 통과 (BE가 400으로 응답하므로 code로 식별)
-      try {
-        const body = await res.json()
-        if (body?.code === 'ROOM_005') {
-          setJoined(true)
-          return
-        }
-      } catch {
-        // 본문 파싱 실패는 일반 오류로
-      }
-      throw new Error()
-    }).catch(() => navigate('/rooms'))
+    joinRoom(roomId)
+      .then(() => setJoined(true))
+      .catch(() => navigate('/rooms'))
   }, [roomId, token])
 
-  // 방 브로드캐스트 이벤트 구독
-  useRoomSocket(joined ? roomId : undefined, (event) => {
+  // 방 브로드캐스트 이벤트 listener 등록 (글로벌 단일 subscription에 콜백만 hook).
+  // GAME_LOAD 같은 sticky 데이터는 useSocketLifecycle이 store에 직접 저장하므로 여기선 처리 불필요.
+  const handlerRef = useRef<(event: SocketEvent) => void>(() => {})
+  handlerRef.current = (event) => {
     if (event.eventType === 'GAME_START') {
       navigatingToGame.current = true
       navigate(`/rooms/${roomId}/game`)
     }
-  })
+  }
+  useEffect(() => {
+    if (!joined) return
+    const dispatch = (event: SocketEvent) => handlerRef.current(event)
+    registerRoomListener(dispatch)
+    return () => unregisterRoomListener(dispatch)
+  }, [joined])
+
+  // joined 직후 BE에 ROOM_SYNC 요청해 전체 참가자 리스트 확보
+  // ROOM_JOIN 브로드캐스트만으로는 합류 시점 이전 참가자를 알 수 없음
+  // 소켓 연결 완료 후에 보내야 publish가 유실되지 않으므로 connected도 deps에 포함
+  const socketConnected = useSocketStore((s) => s.connected)
+  useEffect(() => {
+    if (!joined || !roomId || !socketConnected) return
+    const client = useSocketStore.getState().client
+    if (!client) return
+    client.publish({
+      destination: `/app/room/${roomId}`,
+      body: JSON.stringify({ eventType: 'ROOM_SYNC', payload: null }),
+    })
+  }, [joined, roomId, socketConnected])
 
   const handleLeave = () => {
     const client = useSocketStore.getState().client
     if (client?.connected && roomId) {
       client.publish({
         destination: `/app/room/${roomId}`,
-        body: JSON.stringify({ eventType: 'LEAVE_ROOM', payload: { roomId } }),
+        body: JSON.stringify({ eventType: 'ROOM_LEAVE', payload: null }),
       })
     }
     setIsHost(false)
@@ -74,6 +74,7 @@ export default function WaitingRoomPage() {
   const handleStart = () => {
     const client = useSocketStore.getState().client
     if (!client?.connected || !roomId) return
+    console.log(`[SEND ${new Date().toISOString()}] GAME_START`)
     client.publish({
       destination: `/app/room/${roomId}`,
       body: JSON.stringify({ eventType: 'GAME_START', payload: null }),
@@ -95,7 +96,7 @@ export default function WaitingRoomPage() {
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="w-full max-w-md bg-black/40 border border-white/10 rounded-2xl p-8 flex flex-col gap-6"
+          className="w-full max-w-5xl bg-black/40 border border-white/10 rounded-2xl p-10 flex flex-col gap-6"
         >
           <div className="flex flex-col gap-1">
             <p className="text-white/40 text-xs tracking-widest uppercase">방 이름</p>
@@ -117,7 +118,7 @@ export default function WaitingRoomPage() {
           {participants.length > 0 && (
             <div className="flex flex-col gap-2">
               <p className="text-white/40 text-xs tracking-widest uppercase">참가자</p>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2 max-h-80 overflow-y-auto pr-1 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:bg-white/15 [&::-webkit-scrollbar-thumb]:rounded-full">
                 {participants.map((p) => (
                   <span
                     key={p.nickname}
@@ -146,7 +147,7 @@ export default function WaitingRoomPage() {
         </motion.div>
 
         {/* 버튼 */}
-        <div className="flex gap-3 w-full max-w-md">
+        <div className="flex gap-3 w-full max-w-5xl">
           <button
             onClick={handleLeave}
             className="flex-1 py-3 rounded-xl border border-white/20 text-white/60 hover:text-white transition"
@@ -180,7 +181,13 @@ export default function WaitingRoomPage() {
               ])}
               className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white/70 transition"
             >
-              참가자 3명 추가
+              ROOM_SYNC 시뮬 (3명)
+            </button>
+            <button
+              onClick={() => addParticipant(`신규#${Math.floor(Math.random() * 9000) + 1000}`)}
+              className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white/70 transition"
+            >
+              ROOM_JOIN 시뮬 (랜덤 1명)
             </button>
             <button
               onClick={() => { navigatingToGame.current = true; navigate(`/rooms/${roomId}/game`) }}

@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.Duration;
 import java.util.*;
+import java.util.concurrent.TimeUnit;
 
 /**
  * 단어 외우기 게임의 점수/랭킹 관리.
@@ -70,6 +71,22 @@ public class WordMemoryScoreService {
             conn.keyCommands().expire(nKeyBytes, SESSION_TTL.toSeconds());
             return null;
         });
+    }
+
+    // ------------------------------------------------------------
+    // 단일 사용자 등록 (JOIN 메시지 시 호출 — 동적 등록 패턴)
+    // ------------------------------------------------------------
+    /**
+     * 한 사용자를 ZSET(0점) + HASH(닉네임)에 등록.
+     * 처음 게임 진입 시점에 1회 호출. 이미 등록된 사용자에 대한 재호출은 무해 (덮어쓰기).
+     */
+    public void registerPlayer(String sessionId, String userId, String nickname) {
+        String sKey = scoreKey(sessionId);
+        String nKey = nickKey(sessionId);
+        redis.opsForZSet().add(sKey, userId, 0.0);
+        redis.opsForHash().put(nKey, userId, nickname);
+        redis.expire(sKey, SESSION_TTL.toSeconds(), TimeUnit.SECONDS);
+        redis.expire(nKey, SESSION_TTL.toSeconds(), TimeUnit.SECONDS);
     }
 
     // ------------------------------------------------------------

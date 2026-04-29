@@ -28,8 +28,9 @@ function AppShell() {
         <Route path="/rooms/:roomId" element={<RequireAuth><WaitingRoomPage /></RequireAuth>} />
         <Route path="/rooms/:roomId/game" element={<RequireAuth><GamePage /></RequireAuth>} />
         <Route path="/rooms/:roomId/result" element={<RequireAuth><ResultPage /></RequireAuth>} />
-        {/* TEMPORARY — SlotReveal 검증용. 확인 후 삭제. */}
-        <Route path="/test/slot-reveal" element={<SlotRevealTestPage />} />
+        {/* TEMPORARY — SlotReveal 검증용. 확인 후 두 라우트 + import 삭제. */}
+        <Route path="/test/slot-reveal" element={<SlotRevealTestPage variant="default" />} />
+        <Route path="/test/slot-reveal/nuki" element={<SlotRevealTestPage variant="nuki" />} />
       </Routes>
     </WipeTransitionProvider>
   )

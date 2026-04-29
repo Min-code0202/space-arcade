@@ -1,32 +1,36 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import SpaceBackground from '../components/SpaceBackground'
 import SlotReveal from '../components/SlotReveal'
+import PortalTransition from '../components/PortalTransition'
 import { useWipeNavigate } from '../components/PageTransition'
 import { useUserStore } from '../store/userStore'
+import { useRoomStore } from '../store/roomStore'
 import { useSocketStore } from '../store/socketStore'
-import { useRoomSocket } from '../hooks/useRoomSocket'
+import { registerRoomListener, unregisterRoomListener } from '../lib/roomEvents'
 import type {
   GameModuleProps,
-  LoadMinigamePayload,
-  StartMinigamePayload,
   RankPayload,
   EndRoomPayload,
   Player,
   RankEntry,
   Timer,
+  SocketEvent,
 } from '../types/game'
 
-// ─── Game module registry ─────────────────────────────────────────────────────
-// 각 게임은 React.lazy로 dynamic import — 라우트 진입 시점까지 다운로드 지연.
-// 결과: 초기 페이지 로드 사이즈 ↓, 게임 미선택 시 코드 다운로드 안 함.
-const GAME_REGISTRY: Record<string, React.FC<GameModuleProps>> = {
-  DASH_DASH:      lazy(() => import('../games/dash-dash/ShellAdapter')),
-  IN_THE_HEXAGON: lazy(() => import('../games/in-the-hexagon/ShellAdapter')),
-  // DRAWING: lazy(() => import('../games/drawing/ShellAdapter')),
-  // SPEED_KEYBOARD: lazy(() => import('../games/speed-keyboard/ShellAdapter')),
-}
+// ─── Game module registry (자동 매핑 + lazy) ──────────────────────────────────
+// fe/src/games/<GAME_TYPE>/ShellAdapter.tsx 패턴을 자동 수집 → React.lazy로 감싸 코드 분할.
+// 폴더명이 곧 백엔드 gameType (UPPER_SNAKE_CASE).
+const modules = import.meta.glob<{ default: React.FC<GameModuleProps> }>(
+  '../games/*/ShellAdapter.tsx',
+)
+const GAME_REGISTRY: Record<string, React.FC<GameModuleProps>> = Object.fromEntries(
+  Object.entries(modules).flatMap(([path, importer]) => {
+    const gameType = path.match(/\/games\/([^/]+)\//)?.[1]
+    return gameType ? [[gameType, lazy(importer)] as const] : []
+  }),
+)
 
 function PlaceholderGame({ timer, onEnd }: GameModuleProps) {
   const elapsed = Date.now() - new Date(timer.serverStartedAt).getTime()
@@ -54,14 +58,16 @@ function PlaceholderGame({ timer, onEnd }: GameModuleProps) {
 
 type Phase =
   | { kind: 'loading' }
-  | { kind: 'selecting'; GameComponent: React.FC<GameModuleProps>; gameType: string; gameTitle?: string }
+  | { kind: 'selecting'; GameComponent: React.FC<GameModuleProps>; gameType: string; gameTitle?: string; timer: Timer; config: unknown }
+  | { kind: 'warping'; GameComponent: React.FC<GameModuleProps>; gameType: string; timer: Timer; config: unknown }
   | { kind: 'playing'; GameComponent: React.FC<GameModuleProps>; timer: Timer; config: unknown; players: Player[] }
   | { kind: 'minigame-result'; result: RankPayload }
   | { kind: 'between-games'; leaderboard: RankPayload }
 
+const PORTAL_DURATION_MS = 1200
+
 export default function GamePage() {
   const { roomId } = useParams<{ roomId: string }>()
-  const navigate = useNavigate()
   const wipeNavigate = useWipeNavigate()
   const nickname = useUserStore((s) => s.nickname)
   const client = useSocketStore((s) => s.client)
@@ -69,66 +75,114 @@ export default function GamePage() {
   const [liveRanking, setLiveRanking] = useState<RankEntry[]>([])
   const playersRef = useRef<Player[]>([])
 
-  // 슬롯 reveal 완료/타이머 도착 동기화 — 둘 다 충족돼야 playing 진입
-  const slotDoneRef = useRef(false)
-  const pendingTimerRef = useRef<Timer | null>(null)
+  // store에 보관된 GAME_LOAD를 phase 'selecting'(슬롯 reveal)으로 띄움.
+  // SlotReveal onComplete가 'playing'으로 전환 — timer는 selecting 단계에서 보관.
+  // 결과 화면(minigame-result / between-games) 중이면 phase를 유지해 setTimeout 종료 후
+  // force=true로 다시 호출됨.
+  const advanceToNextGame = useCallback((force = false) => {
+    const next = useRoomStore.getState().currentGameLoad
+    if (!next) return
+    setPhase((prev) => {
+      if (!force && (prev.kind === 'minigame-result' || prev.kind === 'between-games')) {
+        return prev
+      }
+      const GameComponent = GAME_REGISTRY[next.gameType] ?? PlaceholderGame
+      useRoomStore.getState().setCurrentGameLoad(null)
+      return {
+        kind: 'selecting',
+        GameComponent,
+        gameType: next.gameType,
+        gameTitle: next.title,
+        timer: next.timer,
+        config: next.config,
+      }
+    })
+  }, [])
 
-  // selecting → playing 전환 (slot 완료 + timer 둘 다 있을 때 호출)
-  const tryStartPlaying = useCallback(() => {
-    if (!slotDoneRef.current || !pendingTimerRef.current) return
-    const timer = pendingTimerRef.current
-    pendingTimerRef.current = null
+  // selecting → warping (SlotReveal onComplete) → playing (Portal onComplete)
+  // 슬롯 착지 후 포탈 진입 → 게임 mount까지 시각적으로 끊김 없음.
+  const enterWarping = useCallback(() => {
     setPhase((prev) => {
       if (prev.kind !== 'selecting') return prev
       return {
+        kind: 'warping',
+        GameComponent: prev.GameComponent,
+        gameType: prev.gameType,
+        timer: prev.timer,
+        config: prev.config,
+      }
+    })
+  }, [])
+
+  const enterPlaying = useCallback(() => {
+    setPhase((prev) => {
+      if (prev.kind !== 'warping') return prev
+      return {
         kind: 'playing',
         GameComponent: prev.GameComponent,
-        timer,
-        config: null,
+        timer: prev.timer,
+        config: prev.config,
         players: playersRef.current,
       }
     })
   }, [])
 
-  useRoomSocket(roomId, (event) => {
-    if (event.eventType === 'GAME_LOAD') {
-      const payload = event.payload as LoadMinigamePayload
-      // GAME_LOAD payload에 gameType 포함 — REST fetch 생략하고 즉시 슬롯 시작
-      // (옛 fallback: gameId만 오면 fetch 필요했지만 백엔드 표준이 gameType 동봉)
-      const gameType = payload.gameType ?? ''
-      const gameTitle = payload.title
-      const GameComponent = GAME_REGISTRY[gameType] ?? PlaceholderGame
-      slotDoneRef.current = false
-      pendingTimerRef.current = null
-      setPhase({ kind: 'selecting', GameComponent, gameType, gameTitle })
-    }
+  // store의 currentGameLoad가 채워질 때마다 진입 시도 (마운트 시 + GAME_LOAD 도착 시 모두 커버).
+  // useSocketLifecycle 전역 구독이 store에 보관해도 GamePage가 자동 반응.
+  const currentGameLoad = useRoomStore((s) => s.currentGameLoad)
+  useEffect(() => {
+    if (currentGameLoad) advanceToNextGame()
+  }, [currentGameLoad, advanceToNextGame])
 
-    if (event.eventType === 'START_MINIGAME') {
-      const { timer } = event.payload as StartMinigamePayload
-      // selecting 단계에서 슬롯 끝나야 playing — pending에 저장해두고 tryStartPlaying
-      pendingTimerRef.current = timer
-      tryStartPlaying()
-    }
-
+  // 방 브로드캐스트 이벤트 listener 등록.
+  // GAME_LOAD는 useSocketLifecycle이 store에 저장 → useEffect[currentGameLoad]에서 advanceToNextGame이 처리하므로 여기선 다루지 않음.
+  const handlerRef = useRef<(event: SocketEvent) => void>(() => {})
+  handlerRef.current = (event) => {
     if (event.eventType === 'RANK_MINIGAME') {
       const result = event.payload as RankPayload
       setPhase({ kind: 'minigame-result', result })
-      setTimeout(() => setPhase({ kind: 'loading' }), 5000)
+      setTimeout(() => advanceToNextGame(true), 5000)
     }
 
     if (event.eventType === 'GAME_INTERMEDIATE_RANK') {
-      const leaderboard = event.payload as RankPayload
-      setLiveRanking(leaderboard.participants)
+      const ranks = event.payload as RankEntry[]
+      const me = ranks.find((r) => r.nickname === (nickname ?? ''))
+      const leaderboard: RankPayload = {
+        rank: me?.rank ?? 0,
+        score: me?.score ?? 0,
+        participants: ranks,
+      }
+      setLiveRanking(ranks)
       setPhase({ kind: 'between-games', leaderboard })
-      setTimeout(() => setPhase({ kind: 'loading' }), 5000)
+      setTimeout(() => advanceToNextGame(true), 5000)
     }
 
     if (event.eventType === 'GAME_END') {
-      const payload = event.payload as EndRoomPayload
-      wipeNavigate(`/rooms/${roomId}/result`)
-      navigate(`/rooms/${roomId}/result`, { state: payload })
+      const ranks = event.payload as RankEntry[]
+      const me = ranks.find((r) => r.nickname === (nickname ?? ''))
+      const payload: EndRoomPayload = {
+        title: useRoomStore.getState().title ?? '',
+        rank: me?.rank ?? 0,
+        score: me?.score ?? 0,
+        participants: ranks,
+      }
+      const leaderboard: RankPayload = {
+        rank: me?.rank ?? 0,
+        score: me?.score ?? 0,
+        participants: ranks,
+      }
+      setLiveRanking(ranks)
+      setPhase({ kind: 'between-games', leaderboard })
+      setTimeout(() => {
+        wipeNavigate(`/rooms/${roomId}/result`, { state: payload })
+      }, 5000)
     }
-  })
+  }
+  useEffect(() => {
+    const dispatch = (event: SocketEvent) => handlerRef.current(event)
+    registerRoomListener(dispatch)
+    return () => unregisterRoomListener(dispatch)
+  }, [])
 
   const handleGameEnd = (score: number) => {
     const client = useSocketStore.getState().client
@@ -177,11 +231,21 @@ export default function GamePage() {
               gameType={phase.gameType}
               gameTitle={phase.gameTitle}
               durationMs={2500}
-              onComplete={() => {
-                slotDoneRef.current = true
-                tryStartPlaying()
-              }}
+              onComplete={enterWarping}
             />
+          </motion.div>
+        )}
+
+        {/* ── 차원이동 (포탈 진입) ── */}
+        {phase.kind === 'warping' && (
+          <motion.div
+            key="warping"
+            className="absolute inset-0"
+            initial={{ opacity: 1 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+          >
+            <PortalTransition durationMs={PORTAL_DURATION_MS} onComplete={enterPlaying} />
           </motion.div>
         )}
 
@@ -253,81 +317,6 @@ export default function GamePage() {
 
       </AnimatePresence>
 
-      {/* DEV 패널 */}
-      {import.meta.env.DEV && (
-        <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 bg-black/80 border border-white/20 rounded-xl p-4 text-xs">
-          <p className="text-white/40 font-bold mb-1">DEV</p>
-          <button
-            onClick={() => {
-              setPhase({
-                kind: 'selecting',
-                GameComponent: PlaceholderGame,
-                gameType: 'DASH_DASH',
-                gameTitle: '대쉬대쉬',
-              })
-            }}
-            className="px-3 py-1.5 rounded-lg bg-yellow-600/40 hover:bg-yellow-500/40 text-white/80 transition"
-          >
-            슬롯 reveal 시뮬
-          </button>
-          <button
-            onClick={() => {
-              const mockTimer: Timer = {
-                durationSeconds: 10,
-                serverNow: new Date().toISOString(),
-                serverStartedAt: new Date().toISOString(),
-              }
-              setPhase({ kind: 'playing', GameComponent: PlaceholderGame, timer: mockTimer, config: null, players: [] })
-            }}
-            className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white/70 transition"
-          >
-            START_MINIGAME 시뮬
-          </button>
-          <button
-            onClick={() => {
-              const mockRank: RankPayload = { rank: 2, score: 420, participants: [
-                { nickname: '우주인#9999', rank: 1, score: 580 },
-                { nickname: nickname ?? '나', rank: 2, score: 420 },
-                { nickname: '플레이어#1234', rank: 3, score: 300 },
-              ]}
-              setPhase({ kind: 'minigame-result', result: mockRank })
-              setTimeout(() => setPhase({ kind: 'loading' }), 5000)
-            }}
-            className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white/70 transition"
-          >
-            RANK_MINIGAME 시뮬
-          </button>
-          <button
-            onClick={() => {
-              const mockRank: RankPayload = { rank: 1, score: 1200, participants: [
-                { nickname: nickname ?? '나', rank: 1, score: 1200 },
-                { nickname: '우주인#9999', rank: 2, score: 980 },
-                { nickname: '플레이어#1234', rank: 3, score: 750 },
-              ]}
-              setPhase({ kind: 'between-games', leaderboard: mockRank })
-              setTimeout(() => setPhase({ kind: 'loading' }), 5000)
-            }}
-            className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white/70 transition"
-          >
-            GAME_INTERMEDIATE_RANK 시뮬
-          </button>
-          <button
-            onClick={() => navigate(`/rooms/${roomId}/result`, { state: {
-              title: '테스트 방',
-              rank: 1,
-              score: 2500,
-              participants: [
-                { nickname: nickname ?? '나', rank: 1, score: 2500 },
-                { nickname: '우주인#9999', rank: 2, score: 1980 },
-                { nickname: '플레이어#1234', rank: 3, score: 1450 },
-              ],
-            }})}
-            className="px-3 py-1.5 rounded-lg bg-purple-600/60 hover:bg-purple-500/60 text-white transition"
-          >
-            GAME_END 시뮬
-          </button>
-        </div>
-      )}
     </div>
   )
 }

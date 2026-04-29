@@ -2,7 +2,7 @@
 
 ---
 
-## 구조
+## 1. 구조
 
 ---
 
@@ -26,7 +26,7 @@ STOMP GAME_START
        endGame(room)                ← 전체 종료, GAME_END broadcast
 ```
 
-## 연동
+## 2. 연동
 
 ---
 
@@ -303,3 +303,55 @@ function calcRemainingMs(timer: TimerDto): number {
 ```
 
 👉 서버 시간 기준으로 타이머 동기화
+
+## 8. 방 정보 동기화(방 입장 시 호출 필요)
+
+### 클라이언트 → 서버 (요청)
+
+```
+destination: /app/room/{roomId}
+body: { "eventType": "ROOM_SYNC", "payload": {} }
+```
+
+STOMP 연결 후 방에 들어오면 빈 payload로 이벤트만 보내면 됩니다.
+
+---
+
+### 서버 → 클라이언트 (응답)
+
+```
+채널: /user/queue/private
+```
+
+```json
+{
+  "eventType": "ROOM_SYNC",
+  "payload": {
+    "title": "방 제목",
+    "hostNickname": "호스트닉네임",
+    "gameCount": 5,
+    "status": "WAITING",
+    "participantCount": 3,
+    "createdAt": "2026-04-27T10:00:00",
+    "participantNicknames": ["닉네임A", "닉네임B", "닉네임C"]
+  }
+}
+```
+
+## 9. 방 입장 시 신규 참가자 정보 broadcast
+
+### Server push
+
+```
+채널: /topic/room/{roomId}
+```
+
+```jsx
+{
+  "eventType": "ROOM_JOIN",
+  "payload": {
+    "nickname": "길동이",
+    "participantCount":3 // 업데이트된 참가자수
+  }
+}
+```

@@ -31,25 +31,37 @@ export interface SocketEvent<T = unknown> {
   payload: T
 }
 
-export interface EnterRoomPayload {
-  roomId: string
+export interface RoomSyncPayload {
   title: string
+  hostNickname: string
   gameCount: number
-  participants: Player[]
+  status: string
+  participantCount: number
+  createdAt: string
+  participantNicknames: string[]
 }
 
-export interface LoadMinigamePayload {
-  gameId: string
-  version?: string | null
-  // 백엔드 GameStartResponse에서 추가로 오는 필드 (slot reveal 용)
-  gameType?: string
-  title?: string
-  currentGameOrder?: number
-  totalGameCount?: number
+export interface RoomJoinPayload {
+  nickname: string
+  participantCount: number
 }
 
-export interface StartMinigamePayload {
+export interface RoomLeavePayload {
+  nickname: string
+  participantCount: number
+}
+
+export interface GameLoadPayload {
+  currentGameOrder: number
+  totalGameCount: number
+  gameId: number
+  gameType: string
+  title: string
+  description: string
+  estimatedSeconds: number
   timer: Timer
+  config: string
+  author: string
 }
 
 export interface RankPayload {

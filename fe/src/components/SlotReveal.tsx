@@ -1,26 +1,50 @@
 import { motion } from 'framer-motion'
 import { useEffect } from 'react'
 
-// 게임별 아이콘/색 매핑 — GAME_LOAD payload의 gameType과 1:1
-const GAME_META: Record<string, { icon: string; color: string; ko: string }> = {
-  BULLET_DODGE:        { icon: '💣', color: '#ff6b6b', ko: '총알 피하기' },
-  MZ_TYPING:           { icon: '⌨️', color: '#a0d8f0', ko: 'MZ 타자' },
-  WORD_MEMORY:         { icon: '🧠', color: '#c0a8ff', ko: '단어 외우기' },
-  CARROT_RAID:         { icon: '🥕', color: '#ffa040', ko: '두더지 게임' },
-  PLUM_BLOSSOM_SLASH:  { icon: '🌸', color: '#ff80c0', ko: '매화일섬' },
-  DASH_DASH:           { icon: '🎯', color: '#ffe080', ko: '대쉬대쉬' },
-  IN_THE_HEXAGON:      { icon: '🔷', color: '#80b0ff', ko: '인더헥사곤' },
-  BUBBLE_BOOM:         { icon: '🎈', color: '#80ffd0', ko: '풍선 터트리기' },
-  MIRROR_TYPING:       { icon: '🪞', color: '#d0d0d0', ko: '거울 타자' },
+// Vite는 public/* 경로를 그대로 서빙 → BASE_URL 접두 (sub-path 배포 호환).
+// 1254×1254 PNG → 256×256 WebP lossless로 사전 변환됨 (scripts/optimize_slot_icons.mjs).
+// variant: 'default'(원본 dark purple bg) | 'nuki'(투명 배경)
+export type SlotIconVariant = 'default' | 'nuki'
+export function slotIconUrl(name: string, variant: SlotIconVariant = 'default'): string {
+  const suffix = variant === 'nuki' ? '_nuki' : ''
+  return `${import.meta.env.BASE_URL}slot_asset/${name}${suffix}.webp`
 }
 
-const POOL = Object.entries(GAME_META).map(([type, m]) => ({ type, ...m }))
+// 게임별 메타 — GAME_LOAD payload의 gameType과 1:1.
+// 게임 코드 → asset 파일명(lower_snake) 매핑. 새 게임 추가 시 동일 패턴으로 등록.
+const GAME_FILES: Record<string, string> = {
+  BULLET_DODGE:       'bullet_dodge',
+  MZ_TYPING:          'mz_typing',
+  WORD_MEMORY:        'word_memory',
+  CARROT_RAID:        'carrot_raid',
+  PLUM_BLOSSOM_SLASH: 'plum_blossom_slash',
+  DASH_DASH:          'dash_dash',
+  IN_THE_HEXAGON:     'in_the_hexagon',
+  BUBBLE_BOOM:        'bubble_boom',
+  MIRROR_TYPING:      'mirror_typing',
+}
+
+const GAME_META: Record<string, { color: string; ko: string }> = {
+  BULLET_DODGE:        { color: '#ff6b6b', ko: '총알 피하기' },
+  MZ_TYPING:           { color: '#a0d8f0', ko: 'MZ 타자' },
+  WORD_MEMORY:         { color: '#c0a8ff', ko: '단어 외우기' },
+  CARROT_RAID:         { color: '#ffa040', ko: '두더지 게임' },
+  PLUM_BLOSSOM_SLASH:  { color: '#ff80c0', ko: '매화일섬' },
+  DASH_DASH:           { color: '#ffe080', ko: '대쉬대쉬' },
+  IN_THE_HEXAGON:      { color: '#80b0ff', ko: '인더헥사곤' },
+  BUBBLE_BOOM:         { color: '#80ffd0', ko: '풍선 터트리기' },
+  MIRROR_TYPING:       { color: '#d0d0d0', ko: '거울 타자' },
+}
+
+const POOL_TYPES = Object.keys(GAME_FILES)
+const FALLBACK_ICON = ''   // 등록 안 된 gameType은 빈 셀로 표시
 
 interface SlotRevealProps {
-  gameType: string                // 최종 착지 게임 타입
-  gameTitle?: string              // 부제 (DB title)
-  onComplete?: () => void          // 애니 종료 콜백 (선택)
-  durationMs?: number              // 회전 시간 (기본 2800)
+  gameType: string                  // 최종 착지 게임 타입
+  gameTitle?: string                // 부제 (DB title)
+  onComplete?: () => void            // 애니 종료 콜백 (선택)
+  durationMs?: number                // 회전 시간 (기본 2800)
+  iconVariant?: SlotIconVariant      // 'default' (원본 bg) | 'nuki' (투명)
 }
 
 export default function SlotReveal({
@@ -28,8 +52,12 @@ export default function SlotReveal({
   gameTitle,
   onComplete,
   durationMs = 2800,
+  iconVariant = 'default',
 }: SlotRevealProps) {
-  const final = GAME_META[gameType] ?? { icon: '🎮', color: '#ffffff', ko: gameType }
+  const meta = GAME_META[gameType] ?? { color: '#ffffff', ko: gameType }
+  const finalFile = GAME_FILES[gameType]
+  const finalIcon = finalFile ? slotIconUrl(finalFile, iconVariant) : FALLBACK_ICON
+  const poolIcons = POOL_TYPES.map((t) => slotIconUrl(GAME_FILES[t], iconVariant))
 
   useEffect(() => {
     if (!onComplete) return
@@ -42,9 +70,9 @@ export default function SlotReveal({
       <p className="text-white/40 tracking-widest text-sm uppercase">다음 게임</p>
 
       <div className="flex gap-4">
-        <Reel finalIcon={final.icon} delayMs={0}   durationMs={durationMs} />
-        <Reel finalIcon={final.icon} delayMs={250} durationMs={durationMs + 200} />
-        <Reel finalIcon={final.icon} delayMs={500} durationMs={durationMs + 400} />
+        <Reel finalIcon={finalIcon} poolIcons={poolIcons} delayMs={0}   durationMs={durationMs} />
+        <Reel finalIcon={finalIcon} poolIcons={poolIcons} delayMs={250} durationMs={durationMs + 200} />
+        <Reel finalIcon={finalIcon} poolIcons={poolIcons} delayMs={500} durationMs={durationMs + 400} />
       </div>
 
       <motion.div
@@ -53,10 +81,10 @@ export default function SlotReveal({
         transition={{ delay: (durationMs + 600) / 1000, duration: 0.4 }}
         className="flex flex-col items-center gap-2"
       >
-        <p className="text-4xl font-bold" style={{ color: final.color }}>
-          {final.ko}
+        <p className="text-4xl font-bold" style={{ color: meta.color }}>
+          {meta.ko}
         </p>
-        {gameTitle && gameTitle !== final.ko && (
+        {gameTitle && gameTitle !== meta.ko && (
           <p className="text-white/50 text-sm">{gameTitle}</p>
         )}
       </motion.div>
@@ -66,16 +94,18 @@ export default function SlotReveal({
 
 // ── 단일 릴 (수직 strip 회전) ─────────────────────────────
 const ITEM_HEIGHT = 96
+const ICON_SIZE = 80    // 셀 96px 내부 80px (8px 패딩)
 const STRIP_REPEAT = 14
 
 function Reel({
   finalIcon,
+  poolIcons,
   delayMs,
   durationMs,
-}: { finalIcon: string; delayMs: number; durationMs: number }) {
+}: { finalIcon: string; poolIcons: string[]; delayMs: number; durationMs: number }) {
   // 충분히 긴 strip + 마지막 칸을 finalIcon으로
   const strip = Array.from({ length: STRIP_REPEAT })
-    .flatMap(() => POOL.map((p) => p.icon))
+    .flatMap(() => poolIcons)
     .concat([finalIcon])
 
   const targetY = -(strip.length - 1) * ITEM_HEIGHT
@@ -107,10 +137,24 @@ function Reel({
             style={{
               height: ITEM_HEIGHT,
               display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontSize: 56,
             }}
           >
-            {icon}
+            {icon ? (
+              <img
+                src={icon}
+                alt=""
+                width={ICON_SIZE}
+                height={ICON_SIZE}
+                draggable={false}
+                style={{
+                  width: ICON_SIZE,
+                  height: ICON_SIZE,
+                  imageRendering: 'pixelated',  // 도트 정합성 — bilinear 보간 차단
+                  objectFit: 'contain',
+                  userSelect: 'none',
+                }}
+              />
+            ) : null}
           </div>
         ))}
       </motion.div>

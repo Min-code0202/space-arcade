@@ -1,0 +1,1544 @@
+@import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css");
+@import url("https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400..700&family=Press+Start+2P&display=swap");
+
+/* 한글 픽셀 폰트 (DungGeunMo) */
+@font-face {
+  font-family: "DungGeunMo";
+  src: url("https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2107@1.1/DungGeunMo.woff") format("woff");
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ──────────────────────────────────────────────
+   bubble-boom 게임 전용 스타일 — .bubble-boom-game 스코프로 격리
+   (글로벌 :root, body, #root, *, button 등 누출 방지)
+   ────────────────────────────────────────────── */
+
+.bubble-boom-game {
+  /* UI 기본 폰트: 픽셀 */
+  font-family: "DungGeunMo", "Pixelify Sans", "Pretendard", "Noto Sans KR", "Malgun Gothic", sans-serif;
+  color: #eaf3ff;
+
+  /* 픽셀 아트 컬러 팔레트 */
+  --px-navy-deep: #0a1530;        /* 외곽선/그림자 */
+  --px-navy: #1a2847;             /* 패널 바탕 베이스 */
+  --px-navy-soft: #1f3560;        /* 패널 하이라이트 */
+  --px-blue: #2d5aa0;             /* 심해 파랑 */
+  --px-teal: #4ecdc4;             /* 주 강조색 */
+  --px-mint: #a8e6cf;             /* 보조 강조색 */
+  --px-aqua: #7bf0ff;             /* 밝은 청록 (구 aqua-bright 호환) */
+  --px-gold: #ffd93d;             /* 포인트 노랑 */
+  --px-coral: #ff6b6b;            /* 경고/오답 */
+  --px-shell: #ffeed7;            /* 말풍선 바탕 */
+  --px-shell-warm: #ffe0cc;       /* R2 말풍선 바탕 */
+  --px-text-ink: #0e1a2d;         /* 어두운 텍스트 (밝은 배경 위) */
+
+  --px-panel-bg: rgba(26, 40, 71, 0.78);
+  --px-panel-bg-solid: rgba(14, 26, 45, 0.92);
+  --px-panel-border: #0a1530;
+  --px-panel-inset: rgba(78, 205, 196, 0.18);
+
+  --text-primary: #eaf3ff;
+  --text-soft: #c6dff2;
+  --text-muted: rgba(198, 223, 242, 0.68);
+  --text-dim: rgba(160, 195, 220, 0.52);
+
+  --text-shadow-soft: 1px 1px 0 rgba(10, 21, 48, 0.82);
+  --text-shadow-strong: 2px 2px 0 rgba(10, 21, 48, 0.88);
+
+  /* 픽셀 폰트 얼리어스 */
+  --font-pixel: "DungGeunMo", "Pixelify Sans", "Pretendard", "Noto Sans KR", "Malgun Gothic", sans-serif;
+  --font-pixel-num: "Pixelify Sans", "DungGeunMo", "Pretendard", "Malgun Gothic", monospace;
+  /* 작은 HUD 숫자 전용: Press Start 2P가 작은 사이즈에서 가장 또렷함 */
+  --font-pixel-hud: "Press Start 2P", "DungGeunMo", "Pretendard", monospace;
+
+  /* 게임 컨테이너 자체 박스 (기존 body 스타일을 wrapper로 이동) */
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 100%;
+  overflow: hidden;
+  background-color: #0a2942;
+  background-image:
+    radial-gradient(ellipse at 50% 0%, rgba(140, 244, 255, 0.2) 0%, transparent 46%),
+    linear-gradient(180deg, #1a4c78 0%, #0f3456 30%, #07223d 70%, #04162a 100%);
+  letter-spacing: 0.01em;
+  /* 픽셀 폰트 크리스프 렌더링 — 안티앨리어싱 끄기 */
+  -webkit-font-smoothing: none;
+  -moz-osx-font-smoothing: grayscale;
+  font-smooth: never;
+}
+
+.bubble-boom-game *,
+.bubble-boom-game *::before,
+.bubble-boom-game *::after {
+  box-sizing: border-box;
+}
+
+/* 게임 내부 픽셀 이미지 렌더링 (블러 방지) */
+.bubble-boom-game img,
+.bubble-boom-game canvas {
+  image-rendering: pixelated;
+  image-rendering: -moz-crisp-edges;
+  image-rendering: crisp-edges;
+}
+
+.bubble-boom-game::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  background: linear-gradient(180deg, rgba(3, 18, 32, 0.38) 0%, transparent 18%, transparent 76%, rgba(3, 18, 32, 0.44) 100%);
+}
+
+/* ─── 배경 씬 (픽셀아트 합성 프리뷰) ─── */
+.bubble-boom-game .scene-backdrop-img {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  width: max(100%, 1600px);
+  height: auto;
+  pointer-events: none;
+  user-select: none;
+  z-index: 0;
+  mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.55) 12%, black 32%, black 100%);
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.55) 12%, black 32%, black 100%);
+  filter: saturate(1.1) brightness(1.04);
+  animation: scene-sway 8s ease-in-out infinite;
+}
+
+.bubble-boom-game button {
+  font: inherit;
+  font-family: var(--font-pixel);
+}
+
+/* ──────────────────────────────────────────────
+   Canvas: 화면 전체
+   ────────────────────────────────────────────── */
+
+.canvas-shell {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  pointer-events: auto;
+}
+
+.canvas-inner {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  -webkit-mask-image:
+    linear-gradient(90deg, transparent 0%, black 5%, black 95%, transparent 100%),
+    linear-gradient(180deg, transparent 0%, black 5%, black 92%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(90deg, transparent 0%, black 5%, black 95%, transparent 100%),
+    linear-gradient(180deg, transparent 0%, black 5%, black 92%, transparent 100%);
+  mask-composite: intersect;
+}
+
+.game-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.canvas-vignette {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  /* 중앙은 완전 투명 — 배경 preview.png 픽셀아트가 또렷이 보임, 가장자리만 살짝 어둡게 */
+  background: radial-gradient(ellipse at center, transparent 50%, rgba(10, 20, 40, 0.25) 100%);
+}
+
+.hint-toast {
+  pointer-events: none;
+  position: absolute;
+  left: 50%;
+  bottom: 100px;
+  transform: translateX(-50%);
+  max-width: min(88%, 720px);
+  padding: 8px 16px;
+  /* 픽셀 프레임 — 둥근 모서리 없이 */
+  border: 3px solid var(--px-panel-border);
+  background: rgba(6, 22, 36, 0.88);
+  font-family: var(--font-pixel);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--px-mint);
+  text-align: center;
+  z-index: 6;
+  text-shadow: var(--text-shadow-soft);
+  image-rendering: pixelated;
+  /* 얇은 하드 그림자 */
+  box-shadow: 4px 4px 0 0 rgba(4, 9, 26, 0.6);
+}
+
+/* ──────────────────────────────────────────────
+   해일 경고 배너 — 화면 상단 얇은 붉은 띠 (2~3px + 펄싱)
+   ────────────────────────────────────────────── */
+
+.tsunami-banner {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  z-index: 15;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgba(255, 107, 107, 0) 0%, var(--px-coral) 25%, #ffa897 50%, var(--px-coral) 75%, rgba(255, 107, 107, 0) 100%);
+  box-shadow:
+    0 0 12px rgba(255, 107, 107, 0.78),
+    0 0 28px rgba(255, 107, 107, 0.42),
+    0 2px 20px rgba(255, 107, 107, 0.38);
+  animation: tsunami-banner-pulse 640ms ease-in-out infinite;
+}
+
+/* 해일 발동 시 화면 가운데 큰 문구 (1100ms 동안 등장→유지→퇴장) */
+.tsunami-popup {
+  position: fixed;
+  left: 50%;
+  top: 38%;
+  transform: translate(-50%, -50%);
+  z-index: 25;
+  pointer-events: none;
+  user-select: none;
+  font-family: var(--font-pixel);
+  font-size: clamp(72px, 13vw, 168px);
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  color: var(--px-aqua);
+  text-shadow:
+    4px 4px 0 rgba(10, 21, 48, 0.95),
+    0 0 24px rgba(123, 240, 255, 0.6),
+    0 0 48px rgba(78, 205, 196, 0.42);
+  animation: tsunami-popup-burst 1100ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes tsunami-popup-burst {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.4);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.18);
+  }
+  32% {
+    transform: translate(-50%, -50%) scale(1);
+  }
+  78% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.06);
+  }
+}
+
+@keyframes tsunami-banner-pulse {
+  0%,
+  100% {
+    opacity: 0.65;
+    transform: scaleY(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scaleY(1.8);
+  }
+}
+
+/* ──────────────────────────────────────────────
+   라운드 시작 인트로 배너 — 픽셀 간판
+   ────────────────────────────────────────────── */
+
+.round-intro-banner {
+  pointer-events: none;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 22px 56px;
+  border: 5px solid var(--px-panel-border);
+  background: var(--px-shell);
+  color: var(--px-text-ink);
+  font-family: var(--font-pixel);
+  font-size: clamp(38px, 4.4vw, 60px);
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  box-shadow:
+    8px 8px 0 0 rgba(4, 9, 26, 0.7),
+    inset 0 0 0 3px rgba(78, 205, 196, 0.42);
+  animation: round-intro-anim 1500ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+  z-index: 9;
+  white-space: nowrap;
+}
+
+/* ──────────────────────────────────────────────
+   픽셀 패널 공통 스타일
+   ────────────────────────────────────────────── */
+
+.pixel-panel {
+  background: var(--px-panel-bg);
+  border: 3px solid var(--px-panel-border);
+  box-shadow:
+    4px 4px 0 0 rgba(4, 9, 26, 0.7),
+    inset 0 0 0 1px rgba(78, 205, 196, 0.18),
+    inset 0 -2px 0 0 rgba(10, 21, 48, 0.6);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+/* ──────────────────────────────────────────────
+   HUD 플로팅 — 상단
+   ────────────────────────────────────────────── */
+
+.hud-floating {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(calc(100vw - 32px), 1540px);
+  display: grid;
+  grid-template-columns: minmax(220px, 260px) 1fr minmax(260px, 300px);
+  align-items: stretch;
+  gap: 16px;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.hud-floating-dock {
+  pointer-events: auto;
+  padding: 10px 16px 12px;
+  background: var(--px-panel-bg);
+  border: 3px solid var(--px-panel-border);
+  box-shadow:
+    4px 4px 0 0 rgba(4, 9, 26, 0.7),
+    inset 0 0 0 1px rgba(78, 205, 196, 0.18);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hud-floating-dock-center {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 20px 14px;
+}
+
+.hud-floating-dock-right {
+  flex-direction: row;
+  justify-content: flex-end;
+  gap: 22px;
+  align-items: center;
+}
+
+.hud-sub-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.hud-sub-label {
+  font-family: var(--font-pixel);
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  text-shadow: var(--text-shadow-soft);
+}
+
+.hud-sub-caption {
+  font-family: var(--font-pixel-hud);
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  text-shadow: var(--text-shadow-soft);
+}
+
+.hud-round-dots {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+/* 라운드 점: 픽셀 네모 */
+.hud-round-dot {
+  width: 10px;
+  height: 10px;
+  background: var(--px-navy-deep);
+  border: 2px solid rgba(78, 205, 196, 0.32);
+  transition: all 200ms ease;
+}
+
+.hud-round-dot.is-active {
+  background: var(--px-teal);
+  border-color: var(--px-aqua);
+  box-shadow: 0 0 0 1px rgba(78, 205, 196, 0.6), 0 0 8px rgba(123, 240, 255, 0.56);
+}
+
+/* 진행바: 픽셀 테두리 내부 채움 */
+.hud-round-progress {
+  position: relative;
+  width: 100%;
+  height: 8px;
+  background: var(--px-navy-deep);
+  border: 2px solid var(--px-navy-deep);
+  box-shadow: inset 0 0 0 1px rgba(78, 205, 196, 0.15);
+}
+
+.hud-round-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--px-teal) 0%, var(--px-mint) 100%);
+  box-shadow: 0 0 8px rgba(78, 205, 196, 0.56);
+  transition: width 280ms ease;
+}
+
+/* TIME 바: 큼직한 픽셀 테두리 */
+.hud-primary-bar {
+  position: relative;
+  height: 20px;
+  background: var(--px-navy-deep);
+  border: 2px solid var(--px-navy-deep);
+  overflow: hidden;
+  box-shadow:
+    inset 0 2px 0 0 rgba(10, 21, 48, 0.8),
+    0 0 0 2px rgba(78, 205, 196, 0.2);
+}
+
+.hud-primary-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--px-teal) 0%, var(--px-aqua) 70%, var(--px-mint) 100%);
+  box-shadow:
+    0 0 12px rgba(78, 205, 196, 0.56),
+    inset 0 2px 0 0 rgba(255, 255, 255, 0.28);
+  transition: width 220ms linear, background 240ms ease;
+}
+
+.hud-primary.is-critical .hud-primary-bar-fill {
+  background: linear-gradient(90deg, var(--px-coral) 0%, #ffa897 100%);
+  box-shadow: 0 0 16px rgba(255, 107, 107, 0.72);
+}
+
+.hud-primary-value {
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+  transition: transform 240ms ease;
+  font-family: var(--font-pixel-num);
+}
+
+.hud-primary-number {
+  /* Press Start 2P — 작은 HUD 사이즈에서 가장 또렷함 */
+  font-family: var(--font-pixel-hud);
+  font-size: clamp(16px, 1.5vw, 20px);
+  font-weight: 400;
+  line-height: 1;
+  color: var(--px-aqua);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  text-shadow: 2px 2px 0 rgba(10, 21, 48, 0.92);
+  transition: color 220ms ease, font-size 240ms ease;
+}
+
+.hud-primary-unit {
+  font-family: var(--font-pixel);
+  font-size: clamp(10px, 1vw, 12px);
+  font-weight: 400;
+  color: var(--text-muted);
+  text-shadow: var(--text-shadow-soft);
+}
+
+.hud-primary.is-critical .hud-primary-number {
+  font-size: clamp(30px, 3.2vw, 44px);
+  color: var(--px-coral);
+  text-shadow: 2px 2px 0 rgba(10, 21, 48, 0.9), 0 0 16px rgba(255, 107, 107, 0.6);
+  animation: time-critical-pulse 560ms ease-in-out infinite;
+}
+
+.hud-primary.is-critical .hud-primary-unit {
+  font-size: clamp(14px, 1.4vw, 18px);
+  color: var(--px-coral);
+}
+
+.hud-score-block,
+.hud-combo-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.hud-score-value {
+  font-family: var(--font-pixel-hud);
+  font-size: clamp(18px, 1.8vw, 22px);
+  font-weight: 400;
+  line-height: 1;
+  color: var(--px-gold);
+  letter-spacing: 0.04em;
+  text-shadow: 2px 2px 0 rgba(10, 21, 48, 0.92);
+  font-variant-numeric: tabular-nums;
+  transition: transform 180ms ease;
+}
+
+.hud-score-value.is-pulse {
+  animation: score-pop 180ms ease-out;
+}
+
+.hud-combo-value {
+  font-family: var(--font-pixel-hud);
+  font-size: clamp(18px, 1.8vw, 22px);
+  font-weight: 400;
+  line-height: 1;
+  color: var(--text-primary);
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 2px 2px 0 rgba(10, 21, 48, 0.92);
+  transition: color 220ms ease, text-shadow 220ms ease, transform 220ms ease;
+}
+
+.hud-combo-block.is-hot .hud-combo-value {
+  color: var(--px-teal);
+  text-shadow: 2px 2px 0 rgba(10, 21, 48, 0.85), 0 0 12px rgba(78, 205, 196, 0.56);
+  transform: translateY(-1px);
+}
+
+/* ──────────────────────────────────────────────
+   NPC 플로팅 모달 — 픽셀 프레임
+   ────────────────────────────────────────────── */
+
+.npc-floating {
+  position: fixed;
+  left: 22px;
+  bottom: 22px;
+  z-index: 11;
+  /* 박스 크기는 그대로 유지하고 안의 NPC 이미지만 144px(원래 160의 90%)로 표시 */
+  width: clamp(220px, 17vw, 240px);
+  min-height: 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  user-select: none;
+  padding: 12px 10px 14px;
+  background: var(--px-panel-bg);
+  border: 3px solid var(--px-panel-border);
+  box-shadow:
+    4px 4px 0 0 rgba(4, 9, 26, 0.72),
+    inset 0 0 0 1px rgba(78, 205, 196, 0.18);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  overflow: visible;
+}
+
+/* 라운드별 글로우 효과는 부드럽게 */
+.npc-floating::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 40%, rgba(78, 205, 196, 0.1) 0%, transparent 66%);
+  pointer-events: none;
+}
+
+.npc-floating.npc-panel-round-2::before {
+  background:
+    radial-gradient(ellipse at 50% 40%, rgba(232, 186, 162, 0.12) 0%, transparent 58%),
+    radial-gradient(ellipse at 50% 55%, rgba(78, 205, 196, 0.08) 0%, transparent 62%);
+}
+
+/* 말풍선 — 픽셀 프레임 조개껍질 느낌 */
+.npc-speech {
+  position: relative;
+  z-index: 2;
+  align-self: stretch;
+  width: 100%;
+  margin-bottom: -18px;
+  padding: 12px 14px;
+  background: var(--px-shell);
+  border: 3px solid var(--px-panel-border);
+  box-shadow: 4px 4px 0 0 rgba(4, 9, 26, 0.4);
+  transition: transform 220ms ease, box-shadow 260ms ease, background 260ms ease;
+}
+
+.npc-panel-round-2 .npc-speech {
+  background: var(--px-shell-warm);
+}
+
+/* 꼬리: 픽셀 스타일 — 3단 계단형이 이상적이지만 러프하게 회전 사각형으로 */
+.npc-speech::after {
+  content: "";
+  position: absolute;
+  bottom: -10px;
+  left: 50%;
+  width: 16px;
+  height: 16px;
+  transform: translateX(-50%) rotate(45deg);
+  background: var(--px-shell);
+  border-right: 3px solid var(--px-panel-border);
+  border-bottom: 3px solid var(--px-panel-border);
+}
+
+.npc-panel-round-2 .npc-speech::after {
+  background: var(--px-shell-warm);
+}
+
+.npc-speech.is-live {
+  box-shadow:
+    4px 4px 0 0 rgba(4, 9, 26, 0.4),
+    0 0 22px rgba(78, 205, 196, 0.52);
+  animation: speech-pop 240ms ease-out;
+}
+
+.npc-mood-warn .npc-speech {
+  background: #ffd6d6;
+  animation: speech-shake 240ms ease-in-out 2;
+}
+
+.npc-mood-warn .npc-speech::after {
+  background: #ffd6d6;
+}
+
+.npc-speech-next-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 6px;
+}
+
+.npc-speech-next-label {
+  font-family: var(--font-pixel);
+  font-size: 14px;
+  font-weight: 400;
+  color: rgba(14, 26, 45, 0.78);
+  letter-spacing: 0.04em;
+}
+
+.npc-panel-round-2 .npc-speech-next-label {
+  color: rgba(58, 28, 14, 0.78);
+}
+
+.npc-mood-warn .npc-speech-next-label {
+  color: rgba(120, 30, 40, 0.82);
+}
+
+/* NEXT 숫자 — 이제 보조 정보 위치로 축소. 대사에게 주역을 넘김 */
+.npc-speech-next-value {
+  font-family: var(--font-pixel-num);
+  font-size: clamp(46px, 4.6vw, 64px);
+  font-weight: 700;
+  line-height: 1;
+  color: var(--px-teal);
+  font-variant-numeric: tabular-nums;
+  text-shadow:
+    -2px 0 0 var(--px-navy-deep),
+    2px 0 0 var(--px-navy-deep),
+    0 -2px 0 var(--px-navy-deep),
+    0 2px 0 var(--px-navy-deep),
+    3px 3px 0 rgba(10, 21, 48, 0.6),
+    0 0 16px rgba(78, 205, 196, 0.3);
+  animation: next-bigpulse 1400ms ease-in-out infinite;
+}
+
+.npc-panel-round-2 .npc-speech-next-value {
+  color: var(--px-mint);
+}
+
+.npc-mood-warn .npc-speech-next-value {
+  color: var(--px-coral);
+  text-shadow:
+    -3px 0 0 var(--px-navy-deep),
+    3px 0 0 var(--px-navy-deep),
+    0 -3px 0 var(--px-navy-deep),
+    0 3px 0 var(--px-navy-deep),
+    4px 4px 0 rgba(10, 21, 48, 0.65),
+    0 0 22px rgba(255, 107, 107, 0.5);
+}
+
+.npc-speech-next-accent {
+  font-family: var(--font-pixel-num);
+  font-size: clamp(18px, 1.9vw, 24px);
+  font-weight: 700;
+  color: var(--px-teal);
+  text-shadow: 2px 2px 0 rgba(14, 26, 45, 0.3);
+  animation: next-accent-wiggle 1600ms ease-in-out infinite;
+}
+
+.npc-panel-round-2 .npc-speech-next-accent {
+  color: #c79078;
+}
+
+.npc-mood-warn .npc-speech-next-accent {
+  color: var(--px-coral);
+}
+
+.npc-speech-divider {
+  margin: 6px auto 8px;
+  width: 60%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, rgba(14, 26, 45, 0.42), transparent);
+}
+
+.npc-panel-round-2 .npc-speech-divider {
+  background: linear-gradient(90deg, transparent, rgba(58, 28, 14, 0.42), transparent);
+}
+
+/* 대사: 말풍선의 실제 주역 — 읽히는 메시지 */
+.npc-speech-reaction {
+  margin: 0;
+  font-family: var(--font-pixel);
+  font-size: 19px;
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--px-text-ink);
+  text-align: center;
+}
+
+.npc-panel-round-2 .npc-speech-reaction {
+  color: #2e1d14;
+}
+
+.npc-mood-warn .npc-speech-reaction {
+  color: #6a1020;
+}
+
+.npc-portrait {
+  position: relative;
+  z-index: 2;
+  margin-top: 6px;
+  display: flex;
+  /* 캐릭터를 박스 하단에 앉혀 바닥 공간을 꽉 채움 */
+  align-items: flex-end;
+  justify-content: center;
+  /* 박스 크기는 유지하고 캐릭터(130px)만 작게 표시 */
+  height: clamp(150px, 16vw, 195px);
+  overflow: visible;
+}
+
+.npc-portrait-glow {
+  position: absolute;
+  left: 50%;
+  bottom: 4%;
+  width: 80%;
+  height: 22px;
+  transform: translateX(-50%);
+  background: radial-gradient(ellipse at 50% 50%, rgba(78, 205, 196, 0.5) 0%, transparent 70%);
+  filter: blur(10px);
+  pointer-events: none;
+}
+
+.npc-panel-round-2 .npc-portrait-glow {
+  background: radial-gradient(ellipse at 50% 50%, rgba(168, 230, 207, 0.44) 0%, transparent 70%);
+}
+
+.npc-portrait img {
+  position: relative;
+  /*
+   * [디버깅 노트] npc1.gif 원본은 256x256이지만 캐릭터는 가로 약 60%만 차지.
+   * 그래서 width/height만 키워도 캐릭터 자체는 작게 보임.
+   * 이미지 박스를 160×160 고정으로 두고 transform: scale()로 캐릭터를 확대함.
+   * !important로 다른 규칙 덮어쓰기 방지.
+   */
+  width: 130px !important;
+  height: 130px !important;
+  max-width: 130px !important;
+  max-height: 130px !important;
+  min-width: 130px !important;
+  min-height: 130px !important;
+  flex: 0 0 130px !important;
+  image-rendering: pixelated !important;
+  image-rendering: -moz-crisp-edges !important;
+  image-rendering: crisp-edges !important;
+  filter: drop-shadow(3px 3px 0 rgba(10, 21, 48, 0.66));
+  /* npc-float 키프레임이 transform: scale(1.6) translateY(...) 로 캐릭터 확대 겸용 */
+  animation: npc-float 3.8s ease-in-out infinite;
+  transition: filter 220ms ease;
+}
+
+.npc-mood-warn .npc-portrait img {
+  filter:
+    drop-shadow(3px 3px 0 rgba(10, 21, 48, 0.66))
+    drop-shadow(0 0 14px rgba(255, 107, 107, 0.68))
+    hue-rotate(-18deg) saturate(1.12);
+  animation: npc-shake 420ms ease-in-out infinite, npc-float 3.8s ease-in-out infinite;
+}
+
+.npc-mood-warn .npc-portrait-glow {
+  background: radial-gradient(ellipse at 50% 50%, rgba(255, 107, 107, 0.6) 0%, transparent 70%);
+}
+
+.npc-mood-cheer .npc-portrait img {
+  filter:
+    drop-shadow(3px 3px 0 rgba(10, 21, 48, 0.66))
+    drop-shadow(0 0 18px rgba(78, 205, 196, 0.64))
+    saturate(1.12);
+  animation: npc-bounce 720ms ease-in-out infinite, npc-float 3.8s ease-in-out infinite;
+}
+
+.npc-mood-cheer .npc-portrait-glow {
+  background: radial-gradient(ellipse at 50% 50%, rgba(168, 230, 207, 0.66) 0%, transparent 70%);
+}
+
+.npc-mood-tsunami .npc-portrait img {
+  filter:
+    drop-shadow(3px 3px 0 rgba(10, 21, 48, 0.66))
+    drop-shadow(0 0 18px rgba(78, 205, 196, 0.82));
+  animation: npc-alert 320ms ease-in-out infinite, npc-float 3.8s ease-in-out infinite;
+}
+
+.npc-mood-tsunami .npc-portrait-glow {
+  background: radial-gradient(ellipse at 50% 50%, rgba(78, 205, 196, 0.78) 0%, transparent 72%);
+}
+
+/* ──────────────────────────────────────────────
+   이벤트 NPC (해마 선생) — 라운드 전환/콤보 달성 시 깜빡 등장
+   ────────────────────────────────────────────── */
+
+.event-npc {
+  position: fixed;
+  z-index: 12;
+  right: 32px;
+  top: 46%;
+  width: clamp(72px, 6.3vw, 99px);
+  min-height: clamp(72px, 6.3vw, 99px);
+  pointer-events: none;
+  animation: event-npc-anim 2200ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+  filter:
+    drop-shadow(4px 4px 0 rgba(10, 21, 48, 0.72))
+    drop-shadow(0 0 22px rgba(78, 205, 196, 0.52));
+}
+
+.event-npc img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+  image-rendering: -moz-crisp-edges;
+  image-rendering: crisp-edges;
+}
+
+.event-npc-bubble {
+  position: absolute;
+  right: calc(100% + 12px);
+  top: 14%;
+  padding: 10px 16px;
+  white-space: nowrap;
+  background: var(--px-shell);
+  border: 3px solid var(--px-panel-border);
+  font-family: var(--font-pixel);
+  font-size: 15px;
+  color: var(--px-text-ink);
+  box-shadow: 3px 3px 0 0 rgba(4, 9, 26, 0.55);
+  z-index: 1;
+}
+
+.event-npc-bubble::after {
+  content: "";
+  position: absolute;
+  right: -10px;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  transform: translateY(-50%) rotate(45deg);
+  background: var(--px-shell);
+  border-top: 3px solid var(--px-panel-border);
+  border-right: 3px solid var(--px-panel-border);
+}
+
+/* ──────────────────────────────────────────────
+   랭킹 플로팅 모달 — 픽셀 프레임
+   ────────────────────────────────────────────── */
+
+.ranking-floating {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  z-index: 11;
+  width: clamp(200px, 16vw, 230px);
+  padding: 12px 12px 12px;
+  background: var(--px-panel-bg);
+  border: 3px solid var(--px-panel-border);
+  box-shadow:
+    4px 4px 0 0 rgba(4, 9, 26, 0.72),
+    inset 0 0 0 1px rgba(255, 217, 61, 0.12);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  user-select: none;
+}
+
+.ranking-compact-head {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 0 4px 8px;
+}
+
+.ranking-compact-head::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, rgba(255, 217, 61, 0.52), transparent);
+}
+
+.ranking-compact-icon {
+  font-size: 15px;
+}
+
+.ranking-compact-title {
+  font-family: var(--font-pixel);
+  font-size: 15px;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  color: var(--px-gold);
+  text-shadow: 2px 2px 0 rgba(10, 21, 48, 0.85);
+}
+
+.ranking-compact-subtitle {
+  margin-left: auto;
+  font-family: var(--font-pixel-num);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--text-muted);
+  text-shadow: var(--text-shadow-soft);
+}
+
+.ranking-compact-list {
+  margin: 0;
+  padding: 0 2px;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ranking-compact-item {
+  display: grid;
+  grid-template-columns: 20px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  font-family: var(--font-pixel);
+  font-size: 13px;
+  color: var(--text-soft);
+  text-shadow: var(--text-shadow-soft);
+  transition: background 200ms ease, transform 160ms ease;
+}
+
+.ranking-compact-item:hover {
+  background: rgba(78, 205, 196, 0.1);
+}
+
+.ranking-compact-rank {
+  font-family: var(--font-pixel-num);
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--text-dim);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.ranking-compact-name {
+  font-family: var(--font-pixel);
+  font-weight: 400;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ranking-compact-score {
+  font-family: var(--font-pixel-num);
+  font-weight: 700;
+  color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+
+.ranking-compact-item.is-top1 .ranking-compact-rank {
+  color: var(--px-gold);
+  text-shadow: 2px 2px 0 rgba(10, 21, 48, 0.85), 0 0 8px rgba(255, 217, 61, 0.5);
+}
+
+.ranking-compact-item.is-top1 .ranking-compact-score {
+  color: var(--px-gold);
+}
+
+.ranking-compact-item.is-top2 .ranking-compact-rank {
+  color: #d8e8f2;
+  text-shadow: 2px 2px 0 rgba(10, 21, 48, 0.85);
+}
+
+.ranking-compact-item.is-top3 .ranking-compact-rank {
+  color: #e8baa2;
+  text-shadow: 2px 2px 0 rgba(10, 21, 48, 0.85);
+}
+
+.ranking-compact-item.is-me {
+  background: rgba(78, 205, 196, 0.24);
+  box-shadow: inset 0 0 0 2px rgba(78, 205, 196, 0.4);
+}
+
+.ranking-compact-item.is-me .ranking-compact-rank,
+.ranking-compact-item.is-me .ranking-compact-name {
+  color: var(--px-teal);
+  text-shadow: 2px 2px 0 rgba(10, 21, 48, 0.85);
+}
+
+.ranking-compact-divider {
+  height: 2px;
+  margin: 2px 8px;
+  background: linear-gradient(90deg, transparent, rgba(78, 205, 196, 0.42), transparent);
+}
+
+.ranking-compact-me {
+  padding: 8px 10px 10px;
+  background: rgba(14, 26, 45, 0.72);
+  border: 2px solid var(--px-teal);
+  box-shadow: inset 0 0 0 1px rgba(78, 205, 196, 0.36);
+}
+
+.ranking-compact-me-label {
+  display: block;
+  font-family: var(--font-pixel);
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  color: var(--px-teal);
+  text-align: center;
+  margin-bottom: 6px;
+  text-shadow: var(--text-shadow-soft);
+}
+
+.ranking-compact-me-row {
+  display: grid;
+  grid-template-columns: 24px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.ranking-compact-me-row .ranking-compact-rank {
+  font-family: var(--font-pixel-num);
+  font-weight: 700;
+  color: var(--px-teal);
+  font-size: 14px;
+  text-shadow: 2px 2px 0 rgba(10, 21, 48, 0.85);
+}
+
+.ranking-compact-me-row .ranking-compact-name {
+  font-family: var(--font-pixel);
+  font-weight: 400;
+  color: var(--text-primary);
+  text-shadow: var(--text-shadow-soft);
+}
+
+.ranking-compact-me-row .ranking-compact-score {
+  font-family: var(--font-pixel-num);
+  font-weight: 700;
+  color: var(--px-gold);
+  font-size: 13px;
+  text-shadow: 2px 2px 0 rgba(10, 21, 48, 0.85);
+}
+
+/* ──────────────────────────────────────────────
+   Overlay (결과/튜토리얼) — 픽셀 모달
+   ────────────────────────────────────────────── */
+
+.overlay-screen {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 14px;
+  background: rgba(1, 10, 17, 0.42);
+  backdrop-filter: blur(6px);
+}
+
+.overlay-screen-result {
+  background: rgba(1, 9, 15, 0.62);
+}
+
+.overlay-card {
+  width: min(100%, 520px);
+  padding: 28px 24px;
+  /* 픽셀 프레임: 진한 남색 외곽선 + 반투명 짙은 파랑 바탕 */
+  border: 3px solid var(--px-panel-border);
+  background: rgba(14, 26, 45, 0.78);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  text-align: center;
+  box-shadow:
+    6px 6px 0 0 rgba(4, 9, 26, 0.72),
+    inset 0 0 0 2px rgba(78, 205, 196, 0.22);
+  font-family: var(--font-pixel);
+}
+
+.overlay-card-result {
+  width: min(100%, 540px);
+  /* 결과창: 프레임을 더 또렷이 */
+  border: 4px solid var(--px-panel-border);
+  background: rgba(14, 26, 45, 0.88);
+  box-shadow:
+    7px 7px 0 0 rgba(4, 9, 26, 0.8),
+    inset 0 0 0 2px rgba(168, 230, 207, 0.28);
+}
+
+.overlay-title {
+  margin: 0;
+  font-family: var(--font-pixel);
+  font-size: clamp(28px, 3vw, 38px);
+  font-weight: 400;
+  /* 강조색(청록)으로 픽셀 게임 톤과 통일 */
+  color: var(--px-teal);
+  letter-spacing: 0.02em;
+  text-shadow: 3px 3px 0 rgba(10, 21, 48, 0.9), 0 0 18px rgba(78, 205, 196, 0.34);
+}
+
+.overlay-title-success {
+  color: var(--px-mint);
+  text-shadow: 3px 3px 0 rgba(10, 21, 48, 0.9), 0 0 22px rgba(168, 230, 207, 0.52);
+}
+
+.overlay-sub {
+  margin-top: 16px;
+  font-family: var(--font-pixel);
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  color: var(--px-teal);
+  text-shadow: var(--text-shadow-soft);
+}
+
+.overlay-score {
+  margin-top: 10px;
+  /* Press Start 2P — 결과창 큰 숫자가 확실히 읽히도록 */
+  font-family: var(--font-pixel-hud);
+  font-size: clamp(48px, 6vw, 68px);
+  line-height: 1.1;
+  font-weight: 400;
+  color: var(--px-gold);
+  letter-spacing: 0.04em;
+  text-shadow: 4px 4px 0 rgba(10, 21, 48, 0.9), 0 0 22px rgba(255, 217, 61, 0.44);
+  font-variant-numeric: tabular-nums;
+}
+
+.overlay-text {
+  margin: 14px 0 0;
+  font-family: var(--font-pixel);
+  font-size: 14px;
+  line-height: 1.55;
+  font-weight: 400;
+  color: rgba(220, 238, 248, 0.94);
+  text-shadow: var(--text-shadow-soft);
+}
+
+.overlay-progress {
+  margin-top: 14px;
+  font-family: var(--font-pixel);
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  color: var(--px-teal);
+}
+
+.overlay-button {
+  margin-top: 20px;
+  padding: 12px 28px;
+  /* 픽셀 외곽선 + 각진 모서리 + 민트 배경 */
+  border: 3px solid var(--px-panel-border);
+  background: var(--px-mint);
+  color: var(--px-text-ink);
+  font-family: var(--font-pixel);
+  font-size: 16px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  box-shadow:
+    4px 4px 0 0 rgba(4, 9, 26, 0.72),
+    inset 0 0 0 2px rgba(255, 255, 255, 0.32);
+  transition: transform 120ms ease, box-shadow 120ms ease, filter 120ms ease;
+}
+
+.overlay-button:hover {
+  filter: brightness(1.12);
+  transform: translate(-1px, -1px);
+  box-shadow:
+    5px 5px 0 0 rgba(4, 9, 26, 0.8),
+    inset 0 0 0 2px rgba(255, 255, 255, 0.42);
+}
+
+.overlay-button:active {
+  filter: brightness(0.95);
+  transform: translate(2px, 2px);
+  box-shadow:
+    1px 1px 0 0 rgba(4, 9, 26, 0.7),
+    inset 0 0 0 2px rgba(255, 255, 255, 0.22);
+}
+
+.result-card {
+  animation: result-pop 420ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* ──────────────────────────────────────────────
+   튜토리얼 비주얼 데모 — 방울 순차 하이라이트 + 커서
+   ────────────────────────────────────────────── */
+
+.overlay-card-tutorial {
+  width: min(100%, 560px);
+}
+
+.tutorial-demo {
+  margin: 18px 0 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.tutorial-bubbles {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  padding: 16px 6px 34px;
+}
+
+.tutorial-bubble {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* 기본 상태: 살짝 흐려 보임 */
+  filter: brightness(0.7) saturate(0.7);
+  transition: filter 120ms ease;
+  animation: tutorial-bubble-pulse 4s ease-in-out infinite;
+}
+
+.tutorial-bubble img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.tutorial-bubble span {
+  position: relative;
+  z-index: 1;
+  font-family: "Pretendard", "Noto Sans KR", sans-serif;
+  font-weight: 900;
+  font-size: 30px;
+  color: #ffffff;
+  text-shadow:
+    -2px 0 0 var(--px-navy-deep),
+    2px 0 0 var(--px-navy-deep),
+    0 -2px 0 var(--px-navy-deep),
+    0 2px 0 var(--px-navy-deep),
+    2px 2px 0 rgba(10, 21, 48, 0.6);
+  line-height: 1;
+}
+
+.tutorial-bubble-1 { animation-delay: 0s; }
+.tutorial-bubble-2 { animation-delay: 1s; }
+.tutorial-bubble-3 { animation-delay: 2s; }
+.tutorial-bubble-4 { animation-delay: 3s; }
+
+@keyframes tutorial-bubble-pulse {
+  0%, 20%, 100% {
+    transform: scale(1);
+    filter: brightness(0.7) saturate(0.7);
+  }
+  5%, 15% {
+    transform: scale(1.18);
+    filter: brightness(1.15) saturate(1.15) drop-shadow(0 0 12px var(--px-teal));
+  }
+}
+
+/* 커서: 현재 순번 방울 아래에서 위치 이동 */
+.tutorial-cursor {
+  position: absolute;
+  bottom: -4px;
+  left: 6px;          /* tutorial-bubbles 의 left padding 과 일치 */
+  width: 64px;        /* tutorial-bubble 폭과 동일 — 텍스트 중앙정렬 시 방울 중심에 맞춤 */
+  text-align: center;
+  font-size: 30px;
+  line-height: 1;
+  animation: tutorial-cursor-move 4s steps(1, end) infinite;
+  filter: drop-shadow(2px 2px 0 rgba(10, 21, 48, 0.6));
+  pointer-events: none;
+}
+
+@keyframes tutorial-cursor-move {
+  /* 네 방울 사이 간격: 64px(버블) + 22px(gap) = 86px */
+  0%,   20%  { transform: translateX(0px) translateY(0); }
+  25%,  45%  { transform: translateX(86px) translateY(0); }
+  50%,  70%  { transform: translateX(172px) translateY(0); }
+  75%,  95%  { transform: translateX(258px) translateY(0); }
+  96%, 100%  { transform: translateX(258px) translateY(0); }
+}
+
+.tutorial-hint {
+  font-family: var(--font-pixel);
+  font-size: 15px;
+  color: var(--text-soft);
+  letter-spacing: 0.02em;
+  text-shadow: var(--text-shadow-soft);
+}
+
+/* ──────────────────────────────────────────────
+   Animations
+   ────────────────────────────────────────────── */
+
+@keyframes result-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.84) translateY(12px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes score-pop {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.14);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes time-critical-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.08);
+  }
+}
+
+@keyframes next-bigpulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.06);
+  }
+}
+
+@keyframes next-accent-wiggle {
+  0%,
+  100% {
+    transform: rotate(0) translateY(0);
+  }
+  25% {
+    transform: rotate(-6deg) translateY(-2px);
+  }
+  75% {
+    transform: rotate(6deg) translateY(-2px);
+  }
+}
+
+/*
+ * NPC 키프레임: 모두 scale(1.6)을 포함해 투명 여백이 있는 GIF의 캐릭터를 확대.
+ * (이 키프레임들은 .npc-portrait img 전용 — event-npc/tutorial은 별도 애니메이션)
+ */
+@keyframes npc-float {
+  0%,
+  100% {
+    transform: scale(1.6) translateY(0);
+  }
+  50% {
+    transform: scale(1.6) translateY(-6px);
+  }
+}
+
+@keyframes npc-bounce {
+  0%,
+  100% {
+    transform: scale(1.6) translateY(0) rotate(0);
+  }
+  50% {
+    transform: scale(1.6) translateY(-4px) rotate(-2deg);
+  }
+}
+
+@keyframes npc-shake {
+  0%,
+  100% {
+    transform: scale(1.6) translateX(0);
+  }
+  25% {
+    transform: scale(1.6) translateX(-3px);
+  }
+  75% {
+    transform: scale(1.6) translateX(3px);
+  }
+}
+
+@keyframes npc-alert {
+  0%,
+  100% {
+    transform: scale(1.6) translateY(0);
+  }
+  50% {
+    transform: scale(1.68) translateY(-2px);
+  }
+}
+
+@keyframes speech-pop {
+  0% {
+    transform: scale(0.97);
+  }
+  55% {
+    transform: scale(1.04);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes speech-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-3px);
+  }
+  75% {
+    transform: translateX(3px);
+  }
+}
+
+@keyframes round-intro-anim {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.82);
+  }
+  15% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.06);
+  }
+  30% {
+    transform: translate(-50%, -50%) scale(1);
+  }
+  80% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.94);
+  }
+}
+
+@keyframes scene-sway {
+  0%,
+  100% {
+    transform: translateX(-50%) translateY(0);
+  }
+  50% {
+    transform: translateX(-50%) translateY(-4px);
+  }
+}
+
+@keyframes event-npc-anim {
+  0% {
+    opacity: 0;
+    transform: translateX(40px) scale(0.85);
+  }
+  15% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+  85% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-20px) scale(0.96);
+  }
+}
+
+/* ──────────────────────────────────────────────
+   Responsive
+   ────────────────────────────────────────────── */
+
+@media (max-width: 1100px) {
+  .hud-floating {
+    grid-template-columns: 1fr;
+    gap: 10px;
+    top: 10px;
+  }
+
+  .npc-floating {
+    width: clamp(210px, 30vw, 260px);
+    left: 12px;
+    bottom: 12px;
+  }
+
+  .ranking-floating {
+    width: clamp(180px, 22vw, 210px);
+    right: 12px;
+    bottom: 12px;
+  }
+}
+
+/* ──────────────────────────────────────────────
+   라운드 처리 — 정보 패널들의 모서리만 둥글게
+   (게임 캔버스/방울/픽셀 요소는 직각 유지)
+   ────────────────────────────────────────────── */
+
+/* 큰 패널 — 12px */
+.hint-toast,
+.round-intro-banner,
+.pixel-panel,
+.hud-floating-dock,
+.npc-floating,
+.npc-speech,
+.event-npc-bubble,
+.ranking-floating,
+.overlay-card,
+.overlay-button {
+  border-radius: 12px;
+}
+
+/* 내부 박스 / 진행 바 — 8px */
+.hud-primary-bar,
+.hud-primary-bar-fill,
+.hud-round-progress,
+.hud-round-progress-fill,
+.ranking-compact-item,
+.ranking-compact-me {
+  border-radius: 8px;
+}

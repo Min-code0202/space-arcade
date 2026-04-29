@@ -25,11 +25,27 @@ public enum RoomEventType {
     CARROT_READY("당근 레이드 준비"),
     CARROT_SCORE_UPDATE("당근 레이드 점수 갱신"),
     CARROT_END_MINIGAME("당근 레이드 종료"),
+    CARROT_START("당근 레이드 시작"),
+    CARROT_RANKING_UPDATE("당근 레이드 랭킹 갱신"),
+    CARROT_FINAL_RANKING("당근 레이드 최종 랭킹"),
 
     // BLOSSOM
     BLOSSOM_JOIN("매화일섬 입장"),
     BLOSSOM_SCORE_UPDATE("매화일섬 점수 갱신"),
     BLOSSOM_END_MINIGAME("매화일섬 종료"),
+
+    // BUBBLE BOOM
+    BUBBLE_START("풍선터뜨리기 시작"),
+    BUBBLE_SCORE_UPDATE("풍선터뜨리기 점수 갱신"),
+    BUBBLE_END_MINIGAME("풍선터뜨리기 종료"),
+
+    // MIRROR TYPING
+    MIRROR_START("거울타자 시작"),
+    MIRROR_SCORE_UPDATE("거울타자 점수 갱신"),
+    MIRROR_END_MINIGAME("거울타자 종료"),
+    
+    BLOSSOM_RANKING_UPDATE("매화일섬 랭킹 갱신"),
+    BLOSSOM_FINAL_RANKING("매화일섬 최종 랭킹"),
 
     // DASH DASH
     DASH_DASH_READY("대쉬대쉬 준비"),
@@ -52,6 +68,14 @@ public enum RoomEventType {
     BULLET_DODGE_CLEAR("총알 피하기 60초 클리어 보고"),
     BULLET_DODGE_UPDATE("총알 피하기 참가자 사망/클리어 알림"),
     BULLET_DODGE_END("총알 피하기 라운드 종료"),
+
+    // WORD MEMORY
+    WORD_MEMORY_JOIN("단어 외우기 입장 (클라→서버: 셔플 단어 요청)"),
+    WORD_MEMORY_START("단어 외우기 개인별 셔플 단어 회신"),
+    WORD_MEMORY_PROGRESS("단어 외우기 진행도 (200ms throttle)"),
+    WORD_MEMORY_SUBMIT("단어 외우기 최종 제출"),
+    WORD_MEMORY_LEADERBOARD("단어 외우기 개인화 랭킹 (500ms 틱)"),
+    WORD_MEMORY_END("단어 외우기 라운드 종료"),
     ;
 
     private final String description;
