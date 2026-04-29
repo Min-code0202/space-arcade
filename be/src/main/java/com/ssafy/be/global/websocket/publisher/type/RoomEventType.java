@@ -63,6 +63,7 @@ public enum RoomEventType {
     IN_THE_HEXAGON_START("인더헥사곤 시작"),
     IN_THE_HEXAGON_RANKING_UPDATE("인더헥사곤 라이브 랭킹"),
     // BULLET DODGE
+    BULLET_DODGE_READY("총알 피하기 준비 (클라→서버: PRIVATE START 요청)"),
     BULLET_DODGE_START("총알 피하기 시작 (seed 분배)"),
     BULLET_DODGE_DEATH("총알 피하기 사망 보고"),
     BULLET_DODGE_CLEAR("총알 피하기 60초 클리어 보고"),

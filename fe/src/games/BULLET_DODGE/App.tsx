@@ -112,11 +112,18 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
     const subPrivate = socket.subscribe(PRIVATE_QUEUE, dispatch)
     const subRoom = socket.subscribe(ROOM_TOPIC(roomId), dispatch)
 
+    // BULLET_DODGE_READY 송신 → BE의 start() BROADCAST를 놓친 경우(2번째+ 게임에서
+    // between-games 5초 동안 mount 안 되어 START 누락) BE가 PRIVATE으로 재발행해줌.
+    safePublish(`/app/room/${roomId}`, JSON.stringify({
+      eventType: 'BULLET_DODGE_READY',
+      payload: {},
+    }))
+
     return () => {
       try { subPrivate.unsubscribe() } catch { /* ignore */ }
       try { subRoom.unsubscribe() } catch { /* ignore */ }
     }
-  }, [socket, roomId])
+  }, [socket, roomId, safePublish])
 
   // 로컬 게임 종료(사망/클리어) — DEATH/CLEAR 송신 + WaitingForOthersView 노출
   const handleResult = useCallback(
