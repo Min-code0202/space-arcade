@@ -127,7 +127,7 @@ interface GameModuleProps {
 | SPEED_KEYBOARD | 엇박자 타자 |
 | BULLET_DODGE | 총알 피하기 |
 | WORD_MEMORY | 단어 외우기 |
-| SWORD_TRAINING | 화살표 게임 |
+| SPELL_CASTING | 마법 영창 |
 | CARROT_RAID | 두더지 게임 |
 | BOMB_DIFFUSE | 폭탄 분류 게임 |
 | DRAWING | 그림 유사도 게임 |

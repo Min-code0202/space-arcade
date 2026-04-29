@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 public class BlossomSlashHandler implements GameHandler {
     private static final int GAME_DURATION_SECONDS = 60;
     private static final int FORCE_END_BUFFER_SECONDS = 5;
+    private static final int FINAL_RESULT_HOLD_SECONDS = 7;
 
     private final RoomScheduler roomScheduler;
     private final ApplicationEventPublisher eventPublisher;
@@ -44,7 +45,12 @@ public class BlossomSlashHandler implements GameHandler {
     @Override
     public void end(Room room) {
         if (blossomSlashSocketService.finalizeMatch(room)) {
-            eventPublisher.publishEvent(new GameEndedEvent(room.roomId()));
+            // 게임 자체 최종 결과 카드를 7초 보여준 뒤 누적 점수 화면(GAME_INTERMEDIATE_RANK)으로 진행
+            roomScheduler.scheduleTask(
+                    room.roomId(),
+                    FINAL_RESULT_HOLD_SECONDS,
+                    () -> eventPublisher.publishEvent(new GameEndedEvent(room.roomId()))
+            );
         }
     }
 }

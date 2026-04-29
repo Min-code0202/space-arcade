@@ -5,6 +5,7 @@ import SpaceBackground from '../components/SpaceBackground'
 import { useUserStore } from '../store/userStore'
 import { useRoomStore } from '../store/roomStore'
 import { useSocketStore } from '../store/socketStore'
+import { useToastStore } from '../store/toastStore'
 import { registerRoomListener, unregisterRoomListener } from '../lib/roomEvents'
 import { joinRoom } from '../lib/api/rooms'
 import type { SocketEvent } from '../types/game'
@@ -188,6 +189,17 @@ export default function WaitingRoomPage() {
               className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white/70 transition"
             >
               ROOM_JOIN 시뮬 (랜덤 1명)
+            </button>
+            <button
+              onClick={() => {
+                setIsHost(true)
+                useToastStore
+                  .getState()
+                  .push('info', '기존 방장이 퇴장하여 방장이 되었습니다.')
+              }}
+              className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white/70 transition"
+            >
+              HOST_DELEGATE 시뮬
             </button>
             <button
               onClick={() => { navigatingToGame.current = true; navigate(`/rooms/${roomId}/game`) }}

@@ -97,7 +97,7 @@ export default function LoginPage() {
           disabled={loading || !nickname.trim()}
           className="w-full py-3 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-40 text-white text-lg font-bold transition"
         >
-          {loading ? '입장 중...' : '입장하기'}
+          입장하기
         </button>
         {import.meta.env.DEV && (
           <button

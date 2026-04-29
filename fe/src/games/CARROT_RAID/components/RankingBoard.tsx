@@ -9,7 +9,7 @@ function RankingBoardComponent({ ranking }: { ranking: RankingBoardState }) {
     (ranking.myEntry?.rank ?? Number.POSITIVE_INFINITY) <= 5;
 
   return (
-    <div className="flex flex-col gap-3 rounded-[28px] border-2 border-[#ffe6ba]/15 bg-[linear-gradient(180deg,rgba(120,72,23,0.88),rgba(76,45,14,0.9))] px-4 pb-4 pt-4 text-[#fff4cf]">
+    <div className="flex flex-col gap-3 rounded-[28px] border-2 border-[#ffe6ba]/15 bg-[linear-gradient(180deg,rgba(120,72,23,0.88),rgba(76,45,14,0.9))] px-3 pb-4 pt-4 text-[#fff4cf]">
       <div className="flex items-center justify-between gap-3">
         <p className="m-0 text-[0.72rem] tracking-[0.14em] text-[#ffd87c]/85">
           실시간 랭킹
@@ -26,7 +26,7 @@ function RankingBoardComponent({ ranking }: { ranking: RankingBoardState }) {
         </span>
       </div>
 
-      <div className="flex items-end justify-between gap-2.5 rounded-[18px] border border-[#ffebc4]/15 bg-white/10 px-3 py-[10px]">
+      <div className="flex items-end justify-between gap-2.5 rounded-[18px] border border-[#ffebc4]/15 bg-white/10 px-2.5 py-[10px]">
         <span className="text-[0.78rem] text-[#ffeecf]/80">내 순위</span>
         <strong
           className={[
@@ -54,7 +54,7 @@ function RankingBoardComponent({ ranking }: { ranking: RankingBoardState }) {
           <li
             key={entry.id}
             className={[
-              "grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-2 rounded-[14px] px-2.5 py-2",
+              "grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-2 rounded-[14px] px-2 py-2",
               entry.isCurrentUser
                 ? isCurrentUserTopThree
                   ? "bg-[linear-gradient(180deg,rgba(255,226,196,0.98),rgba(255,150,123,0.98))] text-[#71311f]"
