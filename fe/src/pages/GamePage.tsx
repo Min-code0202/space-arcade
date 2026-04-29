@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import SpaceBackground from '../components/SpaceBackground'
+import SlotReveal from '../components/SlotReveal'
 import { useWipeNavigate } from '../components/PageTransition'
 import { useUserStore } from '../store/userStore'
 import { useSocketStore } from '../store/socketStore'
@@ -17,17 +18,14 @@ import type {
   Timer,
 } from '../types/game'
 
-const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:8080'
-
 // ─── Game module registry ─────────────────────────────────────────────────────
-// 각 게임 팀이 컴포넌트를 완성하면 GameType을 key로 등록
-import DashDashShellAdapter from '../games/dash-dash/ShellAdapter'
-import InTheHexagonShellAdapter from '../games/in-the-hexagon/ShellAdapter'
+// 각 게임은 React.lazy로 dynamic import — 라우트 진입 시점까지 다운로드 지연.
+// 결과: 초기 페이지 로드 사이즈 ↓, 게임 미선택 시 코드 다운로드 안 함.
 const GAME_REGISTRY: Record<string, React.FC<GameModuleProps>> = {
-  DASH_DASH:      DashDashShellAdapter,
-  IN_THE_HEXAGON: InTheHexagonShellAdapter,
-  // DRAWING: DrawingGame,
-  // SPEED_KEYBOARD: SpeedKeyboardGame,
+  DASH_DASH:      lazy(() => import('../games/dash-dash/ShellAdapter')),
+  IN_THE_HEXAGON: lazy(() => import('../games/in-the-hexagon/ShellAdapter')),
+  // DRAWING: lazy(() => import('../games/drawing/ShellAdapter')),
+  // SPEED_KEYBOARD: lazy(() => import('../games/speed-keyboard/ShellAdapter')),
 }
 
 function PlaceholderGame({ timer, onEnd }: GameModuleProps) {
@@ -56,6 +54,7 @@ function PlaceholderGame({ timer, onEnd }: GameModuleProps) {
 
 type Phase =
   | { kind: 'loading' }
+  | { kind: 'selecting'; GameComponent: React.FC<GameModuleProps>; gameType: string; gameTitle?: string }
   | { kind: 'playing'; GameComponent: React.FC<GameModuleProps>; timer: Timer; config: unknown; players: Player[] }
   | { kind: 'minigame-result'; result: RankPayload }
   | { kind: 'between-games'; leaderboard: RankPayload }
@@ -70,25 +69,45 @@ export default function GamePage() {
   const [liveRanking, setLiveRanking] = useState<RankEntry[]>([])
   const playersRef = useRef<Player[]>([])
 
+  // 슬롯 reveal 완료/타이머 도착 동기화 — 둘 다 충족돼야 playing 진입
+  const slotDoneRef = useRef(false)
+  const pendingTimerRef = useRef<Timer | null>(null)
+
+  // selecting → playing 전환 (slot 완료 + timer 둘 다 있을 때 호출)
+  const tryStartPlaying = useCallback(() => {
+    if (!slotDoneRef.current || !pendingTimerRef.current) return
+    const timer = pendingTimerRef.current
+    pendingTimerRef.current = null
+    setPhase((prev) => {
+      if (prev.kind !== 'selecting') return prev
+      return {
+        kind: 'playing',
+        GameComponent: prev.GameComponent,
+        timer,
+        config: null,
+        players: playersRef.current,
+      }
+    })
+  }, [])
+
   useRoomSocket(roomId, (event) => {
     if (event.eventType === 'GAME_LOAD') {
-      const { gameId } = event.payload as LoadMinigamePayload
-      loadGame(gameId)
+      const payload = event.payload as LoadMinigamePayload
+      // GAME_LOAD payload에 gameType 포함 — REST fetch 생략하고 즉시 슬롯 시작
+      // (옛 fallback: gameId만 오면 fetch 필요했지만 백엔드 표준이 gameType 동봉)
+      const gameType = payload.gameType ?? ''
+      const gameTitle = payload.title
+      const GameComponent = GAME_REGISTRY[gameType] ?? PlaceholderGame
+      slotDoneRef.current = false
+      pendingTimerRef.current = null
+      setPhase({ kind: 'selecting', GameComponent, gameType, gameTitle })
     }
 
     if (event.eventType === 'START_MINIGAME') {
       const { timer } = event.payload as StartMinigamePayload
-      setPhase((prev) => {
-        if (prev.kind !== 'loading') return prev
-        // GameComponent가 아직 없으면 PlaceholderGame 사용
-        return {
-          kind: 'playing',
-          GameComponent: PlaceholderGame,
-          timer,
-          config: null,
-          players: playersRef.current,
-        }
-      })
+      // selecting 단계에서 슬롯 끝나야 playing — pending에 저장해두고 tryStartPlaying
+      pendingTimerRef.current = timer
+      tryStartPlaying()
     }
 
     if (event.eventType === 'RANK_MINIGAME') {
@@ -110,24 +129,6 @@ export default function GamePage() {
       navigate(`/rooms/${roomId}/result`, { state: payload })
     }
   })
-
-  const loadGame = async (gameId: string) => {
-    try {
-      const res = await fetch(`${API_BASE}/api/v1/games/${gameId}`, { credentials: 'include' })
-      if (!res.ok) throw new Error()
-      const data = await res.json()
-      const gameType: string = data.data?.type ?? ''
-      const GameComponent = GAME_REGISTRY[gameType] ?? PlaceholderGame
-      // START_MINIGAME 이벤트에서 timer를 받을 때까지 대기
-      setPhase({ kind: 'loading' })
-      // GameComponent를 미리 저장해두기 위해 임시 상태 사용
-      pendingComponentRef.current = GameComponent
-    } catch {
-      pendingComponentRef.current = PlaceholderGame
-    }
-  }
-
-  const pendingComponentRef = useRef<React.FC<GameModuleProps>>(PlaceholderGame)
 
   const handleGameEnd = (score: number) => {
     const client = useSocketStore.getState().client
@@ -163,6 +164,27 @@ export default function GamePage() {
           </motion.div>
         )}
 
+        {/* ── 슬롯 reveal — GAME_LOAD 직후 ~3s ── */}
+        {phase.kind === 'selecting' && (
+          <motion.div
+            key="selecting"
+            className="absolute inset-0 flex flex-col items-center justify-center"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+          >
+            <SlotReveal
+              gameType={phase.gameType}
+              gameTitle={phase.gameTitle}
+              durationMs={2500}
+              onComplete={() => {
+                slotDoneRef.current = true
+                tryStartPlaying()
+              }}
+            />
+          </motion.div>
+        )}
+
         {/* ── 게임 플레이 ── */}
         {phase.kind === 'playing' && (
           <motion.div
@@ -172,15 +194,22 @@ export default function GamePage() {
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.95 }}
           >
-            <phase.GameComponent
-              config={phase.config}
-              timer={phase.timer}
-              players={phase.players}
-              myNickname={nickname ?? ''}
-              liveRanking={liveRanking}
-              socket={client!}
-              onEnd={handleGameEnd}
-            />
+            <Suspense fallback={
+              <div className="flex flex-col items-center gap-3 text-white/50">
+                <div className="w-12 h-12 border-4 border-purple-400 border-t-transparent rounded-full animate-spin" />
+                <p>게임 모듈 다운로드 중...</p>
+              </div>
+            }>
+              <phase.GameComponent
+                config={phase.config}
+                timer={phase.timer}
+                players={phase.players}
+                myNickname={nickname ?? ''}
+                liveRanking={liveRanking}
+                socket={client!}
+                onEnd={handleGameEnd}
+              />
+            </Suspense>
           </motion.div>
         )}
 
@@ -228,6 +257,19 @@ export default function GamePage() {
       {import.meta.env.DEV && (
         <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 bg-black/80 border border-white/20 rounded-xl p-4 text-xs">
           <p className="text-white/40 font-bold mb-1">DEV</p>
+          <button
+            onClick={() => {
+              setPhase({
+                kind: 'selecting',
+                GameComponent: PlaceholderGame,
+                gameType: 'DASH_DASH',
+                gameTitle: '대쉬대쉬',
+              })
+            }}
+            className="px-3 py-1.5 rounded-lg bg-yellow-600/40 hover:bg-yellow-500/40 text-white/80 transition"
+          >
+            슬롯 reveal 시뮬
+          </button>
           <button
             onClick={() => {
               const mockTimer: Timer = {

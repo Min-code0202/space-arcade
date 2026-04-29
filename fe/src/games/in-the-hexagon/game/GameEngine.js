@@ -5,6 +5,7 @@ import { createScore, onHit, onWallPassed, toPayload } from './ScoreManager.js';
 import { render } from './Renderer.js';
 import { ParticleSystem } from './ParticleSystem.js';
 import { AudioManager } from './AudioManager.js';
+import { SoundManager } from './SoundManager.js';
 import { selectBgmBySeed } from './bgmManifest.js';
 import { SeededRandom } from './SeededRandom.js';
 import { CANVAS, WALL, PHASE, PHASE_TIMELINE, SCORE, FINISH, COUNTDOWN, DIFF, DASH, PLAYER, PHASE_CLEAR_BONUS, TRANSITION_WAVE, TELEGRAPH } from './constants.js';
@@ -59,6 +60,7 @@ export class GameEngine {
     this.gateEffect   = null;
     this.shake        = { x: 0, y: 0, timer: 0, intensity: 0 };
     this.particles    = new ParticleSystem();
+    this.sound        = this.sound ?? new SoundManager();
 
     this.input = { left: false, right: false, boost: false };
     this.dashRequested = false;
@@ -408,6 +410,7 @@ export class GameEngine {
     const toN   = PHASE[name].n;
     this.currentPhase = name;
     this.audio?.playPhase(name);
+    this.sound.play('phase_transition');
     // 피드백 #6: 전환 이펙트 완화 — morph/flash 짧게, shake 약하게
     this.polyTransition = { timer: 0.5, fromN, toN, half: false };
     // snappier 전환 — 미니게임 flow: 과도한 연출 제거
@@ -431,6 +434,7 @@ export class GameEngine {
 
   _onHit() {
     onHit(this.score);
+    this.sound.play('hit');
     this.player.isInvincible = true;
     this.player.invincibleTimer = SCORE.INVINCIBLE_DUR;
     this.player.blinkTimer = 0;
@@ -477,15 +481,19 @@ export class GameEngine {
     this.particles.emitPass(px, py, this.currentPhase);
     if (closeCall) {
       // close-call — 엣지 스쳐 통과. 시각 보상을 명확하게
+      this.sound.play('close_call');
       this.particles.emitGate(px, py, this.currentPhase);
       this.particles.emitTextPopup(px, py - 18, 'NEAR!', '#ffe080', 18);
       // 커서 위치에 잠깐 링 펄스 — Renderer 가 참조
       this.closeCallFx = { x: px, y: py, timer: 0.45, maxTimer: 0.45 };
       this.shake.timer = 0.08; this.shake.intensity = 2.5;
+    } else {
+      this.sound.play('pass');
     }
     if (milestone) {
       this._milestoneTick += 1;
       this._lastMilestone = { ...milestone, tick: this._milestoneTick };
+      this.sound.play('milestone');
       this.particles.emitGate(CANVAS.CX, CANVAS.CY, this.currentPhase);
       this.shake.timer = 0.2; this.shake.intensity = 6;
     }
@@ -495,6 +503,7 @@ export class GameEngine {
   _finish(reason) {
     if (this.finished) return;
     this.finished = true;
+    this.sound.play('clear');
     // D1: 마지막 페이즈(EDM) 는 전환 없음 — 여기서 clean clear 체크
     if (reason === 'cleared' && this.score.missCount === this._phaseStartMissCount) {
       const bonus = PHASE_CLEAR_BONUS[this.currentPhase] ?? 0;
@@ -585,6 +594,8 @@ export class GameEngine {
 
   _bindInput() {
     this._onKeyDown = (e) => {
+      // 첫 키 입력에서 audio context 활성화 (브라우저 autoplay 정책)
+      this.sound.unlock();
       if (e.code === 'ArrowLeft'  || e.code === 'KeyA') { e.preventDefault(); this.input.left  = true; }
       if (e.code === 'ArrowRight' || e.code === 'KeyD') { e.preventDefault(); this.input.right = true; }
       if (e.code === 'ShiftLeft'  || e.code === 'ShiftRight') this.input.boost = true;

@@ -40,7 +40,12 @@ export interface EnterRoomPayload {
 
 export interface LoadMinigamePayload {
   gameId: string
-  version: string | null
+  version?: string | null
+  // 백엔드 GameStartResponse에서 추가로 오는 필드 (slot reveal 용)
+  gameType?: string
+  title?: string
+  currentGameOrder?: number
+  totalGameCount?: number
 }
 
 export interface StartMinigamePayload {

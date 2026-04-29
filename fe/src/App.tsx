@@ -8,6 +8,8 @@ import RoomListPage from './pages/RoomListPage'
 import WaitingRoomPage from './pages/WaitingRoomPage'
 import GamePage from './pages/GamePage'
 import ResultPage from './pages/ResultPage'
+// TEMPORARY — SlotReveal 검증용. 확인 후 import + 라우트 삭제.
+import SlotRevealTestPage from './pages/SlotRevealTestPage'
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const token = useUserStore((s) => s.token)
@@ -26,6 +28,8 @@ function AppShell() {
         <Route path="/rooms/:roomId" element={<RequireAuth><WaitingRoomPage /></RequireAuth>} />
         <Route path="/rooms/:roomId/game" element={<RequireAuth><GamePage /></RequireAuth>} />
         <Route path="/rooms/:roomId/result" element={<RequireAuth><ResultPage /></RequireAuth>} />
+        {/* TEMPORARY — SlotReveal 검증용. 확인 후 삭제. */}
+        <Route path="/test/slot-reveal" element={<SlotRevealTestPage />} />
       </Routes>
     </WipeTransitionProvider>
   )
