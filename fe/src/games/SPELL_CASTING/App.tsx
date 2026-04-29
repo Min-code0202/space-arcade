@@ -50,31 +50,48 @@ interface SpellCastingMatchInfo extends MinigameStartCommon {
   sequenceLengthStepDivisor: number;
 }
 
-// BE는 현재 matchId/serverNow 없이 serverStartAt만 보냄. 누락 필드 합성.
+// 필수 필드 누락 시 null 반환 — BE가 표준 스키마로 보냄을 전제.
 function normalizeSpellStart(raw: unknown): SpellCastingMatchInfo | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
-  const seed = typeof r.seed === 'number' ? r.seed : null;
+  const matchId = typeof r.matchId === 'string' ? r.matchId : null;
+  const serverNow = typeof r.serverNow === 'number' ? r.serverNow : null;
   const scheduledStartAt =
-    typeof r.serverStartAt === 'number'
-      ? r.serverStartAt
-      : typeof r.scheduledStartAt === 'number'
-        ? r.scheduledStartAt
-        : null;
-  if (seed === null || scheduledStartAt === null) return null;
+    typeof r.scheduledStartAt === 'number' ? r.scheduledStartAt : null;
+  const seed = typeof r.seed === 'number' ? r.seed : null;
+  const durationSec = typeof r.durationSec === 'number' ? r.durationSec : null;
+  const comboCap = typeof r.comboCap === 'number' ? r.comboCap : null;
+  const sequenceLengthBase =
+    typeof r.sequenceLengthBase === 'number' ? r.sequenceLengthBase : null;
+  const sequenceLengthMax =
+    typeof r.sequenceLengthMax === 'number' ? r.sequenceLengthMax : null;
+  const sequenceLengthStepDivisor =
+    typeof r.sequenceLengthStepDivisor === 'number'
+      ? r.sequenceLengthStepDivisor
+      : null;
+  if (
+    matchId == null ||
+    serverNow == null ||
+    scheduledStartAt == null ||
+    seed == null ||
+    durationSec == null ||
+    comboCap == null ||
+    sequenceLengthBase == null ||
+    sequenceLengthMax == null ||
+    sequenceLengthStepDivisor == null
+  ) {
+    return null;
+  }
   return {
-    matchId:
-      typeof r.matchId === 'string'
-        ? r.matchId
-        : `spell-${seed}-${scheduledStartAt}`,
-    serverNow: typeof r.serverNow === 'number' ? r.serverNow : Date.now(),
+    matchId,
+    serverNow,
     scheduledStartAt,
     seed,
-    durationSec: Number(r.durationSec) || 60,
-    comboCap: Number(r.comboCap) || 0,
-    sequenceLengthBase: Number(r.sequenceLengthBase) || 0,
-    sequenceLengthMax: Number(r.sequenceLengthMax) || 0,
-    sequenceLengthStepDivisor: Number(r.sequenceLengthStepDivisor) || 1,
+    durationSec,
+    comboCap,
+    sequenceLengthBase,
+    sequenceLengthMax,
+    sequenceLengthStepDivisor,
   };
 }
 

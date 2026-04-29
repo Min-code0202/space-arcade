@@ -41,31 +41,30 @@ interface BulletDodgeMatchInfo extends MinigameStartCommon {
   phaseDurationSec: number
 }
 
-// BE는 현재 matchId/serverNow 없이 seed + serverStartAt만 보냄.
-// 누락 필드는 클라이언트가 합성해 MinigameStartCommon 호환 형태로 채운다.
-// (BE handover 문서: matchId+serverNow 추가 시 이 normalize 단순화 가능)
+// 필수 필드 누락 시 null 반환 — BE가 표준 스키마로 보냄을 전제.
 function normalizeBulletStart(raw: unknown): BulletDodgeMatchInfo | null {
   if (!raw || typeof raw !== 'object') return null
   const r = raw as Record<string, unknown>
-  const seed = typeof r.seed === 'number' ? r.seed : null
+  const matchId = typeof r.matchId === 'string' ? r.matchId : null
+  const serverNow = typeof r.serverNow === 'number' ? r.serverNow : null
   const scheduledStartAt =
-    typeof r.serverStartAt === 'number'
-      ? r.serverStartAt
-      : typeof r.scheduledStartAt === 'number'
-        ? r.scheduledStartAt
-        : null
-  if (seed === null || scheduledStartAt === null) return null
-  return {
-    matchId:
-      typeof r.matchId === 'string'
-        ? r.matchId
-        : `bullet-${seed}-${scheduledStartAt}`,
-    serverNow: typeof r.serverNow === 'number' ? r.serverNow : Date.now(),
-    scheduledStartAt,
-    seed,
-    gameDurationSec: Number(r.gameDurationSec) || 60,
-    phaseDurationSec: Number(r.phaseDurationSec) || 10,
+    typeof r.scheduledStartAt === 'number' ? r.scheduledStartAt : null
+  const seed = typeof r.seed === 'number' ? r.seed : null
+  const gameDurationSec =
+    typeof r.gameDurationSec === 'number' ? r.gameDurationSec : null
+  const phaseDurationSec =
+    typeof r.phaseDurationSec === 'number' ? r.phaseDurationSec : null
+  if (
+    matchId == null ||
+    serverNow == null ||
+    scheduledStartAt == null ||
+    seed == null ||
+    gameDurationSec == null ||
+    phaseDurationSec == null
+  ) {
+    return null
   }
+  return { matchId, serverNow, scheduledStartAt, seed, gameDurationSec, phaseDurationSec }
 }
 
 export default function App({ roomId, socket, myNickname, onEnd }: AppProps): ReactElement {

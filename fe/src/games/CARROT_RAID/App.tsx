@@ -37,8 +37,7 @@ export interface CarrotRaidAppProps {
   onEnd: (score: number) => void;
 }
 
-// BE → FE 변환: ISO 문자열로 오는 시간을 epoch ms로 정규화하고
-// MinigameStartCommon 호환 형태로 반환.
+// BE → FE 변환: ISO 문자열은 epoch ms로 정규화. 필수 필드 누락 시 null 반환 (matchInfo 미세팅).
 function normalizeCarrotStart(raw: unknown): StartMinigamePayload | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Record<string, unknown>;
@@ -46,18 +45,35 @@ function normalizeCarrotStart(raw: unknown): StartMinigamePayload | null {
   const serverNow = toEpochMs(r.serverNow);
   const scheduledStartAt = toEpochMs(r.scheduledStartAt);
   const seed = typeof r.seed === "number" ? r.seed : null;
-  if (matchId == null || serverNow == null || scheduledStartAt == null) {
+  const readyDurationMs =
+    typeof r.readyDurationMs === "number" ? r.readyDurationMs : null;
+  const phase1DurationMs =
+    typeof r.phase1DurationMs === "number" ? r.phase1DurationMs : null;
+  const transitionDurationMs =
+    typeof r.transitionDurationMs === "number" ? r.transitionDurationMs : null;
+  const phase2DurationMs =
+    typeof r.phase2DurationMs === "number" ? r.phase2DurationMs : null;
+  if (
+    matchId == null ||
+    serverNow == null ||
+    scheduledStartAt == null ||
+    seed == null ||
+    readyDurationMs == null ||
+    phase1DurationMs == null ||
+    transitionDurationMs == null ||
+    phase2DurationMs == null
+  ) {
     return null;
   }
   return {
     matchId,
     serverNow,
     scheduledStartAt,
-    seed: seed ?? 0,
-    readyDurationMs: Number(r.readyDurationMs) || 6000,
-    phase1DurationMs: Number(r.phase1DurationMs) || 25000,
-    transitionDurationMs: Number(r.transitionDurationMs) || 6000,
-    phase2DurationMs: Number(r.phase2DurationMs) || 25000,
+    seed,
+    readyDurationMs,
+    phase1DurationMs,
+    transitionDurationMs,
+    phase2DurationMs,
   };
 }
 

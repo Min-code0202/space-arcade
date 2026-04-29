@@ -53,27 +53,35 @@ interface WordMemoryEndPayload {
   endedAt: number
 }
 
-// BE는 현재 matchId/serverNow 없이 serverStartAt만 보냄. 누락 필드 합성.
+// 필수 필드 누락 시 null 반환 — BE가 표준 스키마로 보냄을 전제.
 function normalizeWordStart(raw: unknown): WordMemoryMatchInfo | null {
   if (!raw || typeof raw !== 'object') return null
   const r = raw as Record<string, unknown>
+  const matchId = typeof r.matchId === 'string' ? r.matchId : null
+  const serverNow = typeof r.serverNow === 'number' ? r.serverNow : null
   const scheduledStartAt =
-    typeof r.serverStartAt === 'number'
-      ? r.serverStartAt
-      : typeof r.scheduledStartAt === 'number'
-        ? r.scheduledStartAt
-        : null
+    typeof r.scheduledStartAt === 'number' ? r.scheduledStartAt : null
+  const memorizeDurationSec =
+    typeof r.memorizeDurationSec === 'number' ? r.memorizeDurationSec : null
+  const inputDurationSec =
+    typeof r.inputDurationSec === 'number' ? r.inputDurationSec : null
   const words = Array.isArray(r.words) ? (r.words as string[]) : null
-  if (scheduledStartAt === null || words === null) return null
+  if (
+    matchId == null ||
+    serverNow == null ||
+    scheduledStartAt == null ||
+    memorizeDurationSec == null ||
+    inputDurationSec == null ||
+    words == null
+  ) {
+    return null
+  }
   return {
-    matchId:
-      typeof r.matchId === 'string'
-        ? r.matchId
-        : `word-${scheduledStartAt}`,
-    serverNow: typeof r.serverNow === 'number' ? r.serverNow : Date.now(),
+    matchId,
+    serverNow,
     scheduledStartAt,
-    memorizeDurationSec: Number(r.memorizeDurationSec) || 30,
-    inputDurationSec: Number(r.inputDurationSec) || 60,
+    memorizeDurationSec,
+    inputDurationSec,
     words,
   }
 }

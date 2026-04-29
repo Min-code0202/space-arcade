@@ -11,24 +11,23 @@ import { useMinigameSync }    from '../../lib/minigameSync.ts';
 
 const ERROR_QUEUE   = '/user/queue/errors';
 
-// BE는 현재 seed만 보냄. 누락된 matchId/serverNow/scheduledStartAt은 합성.
-// (BE handover: matchId+serverNow+scheduledStartAt 추가 시 자동 활용)
+// 필수 필드 누락 시 null 반환 — BE가 표준 스키마(matchId/serverNow/scheduledStartAt) 보냄을 전제.
 function normalizeDashStart(raw) {
   if (!raw || typeof raw !== 'object') return null;
+  const matchId = typeof raw.matchId === 'string' ? raw.matchId : null;
+  const serverNow = typeof raw.serverNow === 'number' ? raw.serverNow : null;
+  const scheduledStartAt =
+    typeof raw.scheduledStartAt === 'number' ? raw.scheduledStartAt : null;
   const seed = typeof raw.seed === 'number' ? raw.seed : null;
-  if (seed === null) return null;
-  const now = Date.now();
-  return {
-    matchId: typeof raw.matchId === 'string' ? raw.matchId : `dash-${seed}-${now}`,
-    serverNow: typeof raw.serverNow === 'number' ? raw.serverNow : now,
-    scheduledStartAt:
-      typeof raw.scheduledStartAt === 'number'
-        ? raw.scheduledStartAt
-        : typeof raw.serverStartAt === 'number'
-          ? raw.serverStartAt
-          : now,
-    seed,
-  };
+  if (
+    matchId === null ||
+    serverNow === null ||
+    scheduledStartAt === null ||
+    seed === null
+  ) {
+    return null;
+  }
+  return { matchId, serverNow, scheduledStartAt, seed };
 }
 
 // 통합 플랫폼 모드 전용 컴포넌트 — GameModuleProps 인터페이스 준수.
