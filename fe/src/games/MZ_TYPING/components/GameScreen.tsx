@@ -27,11 +27,12 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
   const [submitted, setSubmitted] = useState(false);
 
   type SentenceEffect = "normal" | "corner" | "shake";
+  // cqw/cqh: ShellAdapter의 containerType="size" 기준 — vw/vh 쓰면 overflow:hidden에 잘림
   const CORNER_POSITIONS = [
-    { x: "36vw",  y: "-26vh" },
-    { x: "-36vw", y: "-26vh" },
-    { x: "36vw",  y: "26vh"  },
-    { x: "-36vw", y: "26vh"  },
+    { x: "30cqw",  y: "-20cqh" },
+    { x: "-30cqw", y: "-20cqh" },
+    { x: "30cqw",  y: "20cqh"  },
+    { x: "-30cqw", y: "20cqh"  },
   ];
   const [sentenceEffect] = useState<SentenceEffect>(() => {
     const r = Math.random();
