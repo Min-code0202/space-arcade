@@ -969,14 +969,11 @@ export function useCarrotDefenseGame({
     }
     matchInfoAppliedRef.current = true;
 
-    const serverNowMs = Date.parse(matchInfo.serverNow);
-    const scheduledStartAtMs = Date.parse(matchInfo.scheduledStartAt);
-    const clientOffsetMs = Number.isFinite(serverNowMs)
-      ? Date.now() - serverNowMs
-      : 0;
-    const scheduledStartAtClientMs = Number.isFinite(scheduledStartAtMs)
-      ? scheduledStartAtMs + clientOffsetMs
-      : Date.now() + matchInfo.readyDurationMs;
+    // matchInfo.serverNow / scheduledStartAt 은 minigameSync 마이그레이션 후 epoch ms.
+    // 클럭 스큐 보정: serverNow 송신 시점과 클라이언트 수신 시점 차이를 offset으로 빼준다.
+    const clientOffsetMs = Date.now() - matchInfo.serverNow;
+    const scheduledStartAtClientMs =
+      matchInfo.scheduledStartAt + clientOffsetMs;
     const readyDurationMs = Math.max(0, scheduledStartAtClientMs - Date.now());
 
     matchConfigRef.current = {

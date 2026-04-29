@@ -2,7 +2,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Client, IMessage } from "@stomp/stompjs";
 
 import { CarrotDefenseGame } from "./CarrotDefenseGame";
-import { useRoomStore } from "../../store/roomStore";
+import {
+  useMinigameSync,
+  toEpochMs,
+  type MinigameStartCommon,
+} from "../../lib/minigameSync";
 import type {
   EndMinigamePayload,
   RankMinigamePayload,
@@ -11,9 +15,7 @@ import type {
   StartMinigamePayload,
 } from "./socket/types";
 
-const PRIVATE_QUEUE = "/user/queue/private";
 const ERROR_QUEUE = "/user/queue/errors";
-const ROOM_TOPIC = (roomId: string) => `/topic/room/${roomId}`;
 const ROOM_DEST = (roomId: string) => `/app/room/${roomId}`;
 
 const CARROT_EVENTS = {
@@ -34,6 +36,38 @@ export interface CarrotRaidAppProps {
   socket: Client;
   onEnd: (score: number) => void;
 }
+
+// BE → FE 변환: ISO 문자열로 오는 시간을 epoch ms로 정규화하고
+// MinigameStartCommon 호환 형태로 반환.
+function normalizeCarrotStart(raw: unknown): StartMinigamePayload | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const matchId = typeof r.matchId === "string" ? r.matchId : null;
+  const serverNow = toEpochMs(r.serverNow);
+  const scheduledStartAt = toEpochMs(r.scheduledStartAt);
+  const seed = typeof r.seed === "number" ? r.seed : null;
+  if (matchId == null || serverNow == null || scheduledStartAt == null) {
+    return null;
+  }
+  return {
+    matchId,
+    serverNow,
+    scheduledStartAt,
+    seed: seed ?? 0,
+    readyDurationMs: Number(r.readyDurationMs) || 6000,
+    phase1DurationMs: Number(r.phase1DurationMs) || 25000,
+    transitionDurationMs: Number(r.transitionDurationMs) || 6000,
+    phase2DurationMs: Number(r.phase2DurationMs) || 25000,
+  };
+}
+
+// StartMinigamePayload는 MinigameStartCommon을 자연스럽게 만족 (matchId/serverNow/scheduledStartAt).
+// 타입 만족 확인용 컴파일타임 어설션.
+type _AssertStartIsCommon = StartMinigamePayload extends MinigameStartCommon
+  ? true
+  : never;
+const _assertStartIsCommon: _AssertStartIsCommon = true;
+void _assertStartIsCommon;
 
 function parseEnvelope(body: string): {
   key: string;
@@ -63,7 +97,6 @@ export default function CarrotRaidApp({
   onEnd,
 }: CarrotRaidAppProps) {
   const nickname = myNickname?.trim() || "Me";
-  const [matchInfo, setMatchInfo] = useState<StartMinigamePayload | null>(null);
   const [liveRanking, setLiveRanking] =
     useState<RankUpdateMinigamePayload | null>(null);
   const [finalRanking, setFinalRanking] = useState<RankMinigamePayload | null>(
@@ -74,59 +107,54 @@ export default function CarrotRaidApp({
   const lastSentScoreRef = useRef<ScoreUpdateMinigamePayload | null>(null);
   const endSentRef = useRef(false);
 
-  // DEV: 소켓이 없으면 백엔드의 CARROT_START 대신 mock matchInfo 주입해
-  // 즉시 게임 진행이 가능하도록 한다 (운영에서는 socket 있어 이 effect는 no-op).
+  // 공용 START/READY 라이프사이클: buffer consume + 구독 + READY publish 일괄 처리.
+  // RANK_UPDATE / RANK_FINAL는 같은 채널을 타고 오므로 extraEvents에서 분기.
+  const matchInfoFromSync = useMinigameSync<StartMinigamePayload>({
+    startEvent: CARROT_EVENTS.START,
+    readyEvent: CARROT_EVENTS.READY,
+    socket,
+    roomId,
+    normalize: normalizeCarrotStart,
+    extraEvents: {
+      [CARROT_EVENTS.RANK_UPDATE]: (payload) =>
+        setLiveRanking(payload as RankUpdateMinigamePayload),
+      [CARROT_EVENTS.RANK_FINAL]: (payload) =>
+        setFinalRanking(payload as RankMinigamePayload),
+    },
+  });
+
+  // DEV: 소켓이 없으면 BE의 CARROT_START 응답이 없으므로 mock matchInfo를 주입한다.
+  // 운영에서는 socket이 있어 useMinigameSync가 실제 matchInfo를 채운다 (이 effect는 no-op).
+  const [devMatchInfo, setDevMatchInfo] = useState<StartMinigamePayload | null>(
+    null,
+  );
   useEffect(() => {
     if (!import.meta.env.DEV) return;
     if (socket?.connected) return;
-    if (matchInfo) return;
+    if (matchInfoFromSync || devMatchInfo) return;
 
-    // gameConfig.ts의 기본값과 일치 (READY 6s, PHASE1 25s, TRANSITION 6s, PHASE2 25s)
     const READY_MS = 6_000;
-    const now = new Date();
-    const scheduled = new Date(now.getTime() + READY_MS);
-    setMatchInfo({
+    const now = Date.now();
+    setDevMatchInfo({
       matchId: "dev-match",
-      serverNow: now.toISOString(),
-      scheduledStartAt: scheduled.toISOString(),
+      serverNow: now,
+      scheduledStartAt: now + READY_MS,
       seed: 12345,
       readyDurationMs: READY_MS,
       phase1DurationMs: 25_000,
       transitionDurationMs: 6_000,
       phase2DurationMs: 25_000,
     });
-  }, [socket, matchInfo]);
+  }, [socket, matchInfoFromSync, devMatchInfo]);
 
-  // Subscribe + publish READY
+  const matchInfo = matchInfoFromSync ?? devMatchInfo;
+
+  // 에러 전용 구독 (useMinigameSync는 ROOM_TOPIC + PRIVATE만 다룸)
   useEffect(() => {
     if (!socket || !roomId) return;
-
-    const onIncoming = (message: IMessage) => {
-      const env = parseEnvelope(message.body);
-      if (!env) {
-        console.log("[CARROT App.onIncoming] (parse fail)", message.body);
-        return;
-      }
-      console.log("[CARROT App.onIncoming]", env.key, env.payload);
-      switch (env.key) {
-        case CARROT_EVENTS.START:
-          setMatchInfo(env.payload as StartMinigamePayload);
-          break;
-        case CARROT_EVENTS.RANK_UPDATE:
-          setLiveRanking(env.payload as RankUpdateMinigamePayload);
-          break;
-        case CARROT_EVENTS.RANK_FINAL:
-          setFinalRanking(env.payload as RankMinigamePayload);
-          break;
-        default:
-          break;
-      }
-    };
-
     const onError = (message: IMessage) => {
       const env = parseEnvelope(message.body);
-      if (!env) return;
-      if (env.key !== CARROT_EVENTS.ERROR) return;
+      if (!env || env.key !== CARROT_EVENTS.ERROR) return;
       const payload = env.payload as
         | { code?: string; message?: string }
         | undefined;
@@ -134,31 +162,8 @@ export default function CarrotRaidApp({
         `[CARROT_RAID] server error ${payload?.code ?? "UNKNOWN"}: ${payload?.message ?? "알 수 없는 오류"}`,
       );
     };
-
-    const subRoom = socket.subscribe(ROOM_TOPIC(roomId), onIncoming);
-    const subPrivate = socket.subscribe(PRIVATE_QUEUE, onIncoming);
-    const subError = socket.subscribe(ERROR_QUEUE, onError);
-
-    const buffered = useRoomStore
-      .getState()
-      .consumeGameStart(CARROT_EVENTS.START);
-    if (buffered) {
-      setMatchInfo(buffered as StartMinigamePayload);
-    }
-
-    socket.publish({
-      destination: ROOM_DEST(roomId),
-      body: JSON.stringify({
-        eventType: CARROT_EVENTS.READY,
-        payload: {},
-      }),
-    });
-
-    return () => {
-      subRoom.unsubscribe();
-      subPrivate.unsubscribe();
-      subError.unsubscribe();
-    };
+    const sub = socket.subscribe(ERROR_QUEUE, onError);
+    return () => sub.unsubscribe();
   }, [socket, roomId]);
 
   // Throttled score broadcasting (1s, skip when unchanged)
@@ -199,7 +204,6 @@ export default function CarrotRaidApp({
       // 클라이언트 finalRanking state 자동 갱신 → FinalResultCard가 진짜 final 데이터로 갱신.
       // onEnd는 호출하지 않는다. BE가 7초 schedule 후 GameEndedEvent → GAME_INTERMEDIATE_RANK 발송하면
       // GamePage가 자동으로 between-games로 전환하며 게임 모듈이 unmount된다.
-      // (BE 수정 필요: CarrotRaidHandler.end()에서 finalizeMatch 후 GameEndedEvent를 7초 지연)
       if (socket?.connected && roomId) {
         socket.publish({
           destination: ROOM_DEST(roomId),

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
 import type { Client } from '@stomp/stompjs'
 import { WordMemoryGame } from './WordMemoryGame'
+import { useMinigameSync, type MinigameStartCommon } from '../../lib/minigameSync'
 import ruinBackground from './assets/ruin-background.png'
 import './WordMemoryGame.css'
 
@@ -25,17 +26,6 @@ import './WordMemoryGame.css'
  *   클라→서버: WORD_MEMORY_JOIN / WORD_MEMORY_PROGRESS / WORD_MEMORY_SUBMIT
  */
 
-const PRIVATE_QUEUE = '/user/queue/private'
-const ROOM_TOPIC = (roomId: string) => `/topic/room/${roomId}`
-
-/**
- * JOIN을 mount 즉시 보낸다.
- * 원래 3.5s 지연 — BE GameService.DELAY_SECONDS(3s) 전에 JOIN 보내면 sessions 비어 무시되기 때문이었다.
- * 현재 FE 흐름: GAME_LOAD → 룰렛(SlotReveal ~6.4s) → 포탈(PortalTransition ~3.0s) → App mount.
- * mount 시점에 이미 GAME_LOAD로부터 9.4초가 지났으므로 BE.start()는 7초 전에 끝나 있음 → 즉시 JOIN해도 안전.
- */
-const JOIN_DELAY_MS = 0
-
 /** BE 종료 스케줄(대기 12 + MEMORIZE 30 + INPUT 60 = 102초)에 여유 */
 const SAFETY_TIMEOUT_MS = 110_000
 
@@ -46,8 +36,7 @@ interface AppProps {
   onEnd: (score: number) => void
 }
 
-interface WordMemoryStartPayload {
-  serverStartAt: number
+interface WordMemoryMatchInfo extends MinigameStartCommon {
   memorizeDurationSec: number
   inputDurationSec: number
   words: string[]
@@ -64,8 +53,32 @@ interface WordMemoryEndPayload {
   endedAt: number
 }
 
+// BE는 현재 matchId/serverNow 없이 serverStartAt만 보냄. 누락 필드 합성.
+function normalizeWordStart(raw: unknown): WordMemoryMatchInfo | null {
+  if (!raw || typeof raw !== 'object') return null
+  const r = raw as Record<string, unknown>
+  const scheduledStartAt =
+    typeof r.serverStartAt === 'number'
+      ? r.serverStartAt
+      : typeof r.scheduledStartAt === 'number'
+        ? r.scheduledStartAt
+        : null
+  const words = Array.isArray(r.words) ? (r.words as string[]) : null
+  if (scheduledStartAt === null || words === null) return null
+  return {
+    matchId:
+      typeof r.matchId === 'string'
+        ? r.matchId
+        : `word-${scheduledStartAt}`,
+    serverNow: typeof r.serverNow === 'number' ? r.serverNow : Date.now(),
+    scheduledStartAt,
+    memorizeDurationSec: Number(r.memorizeDurationSec) || 30,
+    inputDurationSec: Number(r.inputDurationSec) || 60,
+    words,
+  }
+}
+
 export default function App({ roomId, socket, myNickname, onEnd }: AppProps): ReactElement {
-  const [startPayload, setStartPayload] = useState<WordMemoryStartPayload | null>(null)
   const [introDone, setIntroDone] = useState(false)
   const [endResult, setEndResult] = useState<WordMemoryEndPayload | null>(null)
   const [isLocalEnded, setIsLocalEnded] = useState(false)
@@ -110,50 +123,28 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
     [socket],
   )
 
+  // 공용 START/READY 라이프사이클: buffer consume + ROOM/PRIVATE 구독 + JOIN publish.
+  // WORD_MEMORY는 mount 시점이 GAME_LOAD+5.5s로 BE.start() 지나 있어 즉시 JOIN 안전.
+  const matchInfo = useMinigameSync<WordMemoryMatchInfo>({
+    startEvent: 'WORD_MEMORY_START',
+    readyEvent: 'WORD_MEMORY_JOIN',
+    socket,
+    roomId,
+    normalize: normalizeWordStart,
+    extraEvents: {
+      WORD_MEMORY_END: (p) => setEndResult(p as WordMemoryEndPayload),
+    },
+  })
+
+  // 새 매치 도착 시 per-round 상태 리셋
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!socket || !roomId) return
-
-    const dispatch = (message: { body: string }) => {
-      try {
-        const env = JSON.parse(message.body) as { eventType?: string; payload?: unknown }
-        switch (env.eventType) {
-          case 'WORD_MEMORY_START': {
-            const p = env.payload as WordMemoryStartPayload
-            setStartPayload(p)
-            // 늦게 마운트해서 이미 인트로 시간이 지났으면 즉시 게임 진입.
-            setIntroDone(Date.now() >= p.serverStartAt)
-            setEndResult(null)
-            setIsLocalEnded(false)
-            onEndSentRef.current = false
-            return
-          }
-          case 'WORD_MEMORY_END':
-            setEndResult(env.payload as WordMemoryEndPayload)
-            return
-          default:
-            return
-        }
-      } catch {
-        // ignore malformed frames
-      }
-    }
-
-    const subPrivate = socket.subscribe(PRIVATE_QUEUE, dispatch)
-    const subRoom = socket.subscribe(ROOM_TOPIC(roomId), dispatch)
-
-    const joinTimer = setTimeout(() => {
-      safePublish(`/app/room/${roomId}`, JSON.stringify({
-        eventType: 'WORD_MEMORY_JOIN',
-        payload: null,
-      }))
-    }, JOIN_DELAY_MS)
-
-    return () => {
-      clearTimeout(joinTimer)
-      try { subPrivate.unsubscribe() } catch { /* ignore */ }
-      try { subRoom.unsubscribe() } catch { /* ignore */ }
-    }
-  }, [socket, roomId, safePublish])
+    if (!matchInfo) return
+    setIntroDone(Date.now() >= matchInfo.scheduledStartAt)
+    setEndResult(null)
+    setIsLocalEnded(false)
+    onEndSentRef.current = false
+  }, [matchInfo?.matchId])
 
   const handleProgress = useCallback(
     (progress: { score: number }) => {
@@ -180,17 +171,17 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
     [isLocalEnded, safePublish, roomId],
   )
 
-  // 인트로 타이머: serverStartAt 도달 시 introDone=true
+  // 인트로 타이머: scheduledStartAt 도달 시 introDone=true
   useEffect(() => {
-    if (!startPayload || introDone) return
-    const remaining = startPayload.serverStartAt - Date.now()
+    if (!matchInfo || introDone) return
+    const remaining = matchInfo.scheduledStartAt - Date.now()
     if (remaining <= 0) {
       setIntroDone(true)
       return
     }
     const t = setTimeout(() => setIntroDone(true), remaining)
     return () => clearTimeout(t)
-  }, [startPayload, introDone])
+  }, [matchInfo, introDone])
 
   // BE END 수신 → fe Shell에 onEnd 알림
   useEffect(() => {
@@ -202,7 +193,7 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
 
   // 안전망: BE END가 100초 내에 안 오면 강제로 onEnd
   useEffect(() => {
-    if (!startPayload) return
+    if (!matchInfo) return
     const timeout = setTimeout(() => {
       if (onEndSentRef.current) return
       console.warn('[WordMemoryApp] BE END not received within safety window, forcing onEnd')
@@ -210,11 +201,11 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
       onEnd(lastScoreRef.current)
     }, SAFETY_TIMEOUT_MS)
     return () => clearTimeout(timeout)
-  }, [startPayload, onEnd])
+  }, [matchInfo, onEnd])
 
   return (
     <div style={containerStyle}>
-      {!startPayload ? (
+      {!matchInfo ? (
         <WaitingView />
       ) : !introDone ? (
         <IntroOverlay
@@ -225,16 +216,16 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
             '비석이 무너진 후 60초 동안',
             '기억나는 단어를 양피지에 적으면 됩니다.',
           ]}
-          serverStartAt={startPayload.serverStartAt}
+          serverStartAt={matchInfo.scheduledStartAt}
         />
       ) : isLocalEnded ? (
         <WaitingForOthersView score={lastScoreRef.current} />
       ) : (
         <WordMemoryGame
-          key={startPayload.serverStartAt}
+          key={matchInfo.scheduledStartAt}
           config={{
-            serverStartAt: startPayload.serverStartAt,
-            payload: { words: startPayload.words },
+            serverStartAt: matchInfo.scheduledStartAt,
+            payload: { words: matchInfo.words },
           }}
           onReady={() => { /* no-op */ }}
           onProgress={handleProgress}

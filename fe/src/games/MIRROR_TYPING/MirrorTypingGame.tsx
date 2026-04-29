@@ -26,6 +26,7 @@ type MirrorTypingGameProps = {
 };
 
 export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTypingGameProps) {
+
   const {
     gamePhase,
     currentRound,

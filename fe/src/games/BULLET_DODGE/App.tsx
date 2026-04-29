@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
 import type { Client } from '@stomp/stompjs'
 import { BulletDodge } from './BulletDodge'
+import { useMinigameSync, type MinigameStartCommon } from '../../lib/minigameSync'
 import type { BulletDodgeResult } from './core/types'
 import './BulletDodgeApp.css'
 
@@ -8,8 +9,8 @@ import './BulletDodgeApp.css'
  * BulletDodge 통합 셸 어댑터.
  *
  * [흐름]
- *   1. 마운트 → STOMP 구독 (room/private) + READY 송신
- *   2. BULLET_DODGE_START 수신 → seed/serverStartAt 추출
+ *   1. 마운트 → useMinigameSync (buffer consume + ROOM/PRIVATE 구독 + READY publish)
+ *   2. BULLET_DODGE_START 수신/consume → seed/serverStartAt 추출
  *   3. serverStartAt까지 IntroOverlay 노출 (게임 설명, ~5초)
  *   4. serverStartAt 도달 → BulletDodge 마운트 (자체 카운트다운 3-2-1 후 60초 플레이)
  *   5. 로컬 게임 종료(사망/클리어) → DEATH/CLEAR publish + WaitingForOthersView 노출
@@ -24,9 +25,6 @@ import './BulletDodgeApp.css'
  *   클라→서버: BULLET_DODGE_READY / BULLET_DODGE_DEATH / BULLET_DODGE_CLEAR
  */
 
-const PRIVATE_QUEUE = '/user/queue/private'
-const ROOM_TOPIC = (roomId: string) => `/topic/room/${roomId}`
-
 /** BE 종료 스케줄(대기 12 + 카운트다운 3 + 게임 60 = 75초)에 여유 */
 const SAFETY_TIMEOUT_MS = 85_000
 
@@ -37,9 +35,40 @@ interface AppProps {
   onEnd: (score: number) => void
 }
 
+interface BulletDodgeMatchInfo extends MinigameStartCommon {
+  seed: number
+  gameDurationSec: number
+  phaseDurationSec: number
+}
+
+// BE는 현재 matchId/serverNow 없이 seed + serverStartAt만 보냄.
+// 누락 필드는 클라이언트가 합성해 MinigameStartCommon 호환 형태로 채운다.
+// (BE handover 문서: matchId+serverNow 추가 시 이 normalize 단순화 가능)
+function normalizeBulletStart(raw: unknown): BulletDodgeMatchInfo | null {
+  if (!raw || typeof raw !== 'object') return null
+  const r = raw as Record<string, unknown>
+  const seed = typeof r.seed === 'number' ? r.seed : null
+  const scheduledStartAt =
+    typeof r.serverStartAt === 'number'
+      ? r.serverStartAt
+      : typeof r.scheduledStartAt === 'number'
+        ? r.scheduledStartAt
+        : null
+  if (seed === null || scheduledStartAt === null) return null
+  return {
+    matchId:
+      typeof r.matchId === 'string'
+        ? r.matchId
+        : `bullet-${seed}-${scheduledStartAt}`,
+    serverNow: typeof r.serverNow === 'number' ? r.serverNow : Date.now(),
+    scheduledStartAt,
+    seed,
+    gameDurationSec: Number(r.gameDurationSec) || 60,
+    phaseDurationSec: Number(r.phaseDurationSec) || 10,
+  }
+}
+
 export default function App({ roomId, socket, myNickname, onEnd }: AppProps): ReactElement {
-  const [seed, setSeed] = useState<number | null>(null)
-  const [serverStartAt, setServerStartAt] = useState<number | null>(null)
   const [introDone, setIntroDone] = useState(false)
   const [endResult, setEndResult] = useState<BulletDodgeEndPayload | null>(null)
   const [lastEvent, setLastEvent] = useState<BulletDodgeUpdatePayload | null>(null)
@@ -84,53 +113,35 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
     [socket],
   )
 
+  // 공용 START/READY 라이프사이클: buffer consume + ROOM/PRIVATE 구독 + READY publish.
+  // UPDATE/END는 같은 채널을 타고 오므로 extraEvents에서 분기 처리.
+  const matchInfo = useMinigameSync<BulletDodgeMatchInfo>({
+    startEvent: 'BULLET_DODGE_START',
+    readyEvent: 'BULLET_DODGE_READY',
+    socket,
+    roomId,
+    normalize: normalizeBulletStart,
+    extraEvents: {
+      BULLET_DODGE_UPDATE: (p) =>
+        setLastEvent(p as BulletDodgeUpdatePayload),
+      BULLET_DODGE_END: (p) => setEndResult(p as BulletDodgeEndPayload),
+    },
+  })
+
+  const seed = matchInfo?.seed ?? null
+  const serverStartAt = matchInfo?.scheduledStartAt ?? null
+
+  // 새 매치 도착 시 per-round 상태 리셋 (matchId가 같으면 noop)
+  // matchInfo 객체 ref가 매 START 메시지마다 새로 생성되므로 matchId만 deps로 사용.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!socket || !roomId) return
-
-    const dispatch = (message: { body: string }) => {
-      try {
-        const env = JSON.parse(message.body) as { eventType?: string; payload?: unknown }
-        switch (env.eventType) {
-          case 'BULLET_DODGE_START': {
-            const p = env.payload as BulletDodgeStartPayload
-            setSeed(p.seed)
-            setServerStartAt(p.serverStartAt)
-            // 늦게 마운트해서 이미 인트로 시간이 지났으면 즉시 게임 진입.
-            setIntroDone(Date.now() >= p.serverStartAt)
-            setEndResult(null)
-            setLastEvent(null)
-            setIsLocalEnded(false)
-            onEndSentRef.current = false
-            return
-          }
-          case 'BULLET_DODGE_UPDATE':
-            setLastEvent(env.payload as BulletDodgeUpdatePayload)
-            return
-          case 'BULLET_DODGE_END':
-            setEndResult(env.payload as BulletDodgeEndPayload)
-            return
-          default:
-            return
-        }
-      } catch {
-        // ignore malformed frames
-      }
-    }
-
-    const subPrivate = socket.subscribe(PRIVATE_QUEUE, dispatch)
-    const subRoom = socket.subscribe(ROOM_TOPIC(roomId), dispatch)
-
-    // BULLET_DODGE_READY 송신 → 2번째+ 게임에서 BROADCAST 놓쳤을 때 PRIVATE으로 재발행 받기
-    safePublish(`/app/room/${roomId}`, JSON.stringify({
-      eventType: 'BULLET_DODGE_READY',
-      payload: {},
-    }))
-
-    return () => {
-      try { subPrivate.unsubscribe() } catch { /* ignore */ }
-      try { subRoom.unsubscribe() } catch { /* ignore */ }
-    }
-  }, [socket, roomId, safePublish])
+    if (!matchInfo) return
+    setIntroDone(Date.now() >= matchInfo.scheduledStartAt)
+    setEndResult(null)
+    setLastEvent(null)
+    setIsLocalEnded(false)
+    onEndSentRef.current = false
+  }, [matchInfo?.matchId])
 
   // 인트로 타이머: serverStartAt 도달 시 introDone=true
   useEffect(() => {
@@ -331,12 +342,7 @@ const overlayStyle: React.CSSProperties = {
 //  Payload 타입 (BE PROTOCOL.md와 1:1 매칭)
 // ============================================================
 
-interface BulletDodgeStartPayload {
-  seed: number
-  serverStartAt: number
-  gameDurationSec: number
-  phaseDurationSec: number
-}
+// BulletDodgeStartPayload는 normalizeBulletStart로 흡수됨 (BulletDodgeMatchInfo 참고).
 
 interface BulletDodgeUpdatePayload {
   finishedCount: number
