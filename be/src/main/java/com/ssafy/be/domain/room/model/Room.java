@@ -30,6 +30,10 @@ public record Room(
         return Objects.equals(hostId, userId);
     }
 
+    public boolean isGuest(Long userId) {
+        return !isHost(userId);
+    }
+
     public boolean hasNextGame() {
         return !isGameIndexEnded(currentGameIndex + 1);
     }
