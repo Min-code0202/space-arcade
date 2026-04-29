@@ -2,9 +2,9 @@ import {
   FONT_DISPLAY, SHADOW_OUTLINE,
   phaseKey, pixelBorder, fsize,
 } from './tokens.js';
-import { Tutorial } from './Tutorial.jsx';
 
-// 카운트다운 숫자 + 핵심 조작 가이드 (Tutorial은 로딩 중에도 노출됨)
+// 카운트다운 숫자만 — 가이드/튜토리얼은 GameCanvas 로딩 단계의 <Tutorial />에서만 노출.
+// (이전엔 카운트다운에서도 Tutorial을 한 번 더 렌더해 정보가 두 번 떴음 → QA 피드백으로 제거.)
 export function Countdown({ countdown, phase }) {
   if (!countdown?.active) return null;
   const color   = phaseKey(phase);
@@ -15,13 +15,13 @@ export function Countdown({ countdown, phase }) {
     <>
       <div style={{
         position: 'absolute', inset: 0,
-        background: 'rgba(8,4,2,0.65)',
+        background: 'rgba(8,4,2,0.55)',
         zIndex: 22,
         pointerEvents: 'none',
       }} />
 
       <div key={countdown.label} style={{
-        position: 'absolute', top: '18%', left: '50%',
+        position: 'absolute', top: '50%', left: '50%',
         transform: 'translate(-50%, -50%)',
         fontFamily: FONT_DISPLAY,
         fontSize: fsize(isGo ? 96 : 128),
@@ -36,14 +36,6 @@ export function Countdown({ countdown, phase }) {
         ...pixelBorder(isGo ? goColor : color, 3),
       }}>
         {countdown.label}
-      </div>
-
-      <div style={{
-        position: 'absolute', top: '54%', left: '50%',
-        transform: 'translateX(-50%)',
-        zIndex: 25,
-      }}>
-        <Tutorial />
       </div>
     </>
   );

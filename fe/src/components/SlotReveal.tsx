@@ -92,15 +92,17 @@ export default function SlotReveal({
 
   useEffect(() => {
     if (!onComplete) return
-    const t = setTimeout(onComplete, durationMs + 800)  // 착지 후 0.8s 호흡
+    // 마지막 릴 착지 = durationMs + 900ms. 그 후 3s 동안 결정된 게임 노출 (anticipation hold).
+    const t = setTimeout(onComplete, durationMs + 900 + 3000)
     return () => clearTimeout(t)
   }, [onComplete, durationMs])
 
   return (
-    <div className="flex flex-col items-center justify-center gap-8">
-      <p className="text-white/40 tracking-widest text-sm uppercase">다음 게임</p>
+    // viewport 전체에서 정중앙 — GamePage가 absolute로 띄우는 selecting motion.div와 협력.
+    <div className="absolute inset-0 flex flex-col items-center justify-center gap-10">
+      <p className="text-white/50 tracking-[0.4em] text-base uppercase">다음 게임</p>
 
-      <div className="flex gap-4">
+      <div className="flex gap-6">
         <Reel finalIcon={finalIcon} poolIcons={poolIcons} delayMs={0}   durationMs={durationMs} />
         <Reel finalIcon={finalIcon} poolIcons={poolIcons} delayMs={250} durationMs={durationMs + 200} />
         <Reel finalIcon={finalIcon} poolIcons={poolIcons} delayMs={500} durationMs={durationMs + 400} />
@@ -110,13 +112,13 @@ export default function SlotReveal({
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: (durationMs + 600) / 1000, duration: 0.4 }}
-        className="flex flex-col items-center gap-2"
+        className="flex flex-col items-center gap-3"
       >
-        <p className="text-4xl font-bold" style={{ color: meta.color }}>
+        <p className="text-6xl font-bold" style={{ color: meta.color }}>
           {meta.ko}
         </p>
         {gameTitle && gameTitle !== meta.ko && (
-          <p className="text-white/50 text-sm">{gameTitle}</p>
+          <p className="text-white/60 text-base">{gameTitle}</p>
         )}
       </motion.div>
     </div>
@@ -124,8 +126,9 @@ export default function SlotReveal({
 }
 
 // ── 단일 릴 (수직 strip 회전) ─────────────────────────────
-const ITEM_HEIGHT = 96
-const ICON_SIZE = 80    // 셀 96px 내부 80px (8px 패딩)
+// 전체 슬롯이 화면 중앙에서 큼직하게 보이도록 셀 크기를 1.6배(96 → 160).
+const ITEM_HEIGHT = 160
+const ICON_SIZE = 132   // 셀 160px 내부 132px (14px 패딩)
 const STRIP_REPEAT = 14
 
 function Reel({
@@ -144,11 +147,11 @@ function Reel({
   return (
     <div
       style={{
-        width: 96, height: ITEM_HEIGHT, overflow: 'hidden',
+        width: 160, height: ITEM_HEIGHT, overflow: 'hidden',
         background: 'linear-gradient(180deg, rgba(40,30,60,0.95), rgba(20,16,32,0.98))',
-        border: '2px solid rgba(170,140,255,0.4)',
-        borderRadius: 12,
-        boxShadow: 'inset 0 0 24px rgba(0,0,0,0.6), 0 0 20px rgba(120,80,255,0.3)',
+        border: '3px solid rgba(170,140,255,0.5)',
+        borderRadius: 18,
+        boxShadow: 'inset 0 0 36px rgba(0,0,0,0.7), 0 0 32px rgba(120,80,255,0.45)',
         position: 'relative',
       }}
     >
