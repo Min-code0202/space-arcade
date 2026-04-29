@@ -72,3 +72,14 @@ desktop.ini
 # Claude Code
 # =====================================================
 .claude/
+
+# =====================================================
+# SPELL_CASTING 외부 에셋 (라이선스상 재배포 X — 각자 다운로드)
+# fe/src/games/SPELL_CASTING/assets/README.md 참조
+# =====================================================
+fe/src/games/SPELL_CASTING/assets/wizard/
+fe/src/games/SPELL_CASTING/assets/dummy/
+fe/src/games/SPELL_CASTING/assets/runes/
+fe/src/games/SPELL_CASTING/assets/effects/
+fe/src/games/SPELL_CASTING/assets/audio/
+!fe/src/games/SPELL_CASTING/assets/README.md
