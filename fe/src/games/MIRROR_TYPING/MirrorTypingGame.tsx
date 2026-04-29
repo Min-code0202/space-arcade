@@ -12,8 +12,10 @@ import { RankingPanel } from "./game/components/RankingPanel";
 import { useAudio } from "./game/hooks/useAudio";
 import { useMirrorTypingGame } from "./game/hooks/useMirrorTypingGame";
 import { usePhaseCountdown } from "./game/hooks/usePhaseCountdown";
-import { useRanking } from "./game/hooks/useRanking";
+import { useRanking, type LiveParticipant } from "./game/hooks/useRanking";
 import type { RoundNumber } from "./game/types";
+import { registerRoomListener, unregisterRoomListener } from "../../lib/roomEvents";
+import type { SocketEvent } from "../../types/game";
 
 type MirrorTypingGameProps = {
   roomId: string;
@@ -22,7 +24,7 @@ type MirrorTypingGameProps = {
   onEnd: (score: number) => void;
 };
 
-export function MirrorTypingGame({ roomId, socket, onEnd }: MirrorTypingGameProps) {
+export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTypingGameProps) {
   const {
     gamePhase,
     currentRound,
@@ -63,7 +65,21 @@ export function MirrorTypingGame({ roomId, socket, onEnd }: MirrorTypingGameProp
   const prevFeedbackRef = useRef(feedbackState);
   const completeFiredRef = useRef(false);
   const prevScoreRef = useRef(0);
-  const ranking = useRanking(score);
+
+  // 서버 MIRROR_SCORE_UPDATE broadcast로 받은 실시간 참가자 점수
+  const [liveParticipants, setLiveParticipants] = useState<LiveParticipant[]>([]);
+  useEffect(() => {
+    const onEvent = (event: SocketEvent) => {
+      if (event.eventType !== "MIRROR_SCORE_UPDATE") return;
+      const payload = event.payload as { participants?: LiveParticipant[] } | undefined;
+      if (!Array.isArray(payload?.participants)) return;
+      setLiveParticipants(payload.participants);
+    };
+    registerRoomListener(onEvent);
+    return () => unregisterRoomListener(onEvent);
+  }, []);
+
+  const ranking = useRanking(score, myNickname, liveParticipants);
 
   // ─── 백엔드 통신 ─────────────────────────────────────────
   const sendScoreDelta = useCallback(
