@@ -1,5 +1,6 @@
 import { motion } from 'framer-motion'
 import { useEffect } from 'react'
+import { unlock as unlockSlotSfx, tick as slotTick, stop as slotStopSfx, reveal as slotReveal } from './slotSounds'
 
 // Vite는 public/* 경로를 그대로 서빙 → BASE_URL 접두 (sub-path 배포 호환).
 // 1254×1254 PNG → 256×256 WebP lossless로 사전 변환됨 (scripts/optimize_slot_icons.mjs).
@@ -58,6 +59,36 @@ export default function SlotReveal({
   const finalFile = GAME_FILES[gameType]
   const finalIcon = finalFile ? slotIconUrl(finalFile, iconVariant) : FALLBACK_ICON
   const poolIcons = POOL_TYPES.map((t) => slotIconUrl(GAME_FILES[t], iconVariant))
+
+  // SFX 스케줄링 — 회전 tick / 각 릴 stop / 최종 reveal.
+  // 각 릴의 (delay + duration) 시점에 stop SFX, 마지막 릴 종료 후 reveal.
+  // 회전 동안은 80ms 간격으로 tick. unlock은 mount 직후 (브라우저 autoplay 정책 우회).
+  useEffect(() => {
+    unlockSlotSfx()
+
+    // 릴 3개의 종료 시각 (REEL_DELAYS / REEL_DURATIONS와 동일하게 유지 필요)
+    const reelEnds = [
+      durationMs,           // delay 0   + dur 0
+      durationMs + 450,     // delay 250 + (dur+200)
+      durationMs + 900,     // delay 500 + (dur+400)
+    ]
+
+    const timers: number[] = []
+    // 릴 stop SFX × 3
+    reelEnds.forEach((t) => {
+      timers.push(window.setTimeout(slotStopSfx, t))
+    })
+    // 회전 tick (마지막 릴 stop 직전까지)
+    const tickInterval = window.setInterval(slotTick, 80)
+    timers.push(window.setTimeout(() => clearInterval(tickInterval), reelEnds[2] - 60))
+    // reveal SFX — 마지막 릴 멈춘 직후
+    timers.push(window.setTimeout(slotReveal, reelEnds[2] + 80))
+
+    return () => {
+      timers.forEach((id) => clearTimeout(id))
+      clearInterval(tickInterval)
+    }
+  }, [durationMs])
 
   useEffect(() => {
     if (!onComplete) return
