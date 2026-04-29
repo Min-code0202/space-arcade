@@ -5,6 +5,7 @@ import com.ssafy.be.domain.game.dto.request.GameCreateRequest;
 import com.ssafy.be.domain.game.dto.request.GameUpdateRequest;
 import com.ssafy.be.domain.game.dto.response.GameCreateResponse;
 import com.ssafy.be.domain.game.dto.response.GameDetailResponse;
+import com.ssafy.be.domain.game.dto.response.GameListResponse;
 import com.ssafy.be.domain.game.service.GameAdminService;
 import com.ssafy.be.global.response.success.SuccessResponse;
 import jakarta.validation.Valid;
@@ -19,6 +20,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
+
 @RequiredArgsConstructor
 @RequestMapping("/api/v1/games")
 @RestController
@@ -29,6 +32,13 @@ public class GameAdminController implements GameAdminApi {
     @PostMapping
     public ResponseEntity<?> createGame(@RequestBody @Valid GameCreateRequest request) {
         GameCreateResponse response = gameAdminService.createGame(request);
+        return ResponseEntity.ok(SuccessResponse.from(response));
+    }
+
+    @Override
+    @GetMapping
+    public ResponseEntity<?> getAllGames() {
+        List<GameListResponse> response = gameAdminService.getAllGames();
         return ResponseEntity.ok(SuccessResponse.from(response));
     }
 
