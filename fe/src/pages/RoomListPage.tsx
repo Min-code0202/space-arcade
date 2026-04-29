@@ -1,14 +1,15 @@
-import { useEffect, useState } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
-import { useNavigate } from 'react-router-dom'
-import SpaceBackground from '../components/SpaceBackground'
-import GameCountStepper from '../components/GameCountStepper'
-import NicknameBadge from '../components/NicknameBadge'
-import { useUserStore } from '../store/userStore'
-import { useRoomStore } from '../store/roomStore'
-import { listRooms, createRoom, type RoomSummary } from '../lib/api/rooms'
-import { listGames } from '../lib/api/games'
-import { validateName } from '../utils/inputValidation'
+import { useEffect, useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { useNavigate } from "react-router-dom";
+import SpaceBackground from "../components/SpaceBackground";
+import GameCountStepper from "../components/GameCountStepper";
+import NicknameBadge from "../components/NicknameBadge";
+import DimensionLoader from "../components/DimensionLoader";
+import { useUserStore } from "../store/userStore";
+import { useRoomStore } from "../store/roomStore";
+import { listRooms, createRoom, type RoomSummary } from "../lib/api/rooms";
+import { listGames } from "../lib/api/games";
+import { validateName } from "../utils/inputValidation";
 
 const STATUS_LABEL: Record<RoomSummary["status"], string> = {
   WAITING: "대기중",
@@ -22,7 +23,6 @@ const STATUS_COLOR: Record<RoomSummary["status"], string> = {
   FINISHED: "text-gray-500",
 };
 
-// 페이지네이션 동작 확인용 mock — DEV에서만 listRooms 결과에 합쳐 표시.
 const DUMMY_ROOMS: RoomSummary[] = Array.from({ length: 25 }, (_, i) => ({
   roomId: `dummy-${i}`,
   title: `테스트 방 20자인가 테스트방 20자인가 테스트방 20자인가 #${i + 1}`,
@@ -83,21 +83,20 @@ export default function RoomListPage() {
   }, []);
 
   const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault()
-    const result = validateName(createTitle)
+    e.preventDefault();
+    const result = validateName(createTitle);
     if (!result.valid) {
-      setCreateError(result.message)
-      return
+      setCreateError(result.message);
+      return;
     }
-    setCreating(true)
-    setCreateError(null)
+    setCreating(true);
+    setCreateError(null);
     try {
       const { roomId } = await createRoom(createTitle.trim(), createGameCount);
       setRoom(roomId, createTitle.trim(), createGameCount);
       setIsHost(true);
       navigate(`/rooms/${roomId}`);
     } catch {
-      // DEV: 백엔드 호출 실패 시 가짜 방 ID로 진입 (로컬 테스트 전용, 운영 빌드에선 dead-code 제거)
       if (import.meta.env.DEV) {
         const fakeRoomId = `dev-${Date.now()}`;
         setRoom(fakeRoomId, createTitle.trim(), createGameCount);
@@ -168,7 +167,6 @@ export default function RoomListPage() {
             disabled={refreshCooldown}
             className="relative px-4 py-2.5 rounded-xl border border-white/20 hover:border-white/40 text-white/60 hover:text-white transition text-sm disabled:cursor-not-allowed disabled:hover:border-white/20 disabled:hover:text-white/60"
           >
-            {/* 쿨다운 동안 버튼 외곽선이 시계 방향으로 점점 비워지는 타이머 효과 */}
             {refreshCooldown && <RefreshBorderTimer durationSec={3} />}
             새로고침
           </button>
@@ -177,8 +175,8 @@ export default function RoomListPage() {
 
       <main className="relative z-10 flex-1 flex flex-col px-8 py-8 min-h-0">
         {loading ? (
-          <div className="flex items-center justify-center h-64 text-white/40">
-            불러오는 중...
+          <div className="relative flex-1">
+            <DimensionLoader eyebrow="SEARCH" label="정거장 탐색 중" />
           </div>
         ) : visibleRooms.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-64 gap-4">
@@ -195,7 +193,6 @@ export default function RoomListPage() {
           </div>
         ) : (
           <>
-            {/* 카드 그리드는 flex-1로 영역 차지, 페이지네이션은 mt-auto로 main 아래에 고정 */}
             <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 content-start">
               {pagedRooms.map((room) => (
                 <motion.div
@@ -361,9 +358,6 @@ export default function RoomListPage() {
   );
 }
 
-// 버튼 외곽선이 시계 방향으로 비워지며 남은 쿨다운을 시각화.
-// SVG가 부모(button) 사이즈를 width/height 100%로 직접 차지 → 측정 race 없음.
-// pathLength=1로 박스 둘레를 정규화해 strokeDashoffset 0→1로 한 바퀴 비워짐.
 function RefreshBorderTimer({ durationSec }: { durationSec: number }) {
   const [offset, setOffset] = useState(0);
 
@@ -378,11 +372,6 @@ function RefreshBorderTimer({ durationSec }: { durationSec: number }) {
       preserveAspectRatio="none"
       aria-hidden="true"
     >
-      {/*
-        SVG는 button padding-box(border 안쪽) 영역에 그려지므로 button border 위에
-        stroke를 정확히 겹치려면 rect를 SVG 외부 1px까지 확장(=border-box 전체)해야 한다.
-        x="-1" + width="calc(100% + 2px)"로 button border 가운데에 stroke center가 위치.
-      */}
       <rect
         x="-1"
         y="-1"
