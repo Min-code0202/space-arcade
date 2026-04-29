@@ -166,7 +166,7 @@ export default function App({
           countdown={state.countdown}
         />
         <RankingBoard ranking={ranking} />
-        <MuteToggle soundManager={engine?.sound} />
+        <MuteToggle soundManager={engine?.sound} bgmPlayer={engine?.bgm} />
       </div>
     </div>
   );

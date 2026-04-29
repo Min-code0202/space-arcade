@@ -1,16 +1,16 @@
 import { FONT_DISPLAY, FONT_NUMERIC, SHADOW_TEXT, pixelBorder, fsize } from './tokens.js';
+import { HexTutorialDemo } from './TutorialDemo.jsx';
 
 /**
  * HEX 조작 가이드 — 에셋 로딩 단계에서만 노출.
- * 핵심 한 줄 + 좌/우 키 안내. Phase/장애물/대시 디테일은 제거 (자연스럽게 학습).
+ * 텍스트 키 안내 대신 SVG 미니 데모로 회전+gap 통과를 직관적으로 보여줌.
  */
 export function Tutorial() {
   return (
     <div style={{
-      display: 'flex', flexDirection: 'column', gap: 18,
+      display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16,
       background: 'rgba(5,8,14,0.94)',
-      padding: '28px 36px',
-      minWidth: 420, maxWidth: 560,
+      padding: '24px 28px',
       ...pixelBorder('#486078', 2),
     }}>
       <div style={{
@@ -21,40 +21,16 @@ export function Tutorial() {
         벽의 빈 틈으로 통과!
       </div>
 
-      <div style={{
-        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 14,
-        fontFamily: FONT_DISPLAY, fontSize: fsize(20),
-        color: '#e8f0f8', textShadow: SHADOW_TEXT,
-      }}>
-        <Key>←</Key>
-        <Key>→</Key>
-        <span style={{ marginLeft: 6 }}>커서 회전</span>
-      </div>
+      <HexTutorialDemo />
 
       <div style={{
-        textAlign: 'center', fontFamily: FONT_NUMERIC, fontSize: fsize(14),
+        textAlign: 'center', fontFamily: FONT_NUMERIC, fontSize: fsize(13),
         color: '#8aa8c0', letterSpacing: 1, textShadow: SHADOW_TEXT,
+        lineHeight: 1.5,
       }}>
-        60초 동안 살아남기
+        <b style={{ color: '#ffe080' }}>← →</b> 커서 회전 ·{' '}
+        <b style={{ color: '#ffe080' }}>Space</b> 가까운 틈으로 순간이동
       </div>
     </div>
-  );
-}
-
-function Key({ children }) {
-  return (
-    <span style={{
-      display: 'inline-block',
-      minWidth: 32, padding: '6px 14px',
-      background: 'rgba(30,48,64,0.92)',
-      color: '#e8f0f8',
-      fontFamily: FONT_NUMERIC, fontSize: fsize(16),
-      fontWeight: 700, letterSpacing: 1,
-      textAlign: 'center', textShadow: SHADOW_TEXT,
-      whiteSpace: 'nowrap',
-      ...pixelBorder('#8ab0c8', 2),
-    }}>
-      {children}
-    </span>
   );
 }

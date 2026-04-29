@@ -3,17 +3,16 @@ import { useEffect, useState } from 'react';
 const STORAGE_KEY = 'dash-dash:muted';
 
 /**
- * 우상단 음소거 토글. 클릭 시 SoundManager.toggleMute() 호출 + localStorage 영속.
+ * 우상단 음소거 토글. SFX + BGM 둘 다 토글 + localStorage 영속.
  * audioCtx unlock 전에 클릭하면 상태만 저장됨 (실제 적용은 첫 키 입력 후 unlock 시 동기화).
  */
-export function MuteToggle({ soundManager }) {
+export function MuteToggle({ soundManager, bgmPlayer }) {
   const [muted, setMuted] = useState(() => localStorage.getItem(STORAGE_KEY) === 'true');
 
   useEffect(() => {
-    if (!soundManager) return;
-    // unlock 전엔 ctx 없어 toggleMute가 no-op이지만 muted 플래그는 저장됨.
-    if (soundManager.muted !== muted) soundManager.toggleMute();
-  }, [soundManager, muted]);
+    if (soundManager && soundManager.muted !== muted) soundManager.toggleMute();
+    if (bgmPlayer  && bgmPlayer.muted  !== muted) bgmPlayer.toggleMute();
+  }, [soundManager, bgmPlayer, muted]);
 
   const onClick = () => {
     setMuted((m) => {
