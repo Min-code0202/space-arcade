@@ -9,7 +9,7 @@
 //   - drei <Stars> 우주 별 배경 (검증된 컴포넌트)
 //   - onContextLost 핸들러로 fallback CSS overlay 표시 (사용자 경험 보장)
 //   - Canvas dispose 명시적 처리
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState, useEffect } from 'react'
 import { Canvas, useFrame } from '@react-three/fiber'
 import { Stars } from '@react-three/drei'
 import * as THREE from 'three'
@@ -25,6 +25,14 @@ export default function PortalTransition({
   onComplete,
 }: PortalTransitionProps) {
   const [contextLost, setContextLost] = useState(false)
+
+  // WebGL 실패·컨텍스트 lost 여부와 무관하게 일정 시간 후 반드시 게임 단계로 진행 (상태 정체 방지).
+  // useVisibilityAwareTimeout과 병행 — enterPlaying은 warping일 때만 실전환되어 중복 호출 안전.
+  useEffect(() => {
+    if (!onComplete) return
+    const id = window.setTimeout(onComplete, durationMs)
+    return () => window.clearTimeout(id)
+  }, [durationMs, onComplete])
 
   // 탭 백그라운드 throttling 회피: wall-clock 기반 + visibilitychange catch-up.
   useVisibilityAwareTimeout(onComplete, durationMs)
