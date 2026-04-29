@@ -9,6 +9,7 @@ public class RoomRedisKeys {
     private static final String ROOM_LIST = "rooms:list";
     private static final String GAMES = ":games";
     private static final String PARTICIPANT = ":participant:";
+    private static final String PARTICIPANT_ORDER = ":participant-order";
     private static final String TOTAL_SCORES = ":total-scores";
 
     public static String getRoomListKey() {
@@ -29,6 +30,10 @@ public class RoomRedisKeys {
 
     public static String getRoomParticipantKeyPattern(String roomId) {
         return ROOM + roomId + PARTICIPANT + "*";
+    }
+
+    public static String getRoomParticipantOrderKey(String roomId) {
+        return ROOM + roomId + PARTICIPANT_ORDER;
     }
 
     public static String getTotalScoresKey(String roomId) {

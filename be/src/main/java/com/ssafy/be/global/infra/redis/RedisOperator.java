@@ -102,4 +102,16 @@ public class RedisOperator {
     public void listRightPushAll(String key, List<String> values) {
         redisTemplate.opsForList().rightPushAll(key, values);
     }
+
+    public void listRightPush(String key, String value) {
+        redisTemplate.opsForList().rightPush(key, value);
+    }
+
+    public void listRemove(String key, String value) {
+        redisTemplate.opsForList().remove(key, 0, value);
+    }
+
+    public String listIndex(String key, long index) {
+        return redisTemplate.opsForList().index(key, index);
+    }
 }

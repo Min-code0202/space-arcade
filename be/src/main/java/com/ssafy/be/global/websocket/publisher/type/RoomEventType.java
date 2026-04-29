@@ -9,6 +9,7 @@ public enum RoomEventType {
     // COMMON
     ROOM_SYNC("방 정보 동기화"),
     ROOM_JOIN("방 참가"),
+    ROOM_LEAVE("방 나가기"),
 
     GAME_START("방 전체 게임 시작"),
     GAME_LOAD("게임 불러오기"),
