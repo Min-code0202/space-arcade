@@ -67,16 +67,9 @@ export default function LoginPage() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
             transition={{ duration: 0.3 }}
-            className="fixed top-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 px-5 py-3 rounded-2xl bg-red-500/90 backdrop-blur-sm border border-red-400 shadow-lg text-white text-sm font-semibold"
+            className="fixed top-6 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-2xl bg-red-500/90 backdrop-blur-sm border border-red-400 shadow-lg text-white text-sm font-semibold"
           >
-            <span>⚠️</span>
-            <span>{error}</span>
-            <button
-              onClick={() => setError(null)}
-              className="ml-2 text-white/70 hover:text-white transition text-base leading-none"
-            >
-              ✕
-            </button>
+            {error}
           </motion.div>
         )}
       </AnimatePresence>

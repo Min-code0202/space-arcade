@@ -18,27 +18,6 @@ export interface MinigameStartCommon {
 }
 
 // ────────────────────────────────────────────────────────────────────────────
-// 시간 헬퍼 — 모든 게임의 시간 UI는 Date.now() 직접 사용 대신 이 함수를 거친다.
-// 클럭 스큐 보정: NTP 동기화된 환경에서 보통 50ms 미만이라 무보정으로도 충분하지만,
-// 필요 시 matchInfo.serverNow를 기반으로 확장 가능.
-// ────────────────────────────────────────────────────────────────────────────
-
-/** 게임 시작 이후 흐른 ms. 시작 전이면 음수. */
-export function getElapsedMs(match: MinigameStartCommon): number {
-  return Date.now() - match.scheduledStartAt;
-}
-
-/** 시작까지 남은 ms. 이미 시작했으면 0. */
-export function getMsUntilStart(match: MinigameStartCommon): number {
-  return Math.max(0, match.scheduledStartAt - Date.now());
-}
-
-/** 게임 시작 여부 */
-export function isStarted(match: MinigameStartCommon): boolean {
-  return Date.now() >= match.scheduledStartAt;
-}
-
-// ────────────────────────────────────────────────────────────────────────────
 // useScheduledFlowStart — matchInfo의 scheduledStartAt까지 대기 후 "started=true" 전환.
 // 각 게임 App에서 시작 전엔 <WaitingForOthers />, 후엔 자기 시퀀스 렌더링.
 //
