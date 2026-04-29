@@ -29,13 +29,11 @@ import { renderGameFrame } from "./game/renderer/canvasRenderer";
 import { GameOverlay } from "./game/ui/GameOverlay";
 import { registerRoomListener, unregisterRoomListener } from "../../lib/roomEvents";
 import type { SocketEvent } from "../../types/game";
+import MinigameResultRanking, {
+  type RankingParticipant
+} from "../../components/MinigameResultRanking";
 
-type LiveParticipant = {
-  userId: number;
-  nickname: string;
-  score: number;
-  rank: number;
-};
+type LiveParticipant = RankingParticipant;
 
 const random = (min: number, max: number): number => Math.random() * (max - min) + min;
 const randomInt = (min: number, max: number): number => Math.floor(random(min, max + 1));
@@ -223,10 +221,15 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
   );
 
   const sendGameEndOnceRef = useRef(false);
+  const finalScoreRef = useRef(0);
+  const [showResultOverlay, setShowResultOverlay] = useState(false);
+  // 종료 시: 서버에는 즉시 BUBBLE_END_MINIGAME publish (서버가 다른 플레이어 마감 대기 시작),
+  // FE는 7초간 결과 랭킹 노출 후 onEnd 호출 → GamePage가 다음 게임 전환 처리
   const sendGameEnd = useCallback(
     (finalScore: number, maxCombo: number, cleared: boolean) => {
       if (sendGameEndOnceRef.current) return;
       sendGameEndOnceRef.current = true;
+      finalScoreRef.current = finalScore;
       if (socket?.connected && roomId) {
         socket.publish({
           destination: `/app/room/${roomId}`,
@@ -236,10 +239,15 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
           })
         });
       }
-      onEnd(finalScore);
+      setShowResultOverlay(true);
     },
-    [socket, roomId, onEnd]
+    [socket, roomId]
   );
+
+  const handleResultComplete = useCallback(() => {
+    setShowResultOverlay(false);
+    onEnd(finalScoreRef.current);
+  }, [onEnd]);
 
   const playWaveSound = useCallback(() => {
     const base = waveAudioRef.current;
@@ -1267,6 +1275,14 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
           </div>
         </div>
       </aside>
+
+      {showResultOverlay ? (
+        <MinigameResultRanking
+          participants={liveParticipants}
+          myNickname={myNickname ?? ""}
+          onComplete={handleResultComplete}
+        />
+      ) : null}
     </>
   );
 }
