@@ -1,9 +1,17 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import SpaceBackground from "../components/SpaceBackground";
 import SlotReveal from "../components/SlotReveal";
 import PortalTransition from "../components/PortalTransition";
+import DimensionLoader from "../components/DimensionLoader";
 import { useWipeNavigate } from "../components/PageTransition";
 import { useUserStore } from "../store/userStore";
 import { useRoomStore } from "../store/roomStore";
@@ -110,7 +118,7 @@ type Phase =
   | { kind: "between-games"; leaderboard: RankPayload };
 
 const PORTAL_DURATION_MS = 3000;
-const MINIGAME_RESULT_DURATION_MS = 5000;   // 게임 내부 랭킹 노출 시간 (다음 GAME_INTERMEDIATE_RANK 도착 전 채움)
+const MINIGAME_RESULT_DURATION_MS = 5000; // 게임 내부 랭킹 노출 시간 (다음 GAME_INTERMEDIATE_RANK 도착 전 채움)
 
 export default function GamePage() {
   const { roomId } = useParams<{ roomId: string }>();
@@ -120,8 +128,10 @@ export default function GamePage() {
   const client = useSocketStore((s) => s.client);
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
   const [liveRanking, setLiveRanking] = useState<RankEntry[]>([]);
-  // 진행된 + 현재 게임 enum 목록 (마지막 원소가 현재 게임). GAME_LOAD마다 갱신.
+  // 진행된 + 현재 게임 enum 목록 (마지막 원소가 현재 게임). 슬롯 회전 중에는 갱신하지 않고
+  // 게임 mount(playing 진입) 시점에 적용 — 슬롯 결과 spoiler 방지.
   const [gameHistories, setGameHistorys] = useState<string[]>([]);
+  const pendingHistoriesRef = useRef<string[]>([]);
   // 방 생성 시 정해진 총 게임 수. 진행 바에 placeholder(?) 칸 수를 결정.
   const gameCount = useRoomStore((s) => s.gameCount);
   const playersRef = useRef<Player[]>([]);
@@ -134,11 +144,15 @@ export default function GamePage() {
     if (!next) return;
     setPhase((prev) => {
       // 결과 phase(게임 내부 랭킹 / 누적) 중이면 setTimeout 종료까지 대기.
-      if (!force && (prev.kind === "minigame-result" || prev.kind === "between-games")) {
+      if (
+        !force &&
+        (prev.kind === "minigame-result" || prev.kind === "between-games")
+      ) {
         return prev;
       }
       const GameComponent = GAME_REGISTRY[next.gameType] ?? PlaceholderGame;
-      setGameHistorys(next.gameHistories ?? []);
+      // 헤더 갱신은 슬롯/포탈이 끝나고 enterPlaying에서 적용 (슬롯 결과 spoiler 방지)
+      pendingHistoriesRef.current = next.gameHistories ?? [];
       useRoomStore.getState().setCurrentGameLoad(null);
       return {
         kind: "selecting",
@@ -169,6 +183,8 @@ export default function GamePage() {
   const enterPlaying = useCallback(() => {
     setPhase((prev) => {
       if (prev.kind !== "warping") return prev;
+      // 슬롯/포탈 종료 → 게임 mount 시점에 헤더 진행도 갱신
+      setGameHistorys(pendingHistoriesRef.current);
       return {
         kind: "playing",
         GameComponent: prev.GameComponent,
@@ -184,7 +200,9 @@ export default function GamePage() {
   // useSocketLifecycle 전역 구독이 store에 보관해도 GamePage가 자동 반응.
   const currentGameLoad = useRoomStore((s) => s.currentGameLoad);
   // currentGameLoad는 advanceToNextGame에서 즉시 null로 비워지므로 마지막 게임 판정용으로 ref에 보존.
-  const lastGameOrderRef = useRef<{ order: number; total: number } | null>(null);
+  const lastGameOrderRef = useRef<{ order: number; total: number } | null>(
+    null,
+  );
   useEffect(() => {
     if (currentGameLoad) {
       lastGameOrderRef.current = {
@@ -199,7 +217,9 @@ export default function GamePage() {
   useEffect(() => {
     if (phase.kind !== "minigame-result") return;
     const t = window.setTimeout(() => {
-      setPhase((prev) => (prev.kind === "minigame-result" ? { kind: "loading" } : prev));
+      setPhase((prev) =>
+        prev.kind === "minigame-result" ? { kind: "loading" } : prev,
+      );
     }, MINIGAME_RESULT_DURATION_MS);
     return () => clearTimeout(t);
   }, [phase.kind]);
@@ -278,23 +298,21 @@ export default function GamePage() {
       {/* 상단 게임 진행 바: normal flow로 두어 main이 헤더 바로 아래에 자연스럽게 이어지게 한다. */}
       <GameHistoryBar histories={gameHistories} total={gameCount} />
 
-      <main className="relative z-10 flex-1 flex items-start justify-center px-6 pt-2 pb-6 min-h-0">
+      <main className="relative z-10 flex-1 flex items-center justify-center px-6 pt-2 pb-6 min-h-0">
         <AnimatePresence mode="wait">
           {/* ── 게임 로딩 중 ── */}
           {phase.kind === "loading" && (
             <motion.div
               key="loading"
-              className="flex flex-col items-center justify-center gap-4"
+              className="absolute inset-0 pointer-events-none"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
             >
-              <motion.div
-                className="w-16 h-16 border-4 border-purple-400 border-t-transparent rounded-full"
-                animate={{ rotate: 360 }}
-                transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
+              <DimensionLoader
+                eyebrow="GO GO GO"
+                label="다음 차원으로 이동 중"
               />
-              <p className="text-white/50">다음 게임 준비 중...</p>
             </motion.div>
           )}
 
@@ -366,10 +384,10 @@ export default function GamePage() {
               >
                 <Suspense
                   fallback={
-                    <div className="flex flex-col items-center gap-3 text-white/50">
-                      <div className="w-12 h-12 border-4 border-purple-400 border-t-transparent rounded-full animate-spin" />
-                      <p>게임 모듈 다운로드 중...</p>
-                    </div>
+                    <DimensionLoader
+                      eyebrow="WAIT"
+                      label="게임 모듈 다운로드 중"
+                    />
                   }
                 >
                   <phase.GameComponent
@@ -416,31 +434,60 @@ export default function GamePage() {
             </motion.div>
           )}
 
-          {/* ── 중간 리더보드 ── */}
+          {/* ── 중간 리더보드 — 차원 누적 랭킹 ── */}
           {phase.kind === "between-games" && (
             <motion.div
               key="between-games"
-              className="flex flex-col items-center justify-center gap-8 px-8"
+              className="relative w-full max-w-2xl rounded-[28px] bg-white/3 border border-white/10 backdrop-blur-2xl p-12 flex flex-col gap-8 shadow-[0_8px_60px_rgba(168,85,247,0.12)] overflow-hidden"
               initial={{ opacity: 0, y: 30 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -30 }}
             >
-              <p className="text-white/50 tracking-widest text-sm uppercase">
-                누적 순위
-              </p>
-              <div className="flex flex-col items-center gap-2">
-                <p className="text-5xl font-bold text-purple-300">
-                  {phase.leaderboard.rank}위
-                </p>
-                <p className="text-xl text-white/70">
-                  {phase.leaderboard.score.toLocaleString()}점
+              {/* 위쪽 미세한 빛줄 (헤드라이트) */}
+              <span className="pointer-events-none absolute inset-x-12 top-0 h-px bg-linear-to-r from-transparent via-purple-300/40 to-transparent" />
+
+              {/* 상단 라벨 */}
+              <div className="flex items-center gap-2.5">
+                <motion.span
+                  className="w-1.5 h-1.5 rounded-full bg-cyan-300 shrink-0"
+                  animate={{ opacity: [1, 0.3, 1] }}
+                  transition={{ duration: 1.6, repeat: Infinity }}
+                />
+                <p className="text-purple-200/70 text-[0.7rem] tracking-[0.4em] font-medium uppercase">
+                  중간 정산 중
                 </p>
               </div>
+
+              {/* 내 순위 강조 */}
+              <div className="flex flex-col items-center gap-1">
+                <span className="text-purple-200/50 text-[0.7rem] tracking-[0.35em] uppercase">
+                  누적 순위
+                </span>
+                <div className="flex items-baseline gap-2">
+                  <span className="text-7xl font-extralight text-white tabular-nums [text-shadow:0_2px_24px_rgba(168,85,247,0.45)]">
+                    {phase.leaderboard.rank}
+                  </span>
+                  <span className="text-7xl font-extralight text-purple-200/70">
+                    위
+                  </span>
+                </div>
+                <span className="mt-1 text-base text-purple-200/80 tabular-nums tracking-wider">
+                  {phase.leaderboard.score.toLocaleString()}
+                  <span className="ml-1 text-purple-300/50">점</span>
+                </span>
+              </div>
+
+              {/* 구분선 */}
+              <div className="h-px bg-linear-to-r from-transparent via-white/15 to-transparent" />
+
               <RankTable
                 entries={phase.leaderboard.participants}
                 myNickname={nickname ?? ""}
               />
-              <p className="text-white/30 text-sm">5초 후 다음 게임...</p>
+
+              <p className="text-purple-300/40 text-[0.8rem] tracking-[0.35em] uppercase text-center">
+                5초 후 다음 차원으로 이동...
+              </p>
             </motion.div>
           )}
         </AnimatePresence>
@@ -721,33 +768,56 @@ function RankTable({
   myNickname: string;
 }) {
   return (
-    <div className="w-full max-w-sm flex flex-col gap-2">
-      {entries.map((e) => (
-        <div
-          key={e.nickname}
-          className={`flex items-center justify-between px-4 py-2.5 rounded-xl border ${
-            e.nickname === myNickname
-              ? "border-purple-400/60 bg-purple-600/20 text-white"
-              : "border-white/10 bg-black/30 text-white/70"
-          }`}
-        >
-          <div className="flex items-center gap-3">
-            <span className="w-6 text-center font-bold text-sm">
+    <div className="w-full flex flex-col gap-1.5">
+      {entries.map((e) => {
+        const isMe = e.nickname === myNickname;
+        const isTop3 = e.rank <= 3;
+        return (
+          <div
+            key={e.nickname}
+            className={[
+              "grid grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-3 rounded-xl border px-4 py-2.5 transition",
+              isMe
+                ? "border-white/30 bg-white/8 shadow-[0_0_20px_rgba(216,180,254,0.18)]"
+                : isTop3
+                  ? "border-white/15 bg-white/3"
+                  : "border-white/8 bg-transparent",
+            ].join(" ")}
+          >
+            <span
+              className={[
+                "text-center text-base font-bold tabular-nums",
+                isTop3 ? "text-purple-100" : "text-purple-200/50",
+              ].join(" ")}
+            >
               {e.rank === 1
                 ? "🥇"
                 : e.rank === 2
                   ? "🥈"
                   : e.rank === 3
                     ? "🥉"
-                    : `${e.rank}`}
+                    : `#${e.rank}`}
             </span>
-            <span className="text-sm">{e.nickname}</span>
+            <span
+              className={[
+                "min-w-0 truncate text-base tracking-wide",
+                isMe ? "text-white font-semibold" : "text-purple-100/80",
+              ].join(" ")}
+              title={e.nickname}
+            >
+              {e.nickname}
+            </span>
+            <span
+              className={[
+                "text-base tabular-nums",
+                isMe ? "text-white font-semibold" : "text-purple-200/70",
+              ].join(" ")}
+            >
+              {e.score.toLocaleString()}
+            </span>
           </div>
-          <span className="text-sm font-semibold tabular-nums">
-            {e.score.toLocaleString()}
-          </span>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

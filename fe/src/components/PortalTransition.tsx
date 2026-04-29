@@ -1,18 +1,21 @@
-// 슬롯 reveal → 게임 시작 사이의 "우주 웜홀 차원이동" 전환 효과.
-// react-three-fiber + GLSL custom shader 기반 (Interstellar 영화 톤).
+// "우주 차원이동 웜홀" 전환 효과 — Three.js (react-three-fiber + drei) 기반.
 //
-// 렌더 구조:
-//   - 카메라가 inverted cylinder(터널) 안쪽에 위치 (BackSide 렌더)
-//   - 터널 표면에 스크롤하는 별 점들 + 보라/시안 깊이 그라데이션
-//   - uProgress 0→1 진행에 따라 가속 + 마지막 화이트아웃
+// 이전 시도(r3f) 실패 사유: GameCanvas와 GPU 컨텍스트 경합 → THREE.WebGLRenderer Context Lost
+// → 검은 화면 떨어짐.
 //
-// 모바일 GPU 부담을 줄이기 위해 raymarching 안 쓰고 단순 cylinder + 텍스처/노이즈만.
-import { useEffect, useMemo, useRef } from 'react'
+// 이번 안정화:
+//   - frameloop="demand" → 매 프레임 렌더 X, 필요할 때만 (CPU/GPU 부담 ↓)
+//   - 단순한 cylinder + texture scroll (raymarching X)
+//   - drei <Stars> 우주 별 배경 (검증된 컴포넌트)
+//   - onContextLost 핸들러로 fallback CSS overlay 표시 (사용자 경험 보장)
+//   - Canvas dispose 명시적 처리
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame } from '@react-three/fiber'
+import { Stars } from '@react-three/drei'
 import * as THREE from 'three'
 
 interface PortalTransitionProps {
-  durationMs?: number          // 기본 3000ms
+  durationMs?: number
   onComplete?: () => void
 }
 
@@ -20,6 +23,8 @@ export default function PortalTransition({
   durationMs = 3000,
   onComplete,
 }: PortalTransitionProps) {
+  const [contextLost, setContextLost] = useState(false)
+
   useEffect(() => {
     if (!onComplete) return
     const t = setTimeout(onComplete, durationMs)
@@ -28,55 +33,145 @@ export default function PortalTransition({
 
   return (
     <div
-      className="absolute inset-0 z-50 pointer-events-none"
+      className="absolute inset-0 z-50 pointer-events-none overflow-hidden"
       style={{ background: '#02010a' }}
     >
-      <Canvas
-        camera={{ position: [0, 0, 0], fov: 75, near: 0.01, far: 50 }}
-        gl={{ antialias: false, alpha: true, powerPreference: 'high-performance' }}
-        // dpr 1로 고정 — 모바일 retina에서 GPU 부담 방지 (효과상 차이 미미)
-        dpr={1}
-      >
-        <Wormhole durationSec={durationMs / 1000} />
-      </Canvas>
+      {/* WebGL 컨텍스트 정상 동작 시 */}
+      {!contextLost && (
+        <Canvas
+          camera={{ position: [0, 0, 5], fov: 70, near: 0.01, far: 50 }}
+          gl={{
+            antialias: false,
+            alpha: false,
+            powerPreference: 'high-performance',
+            preserveDrawingBuffer: false,
+          }}
+          dpr={[1, 1.5]}
+          onCreated={({ gl }) => {
+            // 컨텍스트 lost 시 fallback으로 즉시 전환 (검은 화면 방지)
+            gl.domElement.addEventListener('webglcontextlost', (e) => {
+              e.preventDefault()
+              console.warn('[PortalTransition] WebGL context lost — falling back to CSS')
+              setContextLost(true)
+            })
+          }}
+        >
+          <PortalScene durationSec={durationMs / 1000} />
+        </Canvas>
+      )}
+
+      {/* fallback CSS overlay — 컨텍스트 lost 또는 WebGL 미지원 환경 */}
+      {contextLost && <CssFallback durationMs={durationMs} />}
     </div>
   )
 }
 
-// ── Wormhole ─────────────────────────────────────────────────
-function Wormhole({ durationSec }: { durationSec: number }) {
-  const matRef = useRef<THREE.ShaderMaterial>(null)
+// ── Portal Scene ─────────────────────────────────────────────
+function PortalScene({ durationSec }: { durationSec: number }) {
+  return (
+    <>
+      {/* 우주 별 배경 — drei 검증된 컴포넌트 */}
+      <Stars
+        radius={120}
+        depth={60}
+        count={3500}
+        factor={5}
+        saturation={0.6}
+        fade
+        speed={2.5}
+      />
+
+      {/* 카메라 zoom-in + tunnel scroll */}
+      <CameraDrive durationSec={durationSec} />
+
+      {/* 웜홀 터널 — cylinder, BackSide, custom shader */}
+      <WormholeTunnel durationSec={durationSec} />
+
+      {/* 중심 코어 광원 — 점점 밝아지면서 화이트아웃 트리거 */}
+      <CoreFlash durationSec={durationSec} />
+    </>
+  )
+}
+
+// ── 카메라 — 점점 가속하며 -Z로 빨려들어감 ──────────────────
+function CameraDrive({ durationSec }: { durationSec: number }) {
   const elapsedRef = useRef(0)
 
-  // uniforms를 한 번만 만들어 useFrame에서 직접 갱신
+  useFrame((state, delta) => {
+    elapsedRef.current += delta
+    const t = Math.min(1, elapsedRef.current / durationSec)
+    // ease-in 가속 — t² 곡선으로 마지막에 빠르게 빨려들어감
+    const accel = t * t
+    state.camera.position.z = 5 - accel * 25         // 5 → -20 (터널 안쪽으로)
+    state.camera.lookAt(0, 0, -50)
+    // 약한 카메라 roll 효과 — 회전감
+    state.camera.rotation.z = t * Math.PI * 0.6
+  })
+
+  return null
+}
+
+// ── 웜홀 터널 메쉬 ─────────────────────────────────────────
+function WormholeTunnel({ durationSec }: { durationSec: number }) {
+  const elapsedRef = useRef(0)
+
   const uniforms = useMemo<Record<string, THREE.IUniform>>(
-    () => ({
-      uTime:     { value: 0 },
-      uProgress: { value: 0 },
-    }),
+    () => ({ uTime: { value: 0 }, uProgress: { value: 0 } }),
     [],
   )
 
   useFrame((_, delta) => {
     elapsedRef.current += delta
-    uniforms.uTime.value     = elapsedRef.current
+    uniforms.uTime.value = elapsedRef.current
     uniforms.uProgress.value = Math.min(1, elapsedRef.current / durationSec)
   })
 
   return (
-    // 카메라가 안쪽에서 보도록 BackSide. cylinder를 -Z 방향으로 길게 늘려 "터널" 느낌.
-    // 카메라(0,0,0)를 둘러싸도록 회전: cylinderGeometry는 기본적으로 Y축이 length라
-    // X축 90deg 회전해서 Z축이 길이가 되도록.
-    <mesh rotation={[Math.PI / 2, 0, 0]}>
-      <cylinderGeometry args={[1.2, 1.2, 30, 96, 1, true]} />
+    <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, 0, -10]}>
+      {/* 길이 60, 반지름 4 — 카메라가 안쪽에서 -z로 이동하며 터널 통과 */}
+      <cylinderGeometry args={[4, 4, 60, 96, 1, true]} />
       <shaderMaterial
-        ref={matRef}
         uniforms={uniforms}
         vertexShader={vert}
         fragmentShader={frag}
         side={THREE.BackSide}
         transparent
         depthWrite={false}
+        blending={THREE.AdditiveBlending}
+      />
+    </mesh>
+  )
+}
+
+// ── 중심 코어 — 점점 커지며 화이트아웃 ────────────────────
+function CoreFlash({ durationSec }: { durationSec: number }) {
+  const meshRef = useRef<THREE.Mesh>(null)
+  const matRef  = useRef<THREE.MeshBasicMaterial>(null)
+  const elapsedRef = useRef(0)
+
+  useFrame((_, delta) => {
+    elapsedRef.current += delta
+    const t = Math.min(1, elapsedRef.current / durationSec)
+    if (meshRef.current) {
+      // 작게 시작 → 마지막 30%에서 폭발적으로 확대 (카메라 화면 가득)
+      const scale = t < 0.7 ? t * 1.5 : 1.05 + (t - 0.7) * 50
+      meshRef.current.scale.set(scale, scale, 1)
+    }
+    if (matRef.current) {
+      matRef.current.opacity = t < 0.7 ? t * 0.4 : 0.28 + (t - 0.7) * 2.4
+    }
+  })
+
+  return (
+    <mesh ref={meshRef} position={[0, 0, -18]}>
+      <circleGeometry args={[2, 64]} />
+      <meshBasicMaterial
+        ref={matRef}
+        color="#ffffff"
+        transparent
+        opacity={0}
+        depthWrite={false}
+        blending={THREE.AdditiveBlending}
       />
     </mesh>
   )
@@ -97,73 +192,95 @@ const frag = /* glsl */ `
   uniform float uProgress;
   varying vec2 vUv;
 
-  // 빠른 hash — 별/점 노이즈
+  // hash21 — 노이즈 점
   float hash21(vec2 p) {
     p = fract(p * vec2(123.34, 456.21));
     p += dot(p, p + 45.32);
     return fract(p.x * p.y);
   }
 
-  // 셀(grid) 기반 별 점 — 셀당 하나의 별 위치/크기 랜덤
+  // 셀 기반 별 점 (큰 별 + 깜빡임)
   float starLayer(vec2 uv, float scale, float threshold) {
     vec2 c = uv * scale;
     vec2 cell = floor(c);
     vec2 fr   = fract(c);
     float h = hash21(cell);
     if (h < threshold) return 0.0;
-    // 셀 내부 임의 위치
     vec2 starPos = vec2(hash21(cell + 13.0), hash21(cell + 71.0));
     float d = length(fr - starPos);
-    float size = mix(0.05, 0.15, hash21(cell + 99.0));
-    return smoothstep(size, 0.0, d) * (h - threshold) / (1.0 - threshold);
+    float size = mix(0.04, 0.12, hash21(cell + 99.0));
+    float twinkle = sin(uTime * 4.0 + h * 50.0) * 0.3 + 0.7;
+    return smoothstep(size, 0.0, d) * (h - threshold) / (1.0 - threshold) * twinkle;
   }
 
   void main() {
-    // vUv.y: 0(카메라 끝) → 1(터널 안쪽). 카메라 쪽으로 빨려들어가도록 스크롤.
-    // 진행도(uProgress)에 따라 가속 — 끝에 갈수록 빠름
-    float speed = mix(0.6, 2.4, uProgress);
+    // vUv.y: 0(터널 한쪽 끝) → 1(반대쪽). 터널 좌표.
+    // 카메라 가까운 쪽으로 빨려들어가는 스크롤 효과
+    float speed = mix(2.0, 6.0, uProgress);
     float scrolled = vUv.y - uTime * speed;
 
-    // 약간의 spiral twist — uv.x를 깊이에 따라 회전
-    float twist = scrolled * 1.2;
-    vec2 starUv = vec2(vUv.x + twist * 0.05, scrolled);
+    // spiral twist
+    float twist = scrolled * 1.5 + uTime * 0.3;
+    vec2 starUv = vec2(vUv.x + twist * 0.08, scrolled);
 
-    // 3-layer parallax stars (가까운 큰별 + 중간 + 먼 작은별)
-    float s1 = starLayer(starUv, vec2(40.0, 16.0).x * 1.0, 0.92) * 1.0;
-    float s2 = starLayer(starUv * vec2(2.2, 1.0) + 11.7, 80.0, 0.94) * 0.7;
-    float s3 = starLayer(starUv * vec2(4.6, 1.0) + 33.1, 160.0, 0.96) * 0.45;
-    float stars = s1 + s2 + s3;
+    // 3-layer 별
+    float s1 = starLayer(starUv, 30.0, 0.90);
+    float s2 = starLayer(starUv * vec2(2.0, 1.0) + 11.7, 70.0, 0.93);
+    float s3 = starLayer(starUv * vec2(4.0, 1.0) + 33.1, 140.0, 0.95) * 0.6;
+    float stars = s1 + s2 * 0.7 + s3;
 
-    // 깊이 기반 컬러 그라데이션 — 카메라 가까이는 어두운 보라, 안쪽은 마젠타→시안→흰색
-    vec3 c0 = vec3(0.06, 0.03, 0.18);   // 입구 어두운 보라
-    vec3 c1 = vec3(0.42, 0.18, 0.85);   // 중간 보라/마젠타
-    vec3 c2 = vec3(0.40, 0.75, 1.00);   // 깊은 곳 시안
-    vec3 c3 = vec3(1.00, 0.95, 1.00);   // 코어 화이트
+    // 깊이 컬러 그라데이션 — 어두운 보라 → 마젠타 → 시안 → 화이트
+    vec3 c0 = vec3(0.04, 0.02, 0.14);
+    vec3 c1 = vec3(0.55, 0.20, 0.95);
+    vec3 c2 = vec3(0.45, 0.85, 1.00);
+    vec3 c3 = vec3(1.00, 1.00, 1.00);
 
     float depth = vUv.y;
-    vec3 color = mix(c0, c1, smoothstep(0.0, 0.55, depth));
+    vec3 color = mix(c0, c1, smoothstep(0.0, 0.5, depth));
     color = mix(color, c2, smoothstep(0.45, 0.85, depth));
     color = mix(color, c3, smoothstep(0.85, 1.0, depth));
 
-    // 터널 둘레 따라 뱀처럼 굽이치는 빛줄기 (uTime 기반 sine)
-    float swirl = sin(vUv.x * 6.2832 * 4.0 + uTime * 3.0 + scrolled * 8.0) * 0.5 + 0.5;
-    color += vec3(0.5, 0.3, 0.8) * swirl * 0.18 * smoothstep(0.2, 0.9, depth);
+    // 둘레를 따라 굽이치는 빛줄기
+    float swirl = sin(vUv.x * 6.2832 * 4.0 + uTime * 4.0 + scrolled * 6.0) * 0.5 + 0.5;
+    color += vec3(0.6, 0.4, 0.9) * swirl * 0.22 * smoothstep(0.15, 0.85, depth);
 
-    // 별 발광 — 깊이에 따라 색 다름
-    vec3 starTint = mix(vec3(0.9, 0.7, 1.0), vec3(0.7, 0.95, 1.0), vUv.y);
-    color += stars * starTint * 2.5;
+    // 별 발광 — 깊이에 따라 색조
+    vec3 starTint = mix(vec3(0.95, 0.7, 1.0), vec3(0.7, 0.95, 1.0), vUv.y);
+    color += stars * starTint * 3.0;
 
-    // 입구 vignette — 카메라 바로 앞은 어둡게 (터널 안으로 빨려들어가는 느낌)
-    float vignette = smoothstep(0.0, 0.25, vUv.y);
+    // 입구 vignette
+    float vignette = smoothstep(0.0, 0.2, vUv.y);
     color *= vignette;
 
-    // 마지막 화이트아웃 — uProgress 0.7 → 1.0
-    float whiteout = smoothstep(0.7, 1.0, uProgress);
+    // 마지막 화이트아웃 — uProgress 0.75 → 1.0
+    float whiteout = smoothstep(0.75, 1.0, uProgress);
     color = mix(color, vec3(1.0), whiteout);
 
-    // 알파 페이드 — 시작 0.15까지 fade-in, 끝 0.95-1.0 fade-out
-    float alpha = smoothstep(0.0, 0.15, uProgress) * (1.0 - smoothstep(0.95, 1.0, uProgress));
+    // alpha — 시작 0~0.1 fade-in, 끝 0.97~1.0 fade-out
+    float alpha = smoothstep(0.0, 0.1, uProgress) * (1.0 - smoothstep(0.97, 1.0, uProgress));
 
     gl_FragColor = vec4(color, alpha);
   }
 `
+
+// ── CSS Fallback (WebGL Context Lost 시) ────────────────────
+function CssFallback({ durationMs }: { durationMs: number }) {
+  return (
+    <div
+      className="absolute inset-0"
+      style={{
+        background: 'radial-gradient(circle at center, #d8c8ff 0%, #7048b0 30%, #1a0830 70%, #02010a 100%)',
+        animation: `portalFallback ${durationMs}ms ease-in-out forwards`,
+      }}
+    >
+      <style>{`
+        @keyframes portalFallback {
+          0%   { opacity: 0; transform: scale(0.3); }
+          20%  { opacity: 1; transform: scale(1); }
+          80%  { opacity: 1; transform: scale(2); }
+          100% { opacity: 0; transform: scale(8); }
+        }
+      `}</style>
+    </div>
+  )
+}

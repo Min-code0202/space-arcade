@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 
 /**
- * HEX 미니 데모 — SVG로 핵심 메커니즘을 반복 재생.
- * 4초 루프: 헥사곤 외곽에서 벽 segment가 안쪽으로 다가옴 → 플레이어 커서가 빈 틈으로 회전 정렬 → 통과.
+ * HEX 미니 데모 — SVG로 핵심 메커니즘 반복 재생.
  *
- * - 320×120 박스
- * - 도형 기반 (게임 자체가 기하학) — 별도 스프라이트 불필요
- * - 좌/우 화살표 키 인디케이터가 회전 시점에 강조
+ * 안정화 (헥사곤 일그러짐 fix):
+ *   - 정사각형 부모(120×120) + 정사각형 viewBox(0 0 100 100) → 정육각형 보장
+ *   - <polygon> 대신 <polyline>으로 open shape 구현 (gap 표현)
+ *     * polygon은 자동 close라 위쪽 변까지 그려져 gap이 막힘
+ *   - <motion.g> wrapper로 transform 적용 (motion.polyline 직접보다 안정)
  */
 const LOOP_MS = 4000;
 const STAGE_W = 320;
@@ -21,20 +22,6 @@ export function HexTutorialDemo() {
     return () => clearInterval(id);
   }, []);
 
-  // 중심 좌표
-  const cx = 60;
-  const cy = STAGE_H / 2;
-  const radiusInner = 14;     // 중앙 헥사곤 코어
-  const radiusPlayer = 22;    // 플레이어 회전 반경
-  const wallStartR = 95;      // 벽 시작 반경
-  const wallEndR   = 30;      // 벽 끝 반경 (코어 직전)
-
-  // 6각형 코어 points
-  const hexPoints = Array.from({ length: 6 }, (_, i) => {
-    const a = (i * 60 - 90) * Math.PI / 180;
-    return `${(cx + Math.cos(a) * radiusInner).toFixed(1)},${(cy + Math.sin(a) * radiusInner).toFixed(1)}`;
-  }).join(' ');
-
   return (
     <div style={{
       position: 'relative',
@@ -44,89 +31,104 @@ export function HexTutorialDemo() {
       background: 'linear-gradient(180deg, #08101a 0%, #02060c 100%)',
       border: '1px solid rgba(140,180,255,0.25)',
     }}>
-      <svg width={STAGE_W} height={STAGE_H} viewBox={`0 0 ${STAGE_W} ${STAGE_H}`}
-           style={{ position: 'absolute', inset: 0 }}>
-        {/* 별 점 */}
-        <circle cx="180" cy="22" r="0.8" fill="#a0c0ff" opacity="0.5" />
-        <circle cx="240" cy="50" r="0.6" fill="#fff" opacity="0.4" />
-        <circle cx="280" cy="14" r="0.7" fill="#c0a0ff" opacity="0.5" />
-        <circle cx="220" cy="90" r="0.5" fill="#fff" opacity="0.4" />
+      {/* 별 점 정적 배경 */}
+      <div style={{
+        position: 'absolute', inset: 0,
+        backgroundImage: `
+          radial-gradient(0.8px 0.8px at 200px 22px, rgba(160,200,255,0.5), transparent),
+          radial-gradient(0.6px 0.6px at 270px 50px, rgba(255,255,255,0.4), transparent),
+          radial-gradient(0.7px 0.7px at 240px 90px, rgba(200,160,255,0.5), transparent)
+        `,
+      }} />
 
-        {/* 외곽 헥사곤 hint (얇은 가이드) */}
-        <polygon
-          points={Array.from({ length: 6 }, (_, i) => {
-            const a = (i * 60 - 90) * Math.PI / 180;
-            return `${(cx + Math.cos(a) * 50).toFixed(1)},${(cy + Math.sin(a) * 50).toFixed(1)}`;
-          }).join(' ')}
-          fill="none" stroke="rgba(140,180,255,0.18)" strokeWidth="1"
-        />
-
-        {/* 코어 헥사곤 */}
-        <polygon points={hexPoints}
-                 fill="rgba(20,28,48,0.9)"
-                 stroke="#80b0ff" strokeWidth="1.5" />
-
-        {/* 다가오는 벽 segment — 외부 → 내부 */}
-        <motion.g
-          key={`wall-${loopKey}`}
-          initial={{ scale: wallStartR / 50, opacity: 0 }}
-          animate={{
-            scale: [wallStartR / 50, wallStartR / 50, wallEndR / 50, wallEndR / 50],
-            opacity: [0, 0.95, 0.95, 0],
-          }}
-          transition={{
-            duration: LOOP_MS / 1000,
-            times: [0, 0.15, 0.78, 0.92],
-            ease: 'linear',
-          }}
-          style={{ transformOrigin: `${cx}px ${cy}px` }}
+      {/* 정사각형 데모 영역 — 좌측 120×120 */}
+      <div style={{
+        position: 'absolute',
+        left: 0, top: 0,
+        width: STAGE_H, height: STAGE_H,    // 120×120 정사각형
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+      }}>
+        <svg
+          viewBox="0 0 100 100"
+          width="100%" height="100%"
+          preserveAspectRatio="xMidYMid meet"   // 비율 유지 (헥사곤 일그러짐 방지)
+          style={{ display: 'block' }}
         >
-          {/* 벽 = 헥사곤 외곽 5변 (1변은 gap, 위쪽 60° 영역) */}
+          {/* 외곽 헥사곤 가이드 (얇은 선) */}
           <polygon
-            points={[
-              [cx + Math.cos((30 - 90) * Math.PI / 180) * 50,
-               cy + Math.sin((30 - 90) * Math.PI / 180) * 50],
-              [cx + Math.cos((90 - 90) * Math.PI / 180) * 50,
-               cy + Math.sin((90 - 90) * Math.PI / 180) * 50],
-              [cx + Math.cos((150 - 90) * Math.PI / 180) * 50,
-               cy + Math.sin((150 - 90) * Math.PI / 180) * 50],
-              [cx + Math.cos((210 - 90) * Math.PI / 180) * 50,
-               cy + Math.sin((210 - 90) * Math.PI / 180) * 50],
-              [cx + Math.cos((270 - 90) * Math.PI / 180) * 50,
-               cy + Math.sin((270 - 90) * Math.PI / 180) * 50],
-            ].map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')}
-            fill="none" stroke="#ff80d0" strokeWidth="2.5"
+            points={hexPoints(50, 50, 42)}
+            fill="none" stroke="rgba(140,180,255,0.18)" strokeWidth="0.6"
           />
-        </motion.g>
 
-        {/* gap 표시 — 위쪽 빈 영역 강조 (정적) */}
-        <line x1={cx} y1={cy - 56} x2={cx} y2={cy - 30}
-              stroke="#ffe080" strokeWidth="0.8" strokeDasharray="2 2" opacity="0.6" />
-
-        {/* 플레이어 커서 — 코어 둘레를 회전 (loop 동안 우→상 = -90° 회전) */}
-        <motion.g
-          key={`player-${loopKey}`}
-          animate={{ rotate: [60, 60, -90, -90] }}
-          transition={{
-            duration: LOOP_MS / 1000,
-            times: [0, 0.15, 0.55, 1],
-            ease: 'easeInOut',
-          }}
-          style={{ transformOrigin: `${cx}px ${cy}px` }}
-        >
-          {/* 커서 = 작은 삼각형 (radiusPlayer만큼 위에) */}
+          {/* 코어 헥사곤 (가운데 작은 6각형) */}
           <polygon
-            points={`${cx},${cy - radiusPlayer - 6} ${cx - 4},${cy - radiusPlayer + 2} ${cx + 4},${cy - radiusPlayer + 2}`}
-            fill="#fff" stroke="#80b0ff" strokeWidth="0.8"
+            points={hexPoints(50, 50, 12)}
+            fill="rgba(20,28,48,0.9)"
+            stroke="#80b0ff" strokeWidth="1.2"
           />
-        </motion.g>
-      </svg>
 
-      {/* 좌/우 화살표 인디케이터 — 회전 시점에 강조 */}
+          {/* 다가오는 벽 — 5변 polyline (위쪽 1변 = gap)
+              <g> wrapper에 framer-motion transform 적용 → SVG transform 호환성 OK */}
+          <motion.g
+            key={`wall-${loopKey}`}
+            initial={{ scale: 1.85, opacity: 0 }}
+            animate={{
+              scale:   [1.85, 1.85, 0.6,  0.6],
+              opacity: [0,    0.95, 0.95, 0],
+            }}
+            transition={{
+              duration: LOOP_MS / 1000,
+              times: [0, 0.15, 0.78, 0.92],
+              ease: 'linear',
+            }}
+            style={{
+              transformOrigin: '50px 50px',
+              transformBox: 'view-box',
+            }}
+          >
+            <polyline
+              points={openHexPoints(50, 50, 42)}
+              fill="none" stroke="#ff80d0" strokeWidth="1.5"
+              strokeLinecap="round" strokeLinejoin="round"
+            />
+          </motion.g>
+
+          {/* gap 안내 — 위쪽 정점 위 dashed line */}
+          <line x1="50" y1="2" x2="50" y2="14"
+                stroke="#ffe080" strokeWidth="0.5"
+                strokeDasharray="1.5 1.5" opacity="0.7" />
+          <text x="50" y="9" fill="#ffe080" fontSize="5"
+                fontWeight="800" textAnchor="middle">gap</text>
+
+          {/* 플레이어 커서 — 코어 둘레를 회전 */}
+          <motion.g
+            key={`player-${loopKey}`}
+            initial={{ rotate: 60 }}
+            animate={{ rotate: [60, 60, -90, -90] }}
+            transition={{
+              duration: LOOP_MS / 1000,
+              times: [0, 0.15, 0.55, 1],
+              ease: 'easeInOut',
+            }}
+            style={{
+              transformOrigin: '50px 50px',
+              transformBox: 'view-box',
+            }}
+          >
+            {/* 위쪽(50, ~28)에 작은 정삼각형 */}
+            <polygon
+              points="50,26 47,33 53,33"
+              fill="#fff" stroke="#80b0ff" strokeWidth="0.6"
+            />
+          </motion.g>
+        </svg>
+      </div>
+
+      {/* 좌/우 화살표 키 인디케이터 — 데모 영역 옆 */}
       <ArrowKey side="left"  loopKey={loopKey} />
       <ArrowKey side="right" loopKey={loopKey} />
 
-      {/* 캡션 — gap 안내 */}
+      {/* 캡션 */}
       <div style={{
         position: 'absolute',
         right: 12, bottom: 8,
@@ -140,8 +142,30 @@ export function HexTutorialDemo() {
   );
 }
 
+// ── helpers ────────────────────────────────────────────────────
+/** 정육각형 6 정점. 위쪽 정점부터 시계방향. */
+function hexPoints(cx, cy, r) {
+  return Array.from({ length: 6 }, (_, i) => {
+    const a = (i * 60 - 90) * Math.PI / 180;
+    return `${(cx + Math.cos(a) * r).toFixed(2)},${(cy + Math.sin(a) * r).toFixed(2)}`;
+  }).join(' ');
+}
+
+/**
+ * 위쪽 1변(=gap)을 비운 5변 polyline.
+ * 정점 순서: 1(우상) → 2(우하) → 3(아래) → 4(좌하) → 5(좌상)
+ * (vertex 0=위쪽 정점 양쪽으로 폴리라인 끝점 → 위쪽 변이 자연스럽게 비어있음)
+ */
+function openHexPoints(cx, cy, r) {
+  const pts = [];
+  for (let i = 1; i <= 5; i++) {
+    const a = (i * 60 - 90) * Math.PI / 180;
+    pts.push(`${(cx + Math.cos(a) * r).toFixed(2)},${(cy + Math.sin(a) * r).toFixed(2)}`);
+  }
+  return pts.join(' ');
+}
+
 function ArrowKey({ side, loopKey }) {
-  // 좌측 키는 회전 초반(0.15~0.45), 우측 키는 후반(0.4~0.55)에 강조 — 사용자가 양쪽 다 쓴다는 메시지
   const isLeft = side === 'left';
   const peakStart = isLeft ? 0.15 : 0.40;
   const peakEnd   = isLeft ? 0.40 : 0.55;
@@ -159,8 +183,8 @@ function ArrowKey({ side, loopKey }) {
       }}
       style={{
         position: 'absolute',
-        top: 8,
-        [isLeft ? 'left' : 'right']: 110,
+        top: 14,
+        [isLeft ? 'left' : 'right']: 14,
         padding: '4px 10px',
         borderRadius: 4,
         background: 'rgba(20,32,52,0.9)',

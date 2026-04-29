@@ -7,12 +7,6 @@ const COLORS: Record<ToastLevel, string> = {
   success: 'bg-green-500/90 border-green-400',
 }
 
-const ICONS: Record<ToastLevel, string> = {
-  error: '⚠️',
-  info: 'ℹ️',
-  success: '✓',
-}
-
 export default function Toast() {
   const toasts = useToastStore((s) => s.toasts)
   const remove = useToastStore((s) => s.remove)
@@ -29,14 +23,16 @@ export default function Toast() {
             transition={{ duration: 0.3 }}
             className={`flex items-center gap-3 px-5 py-3 rounded-2xl backdrop-blur-sm border shadow-lg text-white text-sm font-semibold pointer-events-auto ${COLORS[t.level]}`}
           >
-            <span>{ICONS[t.level]}</span>
             <span>{t.message}</span>
-            <button
-              onClick={() => remove(t.id)}
-              className="ml-2 text-white/70 hover:text-white transition text-base leading-none"
-            >
-              ✕
-            </button>
+            {t.level !== 'info' && (
+              <button
+                onClick={() => remove(t.id)}
+                aria-label="닫기"
+                className="ml-2 inline-flex h-5 w-5 items-center justify-center rounded-full text-white/70 hover:text-white hover:bg-white/15 transition text-xs leading-none"
+              >
+                ✕
+              </button>
+            )}
           </motion.div>
         ))}
       </AnimatePresence>

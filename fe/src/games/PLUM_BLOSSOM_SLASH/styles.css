@@ -19,6 +19,10 @@
   font-family: "JoseonPalace", serif;
 }
 
+.plum-blossom-slash-root img {
+  -webkit-user-drag: none;
+}
+
 .plum-blossom-slash-root .font-joseon-nums {
   font-family: "Joseon100Years", "JoseonPalace", serif;
 }
