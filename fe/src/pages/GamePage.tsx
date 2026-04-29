@@ -94,7 +94,6 @@ type Phase =
       config: unknown;
       players: Player[];
     }
-  | { kind: "minigame-result"; result: RankPayload }
   | { kind: "between-games"; leaderboard: RankPayload };
 
 export default function GamePage() {
@@ -112,17 +111,13 @@ export default function GamePage() {
   const playersRef = useRef<Player[]>([]);
 
   // store에 보관된 GAME_LOAD를 phase 'playing'으로 띄움.
-  // 결과 화면(minigame-result / between-games) 중이면 phase를 유지해
-  // setTimeout이 끝날 때까지 대기 (그 후 force=true로 다시 호출됨).
+  // 중간 리더보드(between-games) 중이면 phase를 유지해 setTimeout이 끝날 때까지 대기.
   // force=true이면 게이트 무시하고 강제 transition (between-games 5초 종료 시점).
   const advanceToNextGame = (force = false) => {
     const next = useRoomStore.getState().currentGameLoad;
     if (!next) return;
     setPhase((prev) => {
-      if (
-        !force &&
-        (prev.kind === "minigame-result" || prev.kind === "between-games")
-      ) {
+      if (!force && prev.kind === "between-games") {
         return prev;
       }
       const GameComponent = GAME_REGISTRY[next.gameType] ?? PlaceholderGame;
@@ -149,12 +144,6 @@ export default function GamePage() {
   // GAME_LOAD는 useSocketLifecycle이 store에 저장 → useEffect[currentGameLoad]에서 advanceToNextGame이 처리하므로 여기선 다루지 않음.
   const handlerRef = useRef<(event: SocketEvent) => void>(() => {});
   handlerRef.current = (event) => {
-    if (event.eventType === "RANK_MINIGAME") {
-      const result = event.payload as RankPayload;
-      setPhase({ kind: "minigame-result", result });
-      setTimeout(() => advanceToNextGame(true), 5000);
-    }
-
     if (event.eventType === "GAME_INTERMEDIATE_RANK") {
       const ranks = event.payload as RankEntry[];
       const me = ranks.find((r) => r.nickname === (nickname ?? ""));
@@ -277,34 +266,6 @@ export default function GamePage() {
             </motion.div>
           )}
 
-          {/* ── 미니게임 결과 ── */}
-          {phase.kind === "minigame-result" && (
-            <motion.div
-              key="minigame-result"
-              className="flex flex-col items-center justify-center gap-8 px-8"
-              initial={{ opacity: 0, y: 30 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -30 }}
-            >
-              <p className="text-white/50 tracking-widest text-sm uppercase">
-                게임 결과
-              </p>
-              <div className="flex flex-col items-center gap-2">
-                <p className="text-5xl font-bold text-purple-300">
-                  {phase.result.rank}위
-                </p>
-                <p className="text-xl text-white/70">
-                  {phase.result.score.toLocaleString()}점
-                </p>
-              </div>
-              <RankTable
-                entries={phase.result.participants}
-                myNickname={nickname ?? ""}
-              />
-              <p className="text-white/30 text-sm">5초 후 다음 게임...</p>
-            </motion.div>
-          )}
-
           {/* ── 중간 리더보드 ── */}
           {phase.kind === "between-games" && (
             <motion.div
@@ -370,24 +331,6 @@ export default function GamePage() {
             className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white/70 transition"
           >
             GAME_LOAD 시뮬 (PLUM_BLOSSOM_SLASH)
-          </button>
-          <button
-            onClick={() => {
-              const mockRank: RankPayload = {
-                rank: 2,
-                score: 420,
-                participants: [
-                  { nickname: "우주인#9999", rank: 1, score: 580 },
-                  { nickname: nickname ?? "나", rank: 2, score: 420 },
-                  { nickname: "플레이어#1234", rank: 3, score: 300 },
-                ],
-              };
-              setPhase({ kind: "minigame-result", result: mockRank });
-              setTimeout(() => setPhase({ kind: "loading" }), 5000);
-            }}
-            className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white/70 transition"
-          >
-            RANK_MINIGAME 시뮬
           </button>
           <button
             onClick={() => {

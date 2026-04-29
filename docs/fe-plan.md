@@ -50,7 +50,6 @@
 ## Week 4 — Score & Ranking Screens
 
 - [ ] `END_MINIGAME` send on game end
-- [ ] `RANK_MINIGAME` — individual game result screen (top 10 + my rank/score)
 - [ ] `GAME_INTERMEDIATE_RANK` — intermediate leaderboard (top 10 + my rank/score)
 - [ ] `GAME_END` — final ranking screen (top 10 + my rank/score)
 - [ ] Tie handling (shared rank)

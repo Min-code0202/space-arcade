@@ -102,13 +102,10 @@ export default function LoginPage() {
         {import.meta.env.DEV && (
           <button
             type="button"
-            onClick={() => {
-              setUser('테스터#0000', 'dev-fake-token')
-              wipeNavigate('/rooms')
-            }}
+            onClick={() => wipeNavigate('/rooms')}
             className="w-full py-2 rounded-xl border border-white/20 text-white/40 text-sm hover:text-white/70 transition"
           >
-            [DEV] 백엔드 없이 입장
+            [DEV] 트랜지션 테스트
           </button>
         )}
       </form>
