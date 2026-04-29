@@ -1,4 +1,4 @@
-import { memo, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { PLUM_BLOSSOM_ASSETS } from "../assets";
 import { SCORE_RULES } from "../config";
 import type {
@@ -371,7 +371,14 @@ export const PlumBlossomSlashOverlays = memo(
         ) : null}
 
         {snapshot.status === "result" && snapshot.result ? (
-          <PlumBlossomSlashResultCard result={snapshot.result} />
+          <>
+            {/* 결과 보드 표시 시 뒷배경 블러 처리 (카드 외 영역). */}
+            <div className="pointer-events-none absolute inset-0 z-25 bg-black/45 backdrop-blur-md" />
+            <PlumBlossomSlashResultCard
+              result={snapshot.result}
+              snapshot={snapshot}
+            />
+          </>
         ) : null}
       </>
     );
@@ -391,27 +398,149 @@ export const PlumBlossomSlashOverlays = memo(
 
 function PlumBlossomSlashResultCard({
   result,
+  snapshot,
 }: {
   result: PlumBlossomSlashResult;
+  snapshot: PlumBlossomSlashSnapshot;
 }) {
+  // TODO: 임시 더미 — 결과 카드 사이즈 확인용. 실 데이터(snapshot.rankingBoard) 들어오면 그걸 사용.
+  void snapshot;
+  const dummyRanking = [
+    {
+      nickname: "당근헌터",
+      score: 980,
+      rank: 1,
+      floor: 0,
+      lastSuccessAt: 0,
+      isCurrentPlayer: false,
+    },
+    {
+      nickname: "매화일검",
+      score: 870,
+      rank: 2,
+      floor: 0,
+      lastSuccessAt: 0,
+      isCurrentPlayer: false,
+    },
+    {
+      nickname: "테스터#0000",
+      score: 720,
+      rank: 3,
+      floor: 0,
+      lastSuccessAt: 0,
+      isCurrentPlayer: true,
+    },
+    {
+      nickname: "검선동자",
+      score: 540,
+      rank: 4,
+      floor: 0,
+      lastSuccessAt: 0,
+      isCurrentPlayer: false,
+    },
+    {
+      nickname: "꽃잎유랑",
+      score: 380,
+      rank: 5,
+      floor: 0,
+      lastSuccessAt: 0,
+      isCurrentPlayer: false,
+    },
+  ];
+  // TODO: 사이즈 확인 끝나면 `snapshot.rankingBoard`로 되돌릴 것.
+  const rankingBoard = dummyRanking;
   return (
-    <div
-      className="absolute left-1/2 top-1/2 z-30 flex w-[min(560px,calc(100%-32px))] -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-4 px-24 py-20 text-center"
-      style={{
-        backgroundImage: `url(${PLUM_BLOSSOM_ASSETS.frameHorizontal})`,
-        backgroundSize: "100% 100%",
-        backgroundRepeat: "no-repeat",
-      }}
-    >
-      <span className="inline-flex items-center justify-center gap-3 text-[1.84rem] font-semibold tracking-[0.2em] text-[#d9b67a] before:h-px before:w-16 before:bg-current before:opacity-50 before:content-[''] after:h-px after:w-16 after:bg-current after:opacity-50 after:content-['']">
+    <div className="absolute left-1/2 top-1/2 z-30 flex w-[min(380px,calc(100%-32px))] -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-3 rounded-[14px] border border-[rgba(217,182,122,0.4)] bg-[linear-gradient(180deg,rgba(46,30,24,0.88),rgba(24,16,14,0.94))] px-5 py-5 text-center shadow-[0_8px_28px_rgba(8,4,2,0.55),inset_0_0_0_1px_rgba(217,182,122,0.1)] backdrop-blur-sm">
+      <div className="absolute top-3 left-3">
+        <CountdownRing durationSec={7} />
+      </div>
+      <span className="inline-flex items-center justify-center gap-2 text-[1.1rem] font-semibold tracking-[0.2em] text-[#d9b67a] before:h-px before:w-8 before:bg-current before:opacity-50 before:content-[''] after:h-px after:w-8 after:bg-current after:opacity-50 after:content-['']">
         게임 종료
       </span>
-      <strong className="whitespace-nowrap text-[clamp(1.3rem,1.7cqw,1.9rem)] font-semibold text-[#f5e8d0]">
+      <strong className="whitespace-nowrap text-[1rem] font-semibold text-[#f5e8d0]">
         당신의 경지는...{" "}
         <span className="text-[#d9b67a] [text-shadow:0_0_18px_rgba(217,182,122,0.55),0_2px_6px_rgba(0,0,0,0.5)]">
           「{result.realm}」
         </span>
       </strong>
+
+      {rankingBoard.length > 0 ? (
+        <div className="mt-1 w-full">
+          <ol className="flex list-none flex-col gap-1 p-0">
+            {rankingBoard.slice(0, 5).map((participant) => (
+              <li
+                key={`${participant.nickname}-${participant.rank}`}
+                className={[
+                  "grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-3 rounded-md border px-3 py-1.5 text-[0.85rem]",
+                  participant.isCurrentPlayer
+                    ? "border-[rgba(217,182,122,0.6)] bg-[rgba(217,182,122,0.18)] text-[#fbe3a4]"
+                    : "border-[rgba(217,182,122,0.18)] bg-[rgba(38,24,18,0.55)] text-[#cbb88e]",
+                ].join(" ")}
+              >
+                <span className="font-joseon-nums font-bold">
+                  {participant.rank}
+                </span>
+                <span className="min-w-0 truncate text-left">
+                  {participant.nickname}
+                </span>
+                <strong className="font-joseon-nums">
+                  {participant.score}
+                </strong>
+              </li>
+            ))}
+          </ol>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function CountdownRing({ durationSec }: { durationSec: number }) {
+  const size = 44;
+  const center = size / 2;
+  const radius = 18;
+  const circumference = 2 * Math.PI * radius;
+  const [offset, setOffset] = useState(0);
+
+  useEffect(() => {
+    const id = window.requestAnimationFrame(() => setOffset(circumference));
+    return () => window.cancelAnimationFrame(id);
+  }, [circumference]);
+
+  return (
+    <div className="relative flex items-center justify-center">
+      <svg
+        width={size}
+        height={size}
+        viewBox={`0 0 ${size} ${size}`}
+        className="-rotate-90"
+      >
+        <circle
+          cx={center}
+          cy={center}
+          r={radius}
+          fill="transparent"
+          stroke="rgba(217,182,122,0.18)"
+          strokeWidth={4}
+        />
+        <circle
+          cx={center}
+          cy={center}
+          r={radius}
+          fill="transparent"
+          stroke="#d9b67a"
+          strokeWidth={4}
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={offset}
+          style={{
+            transition: `stroke-dashoffset ${durationSec}s linear`,
+          }}
+        />
+      </svg>
+      <span className="absolute text-[0.55rem] tracking-[0.08em] text-[#d9b67a]">
+        대기
+      </span>
     </div>
   );
 }
