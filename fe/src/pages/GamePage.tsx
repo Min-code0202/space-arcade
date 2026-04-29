@@ -127,8 +127,10 @@ export default function GamePage() {
   const client = useSocketStore((s) => s.client);
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
   const [liveRanking, setLiveRanking] = useState<RankEntry[]>([]);
-  // 진행된 + 현재 게임 enum 목록 (마지막 원소가 현재 게임). GAME_LOAD마다 갱신.
+  // 진행된 + 현재 게임 enum 목록 (마지막 원소가 현재 게임). 슬롯 회전 중에는 갱신하지 않고
+  // 게임 mount(playing 진입) 시점에 적용 — 슬롯 결과 spoiler 방지.
   const [gameHistories, setGameHistorys] = useState<string[]>([]);
+  const pendingHistoriesRef = useRef<string[]>([]);
   // 방 생성 시 정해진 총 게임 수. 진행 바에 placeholder(?) 칸 수를 결정.
   const gameCount = useRoomStore((s) => s.gameCount);
   const playersRef = useRef<Player[]>([]);
@@ -148,7 +150,8 @@ export default function GamePage() {
         return prev;
       }
       const GameComponent = GAME_REGISTRY[next.gameType] ?? PlaceholderGame;
-      setGameHistorys(next.gameHistories ?? []);
+      // 헤더 갱신은 슬롯/포탈이 끝나고 enterPlaying에서 적용 (슬롯 결과 spoiler 방지)
+      pendingHistoriesRef.current = next.gameHistories ?? [];
       useRoomStore.getState().setCurrentGameLoad(null);
       return {
         kind: "selecting",
@@ -179,6 +182,8 @@ export default function GamePage() {
   const enterPlaying = useCallback(() => {
     setPhase((prev) => {
       if (prev.kind !== "warping") return prev;
+      // 슬롯/포탈 종료 → 게임 mount 시점에 헤더 진행도 갱신
+      setGameHistorys(pendingHistoriesRef.current);
       return {
         kind: "playing",
         GameComponent: prev.GameComponent,
