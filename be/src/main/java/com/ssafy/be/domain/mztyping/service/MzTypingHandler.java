@@ -50,6 +50,8 @@ public class MzTypingHandler implements GameHandler {
     private static final int ROUND_INTERVAL_SECONDS = 3;
     /** 라운드 시작 시 한 번에 내려주는 단어(문장) 개수 */
     private static final int WORDS_PER_ROUND = 15;
+    /** 클라이언트 제출 점수 상한(비정상 값 완화) */
+    private static final int MAX_SUBMISSION_SCORE = 1_000_000;
 
     private final SentenceRepository sentenceRepository;
     private final MZTypingRoundRepository roundRepository;
@@ -115,11 +117,18 @@ public class MzTypingHandler implements GameHandler {
     }
 
     private List<String> pickRandomWordContents() {
+        List<Sentence> picked = sentenceRepository.findRandomDistinct(WORDS_PER_ROUND);
+        if (picked.isEmpty()) {
+            throw new BusinessException(MZTypingErrorType.SENTENCE_NOT_FOUND);
+        }
         List<String> words = new ArrayList<>(WORDS_PER_ROUND);
-        for (int i = 0; i < WORDS_PER_ROUND; i++) {
-            Sentence sentence = sentenceRepository.findRandom()
+        for (Sentence s : picked) {
+            words.add(s.getContent());
+        }
+        while (words.size() < WORDS_PER_ROUND) {
+            Sentence extra = sentenceRepository.findRandom()
                     .orElseThrow(() -> new BusinessException(MZTypingErrorType.SENTENCE_NOT_FOUND));
-            words.add(sentence.getContent());
+            words.add(extra.getContent());
         }
         return words;
     }
@@ -180,10 +189,10 @@ public class MzTypingHandler implements GameHandler {
         LocalDateTime submittedAt = LocalDateTime.now();
         boolean withinLimit = round.isWithinTimeLimit(submittedAt);
 
-        double accuracy = withinLimit ? request.accuracy() : 0.0;
-        long elapsedMs = withinLimit ? request.elapsedMs() : ChronoUnit.MILLIS.between(round.startedAt(), submittedAt);
-        int score = withinLimit ? request.score() : 0;
-        int combo = withinLimit ? request.combo() : 0;
+        double accuracy = withinLimit ? clampAccuracy(request.accuracy()) : 0.0;
+        long elapsedMs = withinLimit ? Math.max(0L, request.elapsedMs()) : ChronoUnit.MILLIS.between(round.startedAt(), submittedAt);
+        int score = withinLimit ? clampScore(request.score()) : 0;
+        int combo = withinLimit ? Math.max(0, request.combo()) : 0;
 
         Submission submission = Submission.of(userId, accuracy, elapsedMs, score, combo);
         submittedRepository.save(roomId, round.roundNumber(), userId);
@@ -198,5 +207,13 @@ public class MzTypingHandler implements GameHandler {
         if (submittedRepository.existsBy(roomId, round.roundNumber(), userId)) {
             throw new BusinessException(MZTypingErrorType.ALREADY_SUBMITTED);
         }
+    }
+
+    private static double clampAccuracy(double v) {
+        return Math.max(0.0, Math.min(100.0, v));
+    }
+
+    private static int clampScore(int v) {
+        return Math.max(0, Math.min(v, MAX_SUBMISSION_SCORE));
     }
 }
