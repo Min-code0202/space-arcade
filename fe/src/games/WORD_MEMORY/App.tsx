@@ -188,48 +188,37 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
   }, [startPayload, onEnd])
 
   return (
-    <div style={shellStyle}>
-      <div style={letterboxStyle}>
-        {!startPayload ? (
-          <WaitingView />
-        ) : isLocalEnded ? (
-          <WaitingForOthersView score={lastScoreRef.current} />
-        ) : (
-          <WordMemoryGame
-            key={startPayload.serverStartAt}
-            config={{
-              serverStartAt: startPayload.serverStartAt,
-              payload: { words: startPayload.words },
-            }}
-            onReady={() => { /* no-op */ }}
-            onProgress={handleProgress}
-            onComplete={handleComplete}
-          />
-        )}
-      </div>
+    <div style={containerStyle}>
+      {!startPayload ? (
+        <WaitingView />
+      ) : isLocalEnded ? (
+        <WaitingForOthersView score={lastScoreRef.current} />
+      ) : (
+        <WordMemoryGame
+          key={startPayload.serverStartAt}
+          config={{
+            serverStartAt: startPayload.serverStartAt,
+            payload: { words: startPayload.words },
+          }}
+          onReady={() => { /* no-op */ }}
+          onProgress={handleProgress}
+          onComplete={handleComplete}
+        />
+      )}
     </div>
   )
 }
 
 // ============================================================
-//  Layout — 셸 16:9 letterbox (dash-dash / in-the-hexagon과 동일 패턴)
+//  Layout — GamePage shell이 이미 16:9 박스를 제공하므로 100%×100% 채움.
+//  containerType:size로 자식이 cqw/cqh 단위 사용 가능.
 // ============================================================
 
-const shellStyle: React.CSSProperties = {
+const containerStyle: React.CSSProperties = {
+  position: 'relative',
   width: '100%',
   height: '100%',
   background: '#0a0a0a',
-  overflow: 'hidden',
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-}
-
-const letterboxStyle: React.CSSProperties = {
-  position: 'relative',
-  aspectRatio: '16 / 9',
-  width: 'min(100%, calc(100% * 16 / 9))',
-  height: 'min(100%, calc(100% * 9 / 16))',
   overflow: 'hidden',
   containerType: 'size',
 }

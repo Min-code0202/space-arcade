@@ -8,35 +8,36 @@
  */
 
 // ===== 월드 =====
-export const WORLD_WIDTH = 800;
-export const WORLD_HEIGHT = 600;
+// 디자인 기준 해상도: 1280×720 (16:9). 셸이 제공하는 16:9 박스에 정확히 매핑되도록.
+// 이전 800×600(4:3)에서 모든 상수를 ~1.5x 스케일 (대각선 기준 sqrt(1.6×1.2) ≈ 1.385,
+// 시각 일관성 위해 round-up 1.5x 적용).
+export const WORLD_WIDTH = 1280;
+export const WORLD_HEIGHT = 720;
 
 // ===== 플레이어 =====
 /**
  * 히트박스 반지름(px). 충돌 판정에만 사용.
- * 비주얼(50x41)의 약 64~78% 수준으로 잡아
- * 날개 부분에 맞았을 때도 자연스럽게 사망하도록.
- * 엄밀히 이미지 꽉 채우지는 않아 "아슬아슬하게 스쳤다" 체감도 살림.
+ * 비주얼(75x62)의 약 64~78% 수준 — 날개에 스쳐도 자연스럽게 사망.
  */
-export const PLAYER_RADIUS = 16;
-/** 비주얼 가로 크기(px). 원본 103x84의 약 50% 축소. */
-export const PLAYER_VISUAL_WIDTH = 50;
-/** 비주얼 세로 크기(px). 원본 비율(103:84) 유지. */
-export const PLAYER_VISUAL_HEIGHT = 41;
-/** 초당 이동 거리(px). 300 = 가로 화면 절반을 약 1.3초에 가로지름. */
-export const PLAYER_SPEED_PER_SEC = 300;
+export const PLAYER_RADIUS = 24;
+/** 비주얼 가로 크기(px). 1280 월드 기준 약 5.86% 폭. */
+export const PLAYER_VISUAL_WIDTH = 75;
+/** 비주얼 세로 크기(px). 원본 비율(50:41 ≈ 1.22) 유지. */
+export const PLAYER_VISUAL_HEIGHT = 62;
+/** 초당 이동 거리(px). 1280 화면 절반(640)을 약 1.4초에 가로지름. */
+export const PLAYER_SPEED_PER_SEC = 450;
 
 // ===== 총알 =====
-/** 히트박스 반지름(px). 총알 원본(9x37)에서 가로 기준 절반 정도. */
-export const BULLET_RADIUS = 4;
-/** 비주얼 가로 크기(px). 원본 9 그대로. */
-export const BULLET_VISUAL_WIDTH = 9;
-/** 비주얼 세로 크기(px). 원본 37 그대로. */
-export const BULLET_VISUAL_HEIGHT = 37;
-/** 페이즈 1의 총알 기본 속도(px/s). */
-export const BULLET_BASE_SPEED_PER_SEC = 150;
-/** 페이즈 1 단계당 총알 속도 증가량(px/s). */
-export const BULLET_SPEED_INCREMENT_PER_PHASE = 30;
+/** 히트박스 반지름(px). 총알 비주얼(14x56)의 가로 기준 절반 정도. */
+export const BULLET_RADIUS = 6;
+/** 비주얼 가로 크기(px). 9 → 14. */
+export const BULLET_VISUAL_WIDTH = 14;
+/** 비주얼 세로 크기(px). 37 → 56. */
+export const BULLET_VISUAL_HEIGHT = 56;
+/** 페이즈 1의 총알 기본 속도(px/s). 150 → 225. */
+export const BULLET_BASE_SPEED_PER_SEC = 225;
+/** 페이즈 1 단계당 총알 속도 증가량(px/s). 30 → 45. */
+export const BULLET_SPEED_INCREMENT_PER_PHASE = 45;
 /**
  * 총알 발사 시 플레이어를 향한 각도에 추가되는 랜덤 편차(라디안).
  * ±0.25 = 최대 약 14.3도 편차. 너무 정확하게 날아오면 피할 수 없음.
@@ -48,10 +49,10 @@ export const BULLET_ANGLE_JITTER = 0.25;
 export const SPAWN_RATE_PER_SEC_PHASE_1 = 1.5;
 /** 페이즈당 스폰 레이트 증가분. */
 export const SPAWN_RATE_INCREMENT_PER_PHASE = 1.0;
-/** 화면 밖에서 스폰될 때 경계로부터의 여백(px). */
-export const SPAWN_OFFSCREEN_MARGIN = 20;
-/** 화면 밖으로 이 거리 이상 나가면 총알 제거. */
-export const DESPAWN_MARGIN = 40;
+/** 화면 밖에서 스폰될 때 경계로부터의 여백(px). 20 → 30. */
+export const SPAWN_OFFSCREEN_MARGIN = 30;
+/** 화면 밖으로 이 거리 이상 나가면 총알 제거. 40 → 60. */
+export const DESPAWN_MARGIN = 60;
 
 // ===== 게임 진행 =====
 /** 전체 게임 시간(초). 이 시간을 버티면 클리어. */
@@ -106,19 +107,19 @@ export const BACKGROUND_GRADIENT = {
 export const NEBULAE = [
   {
     xRatio: 0.45, yRatio: 0.35,
-    radius: 280,
+    radius: 420,  // 280 → 420 (1.5x)
     color: '#5a2a7a',  // 보라
     alpha: 0.18,
   },
   {
     xRatio: 0.55, yRatio: 0.70,
-    radius: 220,
+    radius: 330,  // 220 → 330 (1.5x)
     color: '#7a2a55',  // 분홍
     alpha: 0.15,
   },
   {
     xRatio: 0.20, yRatio: 0.55,
-    radius: 180,
+    radius: 270,  // 180 → 270 (1.5x)
     color: '#2a4a7a',  // 푸른색 (약간만)
     alpha: 0.12,
   },
