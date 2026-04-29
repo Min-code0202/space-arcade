@@ -97,6 +97,15 @@ export default function RoomListPage() {
     navigate(`/rooms/${room.roomId}`)
   }
 
+  const STATUS_ORDER: Record<RoomSummary['status'], number> = {
+    WAITING: 0,
+    PLAYING: 1,
+    FINISHED: 2,
+  }
+  const visibleRooms = rooms
+    .filter((r) => r.status !== 'FINISHED')
+    .sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status])
+
   return (
     <div className="relative flex flex-col min-h-screen text-white">
       <SpaceBackground />
@@ -123,7 +132,7 @@ export default function RoomListPage() {
       <main className="relative z-10 flex-1 px-8 py-8">
         {loading ? (
           <div className="flex items-center justify-center h-64 text-white/40">불러오는 중...</div>
-        ) : rooms.length === 0 ? (
+        ) : visibleRooms.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-64 gap-4">
             <p className="text-white/40 text-lg">아직 방이 없습니다.</p>
             <button
@@ -135,7 +144,7 @@ export default function RoomListPage() {
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-            {rooms.map((room) => (
+            {visibleRooms.map((room) => (
               <motion.div
                 key={room.roomId}
                 initial={{ opacity: 0, y: 16 }}
