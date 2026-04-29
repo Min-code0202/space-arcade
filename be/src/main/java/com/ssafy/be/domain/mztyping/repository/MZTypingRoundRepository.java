@@ -41,6 +41,12 @@ public class MZTypingRoundRepository {
                 .filter(map -> !map.isEmpty())
                 .map(map -> jsonConverter.convert(map, Round.class));
     }
+
+    public void delete(String roomId) {
+        String key = MZTypingRedisKeys.getRoundKey(roomId);
+
+        redisOperator.delete(key);
+    }
 }
 
 

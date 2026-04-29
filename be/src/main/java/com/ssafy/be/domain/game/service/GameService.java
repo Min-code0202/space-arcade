@@ -152,6 +152,7 @@ public class GameService {
         roomPublisher.publish(RoomPublishTask.of(BROADCAST, GAME_END, room.roomId(), null, response));
 
         // TODO: 방 정보 레디스 정리
+
     }
 
     public GameType getCurrentGame(String roomId) {

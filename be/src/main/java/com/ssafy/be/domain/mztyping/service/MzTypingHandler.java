@@ -74,8 +74,16 @@ public class MzTypingHandler implements GameHandler {
 
     @Override
     public void end(Room room) {
-        // TODO: Redis 데이터 정리
-        eventPublisher.publishEvent(new GameEndedEvent(room.roomId()));
+        String roomId = room.roomId();
+
+        roundRepository.delete(roomId);
+
+        IntStream.rangeClosed(1, TOTAL_ROUNDS).forEach(roundNumber -> {
+            submittedRepository.delete(roomId, roundNumber);
+            submissionRepository.delete(roomId, roundNumber);
+        });
+
+        eventPublisher.publishEvent(new GameEndedEvent(roomId));
     }
 
     private void runRound(Room room, int roundNumber) {

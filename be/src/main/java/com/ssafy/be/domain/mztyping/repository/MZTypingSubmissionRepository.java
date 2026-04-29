@@ -45,4 +45,10 @@ public class MZTypingSubmissionRepository {
                 .map(json -> jsonConverter.convert(json, Submission.class))
                 .toList();
     }
+
+    public void delete(String roomId, int roundNumber) {
+        String key = MZTypingRedisKeys.getSubmissionsKey(roomId, roundNumber);
+
+        redisOperator.delete(key);
+    }
 }
