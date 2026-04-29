@@ -319,6 +319,146 @@
   letter-spacing: 0.08cqw;
 }
 
+/* ---------- 인트로 (게임 설명 화면) ---------- */
+.wm-intro-stage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Noto Serif KR', 'Cinzel', serif;
+  color: #3d2a14;
+  overflow: hidden;
+}
+.wm-intro-bg {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  filter: brightness(0.45) blur(2px);
+  z-index: 0;
+}
+.wm-intro-bg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at center, transparent 0%, rgba(0, 0, 0, 0.55) 100%);
+}
+
+.wm-intro-panel {
+  position: relative;
+  z-index: 1;
+  max-width: 56cqw;
+  padding: 3.5cqw 5.5cqw 2.8cqw;
+  background:
+    linear-gradient(135deg, #f4e4bc 0%, #e8d19a 100%),
+    repeating-linear-gradient(
+      45deg,
+      transparent 0,
+      transparent 2px,
+      rgba(139, 111, 58, 0.04) 2px,
+      rgba(139, 111, 58, 0.04) 4px
+    );
+  background-blend-mode: multiply;
+  border: 2px solid #8b6f3a;
+  border-radius: 4px;
+  box-shadow:
+    0 14px 36px rgba(0, 0, 0, 0.65),
+    inset 0 0 60px rgba(139, 111, 58, 0.18),
+    /* 양피지 가장자리 그림자 (말려 올라간 느낌) */
+    inset 0 0 0 1px rgba(60, 40, 15, 0.15);
+  text-align: center;
+  animation: wm-intro-rise 0.5s ease-out;
+}
+@keyframes wm-intro-rise {
+  from { opacity: 0; transform: translateY(2cqh) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.wm-intro-eyebrow {
+  font-size: 1.1cqw;
+  letter-spacing: 0.5cqw;
+  color: #7a5a2a;
+  text-transform: uppercase;
+  margin-bottom: 1.2cqw;
+}
+.wm-intro-title {
+  font-size: 4.4cqw;
+  font-weight: bold;
+  color: #2a1f10;
+  margin: 0 0 1.4cqw;
+  letter-spacing: 0.3cqw;
+  /* 새겨진 글씨 효과 */
+  text-shadow:
+    1px 1px 0 rgba(255, 220, 150, 0.6),
+    -1px -1px 0 rgba(0, 0, 0, 0.25);
+}
+.wm-intro-divider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.2cqw;
+  margin-bottom: 1.6cqw;
+  color: #8b6f3a;
+}
+.wm-intro-divider::before,
+.wm-intro-divider::after {
+  content: '';
+  width: 7cqw;
+  height: 1px;
+  background: linear-gradient(
+    to var(--dir, right),
+    transparent 0%,
+    #8b6f3a 100%
+  );
+}
+.wm-intro-divider::after {
+  --dir: left;
+}
+.wm-intro-divider-mark {
+  font-size: 1.3cqw;
+  letter-spacing: 0.6cqw;
+}
+
+.wm-intro-lines {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 2.4cqw;
+  font-size: 1.7cqw;
+  line-height: 1.9;
+  color: #3d2a14;
+}
+.wm-intro-lines li {
+  padding: 0;
+}
+
+.wm-intro-footer {
+  border-top: 1px dashed #8b6f3a;
+  padding-top: 1.4cqw;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0.6cqw;
+}
+.wm-intro-count-num {
+  font-size: 3cqw;
+  font-weight: bold;
+  color: #2a1f10;
+  font-variant-numeric: tabular-nums;
+  /* 1초당 살짝 펄스 */
+  animation: wm-intro-tick 1s ease-in-out infinite;
+}
+@keyframes wm-intro-tick {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); color: #a8400e; }
+}
+.wm-intro-count-unit {
+  font-size: 1.3cqw;
+  color: #5a3f20;
+  letter-spacing: 0.25cqw;
+}
+
 /* ---------- 비석 붕괴 연출 ---------- */
 .wm-collapse-overlay {
   position: absolute;

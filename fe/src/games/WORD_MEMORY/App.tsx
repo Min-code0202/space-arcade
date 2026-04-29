@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
 import type { Client } from '@stomp/stompjs'
 import { WordMemoryGame } from './WordMemoryGame'
+import ruinBackground from './assets/ruin-background.png'
 import './WordMemoryGame.css'
 
 /**
@@ -9,13 +10,15 @@ import './WordMemoryGame.css'
  * [흐름]
  *   1. 마운트 → STOMP 구독, 3.5초 후 WORD_MEMORY_JOIN 송신
  *      (BE.start()이 GAME_LOAD 후 3초 뒤 실행되므로 그 전에 JOIN 보내면 sessions 비어 무시됨)
- *   2. WORD_MEMORY_START 수신 → 단어/serverStartAt 추출 → WordMemoryGame 마운트
- *   3. 90초 입력 완료 → WORD_MEMORY_SUBMIT publish + WaitingForOthersView 노출
- *   4. WORD_MEMORY_END 수신 → 결과 추출 → onEnd로 fe Shell에 알림
+ *   2. WORD_MEMORY_START 수신 → 단어/serverStartAt(인트로 5초 후 미래) 추출
+ *   3. serverStartAt까지 IntroOverlay 노출 (게임 설명, ~5초)
+ *   4. serverStartAt 도달 → WordMemoryGame 마운트 (MEMORIZE 30초 → INPUT 60초)
+ *   5. 90초 입력 완료 → WORD_MEMORY_SUBMIT publish + WaitingForOthersView 노출
+ *   6. WORD_MEMORY_END 수신 → 결과 추출 → onEnd로 fe Shell에 알림
  *
  * [안전망]
  *   - publish 큐 — 백그라운드 끊김에도 재연결 후 자동 flush
- *   - BE END 안 오면 100초 후 강제 onEnd (BE schedule ~93초 + 7초 여유)
+ *   - BE END 안 오면 105초 후 강제 onEnd (BE schedule 인트로 5 + 게임 90 = 95초 + 10초 여유)
  *
  * [BE 프로토콜]
  *   서버→클라: WORD_MEMORY_START / WORD_MEMORY_LEADERBOARD / WORD_MEMORY_END
@@ -28,8 +31,8 @@ const ROOM_TOPIC = (roomId: string) => `/topic/room/${roomId}`
 /** BE GameService.DELAY_SECONDS = 3 + 약간의 여유 */
 const JOIN_DELAY_MS = 3500
 
-/** BE 종료 스케줄(GAME_LOAD+3+90초)에 충분한 여유 */
-const SAFETY_TIMEOUT_MS = 100_000
+/** BE 종료 스케줄(인트로 5 + MEMORIZE 30 + INPUT 60 = 95초)에 10초 여유 */
+const SAFETY_TIMEOUT_MS = 105_000
 
 interface AppProps {
   roomId: string
@@ -58,6 +61,7 @@ interface WordMemoryEndPayload {
 
 export default function App({ roomId, socket, myNickname, onEnd }: AppProps): ReactElement {
   const [startPayload, setStartPayload] = useState<WordMemoryStartPayload | null>(null)
+  const [introDone, setIntroDone] = useState(false)
   const [endResult, setEndResult] = useState<WordMemoryEndPayload | null>(null)
   const [isLocalEnded, setIsLocalEnded] = useState(false)
 
@@ -108,12 +112,16 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
       try {
         const env = JSON.parse(message.body) as { eventType?: string; payload?: unknown }
         switch (env.eventType) {
-          case 'WORD_MEMORY_START':
-            setStartPayload(env.payload as WordMemoryStartPayload)
+          case 'WORD_MEMORY_START': {
+            const p = env.payload as WordMemoryStartPayload
+            setStartPayload(p)
+            // 늦게 마운트해서 이미 인트로 시간이 지났으면 즉시 게임 진입.
+            setIntroDone(Date.now() >= p.serverStartAt)
             setEndResult(null)
             setIsLocalEnded(false)
             onEndSentRef.current = false
             return
+          }
           case 'WORD_MEMORY_END':
             setEndResult(env.payload as WordMemoryEndPayload)
             return
@@ -167,6 +175,18 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
     [isLocalEnded, safePublish, roomId],
   )
 
+  // 인트로 타이머: serverStartAt 도달 시 introDone=true
+  useEffect(() => {
+    if (!startPayload || introDone) return
+    const remaining = startPayload.serverStartAt - Date.now()
+    if (remaining <= 0) {
+      setIntroDone(true)
+      return
+    }
+    const t = setTimeout(() => setIntroDone(true), remaining)
+    return () => clearTimeout(t)
+  }, [startPayload, introDone])
+
   // BE END 수신 → fe Shell에 onEnd 알림
   useEffect(() => {
     if (!endResult || onEndSentRef.current) return
@@ -191,6 +211,17 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
     <div style={containerStyle}>
       {!startPayload ? (
         <WaitingView />
+      ) : !introDone ? (
+        <IntroOverlay
+          title="단어 외우기"
+          lines={[
+            '비석에 새겨진 30개의 단어를',
+            '30초 동안 외우세요.',
+            '비석이 무너진 후 60초 동안',
+            '기억나는 단어를 양피지에 적으면 됩니다.',
+          ]}
+          serverStartAt={startPayload.serverStartAt}
+        />
       ) : isLocalEnded ? (
         <WaitingForOthersView score={lastScoreRef.current} />
       ) : (
@@ -231,6 +262,47 @@ function WaitingView(): ReactElement {
   )
 }
 
+function IntroOverlay({
+  title,
+  lines,
+  serverStartAt,
+}: {
+  title: string
+  lines: string[]
+  serverStartAt: number
+}): ReactElement {
+  const [remainingSec, setRemainingSec] = useState(() =>
+    Math.max(0, Math.ceil((serverStartAt - Date.now()) / 1000)),
+  )
+  useEffect(() => {
+    const interval = setInterval(() => {
+      const r = Math.max(0, Math.ceil((serverStartAt - Date.now()) / 1000))
+      setRemainingSec(r)
+    }, 100)
+    return () => clearInterval(interval)
+  }, [serverStartAt])
+
+  return (
+    <div className="wm-intro-stage">
+      <div className="wm-intro-bg" style={{ backgroundImage: `url(${ruinBackground})` }} />
+      <div className="wm-intro-panel">
+        <div className="wm-intro-eyebrow">고대 비석의 시험</div>
+        <h1 className="wm-intro-title">{title}</h1>
+        <div className="wm-intro-divider">
+          <span className="wm-intro-divider-mark">✦ ✦ ✦</span>
+        </div>
+        <ul className="wm-intro-lines">
+          {lines.map((line, i) => <li key={i}>{line}</li>)}
+        </ul>
+        <div className="wm-intro-footer">
+          <span className="wm-intro-count-num">{remainingSec}</span>
+          <span className="wm-intro-count-unit">초 후 시작</span>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function WaitingForOthersView({ score }: { score: number }): ReactElement {
   return (
     <div style={overlayStyle}>
@@ -252,4 +324,6 @@ const overlayStyle: React.CSSProperties = {
   color: '#ffffff',
   fontFamily: 'Pretendard, sans-serif',
   background: '#0a0a0a',
+  padding: '4cqw',
+  boxSizing: 'border-box',
 }
