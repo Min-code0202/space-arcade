@@ -20,7 +20,7 @@ public enum GameType {
     WORD_MEMORY("단어 외우기"),
 
     // 민재08
-    SWORD_TRAINING("화살표 게임"),
+    SPELL_CASTING("마법 영창"),
 
     // 효은
     CARROT_RAID("두더지게임"),
