@@ -83,7 +83,7 @@ public class GameService {
 
         // 현재까지 진행된 게임 타입 목록 조회
         List<Long> allGameIds = roomGamesRepository.findAll(roomId);
-        List<Long> historyIds = allGameIds.subList(0, nextGameIndex);
+        List<Long> historyIds = allGameIds.subList(0, nextGameIndex + 1);
 
         List<GameType> gameHistories = gameRepository.findAllById(historyIds).stream()
                 .map(Game::getType)
