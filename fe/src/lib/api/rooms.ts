@@ -20,7 +20,7 @@ interface RoomCreateResponse {
 }
 
 export const listRooms = () =>
-  api<RoomSummary[]>('/api/v1/rooms', { auth: false })
+  api<RoomSummary[]>('/api/v1/rooms')
 
 export const createRoom = (title: string, gameCount: number) =>
   api<RoomCreateResponse>('/api/v1/rooms', {
