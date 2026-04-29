@@ -51,9 +51,16 @@
   --color-border-soft: #3f3551;
   --color-border-strong: #6b5d87;
 
-  /* 게임 컨테이너 자체 박스 (기존 body 스타일을 wrapper로 이동) */
-  width: 100%;
-  min-height: 100%;
+  /* 1280×720 고정 디자인 박스. 부모(GamePage 16:9 frame) 폭에 맞춰
+     ShellAdapter가 --game-scale을 갱신, transform: scale로 시각 크기만 변동 */
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1280px;
+  height: 720px;
+  transform: scale(var(--game-scale, 1));
+  transform-origin: top left;
+  overflow: hidden;
   color: var(--color-text-primary);
   background-color: var(--color-bg-deep);
   background-image:
@@ -179,7 +186,7 @@
 
 .mirror-word-real {
   display: inline-block;
-  font-size: clamp(40px, 5.5vw, 58px);
+  font-size: 58px;
   font-weight: 900;
   letter-spacing: 0.04em;
   color: #dff4ff;
@@ -200,7 +207,7 @@
 
 .mirror-word-reflection {
   display: inline-block;
-  font-size: clamp(36px, 5vw, 52px);
+  font-size: 52px;
   font-weight: 900;
   letter-spacing: 0.04em;
   color: rgba(224, 243, 255, 0.92);
@@ -230,7 +237,7 @@
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%) scaleY(-1);
-  font-size: clamp(36px, 5vw, 52px);
+  font-size: 52px;
   font-weight: 900;
   letter-spacing: 0.04em;
   color: rgba(169, 218, 249, 0.35);
@@ -305,7 +312,7 @@
 }
 
 .npc-main-layer {
-  position: fixed;
+  position: absolute;
   inset: 0;
   z-index: 80;
   display: flex;
@@ -362,7 +369,7 @@
 }
 
 .npc-hint-layer {
-  position: fixed;
+  position: absolute;
   right: 16px;
   bottom: 14px;
   z-index: 70;
@@ -575,23 +582,11 @@
   }
 }
 
-@media (max-width: 768px) {
-  .npc-main-card {
-    grid-template-columns: 1fr;
-    justify-items: center;
-    text-align: center;
-  }
-
-  .npc-main-button {
-    align-self: center;
-  }
-}
-
 /* =====================================================================
    Phase 2: 5-second intro tutorial overlay redesign
    ===================================================================== */
 .intro-overlay {
-  position: fixed;
+  position: absolute;
   inset: 0;
   z-index: 90;
   display: flex;
@@ -1200,34 +1195,6 @@
   }
 }
 
-@media (max-width: 768px) {
-  .game-hud-row {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .input-panel-form {
-    flex-direction: column;
-  }
-
-  .input-panel-submit {
-    width: 100%;
-  }
-
-  .intro-header {
-    grid-template-columns: 1fr;
-    justify-items: center;
-    text-align: center;
-  }
-
-  .intro-example-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .intro-footer {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-}
 
 /* ===== Gameplay UI Redesign Overrides ===== */
 
@@ -1386,7 +1353,7 @@
 }
 
 .mirror-board {
-  min-height: clamp(580px, 64vh, 760px);
+  min-height: 580px;
   border-radius: 16px 16px 0 0;
   border: 0;
   box-shadow: none;
@@ -1403,7 +1370,7 @@
 }
 
 .mirror-world {
-  min-height: clamp(255px, 31vh, 360px);
+  min-height: 255px;
   padding: 14px 20px;
   display: flex;
   position: relative;
@@ -1461,7 +1428,7 @@
 }
 
 .mirror-word-real {
-  font-size: clamp(50px, 6.8vw, 78px);
+  font-size: 78px;
   opacity: 0.96;
   color: #f5f3ff;
   text-shadow:
@@ -1485,7 +1452,7 @@
 }
 
 .mirror-word-reflection {
-  font-size: clamp(44px, 6.1vw, 68px);
+  font-size: 68px;
   opacity: 0.8;
   filter: blur(0.45px);
   color: rgba(245, 243, 255, 0.94);
@@ -1567,7 +1534,7 @@
   top: 48%;
   z-index: 40;
   transform: translate(-50%, -50%);
-  font-size: clamp(44px, 8vw, 74px);
+  font-size: 74px;
   font-weight: 900;
   letter-spacing: 0.03em;
   color: var(--color-score);
@@ -1635,7 +1602,7 @@
 }
 
 .npc-hint-layer {
-  position: fixed;
+  position: absolute;
   left: 14px;
   bottom: 14px;
   z-index: 72;
@@ -1903,22 +1870,6 @@
   }
 }
 
-@media (max-width: 768px) {
-  .game-hud-strip {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 8px;
-  }
-
-  .game-hud-round-block,
-  .game-hud-score-segment,
-  .game-hud-right-block {
-    min-width: 0;
-    max-width: none;
-    width: 100%;
-  }
-}
-
 /* ===== Cognitive Feedback Upgrades ===== */
 
 .mirror-board-truth-top .mirror-world-top,
@@ -1970,7 +1921,7 @@
   position: absolute;
   left: 50%;
   z-index: 18;
-  width: min(34vw, 290px);
+  width: 290px;
   height: 130px;
   transform: translateX(-50%);
   pointer-events: none;
@@ -2452,7 +2403,7 @@
   border-radius: 12px;
   border: 1px solid rgba(208, 214, 226, 0.52);
   background: rgba(7, 10, 17, 0.8);
-  font-size: clamp(14px, 1.35vw, 16px);
+  font-size: 16px;
   line-height: 1.35;
   color: #f2f6ff;
   white-space: normal;
@@ -2525,57 +2476,6 @@
   }
   70% {
     transform: translateX(-9px) rotate(-1.4deg);
-  }
-}
-
-@media (max-width: 900px) {
-  .top-command-row {
-    gap: 10px;
-  }
-
-  .butler-wing {
-    flex: 0 0 360px;
-    gap: 8px;
-  }
-
-  .butler-wing .npc-hint-layer {
-    min-height: 112px;
-  }
-
-  .butler-arch {
-    width: 96px;
-    height: 96px;
-  }
-
-  .butler-wing .npc-tooltip-hint {
-    min-width: 210px;
-    max-width: 240px;
-    min-height: 78px;
-    padding: 8px 10px;
-    font-size: clamp(12px, 1.85vw, 13px);
-    line-height: 1.36;
-  }
-
-  .butler-wing .npc-tooltip-hint::after {
-    left: -7px;
-  }
-
-  .mirror-board {
-    min-height: clamp(470px, 55vh, 580px);
-  }
-
-  .mirror-world {
-    min-height: clamp(206px, 24vh, 270px);
-  }
-}
-
-@media (max-height: 800px) {
-  .mirror-board {
-    min-height: clamp(520px, 61vh, 660px);
-  }
-
-  .mirror-world {
-    min-height: clamp(232px, 28vh, 320px);
   }
 }
 
@@ -2759,7 +2659,7 @@
 
 .hud-danger::before {
   content: "";
-  position: fixed;
+  position: absolute;
   inset: 0;
   pointer-events: none;
   z-index: 4;
@@ -3263,7 +3163,7 @@
    Phase 3-2: Chapter intro overlay
    ===================================================================== */
 .chapter-intro {
-  position: fixed;
+  position: absolute;
   inset: 0;
   z-index: 200;
   display: flex;
@@ -3875,10 +3775,3 @@
   text-shadow: 0 0 6px rgba(251, 191, 36, 0.4);
 }
 
-/* 좁은 화면: 더 작게 + 더 투명하게 */
-@media (max-width: 900px) {
-  .ranking-panel {
-    width: 180px;
-    opacity: 0.65;
-  }
-}

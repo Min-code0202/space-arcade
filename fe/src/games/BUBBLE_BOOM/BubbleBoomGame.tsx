@@ -74,11 +74,9 @@ const initialState = (): GameState => ({
   floatingId: 0
 });
 
-// 초기 뷰포트 크기 (SSR 안전)
-const getViewportSize = (): { w: number; h: number } => {
-  if (typeof window === "undefined") return { w: 1920, h: 1080 };
-  return { w: window.innerWidth, h: window.innerHeight };
-};
+// 1280×720 디자인 기준 고정 캔버스. 시각적 크기는 부모(.bubble-boom-game)의 transform: scale이 처리.
+const DESIGN_W = 1280;
+const DESIGN_H = 720;
 
 /* ──────────────────────────────────────────────
    UI 패널이 점유하는 영역 — 방울 금지 구역
@@ -130,10 +128,10 @@ type BubbleBoomGameProps = {
 export function BubbleBoomGame({ roomId, socket, onEnd }: BubbleBoomGameProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rafRef = useRef<number | null>(null);
-  // 캔버스 크기: 화면 전체 사용. 콜백 안정성을 위해 ref와 state를 함께 유지
-  const initialSize = useMemo(() => getViewportSize(), []);
+  // 캔버스: 1280×720 고정 디자인 박스. transform: scale로 부모에 맞춰 시각적 크기만 변동.
+  const initialSize = useMemo(() => ({ w: DESIGN_W, h: DESIGN_H }), []);
   const canvasSizeRef = useRef(initialSize);
-  const [canvasSize, setCanvasSize] = useState(initialSize);
+  const [canvasSize] = useState(initialSize);
   const autoStartTimerRef = useRef<number | null>(null);
   const tutorialIntervalRef = useRef<number | null>(null);
   const tutorialStartRef = useRef<number | null>(null);
@@ -358,16 +356,7 @@ export function BubbleBoomGame({ roomId, socket, onEnd }: BubbleBoomGameProps) {
     return () => window.clearTimeout(t);
   }, [scoreDisplay, phase]);
 
-  // 뷰포트 리사이즈 대응: 캔버스 크기 ref + state 동기화
-  useEffect(() => {
-    const handleResize = () => {
-      const next = { w: window.innerWidth, h: window.innerHeight };
-      canvasSizeRef.current = next;
-      setCanvasSize(next);
-    };
-    window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
-  }, []);
+  // 캔버스 크기는 1280×720 고정 — 리사이즈는 부모 transform: scale이 처리하므로 별도 리스너 불필요
 
   // 해마 선생 이벤트 등장 헬퍼 (2.2초 후 자동 소멸)
   const triggerEventNpc = useCallback((line: string) => {

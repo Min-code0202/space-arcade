@@ -53,11 +53,15 @@
   /* 작은 HUD 숫자 전용: Press Start 2P가 작은 사이즈에서 가장 또렷함 */
   --font-pixel-hud: "Press Start 2P", "DungGeunMo", "Pretendard", monospace;
 
-  /* 게임 컨테이너 자체 박스 (기존 body 스타일을 wrapper로 이동) */
-  position: relative;
-  width: 100%;
-  height: 100%;
-  min-height: 100%;
+  /* 1280×720 고정 디자인 박스. 부모(GamePage 16:9 frame) 폭에 맞춰
+     ShellAdapter가 --game-scale을 갱신, transform: scale로 시각 크기만 변동 */
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1280px;
+  height: 720px;
+  transform: scale(var(--game-scale, 1));
+  transform-origin: top left;
   overflow: hidden;
   background-color: #0a2942;
   background-image:
@@ -120,7 +124,7 @@
    ────────────────────────────────────────────── */
 
 .canvas-shell {
-  position: fixed;
+  position: absolute;
   inset: 0;
   z-index: 2;
   pointer-events: auto;
@@ -182,7 +186,7 @@
    ────────────────────────────────────────────── */
 
 .tsunami-banner {
-  position: fixed;
+  position: absolute;
   top: 0;
   left: 0;
   right: 0;
@@ -199,7 +203,7 @@
 
 /* 해일 발동 시 화면 가운데 큰 문구 (1100ms 동안 등장→유지→퇴장) */
 .tsunami-popup {
-  position: fixed;
+  position: absolute;
   left: 50%;
   top: 38%;
   transform: translate(-50%, -50%);
@@ -207,7 +211,7 @@
   pointer-events: none;
   user-select: none;
   font-family: var(--font-pixel);
-  font-size: clamp(72px, 13vw, 168px);
+  font-size: 166px;
   font-weight: 900;
   letter-spacing: 0.12em;
   color: var(--px-aqua);
@@ -267,7 +271,7 @@
   background: var(--px-shell);
   color: var(--px-text-ink);
   font-family: var(--font-pixel);
-  font-size: clamp(38px, 4.4vw, 60px);
+  font-size: 56px;
   font-weight: 400;
   letter-spacing: 0.02em;
   box-shadow:
@@ -298,11 +302,11 @@
    ────────────────────────────────────────────── */
 
 .hud-floating {
-  position: fixed;
+  position: absolute;
   top: 14px;
   left: 50%;
   transform: translateX(-50%);
-  width: min(calc(100vw - 32px), 1540px);
+  width: 1248px;
   display: grid;
   grid-template-columns: minmax(220px, 260px) 1fr minmax(260px, 300px);
   align-items: stretch;
@@ -441,7 +445,7 @@
 .hud-primary-number {
   /* Press Start 2P — 작은 HUD 사이즈에서 가장 또렷함 */
   font-family: var(--font-pixel-hud);
-  font-size: clamp(16px, 1.5vw, 20px);
+  font-size: 19px;
   font-weight: 400;
   line-height: 1;
   color: var(--px-aqua);
@@ -453,21 +457,21 @@
 
 .hud-primary-unit {
   font-family: var(--font-pixel);
-  font-size: clamp(10px, 1vw, 12px);
+  font-size: 12px;
   font-weight: 400;
   color: var(--text-muted);
   text-shadow: var(--text-shadow-soft);
 }
 
 .hud-primary.is-critical .hud-primary-number {
-  font-size: clamp(30px, 3.2vw, 44px);
+  font-size: 41px;
   color: var(--px-coral);
   text-shadow: 2px 2px 0 rgba(10, 21, 48, 0.9), 0 0 16px rgba(255, 107, 107, 0.6);
   animation: time-critical-pulse 560ms ease-in-out infinite;
 }
 
 .hud-primary.is-critical .hud-primary-unit {
-  font-size: clamp(14px, 1.4vw, 18px);
+  font-size: 18px;
   color: var(--px-coral);
 }
 
@@ -481,7 +485,7 @@
 
 .hud-score-value {
   font-family: var(--font-pixel-hud);
-  font-size: clamp(18px, 1.8vw, 22px);
+  font-size: 22px;
   font-weight: 400;
   line-height: 1;
   color: var(--px-gold);
@@ -497,7 +501,7 @@
 
 .hud-combo-value {
   font-family: var(--font-pixel-hud);
-  font-size: clamp(18px, 1.8vw, 22px);
+  font-size: 22px;
   font-weight: 400;
   line-height: 1;
   color: var(--text-primary);
@@ -518,12 +522,12 @@
    ────────────────────────────────────────────── */
 
 .npc-floating {
-  position: fixed;
+  position: absolute;
   left: 22px;
   bottom: 22px;
   z-index: 11;
   /* 박스 크기는 그대로 유지하고 안의 NPC 이미지만 144px(원래 160의 90%)로 표시 */
-  width: clamp(220px, 17vw, 240px);
+  width: 220px;
   min-height: 280px;
   display: flex;
   flex-direction: column;
@@ -633,7 +637,7 @@
 /* NEXT 숫자 — 이제 보조 정보 위치로 축소. 대사에게 주역을 넘김 */
 .npc-speech-next-value {
   font-family: var(--font-pixel-num);
-  font-size: clamp(46px, 4.6vw, 64px);
+  font-size: 59px;
   font-weight: 700;
   line-height: 1;
   color: var(--px-teal);
@@ -665,7 +669,7 @@
 
 .npc-speech-next-accent {
   font-family: var(--font-pixel-num);
-  font-size: clamp(18px, 1.9vw, 24px);
+  font-size: 24px;
   font-weight: 700;
   color: var(--px-teal);
   text-shadow: 2px 2px 0 rgba(14, 26, 45, 0.3);
@@ -719,7 +723,7 @@
   align-items: flex-end;
   justify-content: center;
   /* 박스 크기는 유지하고 캐릭터(130px)만 작게 표시 */
-  height: clamp(150px, 16vw, 195px);
+  height: 195px;
   overflow: visible;
 }
 
@@ -803,12 +807,12 @@
    ────────────────────────────────────────────── */
 
 .event-npc {
-  position: fixed;
+  position: absolute;
   z-index: 12;
   right: 32px;
   top: 46%;
-  width: clamp(72px, 6.3vw, 99px);
-  min-height: clamp(72px, 6.3vw, 99px);
+  width: 81px;
+  min-height: 81px;
   pointer-events: none;
   animation: event-npc-anim 2200ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
   filter:
@@ -860,11 +864,11 @@
    ────────────────────────────────────────────── */
 
 .ranking-floating {
-  position: fixed;
+  position: absolute;
   right: 22px;
   bottom: 22px;
   z-index: 11;
-  width: clamp(200px, 16vw, 230px);
+  width: 205px;
   padding: 12px 12px 12px;
   background: var(--px-panel-bg);
   border: 3px solid var(--px-panel-border);
@@ -1105,7 +1109,7 @@
 .overlay-title {
   margin: 0;
   font-family: var(--font-pixel);
-  font-size: clamp(28px, 3vw, 38px);
+  font-size: 38px;
   font-weight: 400;
   /* 강조색(청록)으로 픽셀 게임 톤과 통일 */
   color: var(--px-teal);
@@ -1132,7 +1136,7 @@
   margin-top: 10px;
   /* Press Start 2P — 결과창 큰 숫자가 확실히 읽히도록 */
   font-family: var(--font-pixel-hud);
-  font-size: clamp(48px, 6vw, 68px);
+  font-size: 68px;
   line-height: 1.1;
   font-weight: 400;
   color: var(--px-gold);
@@ -1491,28 +1495,9 @@
 }
 
 /* ──────────────────────────────────────────────
-   Responsive
+   Responsive: 1280×720 디자인 박스 + transform:scale 구조라 뷰포트 기반 분기 불필요
+   (작은 화면도 letterbox로 비율 유지)
    ────────────────────────────────────────────── */
-
-@media (max-width: 1100px) {
-  .hud-floating {
-    grid-template-columns: 1fr;
-    gap: 10px;
-    top: 10px;
-  }
-
-  .npc-floating {
-    width: clamp(210px, 30vw, 260px);
-    left: 12px;
-    bottom: 12px;
-  }
-
-  .ranking-floating {
-    width: clamp(180px, 22vw, 210px);
-    right: 12px;
-    bottom: 12px;
-  }
-}
 
 /* ──────────────────────────────────────────────
    라운드 처리 — 정보 패널들의 모서리만 둥글게
