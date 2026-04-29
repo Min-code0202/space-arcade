@@ -8,10 +8,12 @@ export interface EndMinigamePayload {
   score: number;
 }
 
+// 공용 minigameSync 마이그레이션 후: serverNow / scheduledStartAt은 epoch ms.
+// BE가 ISO 문자열로 보내는 경우 App.tsx normalize 함수에서 toEpochMs로 변환.
 export interface StartMinigamePayload {
   matchId: string;
-  serverNow: string;
-  scheduledStartAt: string;
+  serverNow: number;
+  scheduledStartAt: number;
   seed: number;
   readyDurationMs: number;
   phase1DurationMs: number;

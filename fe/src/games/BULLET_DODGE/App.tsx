@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
 import type { Client } from '@stomp/stompjs'
 import { BulletDodge } from './BulletDodge'
+import WaitingForOthers from '../../components/WaitingForOthers'
+import {
+  useMinigameSync,
+  useScheduledFlowStart,
+  type MinigameStartCommon,
+} from '../../lib/minigameSync'
 import type { BulletDodgeResult } from './core/types'
 import './BulletDodgeApp.css'
 
@@ -8,8 +14,8 @@ import './BulletDodgeApp.css'
  * BulletDodge 통합 셸 어댑터.
  *
  * [흐름]
- *   1. 마운트 → STOMP 구독 (room/private) + READY 송신
- *   2. BULLET_DODGE_START 수신 → seed/serverStartAt 추출
+ *   1. 마운트 → useMinigameSync (buffer consume + ROOM/PRIVATE 구독 + READY publish)
+ *   2. BULLET_DODGE_START 수신/consume → seed/serverStartAt 추출
  *   3. serverStartAt까지 IntroOverlay 노출 (게임 설명, ~5초)
  *   4. serverStartAt 도달 → BulletDodge 마운트 (자체 카운트다운 3-2-1 후 60초 플레이)
  *   5. 로컬 게임 종료(사망/클리어) → DEATH/CLEAR publish + WaitingForOthersView 노출
@@ -24,11 +30,11 @@ import './BulletDodgeApp.css'
  *   클라→서버: BULLET_DODGE_READY / BULLET_DODGE_DEATH / BULLET_DODGE_CLEAR
  */
 
-const PRIVATE_QUEUE = '/user/queue/private'
-const ROOM_TOPIC = (roomId: string) => `/topic/room/${roomId}`
-
 /** BE 종료 스케줄(대기 12 + 카운트다운 3 + 게임 60 = 75초)에 여유 */
 const SAFETY_TIMEOUT_MS = 85_000
+
+/** scheduledStartAt 도달 후 IntroOverlay 노출 시간 (게임 설명 읽고 카운트다운). */
+const INTRO_DURATION_MS = 5_000
 
 interface AppProps {
   roomId: string
@@ -37,9 +43,39 @@ interface AppProps {
   onEnd: (score: number) => void
 }
 
+interface BulletDodgeMatchInfo extends MinigameStartCommon {
+  seed: number
+  gameDurationSec: number
+  phaseDurationSec: number
+}
+
+// 필수 필드 누락 시 null 반환 — BE가 표준 스키마로 보냄을 전제.
+function normalizeBulletStart(raw: unknown): BulletDodgeMatchInfo | null {
+  if (!raw || typeof raw !== 'object') return null
+  const r = raw as Record<string, unknown>
+  const matchId = typeof r.matchId === 'string' ? r.matchId : null
+  const serverNow = typeof r.serverNow === 'number' ? r.serverNow : null
+  const scheduledStartAt =
+    typeof r.scheduledStartAt === 'number' ? r.scheduledStartAt : null
+  const seed = typeof r.seed === 'number' ? r.seed : null
+  const gameDurationSec =
+    typeof r.gameDurationSec === 'number' ? r.gameDurationSec : null
+  const phaseDurationSec =
+    typeof r.phaseDurationSec === 'number' ? r.phaseDurationSec : null
+  if (
+    matchId == null ||
+    serverNow == null ||
+    scheduledStartAt == null ||
+    seed == null ||
+    gameDurationSec == null ||
+    phaseDurationSec == null
+  ) {
+    return null
+  }
+  return { matchId, serverNow, scheduledStartAt, seed, gameDurationSec, phaseDurationSec }
+}
+
 export default function App({ roomId, socket, myNickname, onEnd }: AppProps): ReactElement {
-  const [seed, setSeed] = useState<number | null>(null)
-  const [serverStartAt, setServerStartAt] = useState<number | null>(null)
   const [introDone, setIntroDone] = useState(false)
   const [endResult, setEndResult] = useState<BulletDodgeEndPayload | null>(null)
   const [lastEvent, setLastEvent] = useState<BulletDodgeUpdatePayload | null>(null)
@@ -84,65 +120,54 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
     [socket],
   )
 
+  // 공용 START/READY 라이프사이클: buffer consume + ROOM/PRIVATE 구독 + READY publish.
+  // UPDATE/END는 같은 채널을 타고 오므로 extraEvents에서 분기 처리.
+  const matchInfo = useMinigameSync<BulletDodgeMatchInfo>({
+    startEvent: 'BULLET_DODGE_START',
+    readyEvent: 'BULLET_DODGE_READY',
+    socket,
+    roomId,
+    normalize: normalizeBulletStart,
+    extraEvents: {
+      BULLET_DODGE_UPDATE: (p) =>
+        setLastEvent(p as BulletDodgeUpdatePayload),
+      BULLET_DODGE_END: (p) => setEndResult(p as BulletDodgeEndPayload),
+    },
+  })
+
+  const seed = matchInfo?.seed ?? null
+
+  // scheduledStartAt까지 대기 — 모든 클라이언트 동시 시퀀스 시작 보장.
+  const flowStarted = useScheduledFlowStart(matchInfo)
+
+  // 인트로 끝 시각: scheduledStartAt + INTRO_DURATION_MS (모든 클라이언트 동일).
+  const introEndAt = matchInfo
+    ? matchInfo.scheduledStartAt + INTRO_DURATION_MS
+    : null
+
+  // 새 매치 도착 시 per-round 상태 리셋
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!socket || !roomId) return
+    if (!matchInfo) return
+    setIntroDone(false)
+    setEndResult(null)
+    setLastEvent(null)
+    setIsLocalEnded(false)
+    onEndSentRef.current = false
+  }, [matchInfo?.matchId])
 
-    const dispatch = (message: { body: string }) => {
-      try {
-        const env = JSON.parse(message.body) as { eventType?: string; payload?: unknown }
-        switch (env.eventType) {
-          case 'BULLET_DODGE_START': {
-            const p = env.payload as BulletDodgeStartPayload
-            setSeed(p.seed)
-            setServerStartAt(p.serverStartAt)
-            // 늦게 마운트해서 이미 인트로 시간이 지났으면 즉시 게임 진입.
-            setIntroDone(Date.now() >= p.serverStartAt)
-            setEndResult(null)
-            setLastEvent(null)
-            setIsLocalEnded(false)
-            onEndSentRef.current = false
-            return
-          }
-          case 'BULLET_DODGE_UPDATE':
-            setLastEvent(env.payload as BulletDodgeUpdatePayload)
-            return
-          case 'BULLET_DODGE_END':
-            setEndResult(env.payload as BulletDodgeEndPayload)
-            return
-          default:
-            return
-        }
-      } catch {
-        // ignore malformed frames
-      }
-    }
-
-    const subPrivate = socket.subscribe(PRIVATE_QUEUE, dispatch)
-    const subRoom = socket.subscribe(ROOM_TOPIC(roomId), dispatch)
-
-    // BULLET_DODGE_READY 송신 → 2번째+ 게임에서 BROADCAST 놓쳤을 때 PRIVATE으로 재발행 받기
-    safePublish(`/app/room/${roomId}`, JSON.stringify({
-      eventType: 'BULLET_DODGE_READY',
-      payload: {},
-    }))
-
-    return () => {
-      try { subPrivate.unsubscribe() } catch { /* ignore */ }
-      try { subRoom.unsubscribe() } catch { /* ignore */ }
-    }
-  }, [socket, roomId, safePublish])
-
-  // 인트로 타이머: serverStartAt 도달 시 introDone=true
+  // 인트로 타이머: scheduledStartAt + INTRO_DURATION 도달 시 introDone=true.
+  // flowStarted=false면 아직 대기 중이라 setup 안 함.
   useEffect(() => {
-    if (serverStartAt === null || introDone) return
-    const remaining = serverStartAt - Date.now()
+    if (!flowStarted || introEndAt === null || introDone) return
+    const remaining = introEndAt - Date.now()
     if (remaining <= 0) {
       setIntroDone(true)
       return
     }
     const t = setTimeout(() => setIntroDone(true), remaining)
     return () => clearTimeout(t)
-  }, [serverStartAt, introDone])
+  }, [flowStarted, introEndAt, introDone])
 
   // 로컬 게임 종료(사망/클리어) — DEATH/CLEAR 송신 + WaitingForOthersView 노출
   const handleResult = useCallback(
@@ -184,9 +209,11 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
 
   return (
     <div style={containerStyle}>
-      {seed === null || serverStartAt === null ? (
+      {seed === null || !matchInfo ? (
         <WaitingView />
-      ) : !introDone ? (
+      ) : !flowStarted ? (
+        <WaitingForOthers />
+      ) : !introDone && introEndAt !== null ? (
         <IntroOverlay
           title="탄막 피하기"
           lines={[
@@ -195,7 +222,7 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
             '10초마다 탄막이 거세집니다.',
             '⬅ ➡ ⬆ ⬇ 화살표로 이동',
           ]}
-          serverStartAt={serverStartAt}
+          serverStartAt={introEndAt}
         />
       ) : isLocalEnded ? (
         <WaitingForOthersView lastEvent={lastEvent} />
@@ -331,12 +358,7 @@ const overlayStyle: React.CSSProperties = {
 //  Payload 타입 (BE PROTOCOL.md와 1:1 매칭)
 // ============================================================
 
-interface BulletDodgeStartPayload {
-  seed: number
-  serverStartAt: number
-  gameDurationSec: number
-  phaseDurationSec: number
-}
+// BulletDodgeStartPayload는 normalizeBulletStart로 흡수됨 (BulletDodgeMatchInfo 참고).
 
 interface BulletDodgeUpdatePayload {
   finishedCount: number

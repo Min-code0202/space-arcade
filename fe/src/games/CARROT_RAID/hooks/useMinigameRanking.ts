@@ -48,6 +48,25 @@ function buildPreviewRanking(
   };
 }
 
+function buildSelfOnlyRanking(
+  currentScore: number,
+  nickname: string,
+): RankingBoardState {
+  const me: RankingEntry = {
+    id: "me",
+    name: nickname,
+    score: currentScore,
+    rank: 1,
+    isCurrentUser: true,
+  };
+  return {
+    entries: [me],
+    displayedEntries: [me],
+    myEntry: me,
+    isLive: false,
+  };
+}
+
 function buildLiveRanking(
   payload: RankUpdateMinigamePayload | RankMinigamePayload,
   nickname: string,
@@ -105,7 +124,12 @@ export function useMinigameRanking({
     if (liveRanking) {
       return buildLiveRanking(liveRanking, nickname);
     }
-    return buildPreviewRanking(currentScore, nickname);
+    // DEV에서는 더미 프리뷰로 UI 확인 가능. 운영에선 첫 RANK_UPDATE 도착 전까지
+    // 본인 한 명만 표시 (가짜 닉네임이 잠깐 보이는 문제 차단).
+    if (import.meta.env.DEV) {
+      return buildPreviewRanking(currentScore, nickname);
+    }
+    return buildSelfOnlyRanking(currentScore, nickname);
   }, [currentScore, finalRanking, liveRanking, nickname]);
 
   return { ranking };

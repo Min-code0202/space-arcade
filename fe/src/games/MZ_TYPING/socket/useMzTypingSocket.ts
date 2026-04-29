@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Client, IMessage } from "@stomp/stompjs";
 
+import { useRoomStore } from "../../../store/roomStore";
 import type {
   RoomEventType,
   SocketErrorPayload,
@@ -126,6 +127,18 @@ export function useMzTypingSocket({
     const subRoom = socket.subscribe(roomTopic(roomId), handleRoomMessage);
     const subPrivate = socket.subscribe(PRIVATE_QUEUE, handlePrivateMessage);
     const subError = socket.subscribe(ERROR_QUEUE, handleError);
+
+    // 슬롯+포탈(~5.5s) 동안 broadcast된 첫 라운드 TYPING_START가 mount 전에 와서 유실되는 race 차단.
+    // useSocketLifecycle이 *_START 이벤트를 store에 buffer해둠 → mount 시 consume.
+    const buffered = useRoomStore
+      .getState()
+      .consumeGameStart("TYPING_START");
+    if (buffered) {
+      setCurrentRound(buffered as TypingStartPayload);
+      setRoundLeaderboard(null);
+      setPersonalResult(null);
+      submittedRef.current = false;
+    }
 
     return () => {
       subRoom.unsubscribe();

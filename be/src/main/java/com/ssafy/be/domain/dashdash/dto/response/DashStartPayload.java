@@ -6,15 +6,15 @@ import lombok.Builder;
 @Builder
 public record DashStartPayload(
         String matchId,
-        String serverNow,
-        String scheduledStartAt,
+        long serverNow,
+        long scheduledStartAt,
         int seed
 ) {
     public static DashStartPayload from(DashMatch match) {
         return DashStartPayload.builder()
                 .matchId(match.matchId())
-                .serverNow(match.serverNow().toString())
-                .scheduledStartAt(match.scheduledStartAt().toString())
+                .serverNow(match.serverNow().toEpochMilli())
+                .scheduledStartAt(match.scheduledStartAt().toEpochMilli())
                 .seed(match.seed())
                 .build();
     }

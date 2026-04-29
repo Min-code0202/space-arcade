@@ -1,17 +1,28 @@
 package com.ssafy.be.domain.bubbleboom.dto.response;
 
-import com.ssafy.be.domain.game.dto.response.TimerDto;
 import lombok.Builder;
 
 @Builder
 public record BubbleStartResponse(
-        int participantCount,
-        TimerDto timer
+        String matchId,
+        long serverNow,
+        long scheduledStartAt,
+        int durationSeconds,
+        int participantCount
 ) {
-    public static BubbleStartResponse of(int participantCount, TimerDto timer) {
+    public static BubbleStartResponse of(
+            String matchId,
+            long serverNow,
+            long scheduledStartAt,
+            int durationSeconds,
+            int participantCount
+    ) {
         return BubbleStartResponse.builder()
+                .matchId(matchId)
+                .serverNow(serverNow)
+                .scheduledStartAt(scheduledStartAt)
+                .durationSeconds(durationSeconds)
                 .participantCount(participantCount)
-                .timer(timer)
                 .build();
     }
 }

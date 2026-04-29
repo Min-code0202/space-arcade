@@ -7,10 +7,29 @@ import { RankingBoard }       from './components/RankingBoard.jsx';
 import { MuteToggle }         from './components/hud/MuteToggle.jsx';
 import { useToastStore }      from '../../store/toastStore.ts';
 import { rankBasedScore }     from '../../lib/rankScore.ts';
+import { useMinigameSync, useScheduledFlowStart } from '../../lib/minigameSync.ts';
+import WaitingForOthers       from '../../components/WaitingForOthers';
 
-const PRIVATE_QUEUE = '/user/queue/private';
 const ERROR_QUEUE   = '/user/queue/errors';
-const ROOM_TOPIC    = (roomId) => `/topic/room/${roomId}`;
+
+// 필수 필드 누락 시 null 반환 — BE가 표준 스키마 보냄을 전제.
+function normalizeHexagonStart(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const matchId = typeof raw.matchId === 'string' ? raw.matchId : null;
+  const serverNow = typeof raw.serverNow === 'number' ? raw.serverNow : null;
+  const scheduledStartAt =
+    typeof raw.scheduledStartAt === 'number' ? raw.scheduledStartAt : null;
+  const seed = typeof raw.seed === 'number' ? raw.seed : null;
+  if (
+    matchId === null ||
+    serverNow === null ||
+    scheduledStartAt === null ||
+    seed === null
+  ) {
+    return null;
+  }
+  return { matchId, serverNow, scheduledStartAt, seed };
+}
 
 // 통합 플랫폼 모드 전용 컴포넌트 — GameModuleProps 인터페이스 준수.
 export default function App({
@@ -21,39 +40,30 @@ export default function App({
 }) {
   const nickname = myNickname?.trim() || 'Me';
   const { state, onStateChange } = useGameState();
-  const [seed, setSeed]               = useState(() => Math.floor(Math.random() * 1_000_000) + 1);
+  const [fallbackSeed] = useState(() => Math.floor(Math.random() * 1_000_000) + 1);
   const [liveRanking, setLiveRanking] = useState(null);
-  // handleFinish에서 항상 최신 ranking을 참조하기 위한 ref (deps 안 늘림).
   const liveRankingRef = useRef(null);
   useEffect(() => { liveRankingRef.current = liveRanking; }, [liveRanking]);
   const [engine, setEngine]           = useState(null);
   const endSentRef = useRef(false);
 
-  // 게임별 서버 메시지 구독 + READY 전송
+  // 공용 START/READY 라이프사이클: buffer consume + 구독 + READY publish.
+  const matchInfo = useMinigameSync({
+    startEvent: 'IN_THE_HEXAGON_START',
+    readyEvent: 'IN_THE_HEXAGON_READY',
+    socket,
+    roomId,
+    normalize: normalizeHexagonStart,
+    extraEvents: {
+      IN_THE_HEXAGON_RANKING_UPDATE: (payload) => setLiveRanking(payload),
+    },
+  });
+
+  const seed = matchInfo?.seed ?? fallbackSeed;
+
+  // 에러 채널
   useEffect(() => {
     if (!socket || !roomId) return;
-
-    const dispatch = (message) => {
-      try {
-        const env = JSON.parse(message.body);
-        if (!env || typeof env.eventType !== 'string') return;
-        switch (env.eventType) {
-          case 'IN_THE_HEXAGON_START':
-            if (env.payload?.seed && Number.isFinite(env.payload.seed)) {
-              setSeed(env.payload.seed);
-            }
-            break;
-          case 'IN_THE_HEXAGON_RANKING_UPDATE':
-            setLiveRanking(env.payload);
-            break;
-          default:
-            break;
-        }
-      } catch {
-        // ignore malformed frames
-      }
-    };
-
     const pushToast = useToastStore.getState().push;
     const onError = (message) => {
       try {
@@ -66,21 +76,8 @@ export default function App({
         // ignore
       }
     };
-
-    const subPrivate = socket.subscribe(PRIVATE_QUEUE, dispatch);
-    const subRoom    = socket.subscribe(ROOM_TOPIC(roomId), dispatch);
-    const subError   = socket.subscribe(ERROR_QUEUE, onError);
-
-    socket.publish({
-      destination: `/app/room/${roomId}`,
-      body: JSON.stringify({ eventType: 'IN_THE_HEXAGON_READY', payload: {} }),
-    });
-
-    return () => {
-      subPrivate.unsubscribe();
-      subRoom.unsubscribe();
-      subError.unsubscribe();
-    };
+    const subError = socket.subscribe(ERROR_QUEUE, onError);
+    return () => subError.unsubscribe();
   }, [socket, roomId]);
 
   // 실시간 점수 브로드캐스트
@@ -127,12 +124,15 @@ export default function App({
     liveRanking,
   });
 
+  // scheduledStartAt까지 대기 — 도달 후 GameCanvas mount.
+  const flowStarted = useScheduledFlowStart(matchInfo);
+
   return (
     <div style={{
       width: '100%', height: '100%',
       background: '#05080a', overflow: 'hidden',
       display: 'flex', alignItems: 'center', justifyContent: 'center',
-      containerType: 'size',  // 자식이 부모 크기 cqw/cqh로 참조 가능
+      containerType: 'size',
     }}>
       <div style={{
         position: 'relative',
@@ -142,6 +142,10 @@ export default function App({
         overflow: 'hidden',
         boxShadow: '0 0 40px rgba(0,0,0,0.7)',
       }}>
+        {!flowStarted ? (
+          <WaitingForOthers />
+        ) : (
+        <>
         <GameCanvas
           seed={seed}
           roomId={roomId ?? 'room_local'}
@@ -171,6 +175,8 @@ export default function App({
         />
         <RankingBoard ranking={ranking} />
         <MuteToggle soundManager={engine?.sound} audioManager={engine?.audio} />
+        </>
+        )}
       </div>
     </div>
   );

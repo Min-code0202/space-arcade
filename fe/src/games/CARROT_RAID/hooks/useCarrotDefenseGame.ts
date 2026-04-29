@@ -969,19 +969,10 @@ export function useCarrotDefenseGame({
     }
     matchInfoAppliedRef.current = true;
 
-    const serverNowMs = Date.parse(matchInfo.serverNow);
-    const scheduledStartAtMs = Date.parse(matchInfo.scheduledStartAt);
-    const clientOffsetMs = Number.isFinite(serverNowMs)
-      ? Date.now() - serverNowMs
-      : 0;
-    const scheduledStartAtClientMs = Number.isFinite(scheduledStartAtMs)
-      ? scheduledStartAtMs + clientOffsetMs
-      : Date.now() + matchInfo.readyDurationMs;
-    const readyDurationMs = Math.max(0, scheduledStartAtClientMs - Date.now());
-
+    // App에서 useScheduledFlowStart로 scheduledStartAt까지 대기 후 mount되므로
+    // 여기 도달 시점은 항상 scheduledStartAt 이후. ready phase는 BE가 정한 고정 duration으로 시작.
     matchConfigRef.current = {
-      readyDurationMs:
-        readyDurationMs > 0 ? readyDurationMs : matchInfo.readyDurationMs,
+      readyDurationMs: matchInfo.readyDurationMs,
       phase1DurationMs: matchInfo.phase1DurationMs,
       transitionDurationMs: matchInfo.transitionDurationMs,
       phase2DurationMs: matchInfo.phase2DurationMs,

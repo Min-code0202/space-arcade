@@ -12,6 +12,7 @@ import SpaceBackground from "../components/SpaceBackground";
 import SlotReveal from "../components/SlotReveal";
 import PortalTransition from "../components/PortalTransition";
 import DimensionLoader from "../components/DimensionLoader";
+import WaitingForOthers from "../components/WaitingForOthers";
 import { useWipeNavigate } from "../components/PageTransition";
 import { useUserStore } from "../store/userStore";
 import { useRoomStore } from "../store/roomStore";
@@ -373,14 +374,7 @@ export default function GamePage() {
                 className="absolute inset-0"
                 style={{ transform: "translateZ(0)", contain: "paint" }}
               >
-                <Suspense
-                  fallback={
-                    <DimensionLoader
-                      eyebrow="WAIT"
-                      label="게임 모듈 다운로드 중"
-                    />
-                  }
-                >
+                <Suspense fallback={<WaitingForOthers />}>
                   <phase.GameComponent
                     config={phase.config}
                     timer={phase.timer}
