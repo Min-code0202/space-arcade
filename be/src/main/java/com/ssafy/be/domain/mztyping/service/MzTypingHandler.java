@@ -7,14 +7,13 @@ import com.ssafy.be.domain.mztyping.dto.request.TypingSubmitRequest;
 import com.ssafy.be.domain.mztyping.dto.response.TypingEndResponse;
 import com.ssafy.be.domain.mztyping.dto.response.TypingStartResponse;
 import com.ssafy.be.domain.mztyping.dto.response.TypingSubmitResponse;
-import com.ssafy.be.domain.mztyping.entity.Sentence;
 import com.ssafy.be.domain.mztyping.exception.MZTypingErrorType;
 import com.ssafy.be.domain.mztyping.model.Round;
 import com.ssafy.be.domain.mztyping.model.Submission;
 import com.ssafy.be.domain.mztyping.repository.MZTypingRoundRepository;
 import com.ssafy.be.domain.mztyping.repository.MZTypingSubmissionRepository;
 import com.ssafy.be.domain.mztyping.repository.MZTypingSubmittedRepository;
-import com.ssafy.be.domain.mztyping.repository.SentenceRepository;
+import com.ssafy.be.domain.mztyping.support.MzTypingWordBank;
 import com.ssafy.be.domain.room.model.Room;
 import com.ssafy.be.domain.room.repository.RoomTotalScoreRepository;
 import com.ssafy.be.domain.room.scheduler.RoomScheduler;
@@ -31,7 +30,6 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.IntStream;
 
@@ -53,7 +51,6 @@ public class MzTypingHandler implements GameHandler {
     /** 클라이언트 제출 점수 상한(비정상 값 완화) */
     private static final int MAX_SUBMISSION_SCORE = 1_000_000;
 
-    private final SentenceRepository sentenceRepository;
     private final MZTypingRoundRepository roundRepository;
     private final MZTypingSubmittedRepository submittedRepository;
     private final MZTypingSubmissionRepository submissionRepository;
@@ -70,7 +67,7 @@ public class MzTypingHandler implements GameHandler {
 
     @Override
     public void init(Room room) {
-        // TODO: 문장 랜덤 세팅
+        // 라운드 단어는 MzTypingWordBank에서 매 라운드 추첨
     }
 
     @Override
@@ -117,20 +114,7 @@ public class MzTypingHandler implements GameHandler {
     }
 
     private List<String> pickRandomWordContents() {
-        List<Sentence> picked = sentenceRepository.findRandomDistinct(WORDS_PER_ROUND);
-        if (picked.isEmpty()) {
-            throw new BusinessException(MZTypingErrorType.SENTENCE_NOT_FOUND);
-        }
-        List<String> words = new ArrayList<>(WORDS_PER_ROUND);
-        for (Sentence s : picked) {
-            words.add(s.getContent());
-        }
-        while (words.size() < WORDS_PER_ROUND) {
-            Sentence extra = sentenceRepository.findRandom()
-                    .orElseThrow(() -> new BusinessException(MZTypingErrorType.SENTENCE_NOT_FOUND));
-            words.add(extra.getContent());
-        }
-        return words;
+        return MzTypingWordBank.pickDistinctRandom(WORDS_PER_ROUND);
     }
 
     private void endRound(Room room, int roundNumber) {
