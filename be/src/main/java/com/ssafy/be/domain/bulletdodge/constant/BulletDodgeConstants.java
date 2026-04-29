@@ -21,11 +21,17 @@ public final class BulletDodgeConstants {
     public static final int COUNTDOWN_DURATION_SEC = 3;
 
     /**
-     * 게임 시작 전 인트로(설명) 표시 시간(초). FE App.tsx의 IntroOverlay와 동기화.
+     * 게임 시작 전 대기 시간(초). FE 룰렛/포탈 진행 시간 + 실제 인트로 노출 5초.
      * BE는 serverStartAt을 (now + INTRO_DURATION_SEC)으로 보내고,
-     * 종료 스케줄에 이 시간을 추가해 인트로 + 카운트다운 + 게임 = 68초로 잡는다.
+     * 종료 스케줄에 이 시간을 추가해 인트로 + 카운트다운 + 게임 = 75초로 잡는다.
+     *
+     * 내역: GameService.DELAY_SECONDS=3 후 start() 실행 → 그 시점부터 12초 뒤가 게임 시작.
+     *   - FE 룰렛(SlotReveal 6.4s) + 포탈(PortalTransition 3.0s) ≈ 9.4초가 GAME_LOAD부터 마운트까지
+     *   - GAME_LOAD부터 start()까지 3초 → start 시점에 마운트까지 6.4초 남음
+     *   - 그 위로 5초 인트로 노출 → 12초 ≒ 6.4 + 5
+     * FE 룰렛/포탈 길이가 바뀌면 이 값도 조정 필요.
      */
-    public static final int INTRO_DURATION_SEC = 5;
+    public static final int INTRO_DURATION_SEC = 12;
 
     /** 페이즈 전환 주기(초). 60초 / 10초 = 총 6페이즈. */
     public static final int PHASE_DURATION_SEC = 10;
