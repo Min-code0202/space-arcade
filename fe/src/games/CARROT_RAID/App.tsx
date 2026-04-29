@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Client, IMessage } from "@stomp/stompjs";
 
 import { CarrotDefenseGame } from "./CarrotDefenseGame";
+import { useRoomStore } from "../../store/roomStore";
 import type {
   EndMinigamePayload,
   RankMinigamePayload,
@@ -137,6 +138,13 @@ export default function CarrotRaidApp({
     const subRoom = socket.subscribe(ROOM_TOPIC(roomId), onIncoming);
     const subPrivate = socket.subscribe(PRIVATE_QUEUE, onIncoming);
     const subError = socket.subscribe(ERROR_QUEUE, onError);
+
+    const buffered = useRoomStore
+      .getState()
+      .consumeGameStart(CARROT_EVENTS.START);
+    if (buffered) {
+      setMatchInfo(buffered as StartMinigamePayload);
+    }
 
     socket.publish({
       destination: ROOM_DEST(roomId),

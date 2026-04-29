@@ -46,18 +46,9 @@ const GAME_REGISTRY: Record<
   }),
 );
 
-// ─── Game logo registry ──────────────────────────────────────────────────────
-// fe/src/assets/games/<GameType>.png 자동 수집 — GameHistoryBar의 portal 아이콘에서 사용.
-const logoModules = import.meta.glob("../assets/games/*.png", {
-  eager: true,
-  import: "default",
-}) as Record<string, string>;
-const GAME_LOGOS: Record<string, string> = Object.fromEntries(
-  Object.entries(logoModules).flatMap(([path, url]) => {
-    const m = path.match(/\/games\/([^.]+)\.png$/);
-    return m ? [[m[1], url] as [string, string]] : [];
-  }),
-);
+function getGameLogo(gameType: string): string {
+  return `${import.meta.env.BASE_URL}slot_asset/${gameType.toLowerCase()}.png`;
+}
 
 function PlaceholderGame({ timer, onEnd }: GameModuleProps) {
   const elapsed = Date.now() - new Date(timer.serverStartedAt).getTime();
@@ -599,7 +590,7 @@ function GameHistoryBar({
         const isCurrent = idx === currentIdx;
         const isDone = idx < currentIdx;
         const gameType = isFuture ? null : histories[idx];
-        const logo = gameType ? GAME_LOGOS[gameType] : null;
+        const logo = gameType ? getGameLogo(gameType) : null;
         return (
           <div key={idx} className="flex items-center gap-3">
             {idx > 0 && (
