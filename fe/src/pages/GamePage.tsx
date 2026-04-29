@@ -191,20 +191,25 @@ export default function GamePage() {
         {phase.kind === 'playing' && (
           <motion.div
             key="playing"
-            className="absolute inset-0 flex flex-col items-center justify-center"
+            className="absolute inset-0 bg-black flex items-center justify-center"
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.95 }}
           >
-            <phase.GameComponent
-              config={phase.config}
-              timer={phase.timer}
-              players={phase.players}
-              myNickname={nickname ?? ''}
-              liveRanking={liveRanking}
-              socket={client!}
-              onEnd={handleGameEnd}
-            />
+            <div
+              className="relative aspect-video w-full max-h-full overflow-hidden"
+              style={{ containerType: 'size' }}
+            >
+              <phase.GameComponent
+                config={phase.config}
+                timer={phase.timer}
+                players={phase.players}
+                myNickname={nickname ?? ''}
+                liveRanking={liveRanking}
+                socket={client!}
+                onEnd={handleGameEnd}
+              />
+            </div>
           </motion.div>
         )}
 
