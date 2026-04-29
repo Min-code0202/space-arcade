@@ -12,6 +12,7 @@ import com.ssafy.be.domain.room.repository.RoomListRepository;
 import com.ssafy.be.domain.room.repository.RoomParticipantOrderRepository;
 import com.ssafy.be.domain.room.repository.RoomParticipantRepository;
 import com.ssafy.be.domain.room.repository.RoomRepository;
+import com.ssafy.be.domain.room.repository.RoomTotalScoreRepository;
 import com.ssafy.be.domain.user.exception.UserErrorType;
 import com.ssafy.be.domain.user.model.Guest;
 import com.ssafy.be.domain.user.repository.GuestRepository;
@@ -36,6 +37,7 @@ public class RoomService {
     private final RoomGamesRepository roomGamesRepository;
     private final RoomParticipantRepository roomParticipantRepository;
     private final RoomParticipantOrderRepository roomParticipantOrderRepository;
+    private final RoomTotalScoreRepository roomTotalScoreRepository;
     private final GuestRepository guestRepository;
     private final GameRepository gameRepository;
 
@@ -140,15 +142,31 @@ public class RoomService {
 
         // 호스트인 경우, 방장 위임
         if (room.isHost(userId)) {
+
             roomParticipantOrderRepository.findFirst(roomId)
-                    .ifPresent(nextHostId -> {
-                        roomRepository.updateHostId(roomId, nextHostId);
-                        RoomPublishTask hostDelegateTask = RoomPublishTask.of(DestType.PRIVATE, HOST_DELEGATE, roomId, nextHostId, null);
-                        tasks.add(hostDelegateTask);
-                    });
+                    .ifPresentOrElse(
+                            // 참석자 존재
+                            nextHostId -> {
+                                roomRepository.updateHostId(roomId, nextHostId);
+                                RoomPublishTask hostDelegateTask = RoomPublishTask.of(DestType.PRIVATE, HOST_DELEGATE, roomId, nextHostId, null);
+                                tasks.add(hostDelegateTask);
+                            },
+
+                            // 참석자 없음 — 방 폭파
+                            () -> destroyRoom(roomId)
+                    );
         }
 
         return tasks;
+    }
+
+    private void destroyRoom(String roomId) {
+        roomParticipantRepository.deleteAll(roomId);
+        roomParticipantOrderRepository.deleteAll(roomId);
+        roomGamesRepository.delete(roomId);
+        roomTotalScoreRepository.delete(roomId);
+        roomListRepository.delete(roomId);
+        roomRepository.delete(roomId);
     }
 
     private void validateGameCount(RoomCreateRequest request, List<Long> gameIds) {
