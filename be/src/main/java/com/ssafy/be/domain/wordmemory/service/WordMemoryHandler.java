@@ -63,17 +63,18 @@ public class WordMemoryHandler implements GameHandler {
     private static final int WORD_COUNT = 30;
     private static final int TOTAL_DURATION_SEC = MEMORIZE_DURATION_SEC + INPUT_DURATION_SEC;
     /**
-     * 게임 시작 전 대기 시간(초). FE 룰렛/포탈 진행 시간 + 실제 인트로 노출 5초.
+     * 게임 시작 전 대기 시간(초). FE 룰렛/포탈 + 라운드간 결과 화면 + 실제 인트로 노출 5초.
      * BE는 serverStartAt을 (now + INTRO_DURATION_SEC)으로 보내고,
-     * 종료 스케줄에 이 시간을 추가해 대기 + MEMORIZE + INPUT = 102초로 잡는다.
+     * 종료 스케줄에 이 시간을 추가해 대기 + MEMORIZE + INPUT = 107초로 잡는다.
      *
-     * 내역: GameService.DELAY_SECONDS=3 후 start() 실행 → 그 시점부터 12초 뒤 MEMORIZE 시작.
-     *   - FE 룰렛(SlotReveal 6.4s) + 포탈(PortalTransition 3.0s) ≈ 9.4초가 GAME_LOAD부터 마운트까지
-     *   - GAME_LOAD부터 start()까지 3초 → start 시점에 마운트까지 6.4초 남음
-     *   - 그 위로 5초 인트로 노출 → 12초 ≒ 6.4 + 5
-     * FE 룰렛/포탈 길이가 바뀌면 이 값도 조정 필요.
+     * 내역 (라운드 2+ 기준): GameService.DELAY_SECONDS=3 후 start() 실행 → 그 시점부터 17초 뒤 MEMORIZE 시작.
+     *   - GAME_INTERMEDIATE_RANK 결과 화면 5.0s + 룰렛(SlotReveal) 6.4s + 포탈(PortalTransition) 3.0s ≈ 14.4초
+     *   - GAME_LOAD부터 start()까지 3초 → start 시점에 App 마운트까지 11.4초 남음
+     *   - 그 위로 5초 인트로 노출 → 17초 ≒ 11.4 + 5
+     * 라운드 1은 결과 화면이 없어 인트로가 약 10초로 길게 노출되지만, 첫 게임 룰 익히는 데 무리 없음.
+     * FE 룰렛/포탈/결과 화면 길이가 바뀌면 이 값도 조정 필요.
      */
-    private static final int INTRO_DURATION_SEC = 12;
+    private static final int INTRO_DURATION_SEC = 17;
 
     private static final Duration PLAYER_STATE_TTL = Duration.ofMinutes(10);
     private static final String PLAYER_STATE_KEY_PREFIX = "wm:session:";
