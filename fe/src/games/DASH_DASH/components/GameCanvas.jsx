@@ -1,41 +1,69 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { GameEngine } from '../game/GameEngine.js';
 import { loadSprites } from '../game/SpriteLoader.js';
+import { Tutorial } from './hud/Tutorial.jsx';
 
-export function GameCanvas({ seed, roomId, userId, onStateChange, onFinish }) {
+// 로딩이 너무 빠를 때도 튜토리얼을 최소 N초는 보여줌 (DASH는 에셋 로딩이 빨라 보장 필요)
+const MIN_TUTORIAL_MS = 3500;
+
+export function GameCanvas({ seed, roomId, userId, onStateChange, onFinish, onEngineReady }) {
   const canvasRef = useRef(null);
   const engineRef = useRef(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!canvasRef.current) return;
     canvasRef.current?.focus();
 
+    const start = performance.now();
     let cancelled = false;
+    setLoading(true);
+
     loadSprites().then(sprites => {
       if (cancelled || !canvasRef.current) return;
-      const engine = new GameEngine(canvasRef.current, {
-        seed, roomId, userId, onStateChange, onFinish, sprites,
-      });
-      engine.init();
-      engine.start();
-      engineRef.current = engine;
+      const elapsed = performance.now() - start;
+      const wait = Math.max(0, MIN_TUTORIAL_MS - elapsed);
+      setTimeout(() => {
+        if (cancelled || !canvasRef.current) return;
+        const engine = new GameEngine(canvasRef.current, {
+          seed, roomId, userId, onStateChange, onFinish, sprites,
+        });
+        engine.init();
+        engine.start();
+        engineRef.current = engine;
+        setLoading(false);
+        onEngineReady?.(engine);
+      }, wait);
     });
 
     return () => {
       cancelled = true;
       engineRef.current?.destroy();
       engineRef.current = null;
+      onEngineReady?.(null);
     };
   }, [seed]);
 
   return (
-    <canvas
-      ref={canvasRef}
-      tabIndex={0}
-      style={{
-        width: '100%', height: '100%', display: 'block',
-        imageRendering: 'auto', outline: 'none',       // DALL-E 에셋은 smooth upscale
-      }}
-    />
+    <>
+      <canvas
+        ref={canvasRef}
+        tabIndex={0}
+        style={{
+          width: '100%', height: '100%', display: 'block',
+          imageRendering: 'auto', outline: 'none',
+        }}
+      />
+      {loading && (
+        <div style={{
+          position: 'absolute', inset: 0,
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          background: 'rgba(8,4,2,0.85)',
+          zIndex: 50,
+        }}>
+          <Tutorial />
+        </div>
+      )}
+    </>
   );
 }

@@ -75,6 +75,19 @@ export class GameEngine {
     // 일시정지
     this.isPaused = false;
 
+    // 첫 페이즈가 FLIP/FLIGHT일 경우 플레이어 물리도 그 모드로 (시드 의존 버그 수정)
+    switch (this.currentPhase) {
+      case 'FLIGHT':
+        enterFlight(this.player);
+        this.bgTint = P.FLIGHT.bgTint;
+        break;
+      case 'FLIP':
+        enterFlip(this.player);
+        this.bgTint = P.FLIP.bgTint;
+        break;
+      // NORMAL/EXTREME은 createPlayer 기본 상태 그대로
+    }
+
     this._bindInput();
   }
 

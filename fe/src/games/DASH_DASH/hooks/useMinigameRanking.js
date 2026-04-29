@@ -22,9 +22,9 @@ function buildPreviewRanking(currentScore, nickname) {
     .map((e, i) => ({ ...e, rank: i + 1, isCurrentUser: e.id === 'me' }));
 
   const myEntry = entries.find((e) => e.isCurrentUser) ?? null;
-  const displayedEntries = !myEntry || myEntry.rank <= 5
-    ? entries.slice(0, 5)
-    : [...entries.slice(0, 5), myEntry];
+  const displayedEntries = !myEntry || myEntry.rank <= 10
+    ? entries.slice(0, 10)
+    : [...entries.slice(0, 10), myEntry];
 
   return { entries, displayedEntries, myEntry, isLive: false };
 }
@@ -50,9 +50,9 @@ function buildLiveRanking(payload, nickname) {
         }
       : null);
 
-  const displayedEntries = !myEntry || myEntry.rank <= 5
-    ? entries.slice(0, 5)
-    : [...entries.slice(0, 5), myEntry];
+  const displayedEntries = !myEntry || myEntry.rank <= 10
+    ? entries.slice(0, 10)
+    : [...entries.slice(0, 10), myEntry];
 
   return { entries, displayedEntries, myEntry, isLive: true };
 }

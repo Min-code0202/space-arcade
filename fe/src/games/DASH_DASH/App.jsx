@@ -4,6 +4,8 @@ import { useMinigameRanking } from './hooks/useMinigameRanking.js';
 import { GameCanvas }         from './components/GameCanvas.jsx';
 import { HUD }                from './components/HUD.jsx';
 import { RankingBoard }       from './components/RankingBoard.jsx';
+import { MuteToggle }         from './components/hud/MuteToggle.jsx';
+import { useToastStore }      from '../../store/toastStore.ts';
 
 const PRIVATE_QUEUE = '/user/queue/private';
 const ERROR_QUEUE   = '/user/queue/errors';
@@ -20,6 +22,7 @@ export default function App({
   const { state, onStateChange } = useGameState();
   const [seed, setSeed]           = useState(() => Math.floor(Math.random() * 1_000_000) + 1);
   const [liveRanking, setLiveRanking] = useState(null);
+  const [engine, setEngine]       = useState(null);
   const endSentRef = useRef(false);
 
   // 게임별 서버 메시지 구독 + READY 전송
@@ -47,12 +50,14 @@ export default function App({
       }
     };
 
+    const pushToast = useToastStore.getState().push;
     const onError = (message) => {
       try {
         const env = JSON.parse(message.body);
         // 서버 advice가 ErrorResponse 또는 SocketErrorPayload 형태로 보냄
         const code = env?.payload?.code ?? env?.code ?? 'UNKNOWN';
         const msg  = env?.payload?.message ?? env?.message ?? '알 수 없는 오류';
+        pushToast('error', `[${code}] ${msg}`);
         console.error(`[DASH_DASH] server error ${code}: ${msg}`);
       } catch {
         // ignore
@@ -120,12 +125,13 @@ export default function App({
       width: '100%', height: '100%',
       background: '#0c0905', overflow: 'hidden',
       display: 'flex', alignItems: 'center', justifyContent: 'center',
+      containerType: 'size',  // 자식이 부모 크기 cqw/cqh로 참조 가능
     }}>
       <div style={{
         position: 'relative',
         aspectRatio: '16 / 9',
-        width: 'min(100%, calc(100% * 16 / 9))',
-        height: 'min(100%, calc(100% * 9 / 16))',
+        width: 'min(100cqw, calc(100cqh * 16 / 9))',
+        height: 'min(100cqh, calc(100cqw * 9 / 16))',
         overflow: 'hidden',
         boxShadow: '0 0 40px rgba(0,0,0,0.7)',
       }}>
@@ -135,6 +141,7 @@ export default function App({
           userId={nickname}
           onStateChange={onStateChange}
           onFinish={handleFinish}
+          onEngineReady={setEngine}
         />
         <HUD
           elapsedMs={state.elapsedMs}
@@ -151,6 +158,7 @@ export default function App({
           countdown={state.countdown}
         />
         <RankingBoard ranking={ranking} />
+        <MuteToggle soundManager={engine?.sound} />
       </div>
     </div>
   );

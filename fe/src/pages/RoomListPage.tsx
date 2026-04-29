@@ -5,17 +5,8 @@ import SpaceBackground from '../components/SpaceBackground'
 import GameCountStepper from '../components/GameCountStepper'
 import { useUserStore } from '../store/userStore'
 import { useRoomStore } from '../store/roomStore'
-
-const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:8080'
-
-interface RoomSummary {
-  roomId: string
-  title: string
-  gameCount: number
-  estimatedSeconds: number
-  status: 'WAITING' | 'PLAYING' | 'FINISHED'
-  participantCount: number
-}
+import { listRooms, createRoom, type RoomSummary } from '../lib/api/rooms'
+import { listGames } from '../lib/api/games'
 
 const STATUS_LABEL: Record<RoomSummary['status'], string> = {
   WAITING: '대기중',
@@ -31,7 +22,6 @@ const STATUS_COLOR: Record<RoomSummary['status'], string> = {
 
 export default function RoomListPage() {
   const navigate = useNavigate()
-  const token = useUserStore((s) => s.token)
   const nickname = useUserStore((s) => s.nickname)
   const setRoom = useRoomStore((s) => s.setRoom)
   const setIsHost = useRoomStore((s) => s.setIsHost)
@@ -45,18 +35,10 @@ export default function RoomListPage() {
   const [creating, setCreating] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
 
-  const authHeader: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {}
-
   const fetchRooms = async () => {
     setLoading(true)
     try {
-      const res = await fetch(`${API_BASE}/api/v1/rooms`, {
-        headers: { ...authHeader },
-        credentials: 'include',
-      })
-      if (!res.ok) throw new Error()
-      const data = await res.json()
-      setRooms(data.data ?? [])
+      setRooms(await listRooms())
     } catch {
       setRooms([])
     } finally {
@@ -66,13 +48,8 @@ export default function RoomListPage() {
 
   const fetchGames = async () => {
     try {
-      const res = await fetch(`${API_BASE}/api/v1/games`, {
-        headers: { ...authHeader },
-        credentials: 'include',
-      })
-      if (!res.ok) throw new Error()
-      const data = await res.json()
-      setTotalGameCount(Array.isArray(data.data) ? data.data.length : 0)
+      const games = await listGames()
+      setTotalGameCount(games.length)
     } catch {
       setTotalGameCount(0)
     }
@@ -89,15 +66,7 @@ export default function RoomListPage() {
     setCreating(true)
     setCreateError(null)
     try {
-      const res = await fetch(`${API_BASE}/api/v1/rooms`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...authHeader },
-        credentials: 'include',
-        body: JSON.stringify({ title: createTitle.trim(), gameCount: createGameCount }),
-      })
-      if (!res.ok) throw new Error()
-      const data = await res.json()
-      const roomId: string = data.data?.roomId
+      const { roomId } = await createRoom(createTitle.trim(), createGameCount)
       setRoom(roomId, createTitle.trim(), createGameCount)
       setIsHost(true)
       navigate(`/rooms/${roomId}`)

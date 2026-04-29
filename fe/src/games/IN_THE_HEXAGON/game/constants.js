@@ -156,11 +156,10 @@ export const COUNTDOWN = {
 };
 
 // ── 종료 연출 ───────────────────────────────────────
-// RESULT_DELAY: _finish 후 ResultOverlay 표시까지 지연 (s)
-// 이 시간 동안 "✦ 생존 ✦" victory banner + 축하 파티클 지속
-// 너무 짧으면 "갑자기 끝남", 너무 길면 지루. 1.4s 가 적절
+// RESULT_DELAY: _finish 후 onFinish 콜백까지 지연 (s)
+// VictoryBanner + 축하 파티클 노출 시간. 셸이 GAME_INTERMEDIATE_RANK 받기 전 결과 보여줌
 export const FINISH = {
-  RESULT_DELAY: 1.4,
+  RESULT_DELAY: 7.0,
 };
 
 // ── 점수 ────────────────────────────────────────────

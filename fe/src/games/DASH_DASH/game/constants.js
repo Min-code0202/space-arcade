@@ -130,7 +130,7 @@ export const SCORE = {
 export const FINISH = {
   EXIT_DURATION:     1.8,
   EXIT_SPEED_BONUS:  140,
-  RESULT_DELAY:      1.0,
+  RESULT_DELAY:      7.0,  // _finish 후 onFinish 콜백까지 — 결과/VictoryBanner 노출 시간
 };
 
 // ── 콤보 마일스톤 (super-hexa 와 동일 패턴) ─────────
