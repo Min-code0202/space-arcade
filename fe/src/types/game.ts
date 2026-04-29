@@ -47,7 +47,7 @@ export interface RoomJoinPayload {
 }
 
 export interface RoomLeavePayload {
-  nickname: string;
+  leftNickname: string;
   participantCount: number;
 }
 
