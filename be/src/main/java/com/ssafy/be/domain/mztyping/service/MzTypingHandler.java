@@ -4,7 +4,6 @@ import com.ssafy.be.domain.game.entity.type.GameType;
 import com.ssafy.be.domain.game.event.GameEndedEvent;
 import com.ssafy.be.domain.game.service.GameHandler;
 import com.ssafy.be.domain.mztyping.dto.request.TypingSubmitRequest;
-import com.ssafy.be.domain.mztyping.dto.request.WordResult;
 import com.ssafy.be.domain.mztyping.dto.response.TypingEndResponse;
 import com.ssafy.be.domain.mztyping.dto.response.TypingStartResponse;
 import com.ssafy.be.domain.mztyping.dto.response.TypingSubmitResponse;
@@ -33,7 +32,6 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
-import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import static com.ssafy.be.global.websocket.publisher.type.DestType.BROADCAST;
@@ -113,7 +111,7 @@ public class MzTypingHandler implements GameHandler {
         roomPublisher.publish(RoomPublishTask.of(BROADCAST, TYPING_START, roomId, null, response));
 
         // 라운드 종료 예약
-        roomScheduler.scheduleTask(roomId, ROUND_TIME_LIMIT_SECONDS, () -> endRound(room, roundNumber));
+        roomScheduler.scheduleTask(roomId, round.timeLimitSec(), () -> endRound(room, roundNumber));
     }
 
     private void endRound(Room room, int roundNumber) {
@@ -168,53 +166,22 @@ public class MzTypingHandler implements GameHandler {
         // 이미 제출했는지 검증
         validateAlreadySubmitted(roomId, userId, round);
 
-        // 사용자 입력 타이핑 채점 (배치 results: typed는 순서대로 이어붙여 단일 문장과 비교. 전체 배치 채점은 후속 커밋)
-        List<WordResult> results = request.results() != null ? request.results() : List.of();
-        String typed = results.stream().map(WordResult::typed).collect(Collectors.joining());
-
+        // 클라이언트 채점 결과 수신 (라운드 시간 초과 시 점수 무효)
         LocalDateTime submittedAt = LocalDateTime.now();
         boolean withinLimit = round.isWithinTimeLimit(submittedAt);
 
-        long elapsedMs = ChronoUnit.MILLIS.between(round.startedAt(), submittedAt);
-        long remainingMs = (long) round.timeLimitSec() * 1000 - elapsedMs;
-        double accuracy = withinLimit ? calculateAccuracy(typed, round.joinedWords()) : 0.0;
-        int score = withinLimit ? calculateScore(accuracy, (int) (remainingMs / 1000)) : 0;
+        double accuracy = withinLimit ? request.accuracy() : 0.0;
+        long elapsedMs = withinLimit ? request.elapsedMs() : ChronoUnit.MILLIS.between(round.startedAt(), submittedAt);
+        int score = withinLimit ? request.score() : 0;
+        int combo = withinLimit ? request.combo() : 0;
 
-        // 제출 정보 및 이력 저장
-        Submission submission = Submission.of(userId, accuracy, elapsedMs, score);
+        Submission submission = Submission.of(userId, accuracy, elapsedMs, score, combo);
         submittedRepository.save(roomId, round.roundNumber(), userId);
         submissionRepository.save(roomId, round.roundNumber(), submission);
 
         // 개인 점수 private 전달
         TypingSubmitResponse response = TypingSubmitResponse.of(round.roundNumber(), submission);
         roomPublisher.publish(RoomPublishTask.of(PRIVATE, TYPING_RESULT, roomId, userId, response));
-    }
-
-    /*
-     * 두 문자열을 앞에서부터 문자 단위로 비교해 정확도(%) 반환.
-     */
-    private double calculateAccuracy(String submitted, String original) {
-        if (original == null || original.isEmpty()) {
-            return 0.0;
-        }
-        int matches = 0;
-
-        int len = Math.min(submitted.length(), original.length());
-
-        for (int i = 0; i < len; i++) {
-            if (submitted.charAt(i) == original.charAt(i)) matches++;
-        }
-
-        return Math.round((double) matches / original.length() * 1000.0) / 10.0;
-    }
-
-    private int calculateScore(double accuracy, int remainingSec) {
-        int base = (int) (accuracy * 10);
-        int speed = remainingSec * 10;
-
-        // TODO: 추후 콤보 점수 추가
-
-        return base + speed;
     }
 
     private void validateAlreadySubmitted(String roomId, Long userId, Round round) {
