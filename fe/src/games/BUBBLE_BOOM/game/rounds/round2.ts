@@ -27,7 +27,7 @@ export const assignFixedFastBubblesForRound2 = (
   const selected = numbers.slice(0, Math.min(fastCount, numbers.length));
   const speedByNumber: Record<number, number> = {};
   for (const n of selected) {
-    speedByNumber[n] = 10;
+    speedByNumber[n] = 6.5;
   }
 
   state.round2FastNumbers = selected;

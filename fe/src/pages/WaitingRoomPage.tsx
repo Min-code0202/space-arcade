@@ -6,10 +6,8 @@ import { useUserStore } from '../store/userStore'
 import { useRoomStore } from '../store/roomStore'
 import { useSocketStore } from '../store/socketStore'
 import { registerRoomListener, unregisterRoomListener } from '../lib/roomEvents'
-import { authFetch } from '../lib/auth'
+import { joinRoom } from '../lib/api/rooms'
 import type { SocketEvent } from '../types/game'
-
-const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:8080'
 
 export default function WaitingRoomPage() {
   const { roomId } = useParams<{ roomId: string }>()
@@ -22,30 +20,13 @@ export default function WaitingRoomPage() {
   const [joined, setJoined] = useState(false)
   const navigatingToGame = useRef(false)
 
-  // 방 입장 REST
+  // 방 입장 REST — joinRoom이 ROOM_005(재진입)는 성공으로 처리
   useEffect(() => {
     if (import.meta.env.DEV) { setJoined(true); return }
     if (!roomId || !token) return
-
-    authFetch(`${API_BASE}/api/v1/rooms/${roomId}`, {
-      method: 'POST',
-    }).then(async (res) => {
-      if (res.ok) {
-        setJoined(true)
-        return
-      }
-      // ALREADY_JOINED_ROOM은 재진입으로 보고 통과 (BE가 400으로 응답하므로 code로 식별)
-      try {
-        const body = await res.json()
-        if (body?.code === 'ROOM_005') {
-          setJoined(true)
-          return
-        }
-      } catch {
-        // 본문 파싱 실패는 일반 오류로
-      }
-      throw new Error()
-    }).catch(() => navigate('/rooms'))
+    joinRoom(roomId)
+      .then(() => setJoined(true))
+      .catch(() => navigate('/rooms'))
   }, [roomId, token])
 
   // 방 브로드캐스트 이벤트 listener 등록 (글로벌 단일 subscription에 콜백만 hook).

@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import SpaceBackground from "../components/SpaceBackground";
+import SlotReveal from "../components/SlotReveal";
+import PortalTransition from "../components/PortalTransition";
 import { useWipeNavigate } from "../components/PageTransition";
 import { useUserStore } from "../store/userStore";
 import { useRoomStore } from "../store/roomStore";
@@ -20,30 +22,24 @@ import type {
   SocketEvent,
 } from "../types/game";
 
-// ─── Game module registry (자동 매핑) ─────────────────────────────────────────
-// fe/src/games/<GameType>/ShellAdapter.tsx 패턴을 자동 수집.
-// 새 게임 추가 시 폴더만 만들면 GAME_REGISTRY에 자동 등록됨.
+// ─── Game module registry (자동 매핑 + lazy) ──────────────────────────────────
+// fe/src/games/<GAME_TYPE>/ShellAdapter.tsx 패턴을 자동 수집 → React.lazy로 감싸 코드 분할.
+// 폴더명이 곧 백엔드 gameType (UPPER_SNAKE_CASE).
 const modules = import.meta.glob<{ default: React.FC<GameModuleProps> }>(
   "../games/*/ShellAdapter.tsx",
-  { eager: true },
 );
 const GAME_REGISTRY: Record<
   string,
   React.FC<GameModuleProps>
 > = Object.fromEntries(
-  Object.entries(modules)
-    .map(([path, mod]) => {
-      const gameType = path.match(/\/games\/([^/]+)\//)?.[1];
-      return gameType ? ([gameType, mod.default] as const) : null;
-    })
-    .filter(
-      (entry): entry is readonly [string, React.FC<GameModuleProps>] =>
-        entry !== null,
-    ),
+  Object.entries(modules).flatMap(([path, importer]) => {
+    const gameType = path.match(/\/games\/([^/]+)\//)?.[1];
+    return gameType ? [[gameType, lazy(importer)] as const] : [];
+  }),
 );
 
 // ─── Game logo registry ──────────────────────────────────────────────────────
-// fe/src/assets/games/<GameType>.png 자동 수집.
+// fe/src/assets/games/<GameType>.png 자동 수집 — GameHistoryBar의 portal 아이콘에서 사용.
 const logoModules = import.meta.glob("../assets/games/*.png", {
   eager: true,
   import: "default",
@@ -88,6 +84,21 @@ function PlaceholderGame({ timer, onEnd }: GameModuleProps) {
 type Phase =
   | { kind: "loading" }
   | {
+      kind: "selecting";
+      GameComponent: React.FC<GameModuleProps>;
+      gameType: string;
+      gameTitle?: string;
+      timer: Timer;
+      config: unknown;
+    }
+  | {
+      kind: "warping";
+      GameComponent: React.FC<GameModuleProps>;
+      gameType: string;
+      timer: Timer;
+      config: unknown;
+    }
+  | {
       kind: "playing";
       GameComponent: React.FC<GameModuleProps>;
       timer: Timer;
@@ -95,6 +106,8 @@ type Phase =
       players: Player[];
     }
   | { kind: "between-games"; leaderboard: RankPayload };
+
+const PORTAL_DURATION_MS = 1200;
 
 export default function GamePage() {
   const { roomId } = useParams<{ roomId: string }>();
@@ -110,10 +123,10 @@ export default function GamePage() {
   const gameCount = useRoomStore((s) => s.gameCount);
   const playersRef = useRef<Player[]>([]);
 
-  // store에 보관된 GAME_LOAD를 phase 'playing'으로 띄움.
-  // 중간 리더보드(between-games) 중이면 phase를 유지해 setTimeout이 끝날 때까지 대기.
-  // force=true이면 게이트 무시하고 강제 transition (between-games 5초 종료 시점).
-  const advanceToNextGame = (force = false) => {
+  // store에 보관된 GAME_LOAD를 phase 'selecting'(슬롯 reveal)으로 띄움.
+  // SlotReveal onComplete → 'warping' → Portal onComplete → 'playing'.
+  // 결과 화면(between-games) 중이면 phase를 유지해 setTimeout 종료 후 force=true로 다시 호출됨.
+  const advanceToNextGame = useCallback((force = false) => {
     const next = useRoomStore.getState().currentGameLoad;
     if (!next) return;
     setPhase((prev) => {
@@ -124,21 +137,50 @@ export default function GamePage() {
       setGameHistorys(next.gameHistories ?? []);
       useRoomStore.getState().setCurrentGameLoad(null);
       return {
-        kind: "playing",
+        kind: "selecting",
         GameComponent,
+        gameType: next.gameType,
+        gameTitle: next.title,
         timer: next.timer,
         config: next.config,
+      };
+    });
+  }, []);
+
+  // selecting → warping (SlotReveal onComplete) → playing (Portal onComplete)
+  // 슬롯 착지 후 포탈 진입 → 게임 mount까지 시각적으로 끊김 없음.
+  const enterWarping = useCallback(() => {
+    setPhase((prev) => {
+      if (prev.kind !== "selecting") return prev;
+      return {
+        kind: "warping",
+        GameComponent: prev.GameComponent,
+        gameType: prev.gameType,
+        timer: prev.timer,
+        config: prev.config,
+      };
+    });
+  }, []);
+
+  const enterPlaying = useCallback(() => {
+    setPhase((prev) => {
+      if (prev.kind !== "warping") return prev;
+      return {
+        kind: "playing",
+        GameComponent: prev.GameComponent,
+        timer: prev.timer,
+        config: prev.config,
         players: playersRef.current,
       };
     });
-  };
+  }, []);
 
   // store의 currentGameLoad가 채워질 때마다 진입 시도 (마운트 시 + GAME_LOAD 도착 시 모두 커버).
   // useSocketLifecycle 전역 구독이 store에 보관해도 GamePage가 자동 반응.
   const currentGameLoad = useRoomStore((s) => s.currentGameLoad);
   useEffect(() => {
     if (currentGameLoad) advanceToNextGame();
-  }, [currentGameLoad]);
+  }, [currentGameLoad, advanceToNextGame]);
 
   // 방 브로드캐스트 이벤트 listener 등록.
   // GAME_LOAD는 useSocketLifecycle이 store에 저장 → useEffect[currentGameLoad]에서 advanceToNextGame이 처리하므로 여기선 다루지 않음.
@@ -221,6 +263,40 @@ export default function GamePage() {
             </motion.div>
           )}
 
+          {/* ── 슬롯 reveal — GAME_LOAD 직후 ~2.5s ── */}
+          {phase.kind === "selecting" && (
+            <motion.div
+              key="selecting"
+              className="flex flex-col items-center justify-center"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+            >
+              <SlotReveal
+                gameType={phase.gameType}
+                gameTitle={phase.gameTitle}
+                durationMs={2500}
+                onComplete={enterWarping}
+              />
+            </motion.div>
+          )}
+
+          {/* ── 차원이동 (포탈 진입) — 1.2s ── */}
+          {phase.kind === "warping" && (
+            <motion.div
+              key="warping"
+              className="absolute inset-0"
+              initial={{ opacity: 1 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+            >
+              <PortalTransition
+                durationMs={PORTAL_DURATION_MS}
+                onComplete={enterPlaying}
+              />
+            </motion.div>
+          )}
+
           {/* ── 게임 플레이 (16:9) ── */}
           {/*
             게임 모듈 디자인 기준 해상도: 1280 × 720 (16:9).
@@ -253,15 +329,24 @@ export default function GamePage() {
                 className="absolute inset-0"
                 style={{ transform: "translateZ(0)", contain: "paint" }}
               >
-                <phase.GameComponent
-                  config={phase.config}
-                  timer={phase.timer}
-                  players={phase.players}
-                  myNickname={nickname ?? ""}
-                  liveRanking={liveRanking}
-                  socket={client!}
-                  onEnd={handleGameEnd}
-                />
+                <Suspense
+                  fallback={
+                    <div className="flex flex-col items-center gap-3 text-white/50">
+                      <div className="w-12 h-12 border-4 border-purple-400 border-t-transparent rounded-full animate-spin" />
+                      <p>게임 모듈 다운로드 중...</p>
+                    </div>
+                  }
+                >
+                  <phase.GameComponent
+                    config={phase.config}
+                    timer={phase.timer}
+                    players={phase.players}
+                    myNickname={nickname ?? ""}
+                    liveRanking={liveRanking}
+                    socket={client!}
+                    onEnd={handleGameEnd}
+                  />
+                </Suspense>
               </div>
             </motion.div>
           )}
