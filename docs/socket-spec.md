@@ -155,30 +155,6 @@ All events follow the structure: `{ "eventType": string, "payload": object | nul
 
 ---
 
-### RANK_MINIGAME
-> Server → Client | Individual game result after mini-game ends
-
-```json
-{
-  "eventType": "RANK_MINIGAME",
-  "payload": {
-    "rank": 1,
-    "score": 60,
-    "participants": [
-      {
-        "nickname": "이효은#123",
-        "rank": 1,
-        "score": 60
-      }
-    ]
-  }
-}
-```
-
-> `participants`: top 10 only. `rank` / `score` at root = current user's result.
-
----
-
 ## Leaderboard
 
 ### GAME_INTERMEDIATE_RANK

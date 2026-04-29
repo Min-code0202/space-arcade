@@ -5,9 +5,10 @@ import com.ssafy.be.domain.game.entity.type.GameType;
 import lombok.Builder;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Builder
-public record GameStartResponse(
+public record GameLoadResponse(
         long currentGameOrder,
         int totalGameCount,
         Long gameId,
@@ -17,12 +18,13 @@ public record GameStartResponse(
         Integer estimatedSeconds,
         TimerDto timer,
         String config,
-        String author
+        String author,
+        List<GameType> gameHistories
 ) {
-    public static GameStartResponse of(Game game, long currentGameIndex, int totalGameCount) {
+    public static GameLoadResponse of(Game game, long currentGameIndex, int totalGameCount, List<GameType> gameHistories) {
         LocalDateTime serverNow = LocalDateTime.now();
 
-        return GameStartResponse.builder()
+        return GameLoadResponse.builder()
                 .currentGameOrder(currentGameIndex + 1) // count이므로 1-based
                 .totalGameCount(totalGameCount)
                 .gameId(game.getId())
@@ -35,6 +37,7 @@ public record GameStartResponse(
                 )
                 .config(game.getConfig())
                 .author(game.getAuthor())
+                .gameHistories(gameHistories)
                 .build();
     }
 }

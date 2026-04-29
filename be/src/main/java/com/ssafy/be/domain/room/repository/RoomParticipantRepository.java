@@ -8,7 +8,6 @@ import com.ssafy.be.global.util.JsonConverter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -53,5 +52,10 @@ public class RoomParticipantRepository {
                         jsonConverter.convert(redisOperator.getHashEntries(key), Participant.class)
                 )
                 .toList();
+    }
+
+    public void delete(String roomId, Long userId) {
+        String key = RoomRedisKeys.getRoomParticipantKey(roomId, userId);
+        redisOperator.delete(key);
     }
 }

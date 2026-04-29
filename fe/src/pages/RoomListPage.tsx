@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useNavigate } from 'react-router-dom'
 import SpaceBackground from '../components/SpaceBackground'
+import GameCountStepper from '../components/GameCountStepper'
 import { useUserStore } from '../store/userStore'
 import { useRoomStore } from '../store/roomStore'
 import { listRooms, createRoom, type RoomSummary } from '../lib/api/rooms'
+import { listGames } from '../lib/api/games'
 
 const STATUS_LABEL: Record<RoomSummary['status'], string> = {
   WAITING: '대기중',
@@ -25,6 +27,7 @@ export default function RoomListPage() {
   const setIsHost = useRoomStore((s) => s.setIsHost)
 
   const [rooms, setRooms] = useState<RoomSummary[]>([])
+  const [totalGameCount, setTotalGameCount] = useState(0)
   const [loading, setLoading] = useState(true)
   const [showCreate, setShowCreate] = useState(false)
   const [createTitle, setCreateTitle] = useState('')
@@ -43,8 +46,18 @@ export default function RoomListPage() {
     }
   }
 
+  const fetchGames = async () => {
+    try {
+      const games = await listGames()
+      setTotalGameCount(games.length)
+    } catch {
+      setTotalGameCount(0)
+    }
+  }
+
   useEffect(() => {
     fetchRooms()
+    fetchGames()
   }, [])
 
   const handleCreate = async (e: React.FormEvent) => {
@@ -69,6 +82,15 @@ export default function RoomListPage() {
     setRoom(room.roomId, room.title, room.gameCount)
     navigate(`/rooms/${room.roomId}`)
   }
+
+  const STATUS_ORDER: Record<RoomSummary['status'], number> = {
+    WAITING: 0,
+    PLAYING: 1,
+    FINISHED: 2,
+  }
+  const visibleRooms = rooms
+    .filter((r) => r.status !== 'FINISHED')
+    .sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status])
 
   return (
     <div className="relative flex flex-col min-h-screen text-white">
@@ -96,7 +118,7 @@ export default function RoomListPage() {
       <main className="relative z-10 flex-1 px-8 py-8">
         {loading ? (
           <div className="flex items-center justify-center h-64 text-white/40">불러오는 중...</div>
-        ) : rooms.length === 0 ? (
+        ) : visibleRooms.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-64 gap-4">
             <p className="text-white/40 text-lg">아직 방이 없습니다.</p>
             <button
@@ -108,7 +130,7 @@ export default function RoomListPage() {
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-            {rooms.map((room) => (
+            {visibleRooms.map((room) => (
               <motion.div
                 key={room.roomId}
                 initial={{ opacity: 0, y: 16 }}
@@ -170,23 +192,16 @@ export default function RoomListPage() {
                 </div>
                 <div className="flex flex-col gap-2">
                   <label className="text-sm text-white/60">게임 수</label>
-                  <div className="flex items-center gap-3">
-                    {[1, 2, 3, 4, 5].map((n) => (
-                      <button
-                        key={n}
-                        type="button"
-                        onClick={() => setCreateGameCount(n)}
-                        className={[
-                          'flex-1 py-2.5 rounded-xl border text-sm font-semibold transition',
-                          createGameCount === n
-                            ? 'border-purple-400 bg-purple-600 text-white'
-                            : 'border-white/20 text-white/50 hover:border-white/40',
-                        ].join(' ')}
-                      >
-                        {n}
-                      </button>
-                    ))}
-                  </div>
+                  {totalGameCount > 0 ? (
+                    <GameCountStepper
+                      value={createGameCount}
+                      onChange={setCreateGameCount}
+                      min={1}
+                      max={totalGameCount}
+                    />
+                  ) : (
+                    <div className="text-white/40 text-sm py-2 text-center">게임 정보를 불러오는 중...</div>
+                  )}
                 </div>
                 {createError && <p className="text-red-400 text-sm">{createError}</p>}
                 <div className="flex gap-3 mt-2">

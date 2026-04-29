@@ -27,6 +27,15 @@ import { applyRound2DynamicModifiers, assignFixedFastBubblesForRound2, isRound2,
 import { updateGameEngineTick } from "./game/engine/update";
 import { renderGameFrame } from "./game/renderer/canvasRenderer";
 import { GameOverlay } from "./game/ui/GameOverlay";
+import { registerRoomListener, unregisterRoomListener } from "../../lib/roomEvents";
+import type { SocketEvent } from "../../types/game";
+
+type LiveParticipant = {
+  userId: number;
+  nickname: string;
+  score: number;
+  rank: number;
+};
 
 const random = (min: number, max: number): number => Math.random() * (max - min) + min;
 const randomInt = (min: number, max: number): number => Math.floor(random(min, max + 1));
@@ -74,11 +83,9 @@ const initialState = (): GameState => ({
   floatingId: 0
 });
 
-// 초기 뷰포트 크기 (SSR 안전)
-const getViewportSize = (): { w: number; h: number } => {
-  if (typeof window === "undefined") return { w: 1920, h: 1080 };
-  return { w: window.innerWidth, h: window.innerHeight };
-};
+// 1280×720 디자인 기준 고정 캔버스. 시각적 크기는 부모(.bubble-boom-game)의 transform: scale이 처리.
+const DESIGN_W = 1280;
+const DESIGN_H = 720;
 
 /* ──────────────────────────────────────────────
    UI 패널이 점유하는 영역 — 방울 금지 구역
@@ -127,13 +134,13 @@ type BubbleBoomGameProps = {
   onEnd: (score: number) => void;
 };
 
-export function BubbleBoomGame({ roomId, socket, onEnd }: BubbleBoomGameProps) {
+export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoomGameProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rafRef = useRef<number | null>(null);
-  // 캔버스 크기: 화면 전체 사용. 콜백 안정성을 위해 ref와 state를 함께 유지
-  const initialSize = useMemo(() => getViewportSize(), []);
+  // 캔버스: 1280×720 고정 디자인 박스. transform: scale로 부모에 맞춰 시각적 크기만 변동.
+  const initialSize = useMemo(() => ({ w: DESIGN_W, h: DESIGN_H }), []);
   const canvasSizeRef = useRef(initialSize);
-  const [canvasSize, setCanvasSize] = useState(initialSize);
+  const [canvasSize] = useState(initialSize);
   const autoStartTimerRef = useRef<number | null>(null);
   const tutorialIntervalRef = useRef<number | null>(null);
   const tutorialStartRef = useRef<number | null>(null);
@@ -358,16 +365,7 @@ export function BubbleBoomGame({ roomId, socket, onEnd }: BubbleBoomGameProps) {
     return () => window.clearTimeout(t);
   }, [scoreDisplay, phase]);
 
-  // 뷰포트 리사이즈 대응: 캔버스 크기 ref + state 동기화
-  useEffect(() => {
-    const handleResize = () => {
-      const next = { w: window.innerWidth, h: window.innerHeight };
-      canvasSizeRef.current = next;
-      setCanvasSize(next);
-    };
-    window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
-  }, []);
+  // 캔버스 크기는 1280×720 고정 — 리사이즈는 부모 transform: scale이 처리하므로 별도 리스너 불필요
 
   // 해마 선생 이벤트 등장 헬퍼 (2.2초 후 자동 소멸)
   const triggerEventNpc = useCallback((line: string) => {
@@ -1092,31 +1090,32 @@ export function BubbleBoomGame({ roomId, socket, onEnd }: BubbleBoomGameProps) {
   const timeCritical = phase === "playing" && timeDisplay <= 5;
   const safeNext = nextNumberDisplay <= targetDisplay ? nextNumberDisplay : targetDisplay;
 
+  // 서버 BUBBLE_SCORE_UPDATE broadcast로 받은 실시간 참가자 점수
+  const [liveParticipants, setLiveParticipants] = useState<LiveParticipant[]>([]);
+  useEffect(() => {
+    const onEvent = (event: SocketEvent) => {
+      if (event.eventType !== "BUBBLE_SCORE_UPDATE") return;
+      const payload = event.payload as { participants?: LiveParticipant[] } | undefined;
+      if (!Array.isArray(payload?.participants)) return;
+      setLiveParticipants(payload.participants);
+    };
+    registerRoomListener(onEvent);
+    return () => unregisterRoomListener(onEvent);
+  }, []);
+
+  // 실시간 ranking: 서버가 보내온 참가자 + 본인은 내 점수(scoreDisplay)로 덮어 (서버 200~300ms 지연 보정)
   const ranking = useMemo<Array<{ name: string; score: number; isMe: boolean }>>(() => {
-    const rivals = [
-      { name: "심해왕", score: 1420 },
-      { name: "파도술사", score: 1287 },
-      { name: "산호기사", score: 1166 },
-      { name: "인어공주", score: 1042 },
-      { name: "거북선장", score: 951 },
-      { name: "해마장군", score: 863 },
-      { name: "불가사리", score: 784 },
-      { name: "복어귀신", score: 712 },
-      { name: "고래사냥꾼", score: 628 },
-      { name: "문어박사", score: 547 },
-      { name: "해초요정", score: 475 },
-      { name: "조개탐험가", score: 402 },
-      { name: "멸치대왕", score: 338 }
-    ].map((entry) => ({ ...entry, isMe: false }));
-    const combined = [...rivals, { name: "나", score: scoreDisplay, isMe: true }];
-    return combined.sort((a, b) => b.score - a.score);
-  }, [scoreDisplay]);
-  const top10 = ranking.slice(0, 10);
+    const myKey = (myNickname ?? "").trim();
+    const others = liveParticipants
+      .filter((p) => p.nickname !== myKey)
+      .map((p) => ({ name: p.nickname, score: p.score, isMe: false }));
+    const me = { name: myKey || "나", score: scoreDisplay, isMe: true };
+    return [...others, me].sort((a, b) => b.score - a.score);
+  }, [liveParticipants, scoreDisplay, myNickname]);
   // 인게임 중에는 TOP 3만 노출 → 시선 분산 최소화
   const top3 = ranking.slice(0, 3);
   const myRank = ranking.findIndex((entry) => entry.isMe) + 1;
   const myInTop10 = myRank <= 10;
-  void top10; // 결과 화면용 확장 여지 (현재는 TOP3 + 내 순위만 사용)
 
   const isRound2Active = roundDisplay >= 2;
   const activeRoundTag = isRound2Active ? 2 : 1;

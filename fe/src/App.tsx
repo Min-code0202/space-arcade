@@ -8,12 +8,13 @@ import RoomListPage from './pages/RoomListPage'
 import WaitingRoomPage from './pages/WaitingRoomPage'
 import GamePage from './pages/GamePage'
 import ResultPage from './pages/ResultPage'
-// TEMPORARY — SlotReveal 검증용. 확인 후 import + 라우트 삭제.
-import SlotRevealTestPage from './pages/SlotRevealTestPage'
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const token = useUserStore((s) => s.token)
-  if (!token) return <Navigate to="/" replace />
+  const nickname = useUserStore((s) => s.nickname)
+  // 닉네임 미입력 상태로 /rooms 링크 직접 진입하는 경로 차단.
+  // token만 있고 nickname이 비어 있으면 LoginPage로 리다이렉트.
+  if (!token || !nickname) return <Navigate to="/" replace />
   return <>{children}</>
 }
 
@@ -28,9 +29,6 @@ function AppShell() {
         <Route path="/rooms/:roomId" element={<RequireAuth><WaitingRoomPage /></RequireAuth>} />
         <Route path="/rooms/:roomId/game" element={<RequireAuth><GamePage /></RequireAuth>} />
         <Route path="/rooms/:roomId/result" element={<RequireAuth><ResultPage /></RequireAuth>} />
-        {/* TEMPORARY — SlotReveal 검증용. 확인 후 두 라우트 + import 삭제. */}
-        <Route path="/test/slot-reveal" element={<SlotRevealTestPage variant="default" />} />
-        <Route path="/test/slot-reveal/nuki" element={<SlotRevealTestPage variant="nuki" />} />
       </Routes>
     </WipeTransitionProvider>
   )

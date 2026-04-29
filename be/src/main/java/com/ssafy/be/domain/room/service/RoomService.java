@@ -3,15 +3,13 @@ package com.ssafy.be.domain.room.service;
 import com.ssafy.be.domain.game.entity.Game;
 import com.ssafy.be.domain.game.repository.GameRepository;
 import com.ssafy.be.domain.room.dto.request.RoomCreateRequest;
-import com.ssafy.be.domain.room.dto.response.RoomCreateResponse;
-import com.ssafy.be.domain.room.dto.response.RoomJoinResponse;
-import com.ssafy.be.domain.room.dto.response.RoomListResponse;
-import com.ssafy.be.domain.room.dto.response.RoomSyncResponse;
+import com.ssafy.be.domain.room.dto.response.*;
 import com.ssafy.be.domain.room.exception.RoomErrorType;
 import com.ssafy.be.domain.room.model.Participant;
 import com.ssafy.be.domain.room.model.Room;
 import com.ssafy.be.domain.room.repository.RoomGamesRepository;
 import com.ssafy.be.domain.room.repository.RoomListRepository;
+import com.ssafy.be.domain.room.repository.RoomParticipantOrderRepository;
 import com.ssafy.be.domain.room.repository.RoomParticipantRepository;
 import com.ssafy.be.domain.room.repository.RoomRepository;
 import com.ssafy.be.domain.user.exception.UserErrorType;
@@ -26,13 +24,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Collections;
-import java.util.List;
-import java.util.Optional;
-import java.util.UUID;
+import java.util.*;
 
-import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.ROOM_JOIN;
-import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.ROOM_SYNC;
+import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.*;
 
 @RequiredArgsConstructor
 @Service
@@ -41,6 +35,7 @@ public class RoomService {
     private final RoomListRepository roomListRepository;
     private final RoomGamesRepository roomGamesRepository;
     private final RoomParticipantRepository roomParticipantRepository;
+    private final RoomParticipantOrderRepository roomParticipantOrderRepository;
     private final GuestRepository guestRepository;
     private final GameRepository gameRepository;
 
@@ -71,8 +66,8 @@ public class RoomService {
                     List<Long> gameIds = roomGamesRepository.findAll(room.roomId());
 
                     int estimatedSeconds = gameRepository.findAllById(gameIds).stream()
-                                    .mapToInt(Game::getEstimatedSeconds)
-                                    .sum();
+                            .mapToInt(Game::getEstimatedSeconds)
+                            .sum();
 
                     return RoomListResponse.of(room, estimatedSeconds);
                 }).toList();
@@ -95,6 +90,7 @@ public class RoomService {
         // 참가자 정보 저장
         Participant participant = Participant.create(userId);
         roomParticipantRepository.save(roomId, userId, participant);
+        roomParticipantOrderRepository.save(roomId, userId);
 
         // 참가자수 증가
         int updatedParticipantCount = room.participantCount() + 1;
@@ -120,6 +116,40 @@ public class RoomService {
 
         RoomSyncResponse response = RoomSyncResponse.of(room, host.nickname(), participantNicknames);
         return RoomPublishTask.of(DestType.PRIVATE, ROOM_SYNC, roomId, userId, response);
+    }
+
+    public List<RoomPublishTask> leaveRoom(String roomId, long userId) {
+        Room room = roomRepository.findById(roomId)
+                .orElseThrow(() -> new BusinessException(RoomErrorType.ROOM_NOT_FOUND));
+
+        Guest guest = guestRepository.findById(userId)
+                .orElseThrow(() -> new BusinessException(UserErrorType.USER_NOT_FOUND));
+
+        // 참가자 정보 삭제
+        roomParticipantRepository.delete(roomId, userId);
+        roomParticipantOrderRepository.delete(roomId, userId);
+
+        // 참가자 수 감소
+        int updatedParticipantCount = room.participantCount() - 1;
+        roomRepository.updateParticipantCount(roomId, updatedParticipantCount);
+
+        List<RoomPublishTask> tasks = new ArrayList<>();
+
+        RoomLeaveResponse roomLeaveResponse = RoomLeaveResponse.of(guest.nickname(), updatedParticipantCount);
+        RoomPublishTask roomLeaveTask = RoomPublishTask.of(DestType.BROADCAST, ROOM_LEAVE, roomId, null, roomLeaveResponse);
+        tasks.add(roomLeaveTask);
+
+        // 호스트인 경우, 방장 위임
+        if (room.isHost(userId)) {
+            roomParticipantOrderRepository.findFirst(roomId)
+                    .ifPresent(nextHostId -> {
+                        roomRepository.updateHostId(roomId, nextHostId);
+                        RoomPublishTask hostDelegateTask = RoomPublishTask.of(DestType.PRIVATE, HOST_DELEGATE, roomId, nextHostId, null);
+                        tasks.add(hostDelegateTask);
+                    });
+        }
+
+        return tasks;
     }
 
     private void validateGameCount(RoomCreateRequest request, List<Long> gameIds) {

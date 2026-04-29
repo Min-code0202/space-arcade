@@ -14,6 +14,12 @@ public final class BulletDodgeConstants {
     /** 게임 전체 시간(초). 이 시간을 버티면 클리어. */
     public static final int GAME_DURATION_SEC = 60;
 
+    /**
+     * FE 카운트다운(3-2-1) 시간(초). FE의 COUNTDOWN_START와 일치해야 한다.
+     * BE 강제 종료 스케줄에 더해, FE PLAYING 60초 + 카운트다운 3초 = 총 63초 후 종료한다.
+     */
+    public static final int COUNTDOWN_DURATION_SEC = 3;
+
     /** 페이즈 전환 주기(초). 60초 / 10초 = 총 6페이즈. */
     public static final int PHASE_DURATION_SEC = 10;
 

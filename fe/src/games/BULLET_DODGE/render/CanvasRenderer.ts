@@ -71,8 +71,8 @@ export class CanvasRenderer {
     this.assets = options.assets;
     this.showHitbox = options.showHitbox ?? false;
 
-    // CSS 크기는 부모가 결정 (4:3 비율 유지하며 viewport 채움).
-    // ResizeObserver로 표시 크기 변경을 감지하여 internal pixel + ctx scale을 동기화.
+    // CSS 크기는 부모가 결정 (셸이 16:9 박스 제공, WORLD도 16:9라 uniform scale).
+    // ResizeObserver로 표시 크기 변경을 감지하여 internal pixel + ctx scale 동기화.
     this.syncCanvasToDisplaySize();
     this.resizeObserver = new ResizeObserver(() => this.syncCanvasToDisplaySize());
     this.resizeObserver.observe(canvas);
@@ -88,15 +88,15 @@ export class CanvasRenderer {
   }
 
   /**
-   * canvas의 표시 크기(getBoundingClientRect)에 맞춰 internal 픽셀 수와 ctx scale을 갱신.
+   * canvas의 표시 크기에 맞춰 internal 픽셀 수와 ctx scale을 갱신.
    *
    * [동작]
-   *   게임 좌표는 항상 WORLD_WIDTH × WORLD_HEIGHT (800×600).
-   *   화면 표시 크기가 1600×1200이면 ctx.scale(1600/800, 1200/600) = scale(2, 2).
-   *   따라서 모든 그리기 코드는 게임 좌표(0~800, 0~600) 기준 그대로 동작.
+   *   게임 좌표는 항상 WORLD_WIDTH × WORLD_HEIGHT (1280×720, 16:9).
+   *   부모(셸)가 16:9 박스를 제공하므로 캔버스도 16:9.
+   *   scaleX/scaleY가 일치 → uniform scale, 왜곡 없음.
    *
    * [HiDPI]
-   *   internal 픽셀에 dpr까지 곱해서 retina 디스플레이에서도 선명하게.
+   *   internal 픽셀에 dpr까지 곱해 retina 디스플레이에서도 선명하게.
    */
   private syncCanvasToDisplaySize(): void {
     const rect = this.canvas.getBoundingClientRect();

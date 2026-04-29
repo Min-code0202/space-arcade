@@ -4,6 +4,7 @@ import com.ssafy.be.domain.game.dto.request.GameCreateRequest;
 import com.ssafy.be.domain.game.dto.request.GameUpdateRequest;
 import com.ssafy.be.domain.game.dto.response.GameCreateResponse;
 import com.ssafy.be.domain.game.dto.response.GameDetailResponse;
+import com.ssafy.be.domain.game.dto.response.GameListResponse;
 import com.ssafy.be.domain.game.entity.Game;
 import com.ssafy.be.domain.game.exception.GameErrorType;
 import com.ssafy.be.domain.game.repository.GameRepository;
@@ -12,10 +13,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * 관리자용 게임 CRUD 서비스
- * 게임 메타데이터(제목, 설명, 설정 등) 생성/수정/삭제를 담당합니다.
- */
+import java.util.List;
+
 @RequiredArgsConstructor
 @Service
 public class GameAdminService {
@@ -25,6 +24,13 @@ public class GameAdminService {
     public GameCreateResponse createGame(GameCreateRequest request) {
         Game game = gameRepository.save(request.toEntity());
         return GameCreateResponse.of(game.getId());
+    }
+
+    @Transactional(readOnly = true)
+    public List<GameListResponse> getAllGames() {
+        return gameRepository.findAll().stream()
+                .map(GameListResponse::from)
+                .toList();
     }
 
     @Transactional(readOnly = true)

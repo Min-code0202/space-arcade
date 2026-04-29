@@ -60,6 +60,10 @@ public class RoomRepository {
         updateFieldValue(roomId, "currentGameIndex",  String.valueOf(currentGameIndex));
     }
 
+    public void updateHostId(String roomId, Long hostId) {
+        updateFieldValue(roomId, "hostId", String.valueOf(hostId));
+    }
+
     private void updateFieldValue(String roomId, String field, String value) {
         String key = RoomRedisKeys.getRoomKey(roomId);
         redisOperator.putHashEntry(key, field, value);

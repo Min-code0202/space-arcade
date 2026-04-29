@@ -1,5 +1,4 @@
 import { useMemo } from "react";
-import { RIVALS } from "../data/rivals";
 
 export type RankingEntry = {
   name: string;
@@ -14,17 +13,32 @@ export type RankingResult = {
   myScore: number;
 };
 
-export function useRanking(myScore: number, myName = "나"): RankingResult {
-  return useMemo(() => {
-    const combined: RankingEntry[] = [
-      ...RIVALS.map((rival) => ({ ...rival, isMe: false })),
-      { name: myName, score: myScore, isMe: true }
-    ];
+export type LiveParticipant = {
+  userId: number;
+  nickname: string;
+  score: number;
+  rank: number;
+};
 
-    const entries = combined.sort((a, b) => b.score - a.score);
+/**
+ * 실시간 ranking. 서버가 MIRROR_SCORE_UPDATE로 broadcast한 참가자 목록을 받아
+ * 본인은 로컬 score로 덮어(서버 지연 보정) 정렬한다.
+ */
+export function useRanking(
+  myScore: number,
+  myName: string,
+  liveParticipants: LiveParticipant[]
+): RankingResult {
+  return useMemo(() => {
+    const myKey = (myName ?? "").trim();
+    const others = liveParticipants
+      .filter((p) => p.nickname !== myKey)
+      .map<RankingEntry>((p) => ({ name: p.nickname, score: p.score, isMe: false }));
+    const me: RankingEntry = { name: myKey || "나", score: myScore, isMe: true };
+    const entries = [...others, me].sort((a, b) => b.score - a.score);
     const top3 = entries.slice(0, 3);
     const myRank = entries.findIndex((entry) => entry.isMe) + 1;
 
     return { entries, top3, myRank, myScore };
-  }, [myScore, myName]);
+  }, [myScore, myName, liveParticipants]);
 }

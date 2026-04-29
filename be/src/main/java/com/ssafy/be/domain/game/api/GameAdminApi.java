@@ -4,8 +4,10 @@ import com.ssafy.be.domain.game.dto.request.GameCreateRequest;
 import com.ssafy.be.domain.game.dto.request.GameUpdateRequest;
 import com.ssafy.be.domain.game.dto.response.GameCreateResponse;
 import com.ssafy.be.domain.game.dto.response.GameDetailResponse;
+import com.ssafy.be.domain.game.dto.response.GameListResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -48,6 +50,21 @@ public interface GameAdminApi {
             )
             @RequestBody @Valid GameCreateRequest request
     );
+
+    @Operation(
+            summary = "[관리자용] 게임 전체 조회",
+            description = "등록된 게임 목록을 조회합니다."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "게임 목록 조회 성공",
+                    content = @Content(
+                            mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            array = @ArraySchema(schema = @Schema(implementation = GameListResponse.class))
+                    )
+            ),
+    })
+    @GetMapping
+    ResponseEntity<?> getAllGames();
 
     @Operation(
             summary = "게임 상세 조회",
