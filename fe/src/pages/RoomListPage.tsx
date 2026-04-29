@@ -65,6 +65,17 @@ export default function RoomListPage() {
     if (!createTitle.trim()) return
     setCreating(true)
     setCreateError(null)
+
+    // DEV: 백엔드 없이 가짜 방 ID로 바로 입장 (로컬 흐름 테스트용)
+    if (import.meta.env.DEV) {
+      const fakeRoomId = `dev-${Date.now()}`
+      setRoom(fakeRoomId, createTitle.trim(), createGameCount)
+      setIsHost(true)
+      navigate(`/rooms/${fakeRoomId}`)
+      setCreating(false)
+      return
+    }
+
     try {
       const { roomId } = await createRoom(createTitle.trim(), createGameCount)
       setRoom(roomId, createTitle.trim(), createGameCount)

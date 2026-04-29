@@ -1,6 +1,5 @@
 import background from "../assets/background.png";
 import backgroundWebp from "../assets/background.webp";
-import basket from "../assets/basket.png";
 import carrot from "../assets/carrot.png";
 import foxHit from "../assets/fox_hit.png";
 import foxNormal from "../assets/fox_normal.png";
@@ -21,7 +20,6 @@ import goldenHitSrc from "../assets/gold.mp3";
 export const GAME_ASSETS = {
   background,
   backgroundWebp,
-  basket,
   carrot,
   hammer,
   hole,

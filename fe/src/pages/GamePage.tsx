@@ -395,14 +395,14 @@ export default function GamePage() {
               const targetGameType = "PLUM_BLOSSOM_SLASH";
               const GameComponent =
                 GAME_REGISTRY[targetGameType] ?? PlaceholderGame;
-              // 진행 바 UI 확인용 mock: 총 10게임 중 5번째 라운드 (앞 4개 완료, 5번째 현재, 뒤 5개는 placeholder)
+              // 진행 바 UI 확인용 mock: 총 10게임 중 5번째 라운드
               const store = useRoomStore.getState();
               store.setRoom(store.roomId ?? "dev", store.title ?? "DEV", 10);
               setGameHistorys([
                 "BUBBLE_BOOM",
-                "CARROT_RAID",
                 "MZ_TYPING",
                 "DASH_DASH",
+                "CARROT_RAID",
                 targetGameType,
               ]);
               setPhase({
@@ -508,7 +508,7 @@ function GameHistoryBar({
                 <>
                   {/* 외곽 halo: 흐릿하게 퍼지는 아우라, 천천히 부풀었다 줄어듦 */}
                   <motion.div
-                    className="absolute -inset-3 rounded-full pointer-events-none"
+                    className="absolute -inset-3 rounded-2xl pointer-events-none"
                     style={{
                       background:
                         "radial-gradient(circle, rgba(168,85,247,0.6) 0%, rgba(6,182,212,0.35) 50%, transparent 78%)",
@@ -523,7 +523,7 @@ function GameHistoryBar({
                   />
                   {/* 메인 회전 conic ring (시계방향) */}
                   <motion.div
-                    className="absolute -inset-0.5 rounded-full pointer-events-none"
+                    className="absolute -inset-0.5 rounded-2xl pointer-events-none"
                     style={{
                       background:
                         "conic-gradient(from 0deg, transparent 0deg, rgba(168,85,247,0.9) 80deg, rgba(6,182,212,0.95) 160deg, transparent 240deg, rgba(236,72,153,0.75) 320deg, transparent 360deg)",
@@ -538,7 +538,7 @@ function GameHistoryBar({
                   />
                   {/* 보조 역회전 ring (느리게) */}
                   <motion.div
-                    className="absolute inset-0 rounded-full pointer-events-none"
+                    className="absolute inset-0 rounded-2xl pointer-events-none"
                     style={{
                       background:
                         "conic-gradient(from 180deg, transparent 0deg, rgba(99,102,241,0.55) 120deg, transparent 240deg, rgba(236,72,153,0.5) 320deg, transparent 360deg)",
@@ -557,7 +557,7 @@ function GameHistoryBar({
               {/* portal 본체 */}
               <motion.div
                 className={[
-                  "relative w-full h-full rounded-full overflow-hidden border-2 flex items-center justify-center",
+                  "relative w-full h-full rounded-2xl overflow-hidden border-2 flex items-center justify-center",
                   isCurrent
                     ? "border-purple-200/80 shadow-[0_0_30px_rgba(168,85,247,0.55)]"
                     : isDone
@@ -586,7 +586,7 @@ function GameHistoryBar({
                 {/* 안쪽 신비한 빛 — 로고 뒤에서 천천히 깜빡 (current만) */}
                 {isCurrent && (
                   <motion.div
-                    className="absolute inset-0 rounded-full pointer-events-none"
+                    className="absolute inset-0 rounded-2xl pointer-events-none"
                     style={{
                       background:
                         "radial-gradient(circle at 50% 50%, rgba(168,85,247,0.45) 0%, transparent 60%)",

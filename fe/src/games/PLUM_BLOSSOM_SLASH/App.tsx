@@ -167,17 +167,23 @@ export default function PlumBlossomSlashApp({
   const sendEnd = useCallback(
     (payload: EndPayload) => {
       if (endSentRef.current) return;
-      if (!socket?.connected || !roomId) return;
       endSentRef.current = true;
-      socket.publish({
-        destination: ROOM_DEST(roomId),
-        body: JSON.stringify({
-          eventType: BLOSSOM_EVENTS.END_MINIGAME,
-          payload,
-        }),
-      });
+      // 점수만 즉시 publish. onEnd는 호출하지 않음 → BE의 GAME_INTERMEDIATE_RANK가 GamePage를 자동 전환.
+      // (BE 수정 필요: BlossomSlashHandler.end()에서 finalizeMatch 후 GameEndedEvent를 7초 지연)
+      if (socket?.connected && roomId) {
+        socket.publish({
+          destination: ROOM_DEST(roomId),
+          body: JSON.stringify({
+            eventType: BLOSSOM_EVENTS.END_MINIGAME,
+            payload,
+          }),
+        });
+      } else {
+        // DEV: 소켓이 없으면 BE 응답이 오지 않으므로 7초 후 fallback으로 onEnd 호출.
+        window.setTimeout(() => onEnd?.(payload.score), 7000);
+      }
     },
-    [socket, roomId],
+    [socket, roomId, onEnd],
   );
 
   const liveRanking: RankingParticipant[] | null = serverRanking
@@ -193,10 +199,10 @@ export default function PlumBlossomSlashApp({
 
   const handleFinish = useCallback(
     (result: PlumBlossomSlashResult) => {
+      // sendEnd가 publish + (DEV에선 7초 fallback onEnd)까지 처리하므로 여기서 직접 onEnd 호출 안 함.
       sendEnd({ score: result.score });
-      onEnd?.(result.score);
     },
-    [onEnd, sendEnd],
+    [sendEnd],
   );
 
   return (
