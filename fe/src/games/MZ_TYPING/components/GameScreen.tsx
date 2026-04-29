@@ -33,7 +33,6 @@ function maxComboStreak(results: WordResult[]): number {
 }
 
 function buildPayload(
-  words: string[],
   results: WordResult[],
   timeLeftSec: number,
   serverElapsedMs: number,
@@ -128,7 +127,6 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
       setSubmitted(true);
       const serverElapsed = serverNowMs() - scheduledStartAt;
       const payload = buildPayload(
-        words,
         resultsRef.current,
         timeLeftOnSubmit,
         serverElapsed,
@@ -136,7 +134,7 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
       );
       onSubmitRef.current(payload);
     },
-    [words, scheduledStartAt, durationMs, serverNowMs],
+    [scheduledStartAt, durationMs, serverNowMs],
   );
 
   useEffect(() => {
