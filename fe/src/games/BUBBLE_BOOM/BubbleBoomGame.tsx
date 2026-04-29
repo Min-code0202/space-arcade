@@ -1193,14 +1193,12 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
     ? "해일이 올지 몰라. 다음 숫자만 놓치지 마!"
     : "1부터 순서대로 눌러. 실수하면 내가 알려줄게!";
 
-  // scheduledStartAt 도달 전엔 대기 화면.
-  if (!matchInfo || !flowStarted) {
-    return (
-      <div className="relative w-full h-full">
-        <WaitingForOthers />
-      </div>
-    );
-  }
+  // TODO(BE BUBBLE_START 추가 후): 아래 gate 다시 활성화.
+  //   if (!matchInfo || !flowStarted) return <WaitingForOthers />;
+  // 현재는 BE가 BUBBLE_START 페이로드에 표준 필드(matchId/serverNow/scheduledStartAt) 안 채움.
+  // matchInfo / flowStarted는 미사용이지만 wiring은 유지.
+  void matchInfo;
+  void flowStarted;
 
   return (
     <>

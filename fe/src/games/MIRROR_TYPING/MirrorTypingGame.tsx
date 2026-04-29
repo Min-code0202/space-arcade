@@ -266,14 +266,12 @@ export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTy
   const chapterNarration = chapterIntroFor !== null ? BUTLER_DIALOG.chapters[chapterIntroFor] : "";
   const chapterTitle = chapterIntroFor !== null ? ROUND_TITLES[chapterIntroFor] : "";
 
-  // scheduledStartAt 도달 전엔 대기 화면.
-  if (!matchInfo || !flowStarted) {
-    return (
-      <div className="relative w-full h-full">
-        <WaitingForOthers />
-      </div>
-    );
-  }
+  // TODO(BE MIRROR_TYPING_START 추가 후): 아래 gate 다시 활성화.
+  //   if (!matchInfo || !flowStarted) return <WaitingForOthers />;
+  // 현재는 BE가 *_START 안 보내서 matchInfo가 항상 null → 게임 자체 인트로 끝나고 전환되는 버그 발생.
+  // matchInfo / flowStarted는 미사용이지만 wiring은 유지 (BE 도입 시 한 줄로 활성화 가능).
+  void matchInfo;
+  void flowStarted;
 
   return (
     <main className="mx-auto h-full w-full px-4 py-5">
