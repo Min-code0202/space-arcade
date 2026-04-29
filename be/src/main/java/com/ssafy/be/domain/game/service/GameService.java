@@ -1,6 +1,6 @@
 package com.ssafy.be.domain.game.service;
 
-import com.ssafy.be.domain.game.dto.response.GameStartResponse;
+import com.ssafy.be.domain.game.dto.response.GameLoadResponse;
 import com.ssafy.be.domain.game.entity.Game;
 import com.ssafy.be.domain.game.entity.type.GameType;
 import com.ssafy.be.domain.game.event.GameEndedEvent;
@@ -81,8 +81,16 @@ public class GameService {
         // 방 현재 진행중인 게임 변경
         roomRepository.updateCurrentGameIndex(roomId, nextGameIndex);
 
+        // 현재까지 진행된 게임 타입 목록 조회
+        List<Long> allGameIds = roomGamesRepository.findAll(roomId);
+        List<Long> historyIds = allGameIds.subList(0, nextGameIndex);
+
+        List<GameType> gameHistories = gameRepository.findAllById(historyIds).stream()
+                .map(Game::getType)
+                .toList();
+
         // 불러온 게임 정보 broadcast
-        GameStartResponse response = GameStartResponse.of(game, nextGameIndex, room.gameCount());
+        GameLoadResponse response = GameLoadResponse.of(game, nextGameIndex, room.gameCount(), gameHistories);
         roomPublisher.publish(RoomPublishTask.of(BROADCAST, GAME_LOAD, roomId, null, response));
 
         // 게임 진행 예약
