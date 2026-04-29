@@ -1,6 +1,5 @@
 package com.ssafy.be.domain.mirrortyping.service;
 
-import com.ssafy.be.domain.game.dto.response.TimerDto;
 import com.ssafy.be.domain.game.entity.type.GameType;
 import com.ssafy.be.domain.game.event.GameEndedEvent;
 import com.ssafy.be.domain.game.service.GameHandler;
@@ -30,6 +29,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
@@ -100,10 +100,14 @@ public class MirrorTypingHandler implements GameHandler {
         );
         sessionRepository.save(roomId, session);
 
-        // 게임 시작 브로드캐스트
+        // 게임 시작 브로드캐스트 (표준 START 페이로드)
+        long nowEpochMs = now.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
         MirrorStartResponse response = MirrorStartResponse.of(
-                room.participantCount(),
-                TimerDto.of(GAME_TIME_LIMIT_SECONDS, now, now)
+                roomId,
+                nowEpochMs,
+                nowEpochMs,
+                GAME_TIME_LIMIT_SECONDS,
+                room.participantCount()
         );
         roomPublisher.publish(RoomPublishTask.of(BROADCAST, MIRROR_START, roomId, null, response));
 
