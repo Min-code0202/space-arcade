@@ -1,6 +1,5 @@
 package com.ssafy.be.domain.mztyping.service;
 
-import com.ssafy.be.domain.game.dto.response.TimerDto;
 import com.ssafy.be.domain.game.entity.type.GameType;
 import com.ssafy.be.domain.game.event.GameEndedEvent;
 import com.ssafy.be.domain.game.service.GameHandler;
@@ -30,6 +29,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.stream.IntStream;
@@ -98,8 +98,16 @@ public class MzTypingHandler implements GameHandler {
         Round round = Round.of(roundNumber, TOTAL_ROUNDS, sentence, now);
         roundRepository.save(roomId, round);
 
-        // 문제 출제 broadcast
-        TypingStartResponse response = TypingStartResponse.of(roundNumber, TOTAL_ROUNDS, sentence, TimerDto.of(sentence.getTimeLimit(), now, now));
+        // 문제 출제 broadcast (표준 START 페이로드: matchId, serverNow, scheduledStartAt)
+        long nowEpochMs = now.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+        TypingStartResponse response = TypingStartResponse.of(
+                roomId,
+                nowEpochMs,
+                nowEpochMs,
+                roundNumber,
+                TOTAL_ROUNDS,
+                sentence
+        );
         roomPublisher.publish(RoomPublishTask.of(BROADCAST, TYPING_START, roomId, null, response));
 
         // 라운드 종료 예약

@@ -7,6 +7,8 @@ package com.ssafy.be.domain.spellcasting.dto.outbound;
  * 모든 플레이어에게 동일한 seed를 내려줘서 동일 시퀀스를 풀게 한다 (멀티 공정성).
  */
 public record SpellCastingStartResponse(
+        String matchId,
+        long serverNow,
         long serverStartAt,
         int durationSec,
         long seed,

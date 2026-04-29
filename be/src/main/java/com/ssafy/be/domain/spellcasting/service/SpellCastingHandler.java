@@ -20,6 +20,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.redis.core.ZSetOperations.TypedTuple;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -128,6 +129,8 @@ public class SpellCastingHandler implements GameHandler {
         broadcaster.addParticipant(roomId, userIdStr);
 
         SpellCastingStartResponse payload = new SpellCastingStartResponse(
+                roomId,
+                Instant.now().toEpochMilli(),
                 ctx.serverStartAt(),
                 DURATION_SEC,
                 ctx.seed(),

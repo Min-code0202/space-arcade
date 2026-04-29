@@ -8,6 +8,7 @@ import com.ssafy.be.domain.blossomslash.dto.response.BlossomErrorPayload;
 import com.ssafy.be.domain.blossomslash.dto.response.BlossomParticipantResponse;
 import com.ssafy.be.domain.blossomslash.dto.response.BlossomRankingUpdatePayload;
 import com.ssafy.be.domain.blossomslash.dto.response.BlossomSlashSocketMessage;
+import com.ssafy.be.domain.blossomslash.dto.response.BlossomStartPayload;
 import com.ssafy.be.domain.blossomslash.dto.response.RankMinigamePayload;
 import com.ssafy.be.domain.blossomslash.model.BlossomSlashMatch;
 import com.ssafy.be.domain.blossomslash.model.BlossomSlashPlayer;
@@ -37,6 +38,7 @@ import static com.ssafy.be.global.websocket.publisher.type.DestType.BROADCAST;
 import static com.ssafy.be.global.websocket.publisher.type.DestType.PRIVATE;
 import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.BLOSSOM_FINAL_RANKING;
 import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.BLOSSOM_RANKING_UPDATE;
+import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.BLOSSOM_START;
 
 import java.security.Principal;
 import java.time.Instant;
@@ -64,6 +66,7 @@ public class BlossomSlashSocketService {
     private static final String ERROR_TYPE = "BLOSSOM_ERROR";
     private static final String ERROR_DESTINATION = "/queue/errors";
     private static final long RANK_BROADCAST_INTERVAL_MS = 1000L;
+    private static final int MATCH_START_DELAY_SECONDS = 8;
 
     private final JsonConverter jsonConverter;
     private final BlossomSlashMatchRepository blossomSlashMatchRepository;
@@ -139,6 +142,8 @@ public class BlossomSlashSocketService {
         }
         blossomSlashPlayerRepository.findByRoomIdAndUserId(roomId, userId)
                 .orElseGet(() -> createPlayer(roomId, userId, Instant.now()));
+        // 표준화된 START 이벤트: JOIN 응답으로 PRIVATE BLOSSOM_START 전송 (race-free)
+        publishStart(roomId, userId);
         publishRankingUpdate(roomId);
     }
 
@@ -187,9 +192,19 @@ public class BlossomSlashSocketService {
         ensurePlayersInitialized(roomId);
         blossomSlashMatchRepository.findByRoomId(roomId)
                 .orElseGet(() -> {
-                    BlossomSlashMatch match = BlossomSlashMatch.create(roomId);
+                    Instant now = Instant.now();
+                    Instant scheduledStartAt = now.plusSeconds(MATCH_START_DELAY_SECONDS);
+                    BlossomSlashMatch match = BlossomSlashMatch.create(roomId, now, scheduledStartAt);
                     blossomSlashMatchRepository.save(match);
                     return match;
+                });
+    }
+
+    private void publishStart(String roomId, Long userId) {
+        blossomSlashMatchRepository.findByRoomId(roomId)
+                .ifPresent(match -> {
+                    BlossomStartPayload payload = BlossomStartPayload.from(match);
+                    roomPublisher.publish(RoomPublishTask.of(PRIVATE, BLOSSOM_START, roomId, userId, payload));
                 });
     }
 

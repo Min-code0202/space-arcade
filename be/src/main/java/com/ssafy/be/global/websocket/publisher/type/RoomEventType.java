@@ -35,6 +35,7 @@ public enum RoomEventType {
     BLOSSOM_JOIN("매화일섬 입장"),
     BLOSSOM_SCORE_UPDATE("매화일섬 점수 갱신"),
     BLOSSOM_END_MINIGAME("매화일섬 종료"),
+    BLOSSOM_START("매화일섬 시작 (PRIVATE — JOIN 응답)"),
 
     // BUBBLE BOOM
     BUBBLE_START("풍선터뜨리기 시작"),
