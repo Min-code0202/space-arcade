@@ -31,6 +31,7 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.IntStream;
 
@@ -42,10 +43,13 @@ import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.*;
 @Service
 @RequiredArgsConstructor
 public class MzTypingHandler implements GameHandler {
-    private static final int TOTAL_ROUNDS = 10;
+    private static final int TOTAL_ROUNDS = 2;
     private static final int TOP_N = 5;
-    private static final int ROUND_TIME_LIMIT_SECONDS = 10;
+    /** 라운드 하나당 플레이 가능 시간(초). 클라이언트 타이머와 동일해야 한다. */
+    private static final int ROUND_TIME_LIMIT_SECONDS = 30;
     private static final int ROUND_INTERVAL_SECONDS = 3;
+    /** 라운드 시작 시 한 번에 내려주는 단어(문장) 개수 */
+    private static final int WORDS_PER_ROUND = 15;
 
     private final SentenceRepository sentenceRepository;
     private final MZTypingRoundRepository roundRepository;
@@ -89,13 +93,10 @@ public class MzTypingHandler implements GameHandler {
     private void runRound(Room room, int roundNumber) {
         String roomId = room.roomId();
 
-        // 랜덤 문장 조회 TODO: init에서 미리 랜덤 N개 세팅하는걸로 수정
-        Sentence sentence = sentenceRepository.findRandom()
-                .orElseThrow(() -> new BusinessException(MZTypingErrorType.SENTENCE_NOT_FOUND));
+        List<String> words = pickRandomWordContents();
 
-        // 라운드 정보 저장
         LocalDateTime now = LocalDateTime.now();
-        Round round = Round.of(roundNumber, TOTAL_ROUNDS, sentence, now);
+        Round round = Round.of(roundNumber, TOTAL_ROUNDS, words, ROUND_TIME_LIMIT_SECONDS, now);
         roundRepository.save(roomId, round);
 
         long nowEpochMs = now.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
@@ -110,8 +111,17 @@ public class MzTypingHandler implements GameHandler {
         );
         roomPublisher.publish(RoomPublishTask.of(BROADCAST, TYPING_START, roomId, null, response));
 
-        // 라운드 종료 예약
         roomScheduler.scheduleTask(roomId, round.timeLimitSec(), () -> endRound(room, roundNumber));
+    }
+
+    private List<String> pickRandomWordContents() {
+        List<String> words = new ArrayList<>(WORDS_PER_ROUND);
+        for (int i = 0; i < WORDS_PER_ROUND; i++) {
+            Sentence sentence = sentenceRepository.findRandom()
+                    .orElseThrow(() -> new BusinessException(MZTypingErrorType.SENTENCE_NOT_FOUND));
+            words.add(sentence.getContent());
+        }
+        return words;
     }
 
     private void endRound(Room room, int roundNumber) {
