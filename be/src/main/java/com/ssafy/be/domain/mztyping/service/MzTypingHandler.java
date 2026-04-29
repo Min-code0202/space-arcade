@@ -31,6 +31,7 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.IntStream;
 
@@ -42,10 +43,15 @@ import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.*;
 @Service
 @RequiredArgsConstructor
 public class MzTypingHandler implements GameHandler {
-    private static final int TOTAL_ROUNDS = 10;
+    private static final int TOTAL_ROUNDS = 2;
     private static final int TOP_N = 5;
-    private static final int ROUND_TIME_LIMIT_SECONDS = 10;
+    /** 라운드 하나당 플레이 가능 시간(초). 클라이언트 타이머와 동일해야 한다. */
+    private static final int ROUND_TIME_LIMIT_SECONDS = 30;
     private static final int ROUND_INTERVAL_SECONDS = 3;
+    /** 라운드 시작 시 한 번에 내려주는 단어(문장) 개수 */
+    private static final int WORDS_PER_ROUND = 15;
+    /** 클라이언트 제출 점수 상한(비정상 값 완화) */
+    private static final int MAX_SUBMISSION_SCORE = 1_000_000;
 
     private final SentenceRepository sentenceRepository;
     private final MZTypingRoundRepository roundRepository;
@@ -89,29 +95,42 @@ public class MzTypingHandler implements GameHandler {
     private void runRound(Room room, int roundNumber) {
         String roomId = room.roomId();
 
-        // 랜덤 문장 조회 TODO: init에서 미리 랜덤 N개 세팅하는걸로 수정
-        Sentence sentence = sentenceRepository.findRandom()
-                .orElseThrow(() -> new BusinessException(MZTypingErrorType.SENTENCE_NOT_FOUND));
+        List<String> words = pickRandomWordContents();
 
-        // 라운드 정보 저장
         LocalDateTime now = LocalDateTime.now();
-        Round round = Round.of(roundNumber, TOTAL_ROUNDS, sentence, now);
+        Round round = Round.of(roundNumber, TOTAL_ROUNDS, words, ROUND_TIME_LIMIT_SECONDS, now);
         roundRepository.save(roomId, round);
 
-        // 문제 출제 broadcast (표준 START 페이로드: matchId, serverNow, scheduledStartAt)
         long nowEpochMs = now.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
         TypingStartResponse response = TypingStartResponse.of(
                 roomId,
                 nowEpochMs,
                 nowEpochMs,
+                round.timeLimitSec(),
                 roundNumber,
                 TOTAL_ROUNDS,
-                sentence
+                round.words()
         );
         roomPublisher.publish(RoomPublishTask.of(BROADCAST, TYPING_START, roomId, null, response));
 
-        // 라운드 종료 예약
-        roomScheduler.scheduleTask(roomId, ROUND_TIME_LIMIT_SECONDS, () -> endRound(room, roundNumber));
+        roomScheduler.scheduleTask(roomId, round.timeLimitSec(), () -> endRound(room, roundNumber));
+    }
+
+    private List<String> pickRandomWordContents() {
+        List<Sentence> picked = sentenceRepository.findRandomDistinct(WORDS_PER_ROUND);
+        if (picked.isEmpty()) {
+            throw new BusinessException(MZTypingErrorType.SENTENCE_NOT_FOUND);
+        }
+        List<String> words = new ArrayList<>(WORDS_PER_ROUND);
+        for (Sentence s : picked) {
+            words.add(s.getContent());
+        }
+        while (words.size() < WORDS_PER_ROUND) {
+            Sentence extra = sentenceRepository.findRandom()
+                    .orElseThrow(() -> new BusinessException(MZTypingErrorType.SENTENCE_NOT_FOUND));
+            words.add(extra.getContent());
+        }
+        return words;
     }
 
     private void endRound(Room room, int roundNumber) {
@@ -166,17 +185,16 @@ public class MzTypingHandler implements GameHandler {
         // 이미 제출했는지 검증
         validateAlreadySubmitted(roomId, userId, round);
 
-        // 사용자 입력 타이핑 채점
+        // 클라이언트 채점 결과 수신 (라운드 시간 초과 시 점수 무효)
         LocalDateTime submittedAt = LocalDateTime.now();
         boolean withinLimit = round.isWithinTimeLimit(submittedAt);
 
-        long elapsedMs = ChronoUnit.MILLIS.between(round.startedAt(), submittedAt); // 타이핑 소요 시간
-        long remainingMs = (long) round.timeLimitSec() * 1000 - elapsedMs; // 남은 시간
-        double accuracy = withinLimit ? calculateAccuracy(request.text(), round.sentenceContent()) : 0.0; // 정확도
-        int score = withinLimit ? calculateScore(accuracy, (int) (remainingMs / 1000)) : 0; // 점수
+        double accuracy = withinLimit ? clampAccuracy(request.accuracy()) : 0.0;
+        long elapsedMs = withinLimit ? Math.max(0L, request.elapsedMs()) : ChronoUnit.MILLIS.between(round.startedAt(), submittedAt);
+        int score = withinLimit ? clampScore(request.score()) : 0;
+        int combo = withinLimit ? Math.max(0, request.combo()) : 0;
 
-        // 제출 정보 및 이력 저장
-        Submission submission = Submission.of(userId, accuracy, elapsedMs, score);
+        Submission submission = Submission.of(userId, accuracy, elapsedMs, score, combo);
         submittedRepository.save(roomId, round.roundNumber(), userId);
         submissionRepository.save(roomId, round.roundNumber(), submission);
 
@@ -185,33 +203,17 @@ public class MzTypingHandler implements GameHandler {
         roomPublisher.publish(RoomPublishTask.of(PRIVATE, TYPING_RESULT, roomId, userId, response));
     }
 
-    /*
-     * 두 문자열을 앞에서부터 문자 단위로 비교해 정확도(%) 반환.
-     */
-    private double calculateAccuracy(String submitted, String original) {
-        int matches = 0;
-
-        int len = Math.min(submitted.length(), original.length());
-
-        for (int i = 0; i < len; i++) {
-            if (submitted.charAt(i) == original.charAt(i)) matches++;
-        }
-
-        return Math.round((double) matches / original.length() * 1000.0) / 10.0;
-    }
-
-    private int calculateScore(double accuracy, int remainingSec) {
-        int base = (int) (accuracy * 10);
-        int speed = remainingSec * 10;
-
-        // TODO: 추후 콤보 점수 추가
-
-        return base + speed;
-    }
-
     private void validateAlreadySubmitted(String roomId, Long userId, Round round) {
         if (submittedRepository.existsBy(roomId, round.roundNumber(), userId)) {
             throw new BusinessException(MZTypingErrorType.ALREADY_SUBMITTED);
         }
+    }
+
+    private static double clampAccuracy(double v) {
+        return Math.max(0.0, Math.min(100.0, v));
+    }
+
+    private static int clampScore(int v) {
+        return Math.max(0, Math.min(v, MAX_SUBMISSION_SCORE));
     }
 }

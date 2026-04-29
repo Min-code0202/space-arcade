@@ -8,14 +8,16 @@ public record TypingSubmitResponse(
         int roundNumber,
         double accuracy,
         long elapsedMs,
-        int score
+        int score,
+        int combo
 ) {
-    public static TypingSubmitResponse of(int roundNumber, Submission submission){
+    public static TypingSubmitResponse of(int roundNumber, Submission submission) {
         return TypingSubmitResponse.builder()
                 .roundNumber(roundNumber)
                 .accuracy(submission.accuracy())
                 .elapsedMs(submission.elapsedMs())
                 .score(submission.score())
+                .combo(submission.combo())
                 .build();
     }
 }

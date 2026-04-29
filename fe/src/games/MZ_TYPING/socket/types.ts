@@ -5,8 +5,19 @@ export interface StompRequest<T = unknown> {
   payload: T;
 }
 
+/** 서버 TypingSubmitRequest 와 동일 필드명 */
+export interface WordResult {
+  original: string;
+  typed: string;
+  elapsedMs: number;
+}
+
 export interface TypingSubmitPayload {
-  text: string;
+  score: number;
+  accuracy: number;
+  elapsedMs: number;
+  combo: number;
+  results: WordResult[];
 }
 
 // ─── Inbound (server → client) ────────────────────────────────────────────
@@ -26,21 +37,16 @@ export type RoomEventType =
   | "TYPING_SUBMIT"
   | "TYPING_RESULT";
 
-// ─── TYPING_START payload ──────────────────────────────────────────────────
-
-export interface TimerDto {
-  durationSeconds: number;
-  serverNow: string;
-  serverStartedAt: string;
-}
+// ─── TYPING_START payload (TypingStartResponse) ────────────────────────────
 
 export interface TypingStartPayload {
+  matchId: string;
+  serverNow: number;
+  scheduledStartAt: number;
+  durationSeconds: number;
   roundNumber: number;
   totalRounds: number;
-  sentenceId: number;
-  sentence: string;
-  allowPaste: boolean;
-  timer: TimerDto;
+  words: string[];
 }
 
 // ─── TYPING_END payload (top-5 leaderboard) ───────────────────────────────
@@ -63,6 +69,7 @@ export interface TypingResultPayload {
   elapsedMs: number;
   code?: string;
   score: number;
+  combo?: number;
 }
 
 // ─── Error ────────────────────────────────────────────────────────────────
