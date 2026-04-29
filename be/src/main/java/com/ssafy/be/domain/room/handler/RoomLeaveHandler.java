@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.security.Principal;
+import java.util.List;
 
 import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.ROOM_LEAVE;
 
@@ -26,7 +27,7 @@ public class RoomLeaveHandler implements RoomEventHandler {
 
     @Override
     public void handle(StompRequest<?> request, String roomId, Principal principal) {
-        RoomPublishTask task=roomService.leaveRoom(roomId, Long.parseLong(principal.getName()));
-        roomPublisher.publish(task);
+        List<RoomPublishTask> tasks=roomService.leaveRoom(roomId, Long.parseLong(principal.getName()));
+        tasks.forEach(roomPublisher::publish);
     }
 }
