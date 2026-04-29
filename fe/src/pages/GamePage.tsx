@@ -307,7 +307,7 @@ export default function GamePage() {
                 serverNow: new Date().toISOString(),
                 serverStartedAt: new Date().toISOString(),
               };
-              const targetGameType = "PLUM_BLOSSOM_SLASH";
+              const targetGameType = "CARROT_RAID";
               const GameComponent =
                 GAME_REGISTRY[targetGameType] ?? PlaceholderGame;
               // 진행 바 UI 확인용 mock: 총 10게임 중 5번째 라운드 (앞 4개 완료, 5번째 현재, 뒤 5개는 placeholder)
@@ -315,9 +315,9 @@ export default function GamePage() {
               store.setRoom(store.roomId ?? "dev", store.title ?? "DEV", 10);
               setGameHistorys([
                 "BUBBLE_BOOM",
-                "CARROT_RAID",
                 "MZ_TYPING",
                 "DASH_DASH",
+                "PLUM_BLOSSOM_SLASH",
                 targetGameType,
               ]);
               setPhase({
@@ -330,7 +330,7 @@ export default function GamePage() {
             }}
             className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white/70 transition"
           >
-            GAME_LOAD 시뮬 (PLUM_BLOSSOM_SLASH)
+            GAME_LOAD 시뮬 (CARROT_RAID)
           </button>
           <button
             onClick={() => {

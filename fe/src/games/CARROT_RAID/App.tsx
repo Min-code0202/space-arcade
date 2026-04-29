@@ -72,6 +72,29 @@ export default function CarrotRaidApp({
   const lastSentScoreRef = useRef<ScoreUpdateMinigamePayload | null>(null);
   const endSentRef = useRef(false);
 
+  // DEV: 소켓이 없으면 백엔드의 CARROT_START 대신 mock matchInfo 주입해
+  // 즉시 게임 진행이 가능하도록 한다 (운영에서는 socket 있어 이 effect는 no-op).
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    if (socket?.connected) return;
+    if (matchInfo) return;
+
+    // gameConfig.ts의 기본값과 일치 (READY 6s, PHASE1 25s, TRANSITION 6s, PHASE2 25s)
+    const READY_MS = 6_000;
+    const now = new Date();
+    const scheduled = new Date(now.getTime() + READY_MS);
+    setMatchInfo({
+      matchId: "dev-match",
+      serverNow: now.toISOString(),
+      scheduledStartAt: scheduled.toISOString(),
+      seed: 12345,
+      readyDurationMs: READY_MS,
+      phase1DurationMs: 25_000,
+      transitionDurationMs: 6_000,
+      phase2DurationMs: 25_000,
+    });
+  }, [socket, matchInfo]);
+
   // Subscribe + publish READY
   useEffect(() => {
     if (!socket || !roomId) return;
@@ -158,15 +181,17 @@ export default function CarrotRaidApp({
   const sendEnd = useCallback(
     (payload: EndMinigamePayload) => {
       if (endSentRef.current) return;
-      if (!socket?.connected || !roomId) return;
       endSentRef.current = true;
-      socket.publish({
-        destination: ROOM_DEST(roomId),
-        body: JSON.stringify({
-          eventType: CARROT_EVENTS.END,
-          payload,
-        }),
-      });
+      // 소켓이 연결되어 있을 때만 서버로 publish, 그 외엔 onEnd만 호출 (DEV에서 게임 종료 통보)
+      if (socket?.connected && roomId) {
+        socket.publish({
+          destination: ROOM_DEST(roomId),
+          body: JSON.stringify({
+            eventType: CARROT_EVENTS.END,
+            payload,
+          }),
+        });
+      }
       onEnd?.(payload.score);
     },
     [socket, roomId, onEnd],

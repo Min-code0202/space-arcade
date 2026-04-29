@@ -97,8 +97,20 @@ export function FloatingEffects() {
   const floatingScoreFramesRef = useRef<number[]>([]);
   const missPuffIdRef = useRef(0);
   const missPuffTimersRef = useRef<number[]>([]);
+  const rootRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    // 이벤트 좌표(detail.x/y, detail.point)는 mousedown event.clientX/Y 기반 viewport px.
+    // FloatingEffects가 absolute로 부모(carrot-raid-root) 기준에 그려지므로
+    // 컨테이너 bounds를 빼서 부모 기준 상대좌표로 변환한다.
+    function toLocal(clientX: number, clientY: number): Point {
+      const rect = rootRef.current?.getBoundingClientRect();
+      return {
+        x: rect ? clientX - rect.left : clientX,
+        y: rect ? clientY - rect.top : clientY,
+      };
+    }
+
     function handleScore(event: Event) {
       const customEvent = event as CustomEvent<FloatingScoreEventDetail>;
       const detail = customEvent.detail;
@@ -108,6 +120,7 @@ export function FloatingEffects() {
       const id = floatingScoreIdRef.current++;
       const tone: FloatingScoreTone = detail.type === "rabbit" ? "good" : "bad";
       const comboTone = pickRandomComboTone();
+      const local = toLocal(detail.point.x, detail.point.y);
 
       setFloatingScores((current) => [
         ...current,
@@ -116,8 +129,8 @@ export function FloatingEffects() {
           value: detail.scoreDelta,
           combo: detail.combo,
           comboTone,
-          x: detail.point.x,
-          y: detail.point.y,
+          x: local.x,
+          y: local.y,
           tone,
           stage: "enter",
           isGolden: detail.isGolden,
@@ -156,12 +169,13 @@ export function FloatingEffects() {
         return;
       }
       const id = missPuffIdRef.current++;
+      const local = toLocal(customEvent.detail.x, customEvent.detail.y);
       setMissPuffs((current) => [
         ...current,
         {
           id,
-          x: customEvent.detail.x,
-          y: customEvent.detail.y,
+          x: local.x,
+          y: local.y,
         },
       ]);
 
@@ -197,7 +211,7 @@ export function FloatingEffects() {
   }, []);
 
   return (
-    <div className="pointer-events-none absolute inset-0 z-998">
+    <div ref={rootRef} className="pointer-events-none absolute inset-0 z-[1000]">
       {missPuffs.map((puff) => (
         <div
           key={puff.id}

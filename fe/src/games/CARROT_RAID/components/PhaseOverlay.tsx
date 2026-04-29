@@ -134,7 +134,11 @@ function PhaseOverlayComponent({
         }}
       >
         <div
-          className="w-full overflow-hidden rounded-4xl border border-[#fff2d4]/45 px-8 py-8.5 text-center shadow-[0_24px_54px_rgba(52,29,9,0.24)]"
+          className={[
+            "w-full overflow-hidden rounded-4xl border border-[#fff2d4]/45 px-8 text-center shadow-[0_24px_54px_rgba(52,29,9,0.24)]",
+            // 시작 오버레이(demoClick + 데모 영역)만 위아래 padding 축소. 그 외 일반 오버레이는 원래 값 유지.
+            overlay.demoClick ? "py-6" : "py-8.5",
+          ].join(" ")}
           style={{ background: overlayPanelBackground }}
         >
           {hasLabel ? (
@@ -151,7 +155,7 @@ function PhaseOverlayComponent({
             <div
               className={[
                 "mx-auto flex w-full max-w-67 items-end justify-center",
-                hasLabel ? "mt-4" : "mt-0",
+                hasLabel ? "mt-2" : "mt-0",
               ].join(" ")}
             >
               <div className="relative h-34 w-46.5">

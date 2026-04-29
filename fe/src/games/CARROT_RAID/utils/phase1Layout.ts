@@ -8,8 +8,8 @@ const PHASE1_BUTTON_HEIGHT_RATIO = 128 / 132;
 const PHASE1_BUTTON_BOTTOM_RATIO = 20 / 132;
 const PHASE1_SPRITE_OFFSET_RATIO = 10 / 132;
 const PHASE1_SLOT_MIN_HEIGHT_RATIO = 128 / 132;
-const PHASE1_GRID_GAP_X_RATIO = 10 / 132;
-const PHASE1_GRID_GAP_Y_RATIO = 12 / 132;
+const PHASE1_GRID_GAP_X_RATIO = 6 / 132;
+const PHASE1_GRID_GAP_Y_RATIO = 8 / 132;
 const PHASE1_SPAWNING_CLIP_RATIO = 42 / 132;
 const PHASE1_VISIBLE_CLIP_RATIO = 40 / 132;
 const PHASE1_FOX_HIT_CLIP_RATIO = 44 / 132;
@@ -48,11 +48,11 @@ export function getPhase1SlotMinHeight(entitySize: number) {
 }
 
 export function getPhase1GridGapX(entitySize: number) {
-  return Math.max(6, Math.round(entitySize * PHASE1_GRID_GAP_X_RATIO));
+  return Math.max(4, Math.round(entitySize * PHASE1_GRID_GAP_X_RATIO));
 }
 
 export function getPhase1GridGapY(entitySize: number) {
-  return Math.max(6, Math.round(entitySize * PHASE1_GRID_GAP_Y_RATIO));
+  return Math.max(4, Math.round(entitySize * PHASE1_GRID_GAP_Y_RATIO));
 }
 
 export function getPhase1ClipInsetBottom(
