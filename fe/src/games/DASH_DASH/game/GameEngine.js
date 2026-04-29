@@ -5,6 +5,7 @@ import { createScore, onObstaclePassed, onCoinCollected, onHit, toPayload } from
 import { render } from './Renderer.js';
 import { ParticleSystem } from './ParticleSystem.js';
 import { SoundManager } from './SoundManager.js';
+import { BgmPlayer } from './BgmPlayer.js';
 import { CANVAS, SCORE, PHASE as P, FINISH, COUNTDOWN, PHASE_CLEAR_BONUS } from './constants.js';
 
 export class GameEngine {
@@ -53,6 +54,7 @@ export class GameEngine {
     this.shake           = { x: 0, y: 0, timer: 0, intensity: 0 };
     this.particles       = new ParticleSystem();
     this.sound           = this.sound ?? new SoundManager();
+    this.bgm             = this.bgm   ?? new BgmPlayer();
     this.trail           = [];
     this.timeoutPending  = false;
     this.timeoutTimer    = 0;
@@ -96,11 +98,14 @@ export class GameEngine {
     this.rafId    = requestAnimationFrame(this._loop.bind(this));
     // 첫 프레임에 초기 페이즈 알림 전송 (일관성)
     this._emitInitial();
+    // BGM 시작 — 첫 키 입력(unlock) 시 ensurePlaying으로 autoplay 차단 복구
+    this.bgm?.start();
   }
 
   destroy() {
     cancelAnimationFrame(this.rafId);
     this._unbindInput();
+    this.bgm?.stop();
   }
 
   _emitInitial() {
@@ -476,8 +481,9 @@ export class GameEngine {
     this._onKeyDown = (e) => {
       if (e.code === 'Space' || e.code === 'ArrowUp') {
         e.preventDefault();
-        // 브라우저 autoplay 정책: 첫 user gesture에서 AudioContext 활성화
+        // 브라우저 autoplay 정책: 첫 user gesture에서 AudioContext 활성화 + BGM 재시도
         this.sound.unlock();
+        this.bgm?.ensurePlaying();
         if (!this.isPlaying || this.timeoutPending || this.exitPending || this.isPaused) return;
         if (!this.input.jump) {
           this.input.jumpJustPressed = true;
