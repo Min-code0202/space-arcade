@@ -45,17 +45,9 @@ export const useRoomStore = create<RoomState>((set, get) => ({
     set((state) => ({
       bufferedGameStarts: { ...state.bufferedGameStarts, [eventType]: payload },
     })),
-  consumeGameStart: (eventType) => {
-    const buffered = get().bufferedGameStarts[eventType] ?? null;
-    if (buffered != null) {
-      set((state) => {
-        const next = { ...state.bufferedGameStarts };
-        delete next[eventType];
-        return { bufferedGameStarts: next };
-      });
-    }
-    return buffered;
-  },
+  /** 마운트 전 도착한 *_START 페이로드 조회. 삭제하지 않음 — React Strict Mode 이중 마운트 시 재조회 가능하게 함. 다음 동일 이벤트는 bufferGameStart가 덮어씀. */
+  consumeGameStart: (eventType) =>
+    get().bufferedGameStarts[eventType] ?? null,
   clear: () =>
     set({
       roomId: null,

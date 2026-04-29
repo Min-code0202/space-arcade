@@ -38,7 +38,10 @@ export function WaitingScreen({ connected, nickname }: WaitingScreenProps) {
                 transition={{ repeat: Infinity, duration: 1.2 }}
                 className="w-3 h-3 rounded-full bg-accent"
               />
-              <p className="text-accent font-semibold">서버에 연결됨 — 게임 시작 대기 중...</p>
+              <p className="text-accent font-semibold">서버에 연결됨 — 라운드 시작 신호 대기 중...</p>
+              <p className="text-muted-foreground text-xs mt-2 max-w-xs mx-auto">
+                방장이 게임을 시작한 뒤 슬롯·포탈을 거치면, 곧바로 또는 수 초 안에 첫 라운드가 열립니다.
+              </p>
             </div>
           ) : (
             <div className="flex items-center justify-center gap-3">
