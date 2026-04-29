@@ -11,7 +11,7 @@ import java.util.List;
 public record WordMemoryStartResponse(
         String matchId,
         long serverNow,
-        long serverStartAt,
+        long scheduledStartAt,
         int memorizeDurationSec,
         int inputDurationSec,
         List<String> words

@@ -12,6 +12,7 @@ import SpaceBackground from "../components/SpaceBackground";
 import SlotReveal from "../components/SlotReveal";
 import PortalTransition from "../components/PortalTransition";
 import DimensionLoader from "../components/DimensionLoader";
+import WaitingForOthers from "../components/WaitingForOthers";
 import { useWipeNavigate } from "../components/PageTransition";
 import { useUserStore } from "../store/userStore";
 import { useRoomStore } from "../store/roomStore";
@@ -373,14 +374,7 @@ export default function GamePage() {
                 className="absolute inset-0"
                 style={{ transform: "translateZ(0)", contain: "paint" }}
               >
-                <Suspense
-                  fallback={
-                    <DimensionLoader
-                      eyebrow="WAIT"
-                      label="게임 모듈 다운로드 중"
-                    />
-                  }
-                >
+                <Suspense fallback={<WaitingForOthers />}>
                   <phase.GameComponent
                     config={phase.config}
                     timer={phase.timer}
@@ -495,7 +489,7 @@ export default function GamePage() {
                 serverNow: new Date().toISOString(),
                 serverStartedAt: new Date().toISOString(),
               };
-              const targetGameType = "PLUM_BLOSSOM_SLASH";
+              const targetGameType = "CARROT_RAID";
               const GameComponent =
                 GAME_REGISTRY[targetGameType] ?? PlaceholderGame;
               // 진행 바 UI 확인용 mock: 총 10게임 중 5번째 라운드
@@ -505,7 +499,7 @@ export default function GamePage() {
                 "BUBBLE_BOOM",
                 "MZ_TYPING",
                 "DASH_DASH",
-                "CARROT_RAID",
+                "PLUM_BLOSSOM_SLASH",
                 targetGameType,
               ]);
               setPhase({
@@ -519,7 +513,7 @@ export default function GamePage() {
             }}
             className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white/70 transition"
           >
-            GAME_LOAD 시뮬 (PLUM_BLOSSOM_SLASH)
+            GAME_LOAD 시뮬 (CARROT_RAID)
           </button>
           <button
             onClick={() => {

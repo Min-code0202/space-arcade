@@ -10,7 +10,7 @@ package com.ssafy.be.domain.bulletdodge.dto.response;
 public record BulletDodgeStartResponse(
         String matchId,
         long serverNow,
-        long serverStartAt,
+        long scheduledStartAt,
         long seed,
         int gameDurationSec,
         int phaseDurationSec

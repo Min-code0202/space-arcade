@@ -9,7 +9,7 @@ package com.ssafy.be.domain.spellcasting.dto.outbound;
 public record SpellCastingStartResponse(
         String matchId,
         long serverNow,
-        long serverStartAt,
+        long scheduledStartAt,
         int durationSec,
         long seed,
         int comboCap,
