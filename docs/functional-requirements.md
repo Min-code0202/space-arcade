@@ -25,8 +25,6 @@
 | **FR-021** | Game | Real-time Ranking Display | During mini-games, only the position of the real-time ranking must be consistent; format and theme are up to each game. | Minimize common spec |
 | **FR-022** | Game | Loading Failure Handling | If a mini-game fails to load, the user must be disconnected or the game ended with an error — simultaneous play takes priority over individual recovery. | Concurrency over individual recovery |
 | **FR-023** | Score | Individual Score Submission | Each user must submit their score to the platform when a mini-game ends. | END_MINIGAME |
-| **FR-024** | Score | Individual Game Result Priority | After each mini-game, that game's score statistics must be shown first. |  |
-| **FR-025** | Score | Individual Game Result Scope | The individual game result screen must show the top 10 players plus the user's own rank and score. | RANK_MINIGAME |
 | **FR-026** | Score | Cumulative Score Calculation | After each game ends, the cumulative total score up to that point must be calculated. |  |
 | **FR-027** | Score | Intermediate Leaderboard | Between mini-games, a common leaderboard based on cumulative score must be displayed. | Unified leaderboard format |
 | **FR-028** | Score | Intermediate Leaderboard Scope | The intermediate leaderboard must show the top 10 players plus the user's own rank and score. | GAME_INTERMEDIATE_RANK |
@@ -38,6 +36,5 @@
 | **FR-034** | Socket | Game Start Event | The game start event must be broadcast to all participants. | GAME_START payload null |
 | **FR-035** | Socket | Random Game Load Event | The selected `gameId` and `version` based on `roomId` must be delivered. | version is a string |
 | **FR-036** | Socket | Mini-game Start Event | A `START_MINIGAME` event including timer and server time must be delivered. |  |
-| **FR-037** | Socket | Mini-game Ranking Event | After each mini-game ends, a `RANK_MINIGAME` event with rank and score info must be delivered. |  |
 | **FR-038** | Socket | Cumulative Ranking Event | Between mini-games, a `GAME_INTERMEDIATE_RANK` event with cumulative score rankings must be delivered. |  |
 | **FR-039** | Socket | Room End Event | After all games end, an `GAME_END` event with the final ranking must be delivered. |  |

@@ -1,12 +1,15 @@
-import { useEffect, useRef, useState } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
-import { motion, AnimatePresence } from 'framer-motion'
-import SpaceBackground from '../components/SpaceBackground'
-import { useWipeNavigate } from '../components/PageTransition'
-import { useUserStore } from '../store/userStore'
-import { useRoomStore } from '../store/roomStore'
-import { useSocketStore } from '../store/socketStore'
-import { registerRoomListener, unregisterRoomListener } from '../lib/roomEvents'
+import { useEffect, useRef, useState } from "react";
+import { useParams, useNavigate } from "react-router-dom";
+import { motion, AnimatePresence } from "framer-motion";
+import SpaceBackground from "../components/SpaceBackground";
+import { useWipeNavigate } from "../components/PageTransition";
+import { useUserStore } from "../store/userStore";
+import { useRoomStore } from "../store/roomStore";
+import { useSocketStore } from "../store/socketStore";
+import {
+  registerRoomListener,
+  unregisterRoomListener,
+} from "../lib/roomEvents";
 import type {
   GameModuleProps,
   RankPayload,
@@ -15,238 +18,283 @@ import type {
   RankEntry,
   Timer,
   SocketEvent,
-} from '../types/game'
+} from "../types/game";
 
 // ─── Game module registry (자동 매핑) ─────────────────────────────────────────
 // fe/src/games/<GameType>/ShellAdapter.tsx 패턴을 자동 수집.
 // 새 게임 추가 시 폴더만 만들면 GAME_REGISTRY에 자동 등록됨.
 const modules = import.meta.glob<{ default: React.FC<GameModuleProps> }>(
-  '../games/*/ShellAdapter.tsx',
+  "../games/*/ShellAdapter.tsx",
   { eager: true },
-)
-const GAME_REGISTRY: Record<string, React.FC<GameModuleProps>> = Object.fromEntries(
+);
+const GAME_REGISTRY: Record<
+  string,
+  React.FC<GameModuleProps>
+> = Object.fromEntries(
   Object.entries(modules)
     .map(([path, mod]) => {
-      const gameType = path.match(/\/games\/([^/]+)\//)?.[1]
-      return gameType ? ([gameType, mod.default] as const) : null
+      const gameType = path.match(/\/games\/([^/]+)\//)?.[1];
+      return gameType ? ([gameType, mod.default] as const) : null;
     })
-    .filter((entry): entry is readonly [string, React.FC<GameModuleProps>] => entry !== null),
-)
+    .filter(
+      (entry): entry is readonly [string, React.FC<GameModuleProps>] =>
+        entry !== null,
+    ),
+);
+
+// ─── Game logo registry ──────────────────────────────────────────────────────
+// fe/src/assets/games/<GameType>.png 자동 수집.
+const logoModules = import.meta.glob("../assets/games/*.png", {
+  eager: true,
+  import: "default",
+}) as Record<string, string>;
+const GAME_LOGOS: Record<string, string> = Object.fromEntries(
+  Object.entries(logoModules).flatMap(([path, url]) => {
+    const m = path.match(/\/games\/([^.]+)\.png$/);
+    return m ? [[m[1], url] as [string, string]] : [];
+  }),
+);
 
 function PlaceholderGame({ timer, onEnd }: GameModuleProps) {
-  const elapsed = Date.now() - new Date(timer.serverStartedAt).getTime()
-  const remaining = Math.max(0, timer.durationSeconds * 1000 - elapsed)
-  const [msLeft, setMsLeft] = useState(remaining)
+  const elapsed = Date.now() - new Date(timer.serverStartedAt).getTime();
+  const remaining = Math.max(0, timer.durationSeconds * 1000 - elapsed);
+  const [msLeft, setMsLeft] = useState(remaining);
 
   useEffect(() => {
     const id = setInterval(() => {
       setMsLeft((prev) => {
-        if (prev <= 100) { clearInterval(id); onEnd(Math.floor(Math.random() * 100)); return 0 }
-        return prev - 100
-      })
-    }, 100)
-    return () => clearInterval(id)
-  }, [])
+        if (prev <= 100) {
+          clearInterval(id);
+          onEnd(Math.floor(Math.random() * 100));
+          return 0;
+        }
+        return prev - 100;
+      });
+    }, 100);
+    return () => clearInterval(id);
+  }, []);
 
   return (
     <div className="flex flex-col items-center justify-center gap-6">
       <p className="text-white/40 text-sm">게임 모듈 준비 중</p>
-      <p className="text-6xl font-bold tabular-nums">{(msLeft / 1000).toFixed(1)}</p>
+      <p className="text-6xl font-bold tabular-nums">
+        {(msLeft / 1000).toFixed(1)}
+      </p>
     </div>
-  )
+  );
 }
 // ─────────────────────────────────────────────────────────────────────────────
 
 type Phase =
-  | { kind: 'loading' }
-  | { kind: 'playing'; GameComponent: React.FC<GameModuleProps>; timer: Timer; config: unknown; players: Player[] }
-  | { kind: 'minigame-result'; result: RankPayload }
-  | { kind: 'between-games'; leaderboard: RankPayload }
+  | { kind: "loading" }
+  | {
+      kind: "playing";
+      GameComponent: React.FC<GameModuleProps>;
+      timer: Timer;
+      config: unknown;
+      players: Player[];
+    }
+  | { kind: "between-games"; leaderboard: RankPayload };
 
 export default function GamePage() {
-  const { roomId } = useParams<{ roomId: string }>()
-  const navigate = useNavigate()
-  const wipeNavigate = useWipeNavigate()
-  const nickname = useUserStore((s) => s.nickname)
-  const client = useSocketStore((s) => s.client)
-  const [phase, setPhase] = useState<Phase>({ kind: 'loading' })
-  const [liveRanking, setLiveRanking] = useState<RankEntry[]>([])
-  const playersRef = useRef<Player[]>([])
+  const { roomId } = useParams<{ roomId: string }>();
+  const navigate = useNavigate();
+  const wipeNavigate = useWipeNavigate();
+  const nickname = useUserStore((s) => s.nickname);
+  const client = useSocketStore((s) => s.client);
+  const [phase, setPhase] = useState<Phase>({ kind: "loading" });
+  const [liveRanking, setLiveRanking] = useState<RankEntry[]>([]);
+  // 진행된 + 현재 게임 enum 목록 (마지막 원소가 현재 게임). GAME_LOAD마다 갱신.
+  const [gameHistories, setGameHistorys] = useState<string[]>([]);
+  // 방 생성 시 정해진 총 게임 수. 진행 바에 placeholder(?) 칸 수를 결정.
+  const gameCount = useRoomStore((s) => s.gameCount);
+  const playersRef = useRef<Player[]>([]);
 
   // store에 보관된 GAME_LOAD를 phase 'playing'으로 띄움.
-  // 결과 화면(minigame-result / between-games) 중이면 phase를 유지해
-  // setTimeout이 끝날 때까지 대기 (그 후 force=true로 다시 호출됨).
+  // 중간 리더보드(between-games) 중이면 phase를 유지해 setTimeout이 끝날 때까지 대기.
   // force=true이면 게이트 무시하고 강제 transition (between-games 5초 종료 시점).
   const advanceToNextGame = (force = false) => {
-    const next = useRoomStore.getState().currentGameLoad
-    if (!next) return
+    const next = useRoomStore.getState().currentGameLoad;
+    if (!next) return;
     setPhase((prev) => {
-      if (!force && (prev.kind === 'minigame-result' || prev.kind === 'between-games')) {
-        return prev
+      if (!force && prev.kind === "between-games") {
+        return prev;
       }
-      const GameComponent = GAME_REGISTRY[next.gameType] ?? PlaceholderGame
-      useRoomStore.getState().setCurrentGameLoad(null)
+      const GameComponent = GAME_REGISTRY[next.gameType] ?? PlaceholderGame;
+      setGameHistorys(next.gameHistories ?? []);
+      useRoomStore.getState().setCurrentGameLoad(null);
       return {
-        kind: 'playing',
+        kind: "playing",
         GameComponent,
         timer: next.timer,
         config: next.config,
         players: playersRef.current,
-      }
-    })
-  }
+      };
+    });
+  };
 
   // store의 currentGameLoad가 채워질 때마다 진입 시도 (마운트 시 + GAME_LOAD 도착 시 모두 커버).
   // useSocketLifecycle 전역 구독이 store에 보관해도 GamePage가 자동 반응.
-  const currentGameLoad = useRoomStore((s) => s.currentGameLoad)
+  const currentGameLoad = useRoomStore((s) => s.currentGameLoad);
   useEffect(() => {
-    if (currentGameLoad) advanceToNextGame()
-  }, [currentGameLoad])
+    if (currentGameLoad) advanceToNextGame();
+  }, [currentGameLoad]);
 
   // 방 브로드캐스트 이벤트 listener 등록.
   // GAME_LOAD는 useSocketLifecycle이 store에 저장 → useEffect[currentGameLoad]에서 advanceToNextGame이 처리하므로 여기선 다루지 않음.
-  const handlerRef = useRef<(event: SocketEvent) => void>(() => {})
+  const handlerRef = useRef<(event: SocketEvent) => void>(() => {});
   handlerRef.current = (event) => {
-    if (event.eventType === 'RANK_MINIGAME') {
-      const result = event.payload as RankPayload
-      setPhase({ kind: 'minigame-result', result })
-      setTimeout(() => advanceToNextGame(true), 5000)
-    }
-
-    if (event.eventType === 'GAME_INTERMEDIATE_RANK') {
-      const ranks = event.payload as RankEntry[]
-      const me = ranks.find((r) => r.nickname === (nickname ?? ''))
+    if (event.eventType === "GAME_INTERMEDIATE_RANK") {
+      const ranks = event.payload as RankEntry[];
+      const me = ranks.find((r) => r.nickname === (nickname ?? ""));
       const leaderboard: RankPayload = {
         rank: me?.rank ?? 0,
         score: me?.score ?? 0,
         participants: ranks,
-      }
-      setLiveRanking(ranks)
-      setPhase({ kind: 'between-games', leaderboard })
-      setTimeout(() => advanceToNextGame(true), 5000)
+      };
+      setLiveRanking(ranks);
+      setPhase({ kind: "between-games", leaderboard });
+      setTimeout(() => advanceToNextGame(true), 5000);
     }
 
-    if (event.eventType === 'GAME_END') {
-      const ranks = event.payload as RankEntry[]
-      const me = ranks.find((r) => r.nickname === (nickname ?? ''))
+    if (event.eventType === "GAME_END") {
+      const ranks = event.payload as RankEntry[];
+      const me = ranks.find((r) => r.nickname === (nickname ?? ""));
       const payload: EndRoomPayload = {
-        title: useRoomStore.getState().title ?? '',
+        title: useRoomStore.getState().title ?? "",
         rank: me?.rank ?? 0,
         score: me?.score ?? 0,
         participants: ranks,
-      }
+      };
       const leaderboard: RankPayload = {
         rank: me?.rank ?? 0,
         score: me?.score ?? 0,
         participants: ranks,
-      }
-      setLiveRanking(ranks)
-      setPhase({ kind: 'between-games', leaderboard })
+      };
+      setLiveRanking(ranks);
+      setPhase({ kind: "between-games", leaderboard });
       setTimeout(() => {
-        wipeNavigate(`/rooms/${roomId}/result`, { state: payload })
-      }, 5000)
+        wipeNavigate(`/rooms/${roomId}/result`, { state: payload });
+      }, 5000);
     }
-  }
+  };
   useEffect(() => {
-    const dispatch = (event: SocketEvent) => handlerRef.current(event)
-    registerRoomListener(dispatch)
-    return () => unregisterRoomListener(dispatch)
-  }, [])
+    const dispatch = (event: SocketEvent) => handlerRef.current(event);
+    registerRoomListener(dispatch);
+    return () => unregisterRoomListener(dispatch);
+  }, []);
 
   const handleGameEnd = (score: number) => {
-    const client = useSocketStore.getState().client
-    if (!client?.connected || !roomId) return
+    const client = useSocketStore.getState().client;
+    if (!client?.connected || !roomId) return;
     client.publish({
       destination: `/app/room/${roomId}`,
-      body: JSON.stringify({ eventType: 'END_MINIGAME', payload: { score } }),
-    })
-    setPhase({ kind: 'loading' })
-  }
+      body: JSON.stringify({ eventType: "END_MINIGAME", payload: { score } }),
+    });
+    setPhase({ kind: "loading" });
+  };
 
   return (
     <div className="relative flex flex-col min-h-screen text-white">
       <SpaceBackground />
 
-      <AnimatePresence mode="wait">
+      {/* 상단 게임 진행 바: normal flow로 두어 main이 헤더 바로 아래에 자연스럽게 이어지게 한다. */}
+      <GameHistoryBar histories={gameHistories} total={gameCount} />
 
-        {/* ── 게임 로딩 중 ── */}
-        {phase.kind === 'loading' && (
-          <motion.div
-            key="loading"
-            className="absolute inset-0 flex flex-col items-center justify-center gap-4"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-          >
+      <main className="relative z-10 flex-1 flex items-start justify-center px-6 pt-2 pb-6 min-h-0">
+        <AnimatePresence mode="wait">
+          {/* ── 게임 로딩 중 ── */}
+          {phase.kind === "loading" && (
             <motion.div
-              className="w-16 h-16 border-4 border-purple-400 border-t-transparent rounded-full"
-              animate={{ rotate: 360 }}
-              transition={{ duration: 1, repeat: Infinity, ease: 'linear' }}
-            />
-            <p className="text-white/50">다음 게임 준비 중...</p>
-          </motion.div>
-        )}
+              key="loading"
+              className="flex flex-col items-center justify-center gap-4"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+            >
+              <motion.div
+                className="w-16 h-16 border-4 border-purple-400 border-t-transparent rounded-full"
+                animate={{ rotate: 360 }}
+                transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
+              />
+              <p className="text-white/50">다음 게임 준비 중...</p>
+            </motion.div>
+          )}
 
-        {/* ── 게임 플레이 ── */}
-        {phase.kind === 'playing' && (
-          <motion.div
-            key="playing"
-            className="absolute inset-0 flex flex-col items-center justify-center"
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.95 }}
-          >
-            <phase.GameComponent
-              config={phase.config}
-              timer={phase.timer}
-              players={phase.players}
-              myNickname={nickname ?? ''}
-              liveRanking={liveRanking}
-              socket={client!}
-              onEnd={handleGameEnd}
-            />
-          </motion.div>
-        )}
+          {/* ── 게임 플레이 (16:9) ── */}
+          {/*
+            게임 모듈 디자인 기준 해상도: 1280 × 720 (16:9).
+            모든 게임은 이 박스 안에서 width:100%/height:100%로 채우도록 작성한다.
+            viewport 단위(100vw/100vh)나 position: fixed는 사용 금지.
+          */}
+          {phase.kind === "playing" && (
+            <motion.div
+              key="playing"
+              className="relative aspect-video overflow-hidden"
+              // 디자인 기준 해상도 1280×720. 큰 화면에서는 박스를 1280까지 키우고,
+              // 작은 viewport에서는 width를 (1) 가로 viewport - padding, (2) 1280px(max),
+              // (3) 세로 viewport - 헤더/여유 기반 16/9 환산값 중 가장 작은 값으로 제한한다.
+              // height는 aspect-video로 자동 계산. 200px = main pt-44(176) + pb-6(24).
+              style={{
+                width:
+                  "min(calc(100vw - 48px), 1280px, calc((100vh - 200px) * 16 / 9))",
+              }}
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+            >
+              {/*
+                게임 모듈 안의 position: fixed 요소(BUBBLE_BOOM의 .canvas-shell, HUD, NPC 등)를
+                이 박스 안에 가두기 위한 wrapper.
+                - transform/contain 둘 중 하나라도 걸리면 자식 fixed의 containing block이 viewport 대신 이 div가 됨.
+                - 두 가지를 함께 적용해 브라우저 호환성을 폭넓게 확보.
+              */}
+              <div
+                className="absolute inset-0"
+                style={{ transform: "translateZ(0)", contain: "paint" }}
+              >
+                <phase.GameComponent
+                  config={phase.config}
+                  timer={phase.timer}
+                  players={phase.players}
+                  myNickname={nickname ?? ""}
+                  liveRanking={liveRanking}
+                  socket={client!}
+                  onEnd={handleGameEnd}
+                />
+              </div>
+            </motion.div>
+          )}
 
-        {/* ── 미니게임 결과 ── */}
-        {phase.kind === 'minigame-result' && (
-          <motion.div
-            key="minigame-result"
-            className="absolute inset-0 flex flex-col items-center justify-center gap-8 px-8"
-            initial={{ opacity: 0, y: 30 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -30 }}
-          >
-            <p className="text-white/50 tracking-widest text-sm uppercase">게임 결과</p>
-            <div className="flex flex-col items-center gap-2">
-              <p className="text-5xl font-bold text-purple-300">{phase.result.rank}위</p>
-              <p className="text-xl text-white/70">{phase.result.score.toLocaleString()}점</p>
-            </div>
-            <RankTable entries={phase.result.participants} myNickname={nickname ?? ''} />
-            <p className="text-white/30 text-sm">5초 후 다음 게임...</p>
-          </motion.div>
-        )}
-
-        {/* ── 중간 리더보드 ── */}
-        {phase.kind === 'between-games' && (
-          <motion.div
-            key="between-games"
-            className="absolute inset-0 flex flex-col items-center justify-center gap-8 px-8"
-            initial={{ opacity: 0, y: 30 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -30 }}
-          >
-            <p className="text-white/50 tracking-widest text-sm uppercase">누적 순위</p>
-            <div className="flex flex-col items-center gap-2">
-              <p className="text-5xl font-bold text-purple-300">{phase.leaderboard.rank}위</p>
-              <p className="text-xl text-white/70">{phase.leaderboard.score.toLocaleString()}점</p>
-            </div>
-            <RankTable entries={phase.leaderboard.participants} myNickname={nickname ?? ''} />
-            <p className="text-white/30 text-sm">5초 후 다음 게임...</p>
-          </motion.div>
-        )}
-
-      </AnimatePresence>
+          {/* ── 중간 리더보드 ── */}
+          {phase.kind === "between-games" && (
+            <motion.div
+              key="between-games"
+              className="flex flex-col items-center justify-center gap-8 px-8"
+              initial={{ opacity: 0, y: 30 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -30 }}
+            >
+              <p className="text-white/50 tracking-widest text-sm uppercase">
+                누적 순위
+              </p>
+              <div className="flex flex-col items-center gap-2">
+                <p className="text-5xl font-bold text-purple-300">
+                  {phase.leaderboard.rank}위
+                </p>
+                <p className="text-xl text-white/70">
+                  {phase.leaderboard.score.toLocaleString()}점
+                </p>
+              </div>
+              <RankTable
+                entries={phase.leaderboard.participants}
+                myNickname={nickname ?? ""}
+              />
+              <p className="text-white/30 text-sm">5초 후 다음 게임...</p>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </main>
 
       {/* DEV 패널 */}
       {import.meta.env.DEV && (
@@ -258,54 +306,65 @@ export default function GamePage() {
                 durationSeconds: 30,
                 serverNow: new Date().toISOString(),
                 serverStartedAt: new Date().toISOString(),
-              }
-              const firstGameType = Object.keys(GAME_REGISTRY)[0] ?? ''
-              const GameComponent = GAME_REGISTRY[firstGameType] ?? PlaceholderGame
-              setPhase({ kind: 'playing', GameComponent, timer: mockTimer, config: '', players: [] })
+              };
+              const targetGameType = "PLUM_BLOSSOM_SLASH";
+              const GameComponent =
+                GAME_REGISTRY[targetGameType] ?? PlaceholderGame;
+              // 진행 바 UI 확인용 mock: 총 10게임 중 5번째 라운드 (앞 4개 완료, 5번째 현재, 뒤 5개는 placeholder)
+              const store = useRoomStore.getState();
+              store.setRoom(store.roomId ?? "dev", store.title ?? "DEV", 10);
+              setGameHistorys([
+                "BUBBLE_BOOM",
+                "CARROT_RAID",
+                "MZ_TYPING",
+                "DASH_DASH",
+                targetGameType,
+              ]);
+              setPhase({
+                kind: "playing",
+                GameComponent,
+                timer: mockTimer,
+                config: "",
+                players: [],
+              });
             }}
             className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white/70 transition"
           >
-            GAME_LOAD 시뮬
+            GAME_LOAD 시뮬 (PLUM_BLOSSOM_SLASH)
           </button>
           <button
             onClick={() => {
-              const mockRank: RankPayload = { rank: 2, score: 420, participants: [
-                { nickname: '우주인#9999', rank: 1, score: 580 },
-                { nickname: nickname ?? '나', rank: 2, score: 420 },
-                { nickname: '플레이어#1234', rank: 3, score: 300 },
-              ]}
-              setPhase({ kind: 'minigame-result', result: mockRank })
-              setTimeout(() => setPhase({ kind: 'loading' }), 5000)
-            }}
-            className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white/70 transition"
-          >
-            RANK_MINIGAME 시뮬
-          </button>
-          <button
-            onClick={() => {
-              const mockRank: RankPayload = { rank: 1, score: 1200, participants: [
-                { nickname: nickname ?? '나', rank: 1, score: 1200 },
-                { nickname: '우주인#9999', rank: 2, score: 980 },
-                { nickname: '플레이어#1234', rank: 3, score: 750 },
-              ]}
-              setPhase({ kind: 'between-games', leaderboard: mockRank })
-              setTimeout(() => setPhase({ kind: 'loading' }), 5000)
+              const mockRank: RankPayload = {
+                rank: 1,
+                score: 1200,
+                participants: [
+                  { nickname: nickname ?? "나", rank: 1, score: 1200 },
+                  { nickname: "우주인#9999", rank: 2, score: 980 },
+                  { nickname: "플레이어#1234", rank: 3, score: 750 },
+                ],
+              };
+              setPhase({ kind: "between-games", leaderboard: mockRank });
+              setTimeout(() => setPhase({ kind: "loading" }), 5000);
             }}
             className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white/70 transition"
           >
             GAME_INTERMEDIATE_RANK 시뮬
           </button>
           <button
-            onClick={() => navigate(`/rooms/${roomId}/result`, { state: {
-              title: '테스트 방',
-              rank: 1,
-              score: 2500,
-              participants: [
-                { nickname: nickname ?? '나', rank: 1, score: 2500 },
-                { nickname: '우주인#9999', rank: 2, score: 1980 },
-                { nickname: '플레이어#1234', rank: 3, score: 1450 },
-              ],
-            }})}
+            onClick={() =>
+              navigate(`/rooms/${roomId}/result`, {
+                state: {
+                  title: "테스트 방",
+                  rank: 1,
+                  score: 2500,
+                  participants: [
+                    { nickname: nickname ?? "나", rank: 1, score: 2500 },
+                    { nickname: "우주인#9999", rank: 2, score: 1980 },
+                    { nickname: "플레이어#1234", rank: 3, score: 1450 },
+                  ],
+                },
+              })
+            }
             className="px-3 py-1.5 rounded-lg bg-purple-600/60 hover:bg-purple-500/60 text-white transition"
           >
             GAME_END 시뮬
@@ -313,10 +372,203 @@ export default function GamePage() {
         </div>
       )}
     </div>
-  )
+  );
 }
 
-function RankTable({ entries, myNickname }: { entries: RankEntry[]; myNickname: string }) {
+function GameHistoryBar({
+  histories,
+  total,
+}: {
+  histories: string[];
+  total: number;
+}) {
+  const currentIdx = histories.length - 1;
+  const safeTotal = Math.max(total, histories.length, 1);
+
+  return (
+    <header className="relative z-10 flex items-center justify-center gap-4 px-8 py-7 border-b border-white/10 bg-black/30 backdrop-blur-sm">
+      <div className="hidden md:flex flex-col items-end gap-0.5 mr-2">
+        <span className="text-white/40 text-[10px] tracking-[0.2em]">
+          진행도
+        </span>
+        <span className="text-white font-bold tabular-nums">
+          {histories.length}
+          <span className="text-white/30"> / {safeTotal}</span>
+        </span>
+      </div>
+      {Array.from({ length: safeTotal }, (_, idx) => {
+        const isFuture = idx >= histories.length;
+        const isCurrent = idx === currentIdx;
+        const isDone = idx < currentIdx;
+        const gameType = isFuture ? null : histories[idx];
+        const logo = gameType ? GAME_LOGOS[gameType] : null;
+        return (
+          <div key={idx} className="flex items-center gap-3">
+            {idx > 0 && (
+              <div className="flex items-center gap-1">
+                <span
+                  className={`w-1 h-1 rounded-full ${isDone || isCurrent ? "bg-purple-400" : "bg-white/20"}`}
+                />
+                <span
+                  className={`w-1 h-1 rounded-full ${isDone || isCurrent ? "bg-purple-400" : "bg-white/20"}`}
+                />
+                <span
+                  className={`w-1 h-1 rounded-full ${isDone || isCurrent ? "bg-purple-400" : "bg-white/20"}`}
+                />
+              </div>
+            )}
+            {/* 차원이동 portal — 흐릿한 halo + 회전 conic ring + 호흡하는 본체 */}
+            <div className="relative w-16 h-16" title={gameType ?? "미진행"}>
+              {isCurrent && (
+                <>
+                  {/* 외곽 halo: 흐릿하게 퍼지는 아우라, 천천히 부풀었다 줄어듦 */}
+                  <motion.div
+                    className="absolute -inset-3 rounded-full pointer-events-none"
+                    style={{
+                      background:
+                        "radial-gradient(circle, rgba(168,85,247,0.6) 0%, rgba(6,182,212,0.35) 50%, transparent 78%)",
+                      filter: "blur(14px)",
+                    }}
+                    animate={{ scale: [1, 1.2, 1], opacity: [0.5, 0.95, 0.5] }}
+                    transition={{
+                      duration: 3,
+                      repeat: Infinity,
+                      ease: "easeInOut",
+                    }}
+                  />
+                  {/* 메인 회전 conic ring (시계방향) */}
+                  <motion.div
+                    className="absolute -inset-0.5 rounded-full pointer-events-none"
+                    style={{
+                      background:
+                        "conic-gradient(from 0deg, transparent 0deg, rgba(168,85,247,0.9) 80deg, rgba(6,182,212,0.95) 160deg, transparent 240deg, rgba(236,72,153,0.75) 320deg, transparent 360deg)",
+                      filter: "blur(5px)",
+                    }}
+                    animate={{ rotate: 360 }}
+                    transition={{
+                      duration: 5,
+                      repeat: Infinity,
+                      ease: "linear",
+                    }}
+                  />
+                  {/* 보조 역회전 ring (느리게) */}
+                  <motion.div
+                    className="absolute inset-0 rounded-full pointer-events-none"
+                    style={{
+                      background:
+                        "conic-gradient(from 180deg, transparent 0deg, rgba(99,102,241,0.55) 120deg, transparent 240deg, rgba(236,72,153,0.5) 320deg, transparent 360deg)",
+                      filter: "blur(8px)",
+                    }}
+                    animate={{ rotate: -360 }}
+                    transition={{
+                      duration: 9,
+                      repeat: Infinity,
+                      ease: "linear",
+                    }}
+                  />
+                </>
+              )}
+
+              {/* portal 본체 */}
+              <motion.div
+                className={[
+                  "relative w-full h-full rounded-full overflow-hidden border-2 flex items-center justify-center",
+                  isCurrent
+                    ? "border-purple-200/80 shadow-[0_0_30px_rgba(168,85,247,0.55)]"
+                    : isDone
+                      ? "border-purple-400/35 opacity-75"
+                      : isFuture
+                        ? "border-dashed border-white/20 opacity-55"
+                        : "border-white/10 opacity-40",
+                ].join(" ")}
+                style={{
+                  background: isCurrent
+                    ? "radial-gradient(circle at center, rgba(124,58,237,0.6) 0%, rgba(8,4,28,0.92) 78%)"
+                    : isDone
+                      ? "radial-gradient(circle at center, rgba(67,28,134,0.32) 0%, rgba(0,0,0,0.85) 80%)"
+                      : isFuture
+                        ? "radial-gradient(circle at center, rgba(15,23,42,0.55) 0%, rgba(0,0,0,0.88) 80%)"
+                        : "radial-gradient(circle at center, rgba(0,0,0,0.6) 0%, rgba(0,0,0,0.85) 80%)",
+                  boxShadow: "inset 0 0 16px rgba(0,0,0,0.7)",
+                }}
+                animate={isCurrent ? { scale: [1, 1.04, 1] } : undefined}
+                transition={{
+                  duration: 3.5,
+                  repeat: Infinity,
+                  ease: "easeInOut",
+                }}
+              >
+                {/* 안쪽 신비한 빛 — 로고 뒤에서 천천히 깜빡 (current만) */}
+                {isCurrent && (
+                  <motion.div
+                    className="absolute inset-0 rounded-full pointer-events-none"
+                    style={{
+                      background:
+                        "radial-gradient(circle at 50% 50%, rgba(168,85,247,0.45) 0%, transparent 60%)",
+                    }}
+                    animate={{ opacity: [0.35, 0.85, 0.35] }}
+                    transition={{
+                      duration: 2.4,
+                      repeat: Infinity,
+                      ease: "easeInOut",
+                    }}
+                  />
+                )}
+                {logo ? (
+                  <img
+                    src={logo}
+                    alt={gameType!}
+                    className="relative w-full h-full object-contain p-2"
+                  />
+                ) : isFuture ? (
+                  <span className="relative text-white/40 text-2xl font-bold">
+                    ?
+                  </span>
+                ) : (
+                  <span className="relative text-[10px] text-white/50 px-1 text-center leading-tight">
+                    {gameType}
+                  </span>
+                )}
+              </motion.div>
+
+              {/* 뱃지 / 라벨 — wrapper 기준 absolute */}
+              {isDone && (
+                <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-emerald-500 border-2 border-black/60 flex items-center justify-center text-[10px] font-bold text-black z-10">
+                  ✓
+                </span>
+              )}
+              {isCurrent && (
+                <span className="absolute -top-2 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-purple-500 text-[9px] font-bold tracking-widest text-white whitespace-nowrap z-10">
+                  현재
+                </span>
+              )}
+              <span
+                className={[
+                  "absolute -bottom-5 left-1/2 -translate-x-1/2 text-[10px] tracking-widest tabular-nums whitespace-nowrap",
+                  isCurrent
+                    ? "text-purple-300 font-bold"
+                    : isFuture
+                      ? "text-white/30"
+                      : "text-white/40",
+                ].join(" ")}
+              >
+                ROUND {idx + 1}
+              </span>
+            </div>
+          </div>
+        );
+      })}
+    </header>
+  );
+}
+
+function RankTable({
+  entries,
+  myNickname,
+}: {
+  entries: RankEntry[];
+  myNickname: string;
+}) {
   return (
     <div className="w-full max-w-sm flex flex-col gap-2">
       {entries.map((e) => (
@@ -324,19 +576,27 @@ function RankTable({ entries, myNickname }: { entries: RankEntry[]; myNickname: 
           key={e.nickname}
           className={`flex items-center justify-between px-4 py-2.5 rounded-xl border ${
             e.nickname === myNickname
-              ? 'border-purple-400/60 bg-purple-600/20 text-white'
-              : 'border-white/10 bg-black/30 text-white/70'
+              ? "border-purple-400/60 bg-purple-600/20 text-white"
+              : "border-white/10 bg-black/30 text-white/70"
           }`}
         >
           <div className="flex items-center gap-3">
             <span className="w-6 text-center font-bold text-sm">
-              {e.rank === 1 ? '🥇' : e.rank === 2 ? '🥈' : e.rank === 3 ? '🥉' : `${e.rank}`}
+              {e.rank === 1
+                ? "🥇"
+                : e.rank === 2
+                  ? "🥈"
+                  : e.rank === 3
+                    ? "🥉"
+                    : `${e.rank}`}
             </span>
             <span className="text-sm">{e.nickname}</span>
           </div>
-          <span className="text-sm font-semibold tabular-nums">{e.score.toLocaleString()}</span>
+          <span className="text-sm font-semibold tabular-nums">
+            {e.score.toLocaleString()}
+          </span>
         </div>
       ))}
     </div>
-  )
+  );
 }
