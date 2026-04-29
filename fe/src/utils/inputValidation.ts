@@ -7,7 +7,10 @@
  * - 영문/한글/숫자/특수문자 허용
  * - 한글 자음(ㄱ-ㅎ) / 모음(ㅏ-ㅣ) 단독 사용 금지
  *   (Hangul Compatibility Jamo: U+3131-U+3163, "ㅁㄱㅇ"/"ㅓㅑㅣ" 같은 미완성 한글 차단)
+ * - 금칙어(욕설/비하/성적 표현 등) 포함 금지 — forbiddenWords.ts 참고
  */
+
+import { FORBIDDEN_WORDS } from "./forbiddenWords";
 
 const STANDALONE_HANGUL_JAMO = /[ㄱ-ㅣ]/;
 const WHITESPACE = /\s/;
@@ -35,6 +38,14 @@ export function validateName(raw: string): ValidationResult {
       valid: false,
       message: "한글 자음/모음만 단독으로 사용할 수 없습니다.",
     };
+  }
+  for (const word of FORBIDDEN_WORDS) {
+    if (raw.includes(word)) {
+      return {
+        valid: false,
+        message: "사용할 수 없는 단어가 포함되어 있습니다.",
+      };
+    }
   }
   return { valid: true };
 }
