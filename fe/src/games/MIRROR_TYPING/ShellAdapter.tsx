@@ -22,8 +22,9 @@ export default function MirrorTypingShellAdapter(props: GameModuleProps) {
     const parent = el?.parentElement;
     if (!el || !parent) return;
     const update = () => {
-      const w = parent.clientWidth;
-      el.style.setProperty("--game-scale", String(w / 1280));
+      // 1280×720 native 크기를 절대 초과하지 않도록 cap. 큰 화면에선 native 크기로 letterbox.
+      const scale = Math.min(parent.clientWidth / 1280, parent.clientHeight / 720, 1);
+      el.style.setProperty("--game-scale", String(scale));
     };
     update();
     const ro = new ResizeObserver(update);
