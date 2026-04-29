@@ -22,9 +22,16 @@ public class MZTypingRoundRepository {
     public void save(String roomId, Round round) {
         String key = MZTypingRedisKeys.getRoundKey(roomId);
 
+        Map<String, String> roundData = Map.of(
+                "roundNumber", String.valueOf(round.roundNumber()),
+                "totalRounds", String.valueOf(round.totalRounds()),
+                "timeLimitSec", String.valueOf(round.timeLimitSec()),
+                "startedAt", round.startedAt().toString()
+        );
+
         redisOperator.putHashEntries(
                 key,
-                jsonConverter.convert(round, new TypeReference<Map<String, String>>() {})
+                roundData
         );
 
         redisOperator.setExpire(
@@ -39,7 +46,15 @@ public class MZTypingRoundRepository {
 
         return Optional.ofNullable(redisOperator.getHashEntries(key))
                 .filter(map -> !map.isEmpty())
-                .map(map -> jsonConverter.convert(map, Round.class));
+                .map(map -> jsonConverter.convert(map, new TypeReference<Map<String, String>>() {}))
+                .map(round -> Round.builder()
+                        .roundNumber(Integer.parseInt(round.get("roundNumber")))
+                        .totalRounds(Integer.parseInt(round.get("totalRounds")))
+                        .words(java.util.List.of())
+                        .timeLimitSec(Integer.parseInt(round.get("timeLimitSec")))
+                        .startedAt(java.time.LocalDateTime.parse(round.get("startedAt")))
+                        .build()
+                );
     }
 
     public void delete(String roomId) {
