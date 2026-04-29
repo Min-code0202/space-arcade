@@ -11,6 +11,10 @@
   font-family: "DNFBitBitv2", sans-serif;
 }
 
+.carrot-raid-root img {
+  -webkit-user-drag: none;
+}
+
 @keyframes infoHintPulse {
   0%,
   100% {

@@ -113,14 +113,8 @@ export default function WaitingRoomPage() {
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="relative w-full max-w-5xl rounded-3xl bg-linear-to-br from-indigo-950/30 via-purple-950/22 to-slate-950/35 p-10 flex flex-col gap-7 shadow-[0_0_40px_rgba(168,85,247,0.15),inset_0_0_40px_rgba(99,102,241,0.06)] backdrop-blur-md overflow-hidden"
+          className="relative w-full max-w-5xl rounded-3xl border border-purple-300/25 bg-linear-to-br from-indigo-950/30 via-purple-950/22 to-slate-950/35 p-10 flex flex-col gap-7 shadow-[0_0_40px_rgba(168,85,247,0.15),inset_0_0_40px_rgba(99,102,241,0.06)] backdrop-blur-md overflow-hidden"
         >
-          {/* SF 코너 액센트 */}
-          <span className="pointer-events-none absolute top-3 left-3 w-6 h-6 border-l-2 border-t-2 border-cyan-300/70" />
-          <span className="pointer-events-none absolute top-3 right-3 w-6 h-6 border-r-2 border-t-2 border-cyan-300/70" />
-          <span className="pointer-events-none absolute bottom-3 left-3 w-6 h-6 border-l-2 border-b-2 border-cyan-300/70" />
-          <span className="pointer-events-none absolute bottom-3 right-3 w-6 h-6 border-r-2 border-b-2 border-cyan-300/70" />
-
           {/* 상단 — 차원이동 대기 라벨 + 차원수/탑승인원 인라인 표시 */}
           <div className="flex items-center justify-between gap-4 flex-wrap border-b border-purple-400/20 pb-4">
             <div className="flex items-center gap-3">
@@ -170,7 +164,7 @@ export default function WaitingRoomPage() {
           {/* 참가자 목록 — 빈 상태에서도 동일 높이 유지 (프레임 흔들림 방지) */}
           <div className="flex flex-col gap-3">
             <p className="text-cyan-300/70 text-sm tracking-[0.25em] uppercase">
-              ▸ 동료 우주인
+              ▸ 동료 참가자
             </p>
             <div className="min-h-44 flex flex-wrap content-start gap-2 max-h-72 overflow-y-auto pr-1 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:bg-purple-400/30 [&::-webkit-scrollbar-thumb]:rounded-full">
               {participants.length > 0 ? (
@@ -202,7 +196,7 @@ export default function WaitingRoomPage() {
               transition={{ duration: 1.4, repeat: Infinity }}
             />
             <p className="text-emerald-200/90 text-sm tracking-wide [text-shadow:0_0_8px_rgba(110,231,183,0.4)]">
-              {isHost ? "◆ 우주인 소집 중..." : "◇  출발 신호를 대기 중..."}
+              {isHost ? "◆ 참가자 소집 중..." : "◇  출발 신호를 대기 중..."}
             </p>
           </div>
         </motion.div>
