@@ -4,6 +4,7 @@ import SpaceBackground from '../components/SpaceBackground'
 import titleImg from '../assets/title-nobg.png'
 import { useUserStore } from '../store/userStore'
 import { useWipeNavigate } from '../components/PageTransition'
+import { validateName } from '../utils/inputValidation'
 
 const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:8080'
 
@@ -22,7 +23,12 @@ export default function LoginPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!nickname.trim()) return
+
+    const result = validateName(nickname)
+    if (!result.valid) {
+      setError(result.message)
+      return
+    }
 
     setLoading(true)
     setError(null)
