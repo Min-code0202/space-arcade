@@ -183,8 +183,16 @@ export default function GamePage() {
   // store의 currentGameLoad가 채워질 때마다 진입 시도 (마운트 시 + GAME_LOAD 도착 시 모두 커버).
   // useSocketLifecycle 전역 구독이 store에 보관해도 GamePage가 자동 반응.
   const currentGameLoad = useRoomStore((s) => s.currentGameLoad);
+  // currentGameLoad는 advanceToNextGame에서 즉시 null로 비워지므로 마지막 게임 판정용으로 ref에 보존.
+  const lastGameOrderRef = useRef<{ order: number; total: number } | null>(null);
   useEffect(() => {
-    if (currentGameLoad) advanceToNextGame();
+    if (currentGameLoad) {
+      lastGameOrderRef.current = {
+        order: currentGameLoad.currentGameOrder,
+        total: currentGameLoad.totalGameCount,
+      };
+      advanceToNextGame();
+    }
   }, [currentGameLoad, advanceToNextGame]);
 
   // minigame-result phase 진입 시 5초 후 loading으로 — GAME_INTERMEDIATE_RANK / GAME_END 대기.
@@ -202,13 +210,18 @@ export default function GamePage() {
   handlerRef.current = (event) => {
     if (event.eventType === "GAME_INTERMEDIATE_RANK") {
       const ranks = event.payload as RankEntry[];
+      setLiveRanking(ranks);
+      // 마지막 게임이면 곧 GAME_END으로 ResultPage 직행 → 누적 집계 화면 생략
+      const order = lastGameOrderRef.current;
+      const isLastGame = order !== null && order.order === order.total;
+      if (isLastGame) return;
+
       const me = ranks.find((r) => r.nickname === (nickname ?? ""));
       const leaderboard: RankPayload = {
         rank: me?.rank ?? 0,
         score: me?.score ?? 0,
         participants: ranks,
       };
-      setLiveRanking(ranks);
       setPhase({ kind: "between-games", leaderboard });
       setTimeout(() => advanceToNextGame(true), 5000);
     }
@@ -222,16 +235,9 @@ export default function GamePage() {
         score: me?.score ?? 0,
         participants: ranks,
       };
-      const leaderboard: RankPayload = {
-        rank: me?.rank ?? 0,
-        score: me?.score ?? 0,
-        participants: ranks,
-      };
       setLiveRanking(ranks);
-      setPhase({ kind: "between-games", leaderboard });
-      setTimeout(() => {
-        wipeNavigate(`/rooms/${roomId}/result`, { state: payload });
-      }, 5000);
+      // GAME_END는 마지막 게임에만 발생 → 누적 집계 화면 없이 곧장 최종 결과 페이지로
+      wipeNavigate(`/rooms/${roomId}/result`, { state: payload });
     }
   };
   useEffect(() => {
