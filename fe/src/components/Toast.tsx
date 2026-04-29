@@ -3,7 +3,7 @@ import { useToastStore, type ToastLevel } from '../store/toastStore'
 
 const COLORS: Record<ToastLevel, string> = {
   error: 'bg-red-500/90 border-red-400',
-  info: 'bg-blue-500/90 border-blue-400',
+  info: 'bg-purple-500/90 border-purple-400',
   success: 'bg-green-500/90 border-green-400',
 }
 

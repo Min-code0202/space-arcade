@@ -1,5 +1,6 @@
 import { SegmentBar } from './hud/primitives.jsx';
 import { phaseKey } from './hud/tokens.js';
+import { DIFF } from '../game/constants.js';
 import { useHitFeedback } from './hud/useHitFeedback.js';
 import { HitFlash } from './hud/HitFlash.jsx';
 import { TopBar } from './hud/TopBar.jsx';
@@ -24,7 +25,7 @@ export function HUD({
   countdown,
 }) {
   const { comboBreak, hitFlash } = useHitFeedback(missCount);
-  const progress = Math.min(1, elapsedMs / 60000);
+  const progress = Math.min(1, elapsedMs / DIFF.DURATION);
   const color    = phaseKey(phase);
 
   return (

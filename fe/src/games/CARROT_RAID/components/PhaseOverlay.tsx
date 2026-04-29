@@ -126,20 +126,24 @@ function PhaseOverlayComponent({
     : baseTitleTextShadow;
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-60" aria-live="polite">
+    <div className="pointer-events-none absolute inset-0 z-60" aria-live="polite">
       <div
-        className="absolute left-1/2 top-1/2 w-[min(calc(100vw-2rem),540px)] -translate-x-1/2 -translate-y-1/2 px-4"
+        className="absolute left-1/2 top-1/2 w-[min(calc(100cqw-2rem),540px)] -translate-x-1/2 -translate-y-1/2 px-4"
         style={{
           left: anchorX ? `${anchorX}px` : undefined,
         }}
       >
         <div
-          className="w-full overflow-hidden rounded-4xl border border-[#fff2d4]/45 px-8 py-8.5 text-center shadow-[0_24px_54px_rgba(52,29,9,0.24)]"
+          className={[
+            "w-full overflow-hidden rounded-4xl border border-[#fff2d4]/45 px-8 text-center shadow-[0_24px_54px_rgba(52,29,9,0.24)]",
+            // 시작 오버레이(demoClick + 데모 영역)만 위아래 padding 축소. 그 외 일반 오버레이는 원래 값 유지.
+            overlay.demoClick ? "py-6" : "py-8.5",
+          ].join(" ")}
           style={{ background: overlayPanelBackground }}
         >
           {hasLabel ? (
             <h3
-              className="m-0 block text-[clamp(2rem,4vw,3rem)] leading-[1.08] tracking-wider text-[#fff9dc]"
+              className="m-0 block text-[clamp(2rem,4cqw,3rem)] leading-[1.08] tracking-wider text-[#fff9dc]"
               style={{
                 textShadow: baseTitleTextShadow,
               }}
@@ -151,7 +155,7 @@ function PhaseOverlayComponent({
             <div
               className={[
                 "mx-auto flex w-full max-w-67 items-end justify-center",
-                hasLabel ? "mt-4" : "mt-0",
+                hasLabel ? "mt-2" : "mt-0",
               ].join(" ")}
             >
               <div className="relative h-34 w-46.5">
@@ -239,7 +243,7 @@ function PhaseOverlayComponent({
           {hasTitle && !showMessageBeforeTitle ? (
             <h2
               className={[
-                "m-0 block text-[clamp(2rem,4vw,3rem)] leading-[1.22] tracking-wider",
+                "m-0 block text-[clamp(2rem,4cqw,3rem)] leading-[1.22] tracking-wider",
                 countdownTone?.textClass ?? "text-[#fff9dc]",
                 hasLabel ? "mt-2.5" : "",
               ].join(" ")}
@@ -266,7 +270,7 @@ function PhaseOverlayComponent({
           {hasTitle && showMessageBeforeTitle ? (
             <h2
               className={[
-                "m-0 block text-[clamp(2rem,4vw,3rem)] leading-[1.22] tracking-wider",
+                "m-0 block text-[clamp(2rem,4cqw,3rem)] leading-[1.22] tracking-wider",
                 countdownTone?.textClass ?? "text-[#fff9dc]",
                 showMessageBeforeTitle ? "mt-4.5" : hasLabel ? "mt-2.5" : "",
               ].join(" ")}

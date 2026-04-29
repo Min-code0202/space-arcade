@@ -11,7 +11,7 @@ export function WaitingScreen({ connected, nickname }: WaitingScreenProps) {
       initial={{ opacity: 0, scale: 0.9 }}
       animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0, scale: 1.1 }}
-      className="flex flex-col items-center justify-center min-h-screen p-6 text-center space-y-10"
+      className="flex flex-col items-center justify-center h-full p-6 text-center space-y-10 overflow-y-auto"
     >
       <div className="space-y-4">
         <motion.h1

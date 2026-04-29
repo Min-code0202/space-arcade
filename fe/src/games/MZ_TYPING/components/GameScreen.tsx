@@ -135,7 +135,7 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
       initial={{ opacity: 0, x: 50 }}
       animate={{ opacity: 1, x: 0 }}
       exit={{ opacity: 0, x: -50 }}
-      className="flex flex-col items-center justify-center min-h-screen p-6 w-full max-w-4xl mx-auto"
+      className="flex flex-col items-center justify-center h-full p-6 w-full max-w-4xl mx-auto"
     >
       <div className="w-full flex justify-between items-center mb-8">
         <h2 className="text-3xl font-bold text-primary">

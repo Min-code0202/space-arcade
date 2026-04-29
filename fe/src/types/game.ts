@@ -23,7 +23,10 @@ export interface GameModuleProps {
   myNickname: string;
   liveRanking: RankEntry[];
   socket: Client;
-  onEnd: (score: number) => void;
+  // 게임 종료 시 호출. score = 플랫폼에 적재할 값(rank-based 등 게임 자율).
+  // finalRanking을 함께 전달하면 GamePage가 '게임 내부 랭킹' 단계에서 사용.
+  // 안 보내면 GamePage는 곧장 GAME_INTERMEDIATE_RANK / GAME_END 대기로 넘어감.
+  onEnd: (score: number, finalRanking?: RankEntry[]) => void;
 }
 
 export interface SocketEvent<T = unknown> {
@@ -47,7 +50,7 @@ export interface RoomJoinPayload {
 }
 
 export interface RoomLeavePayload {
-  nickname: string;
+  leftNickname: string;
   participantCount: number;
 }
 

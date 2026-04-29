@@ -14,7 +14,7 @@ function GameHUDComponent({
   const isTimeCritical = timeRemainingMs > 0 && timeRemainingMs <= 5_000;
   const items = [
     { label: "남은 시간", value: formatSeconds(timeRemainingMs), isTime: true },
-    { label: "현재 점수", value: score, isTime: false },
+    { label: "점수", value: score, isTime: false },
   ] as const;
 
   return (

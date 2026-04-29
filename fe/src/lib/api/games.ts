@@ -13,5 +13,7 @@ export interface GameSummary {
   createdAt: string        // ISO LocalDateTime
 }
 
+// JWT 필요 — `/api/v1/games`는 GameAdminController에 있어 SecurityConstants.READ_ONLY_ENDPOINTS
+// (= /api/v1/rooms/**)에 포함되지 않음. api 클라이언트가 useUserStore.token을 자동 첨부.
 export const listGames = () =>
   api<GameSummary[]>('/api/v1/games')

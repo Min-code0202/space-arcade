@@ -79,6 +79,13 @@ public enum RoomEventType {
     WORD_MEMORY_SUBMIT("단어 외우기 최종 제출"),
     WORD_MEMORY_LEADERBOARD("단어 외우기 개인화 랭킹 (500ms 틱)"),
     WORD_MEMORY_END("단어 외우기 라운드 종료"),
+
+    // SPELL CASTING (마법 영창 — 시퀀스 입력 게임)
+    SPELL_CASTING_JOIN("마법 영창 입장 (클라→서버: 시드 요청)"),
+    SPELL_CASTING_START("마법 영창 시작 (공통 시드 회신)"),
+    SPELL_CASTING_PROGRESS("마법 영창 진행도 (점수 throttle)"),
+    SPELL_CASTING_LEADERBOARD("마법 영창 개인화 랭킹 (500ms 틱)"),
+    SPELL_CASTING_END("마법 영창 라운드 종료"),
     ;
 
     private final String description;

@@ -64,7 +64,7 @@ export function TypingBattleGame({
   }, [isGameOver]);
 
   return (
-    <div className="min-h-screen bg-background text-foreground overflow-hidden font-sans">
+    <div className="h-full w-full bg-background text-foreground overflow-hidden font-sans">
       <AnimatePresence mode="wait">
         {phase === "waiting" && (
           <WaitingScreen

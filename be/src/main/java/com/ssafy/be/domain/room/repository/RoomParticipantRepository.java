@@ -58,4 +58,9 @@ public class RoomParticipantRepository {
         String key = RoomRedisKeys.getRoomParticipantKey(roomId, userId);
         redisOperator.delete(key);
     }
+
+    public void deleteAll(String roomId) {
+        Set<String> keys = redisOperator.getKeys(RoomRedisKeys.getRoomParticipantKeyPattern(roomId));
+        keys.forEach(redisOperator::delete);
+    }
 }

@@ -1,90 +1,43 @@
 import { FONT_DISPLAY, FONT_NUMERIC, SHADOW_TEXT, pixelBorder, fsize } from './tokens.js';
 
 /**
- * HEX 조작 가이드 박스 — Countdown 중 + 에셋 로딩 중 공통.
- * (MiniScene/PhaseTimeline 등 phase 의존 시각요소는 Countdown에만)
+ * HEX 조작 가이드 — 에셋 로딩 단계에서만 노출.
+ * 핵심 한 줄 + 좌/우 키 안내. Phase/장애물/대시 디테일은 제거 (자연스럽게 학습).
  */
 export function Tutorial() {
   return (
     <div style={{
-      display: 'flex', flexDirection: 'column', alignItems: 'stretch',
-      gap: 14,
-      background: 'rgba(5,8,14,0.92)',
-      padding: '18px 26px',
-      minWidth: 520, maxWidth: 620,
+      display: 'flex', flexDirection: 'column', gap: 18,
+      background: 'rgba(5,8,14,0.94)',
+      padding: '28px 36px',
+      minWidth: 420, maxWidth: 560,
       ...pixelBorder('#486078', 2),
     }}>
       <div style={{
-        fontFamily: FONT_NUMERIC, fontSize: fsize(13),
-        color: '#d0e0ec', letterSpacing: 0.5, lineHeight: 1.5,
-        textShadow: SHADOW_TEXT,
+        fontFamily: FONT_DISPLAY, fontSize: fsize(22),
+        letterSpacing: 4, color: '#ffe080',
+        textShadow: SHADOW_TEXT, textAlign: 'center',
       }}>
-        다가오는 벽의 <b style={{ color: '#ffe080' }}>빈 틈(gap)</b>에 커서를 맞춰 통과하세요.
-        부딪히면 1초 무적 후 콤보 초기화. 엣지 스쳐 통과하면 <b style={{ color: '#ffe080' }}>근접 보너스</b>.
+        벽의 빈 틈으로 통과!
       </div>
 
       <div style={{
-        borderTop: '1px solid rgba(72,96,120,0.35)',
-        paddingTop: 10,
-        display: 'grid',
-        gridTemplateColumns: '120px 1fr auto',
-        columnGap: 12, rowGap: 8,
-        alignItems: 'center',
+        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 14,
+        fontFamily: FONT_DISPLAY, fontSize: fsize(20),
+        color: '#e8f0f8', textShadow: SHADOW_TEXT,
       }}>
-        <KeyCell keys={['←', '→']} />
-        <LabelCell color="#a0d8f0">커서 회전</LabelCell>
-        <HintCell />
+        <Key>←</Key>
+        <Key>→</Key>
+        <span style={{ marginLeft: 6 }}>커서 회전</span>
+      </div>
 
-        <KeyCell keys={['Space']} />
-        <LabelCell color="#ffe080">가장 가까운 틈으로 순간이동</LabelCell>
-        <HintCell>쿨 2.8s</HintCell>
-
-        <KeyCell keys={['Shift', '+', '←/→']} />
-        <LabelCell color="#ff80d0">회전 가속</LabelCell>
-        <HintCell />
-
-        <KeyCell keys={['Esc']} />
-        <LabelCell color="#8aa0b0">일시정지</LabelCell>
-        <HintCell />
+      <div style={{
+        textAlign: 'center', fontFamily: FONT_NUMERIC, fontSize: fsize(14),
+        color: '#8aa8c0', letterSpacing: 1, textShadow: SHADOW_TEXT,
+      }}>
+        60초 동안 살아남기
       </div>
     </div>
-  );
-}
-
-function KeyCell({ keys }) {
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
-      {keys.map((k, i) => k === '+' ? (
-        <span key={i} style={{ color: '#7090a0', fontWeight: 700 }}>+</span>
-      ) : (
-        <Key key={i}>{k}</Key>
-      ))}
-    </div>
-  );
-}
-
-function LabelCell({ color, children }) {
-  return (
-    <span style={{
-      fontFamily: FONT_DISPLAY, fontSize: fsize(13),
-      fontWeight: 700, letterSpacing: 0.8, color,
-      textShadow: SHADOW_TEXT, whiteSpace: 'nowrap',
-    }}>
-      {children}
-    </span>
-  );
-}
-
-function HintCell({ children }) {
-  return (
-    <span style={{
-      fontFamily: FONT_NUMERIC, fontSize: fsize(11),
-      color: '#7090a0', letterSpacing: 0.5,
-      textShadow: SHADOW_TEXT, whiteSpace: 'nowrap',
-      minWidth: 48, textAlign: 'right',
-    }}>
-      {children ?? ''}
-    </span>
   );
 }
 
@@ -92,13 +45,14 @@ function Key({ children }) {
   return (
     <span style={{
       display: 'inline-block',
-      minWidth: 22, padding: '3px 8px',
+      minWidth: 32, padding: '6px 14px',
       background: 'rgba(30,48,64,0.92)',
       color: '#e8f0f8',
-      fontFamily: FONT_NUMERIC, fontSize: fsize(12),
-      fontWeight: 700, letterSpacing: 0.5,
+      fontFamily: FONT_NUMERIC, fontSize: fsize(16),
+      fontWeight: 700, letterSpacing: 1,
       textAlign: 'center', textShadow: SHADOW_TEXT,
-      ...pixelBorder('#8ab0c8', 1),
+      whiteSpace: 'nowrap',
+      ...pixelBorder('#8ab0c8', 2),
     }}>
       {children}
     </span>

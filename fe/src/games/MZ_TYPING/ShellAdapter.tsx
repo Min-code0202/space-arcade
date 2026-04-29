@@ -14,7 +14,17 @@ export default function MzTypingShellAdapter(props: GameModuleProps) {
   const { roomId } = useParams<{ roomId: string }>()
 
   return (
-    <div className="mz-typing-game" style={{ width: '100%', height: '100%' }}>
+    <div
+      className="mz-typing-game"
+      style={{
+        /* 16:9 비율 유지: 너비 기준으로 맞추되 높이가 넘치면 높이 기준으로 축소 */
+        width: 'min(100%, calc(100vh * 16 / 9))',
+        aspectRatio: '16 / 9',
+        position: 'relative',
+        containerType: 'size',
+        overflow: 'hidden',
+      }}
+    >
       <TypingBattleGame
         roomId={roomId ?? ''}
         nickname={props.myNickname}

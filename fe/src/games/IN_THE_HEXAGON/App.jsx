@@ -117,7 +117,8 @@ export default function App({
       }),
     });
 
-    onEnd?.(score);
+    // GamePage가 'minigame-result' 단계에서 사용할 per-game 최종 랭킹 함께 전달.
+    onEnd?.(score, liveRankingRef.current?.participants);
   }, [socket, roomId, onEnd, nickname]);
 
   const { ranking } = useMinigameRanking({

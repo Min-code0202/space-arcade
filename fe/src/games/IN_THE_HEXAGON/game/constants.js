@@ -29,8 +29,9 @@ export const CORE = {
 };
 
 // ── 게임 시간 ───────────────────────────────────────
+// EDM(피날레) 페이즈를 12s → 24s로 늘려 총 72s. 클라이맥스 호흡 시간 확보.
 export const DIFF = {
-  DURATION:   60000,        // 60s
+  DURATION:   72000,        // 72s (JAZZ 12 + CLASSICAL 12 + HIPHOP 12 + ROCK 12 + EDM 24)
 };
 
 // ── 페이즈 타임라인 + 난이도 파라미터 ──────────────
@@ -139,13 +140,13 @@ export const PHASE = {
   },
 };
 
-// 5페이즈 타임라인 — 각 12초 (총 60s)
+// 5페이즈 타임라인 — 앞 4단계 12초씩, EDM(피날레) 24초 (총 72s)
 export const PHASE_TIMELINE = [
   { name: 'JAZZ',      start: 0,     end: 12000 },
   { name: 'CLASSICAL', start: 12000, end: 24000 },
   { name: 'HIPHOP',    start: 24000, end: 36000 },
   { name: 'ROCK',      start: 36000, end: 48000 },
-  { name: 'EDM',       start: 48000, end: 60000 },
+  { name: 'EDM',       start: 48000, end: 72000 },
 ];
 
 // ── 카운트다운 ──────────────────────────────────────
