@@ -22,13 +22,19 @@ export function Tutorial() {
       </div>
 
       <div style={{
-        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 14,
-        fontFamily: FONT_DISPLAY, fontSize: fsize(20),
+        display: 'flex', flexDirection: 'column', gap: 12,
+        fontFamily: FONT_DISPLAY, fontSize: fsize(18),
         color: '#e8f0f8', textShadow: SHADOW_TEXT,
       }}>
-        <Key>←</Key>
-        <Key>→</Key>
-        <span style={{ marginLeft: 6 }}>커서 회전</span>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12 }}>
+          <Key>←</Key>
+          <Key>→</Key>
+          <span style={{ marginLeft: 4 }}>커서 회전</span>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12 }}>
+          <Key>Space</Key>
+          <span style={{ marginLeft: 4 }}>가까운 틈으로 순간이동</span>
+        </div>
       </div>
 
       <div style={{

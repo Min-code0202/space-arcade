@@ -25,16 +25,36 @@ const GAME_FILES: Record<string, string> = {
   MIRROR_TYPING:      'mirror_typing',
 }
 
-const GAME_META: Record<string, { color: string; ko: string }> = {
-  BULLET_DODGE:        { color: '#ff6b6b', ko: '총알 피하기' },
-  MZ_TYPING:           { color: '#a0d8f0', ko: 'MZ 타자' },
-  WORD_MEMORY:         { color: '#c0a8ff', ko: '단어 외우기' },
-  CARROT_RAID:         { color: '#ffa040', ko: '두더지 게임' },
-  PLUM_BLOSSOM_SLASH:  { color: '#ff80c0', ko: '매화일섬' },
-  DASH_DASH:           { color: '#ffe080', ko: '대쉬대쉬' },
-  IN_THE_HEXAGON:      { color: '#80b0ff', ko: '인더헥사곤' },
-  BUBBLE_BOOM:         { color: '#80ffd0', ko: '풍선 터트리기' },
-  MIRROR_TYPING:       { color: '#d0d0d0', ko: '거울 타자' },
+// 슬롯 결과물 제목/부제목/제작자 — 노션 게임 공식 명칭 + 한 줄 간단 설명 + 작성자.
+// 영문 표기는 모두 한글로 통일.
+const GAME_META: Record<string, { color: string; ko: string; desc: string; author: string }> = {
+  BULLET_DODGE:       { color: '#ff6b6b', ko: '총알 피하기',
+    desc: '사방에서 날아오는 총알을 피해 60초간 살아남기',
+    author: '김민재' },
+  MZ_TYPING:          { color: '#a0d8f0', ko: 'MZ 타자 배틀',
+    desc: '제시된 MZ 문장을 빠르고 정확하게 따라치는 타자 배틀',
+    author: '김채윤' },
+  WORD_MEMORY:        { color: '#c0a8ff', ko: '단어 외우기',
+    desc: '비석에 새겨진 30개 단어를 외우고 양피지에 쓰기',
+    author: '김민재' },
+  CARROT_RAID:        { color: '#ffa040', ko: '당근을 지켜라!',
+    desc: '당근 훔치는 토끼는 잡고 애완 여우는 피하는 망치 게임',
+    author: '이효은' },
+  PLUM_BLOSSOM_SLASH: { color: '#ff80c0', ko: '매화일섬',
+    desc: '이십사수매화검법으로 수련목을 정확히 베어 쌓아 올리기',
+    author: '이효은' },
+  DASH_DASH:          { color: '#ffe080', ko: '대쉬 대쉬',
+    desc: '우주복 입은 오리너구리가 UFO로 60초 버티는 리듬 액션',
+    author: '배재유' },
+  IN_THE_HEXAGON:     { color: '#80b0ff', ko: '인 더 헥사곤',
+    desc: '회전하는 다각형 벽을 피해 60초 동안 생존하는 음악 서바이벌',
+    author: '배재유' },
+  BUBBLE_BOOM:        { color: '#80ffd0', ko: '버블 붐',
+    desc: '바닷속에서 숫자 방울을 1번부터 순서대로 클릭해 터뜨리기',
+    author: '정재민' },
+  MIRROR_TYPING:      { color: '#d0d0d0', ko: '미러 타자',
+    desc: '거울에 비친 단어를 정/역순으로 입력. 마지막은 거울이 깨진다',
+    author: '정재민' },
 }
 
 const POOL_TYPES = Object.keys(GAME_FILES)
@@ -42,7 +62,8 @@ const FALLBACK_ICON = ''   // 등록 안 된 gameType은 빈 셀로 표시
 
 interface SlotRevealProps {
   gameType: string                  // 최종 착지 게임 타입
-  gameTitle?: string                // 부제 (DB title)
+  /** @deprecated BE의 gameTitle은 더 이상 사용 안 함. SlotReveal은 GAME_META의 desc만 표시. */
+  gameTitle?: string
   onComplete?: () => void            // 애니 종료 콜백 (선택)
   durationMs?: number                // 회전 시간 (기본 2800)
   iconVariant?: SlotIconVariant      // 'default' (원본 bg) | 'nuki' (투명)
@@ -50,12 +71,12 @@ interface SlotRevealProps {
 
 export default function SlotReveal({
   gameType,
-  gameTitle,
+  // gameTitle은 호환을 위해 받기만 하고 무시 (props rest로 흡수)
   onComplete,
   durationMs = 2800,
   iconVariant = 'default',
 }: SlotRevealProps) {
-  const meta = GAME_META[gameType] ?? { color: '#ffffff', ko: gameType }
+  const meta = GAME_META[gameType] ?? { color: '#ffffff', ko: gameType, desc: '', author: '' }
   const finalFile = GAME_FILES[gameType]
   const finalIcon = finalFile ? slotIconUrl(finalFile, iconVariant) : FALLBACK_ICON
   const poolIcons = POOL_TYPES.map((t) => slotIconUrl(GAME_FILES[t], iconVariant))
@@ -117,8 +138,15 @@ export default function SlotReveal({
         <p className="text-6xl font-bold" style={{ color: meta.color }}>
           {meta.ko}
         </p>
-        {gameTitle && gameTitle !== meta.ko && (
-          <p className="text-white/60 text-base">{gameTitle}</p>
+        {/* 부제목 = 게임 한 줄 설명. BE의 gameTitle은 사용 안 함 (프론트 GAME_META가 진실원천). */}
+        {meta.desc && (
+          <p className="text-white/60 text-base text-center max-w-md">{meta.desc}</p>
+        )}
+        {/* 제작자 — 노션 작성자 표기 통일 */}
+        {meta.author && (
+          <p className="text-white/35 text-xs tracking-widest uppercase mt-1">
+            by {meta.author}
+          </p>
         )}
       </motion.div>
     </div>

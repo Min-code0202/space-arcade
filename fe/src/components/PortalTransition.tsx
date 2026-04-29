@@ -1,11 +1,18 @@
-// 슬롯 reveal → 게임 시작 사이의 "우주 차원이동" 전환 효과.
-// 컨셉: 보라/시안 톤의 우주 웜홀로 빨려들어가는 느낌. 레인보우/conic 색조 제거.
-// 모든 색은 GamePage의 보라 우주 배경(`#06030f → #1a0f33`)과 통일.
-import { useEffect } from 'react'
-import { motion } from 'framer-motion'
+// 슬롯 reveal → 게임 시작 사이의 "우주 웜홀 차원이동" 전환 효과.
+// react-three-fiber + GLSL custom shader 기반 (Interstellar 영화 톤).
+//
+// 렌더 구조:
+//   - 카메라가 inverted cylinder(터널) 안쪽에 위치 (BackSide 렌더)
+//   - 터널 표면에 스크롤하는 별 점들 + 보라/시안 깊이 그라데이션
+//   - uProgress 0→1 진행에 따라 가속 + 마지막 화이트아웃
+//
+// 모바일 GPU 부담을 줄이기 위해 raymarching 안 쓰고 단순 cylinder + 텍스처/노이즈만.
+import { useEffect, useMemo, useRef } from 'react'
+import { Canvas, useFrame } from '@react-three/fiber'
+import * as THREE from 'three'
 
 interface PortalTransitionProps {
-  durationMs?: number          // 기본 3000ms — SlotReveal 종료 후 게임 mount까지 흡수
+  durationMs?: number          // 기본 3000ms
   onComplete?: () => void
 }
 
@@ -19,117 +26,144 @@ export default function PortalTransition({
     return () => clearTimeout(t)
   }, [onComplete, durationMs])
 
-  const sec = durationMs / 1000
-
   return (
     <div
-      className="absolute inset-0 z-50 pointer-events-none overflow-hidden"
-      style={{
-        // 우주 배경 — 깊은 보라 vignette + 흐릿한 별 점들
-        background: `
-          radial-gradient(ellipse at center, rgba(40,20,80,0) 0%, rgba(10,5,25,0.6) 60%, rgba(2,1,8,0.95) 100%),
-          radial-gradient(2px 2px at 20% 30%, rgba(255,255,255,0.6), transparent),
-          radial-gradient(1px 1px at 70% 60%, rgba(200,180,255,0.5), transparent),
-          radial-gradient(1.5px 1.5px at 40% 80%, rgba(180,160,240,0.4), transparent),
-          radial-gradient(1px 1px at 85% 25%, rgba(220,200,255,0.5), transparent),
-          radial-gradient(2px 2px at 15% 70%, rgba(160,140,220,0.4), transparent)
-        `,
-        perspective: '1200px',
-      }}
+      className="absolute inset-0 z-50 pointer-events-none"
+      style={{ background: '#02010a' }}
     >
-      {/* 1) 별들이 중심으로 빨려들어가는 효과 — radial blur + scale */}
-      <motion.div
-        className="absolute inset-0"
-        initial={{ opacity: 0 }}
-        animate={{ opacity: [0, 1, 1, 0.4] }}
-        transition={{ duration: sec, ease: 'easeInOut', times: [0, 0.15, 0.8, 1] }}
-        style={{
-          background: `
-            radial-gradient(circle at 50% 50%, transparent 0%, transparent 35%, rgba(80,40,160,0.15) 60%, rgba(40,20,100,0.6) 100%)
-          `,
-        }}
-      />
-
-      {/* 2) 외곽에서 중심으로 빨려들어가는 별 streak 라인 (radial repeating) */}
-      <motion.div
-        className="absolute inset-0"
-        initial={{ opacity: 0, scale: 0.4, rotate: 0 }}
-        animate={{
-          opacity: [0, 0.8, 0.95, 0.6, 0],
-          scale:   [0.4, 1.3, 2.0, 3.0, 4.0],
-          rotate:  [0, 80, 160, 240, 320],
-        }}
-        transition={{ duration: sec, ease: [0.3, 0.1, 0.7, 1], times: [0, 0.2, 0.45, 0.75, 1] }}
-        style={{
-          background: `
-            repeating-conic-gradient(from 0deg at 50% 50%,
-              transparent 0deg,
-              transparent 8deg,
-              rgba(140,100,220,0.35) 9deg,
-              rgba(180,150,255,0.55) 10deg,
-              transparent 11deg,
-              transparent 18deg)
-          `,
-          maskImage:        'radial-gradient(circle at center, transparent 8%, black 30%, black 70%, transparent 92%)',
-          WebkitMaskImage:  'radial-gradient(circle at center, transparent 8%, black 30%, black 70%, transparent 92%)',
-          mixBlendMode: 'screen',
-          filter: 'blur(0.5px)',
-        }}
-      />
-
-      {/* 3) 웜홀 turbulence 링 — 이중 회전, 보라/시안 단색 */}
-      <motion.div
-        className="absolute left-1/2 top-1/2 rounded-full"
-        style={{
-          width: '80vmin', height: '80vmin',
-          marginLeft: '-40vmin', marginTop: '-40vmin',
-          background: `
-            radial-gradient(circle at 50% 50%,
-              transparent 30%,
-              rgba(120,80,220,0.25) 45%,
-              rgba(80,160,255,0.15) 65%,
-              transparent 85%)
-          `,
-          filter: 'blur(20px)',
-          mixBlendMode: 'screen',
-        }}
-        initial={{ opacity: 0, scale: 0.5, rotate: 0 }}
-        animate={{
-          opacity: [0, 0.7, 0.9, 0.5, 0],
-          scale:   [0.5, 1, 1.4, 1.8, 2.4],
-          rotate:  [0, 180, 360, 540, 720],
-        }}
-        transition={{ duration: sec, ease: [0.4, 0.05, 0.6, 1], times: [0, 0.25, 0.5, 0.75, 1] }}
-      />
-
-      {/* 4) 중심 코어 — 작고 밝은 백색 점이 천천히 커지며 화이트아웃 */}
-      <motion.div
-        className="absolute left-1/2 top-1/2 rounded-full"
-        style={{
-          width: '6vmin', height: '6vmin',
-          marginLeft: '-3vmin', marginTop: '-3vmin',
-          background: 'radial-gradient(circle, #ffffff 0%, #d8c8ff 30%, rgba(180,140,255,0.4) 70%, transparent 100%)',
-          boxShadow: '0 0 60px 20px rgba(180,140,255,0.6), 0 0 140px 40px rgba(120,80,220,0.4)',
-        }}
-        initial={{ opacity: 0, scale: 0 }}
-        animate={{
-          opacity: [0, 0.5, 0.85, 1, 0.95, 0],
-          scale:   [0, 0.8, 1.5, 3, 8, 20],
-        }}
-        transition={{ duration: sec, ease: [0.55, 0, 0.45, 1], times: [0, 0.2, 0.4, 0.65, 0.9, 1] }}
-      />
-
-      {/* 5) 마지막 화이트아웃 iris — 중심에서 바깥으로 확장 */}
-      <motion.div
-        className="absolute inset-0"
-        style={{ background: 'radial-gradient(circle at 50% 50%, #ffffff 0%, #e8d8ff 40%, #b8a0ff 100%)' }}
-        initial={{ clipPath: 'circle(0% at 50% 50%)', opacity: 0.95 }}
-        animate={{
-          clipPath: ['circle(0% at 50% 50%)', 'circle(0% at 50% 50%)', 'circle(180% at 50% 50%)'],
-          opacity:  [0, 0, 1, 0],
-        }}
-        transition={{ duration: sec, ease: [0.7, 0, 0.3, 1], times: [0, 0.65, 0.92, 1] }}
-      />
+      <Canvas
+        camera={{ position: [0, 0, 0], fov: 75, near: 0.01, far: 50 }}
+        gl={{ antialias: false, alpha: true, powerPreference: 'high-performance' }}
+        // dpr 1로 고정 — 모바일 retina에서 GPU 부담 방지 (효과상 차이 미미)
+        dpr={1}
+      >
+        <Wormhole durationSec={durationMs / 1000} />
+      </Canvas>
     </div>
   )
 }
+
+// ── Wormhole ─────────────────────────────────────────────────
+function Wormhole({ durationSec }: { durationSec: number }) {
+  const matRef = useRef<THREE.ShaderMaterial>(null)
+  const elapsedRef = useRef(0)
+
+  // uniforms를 한 번만 만들어 useFrame에서 직접 갱신
+  const uniforms = useMemo<Record<string, THREE.IUniform>>(
+    () => ({
+      uTime:     { value: 0 },
+      uProgress: { value: 0 },
+    }),
+    [],
+  )
+
+  useFrame((_, delta) => {
+    elapsedRef.current += delta
+    uniforms.uTime.value     = elapsedRef.current
+    uniforms.uProgress.value = Math.min(1, elapsedRef.current / durationSec)
+  })
+
+  return (
+    // 카메라가 안쪽에서 보도록 BackSide. cylinder를 -Z 방향으로 길게 늘려 "터널" 느낌.
+    // 카메라(0,0,0)를 둘러싸도록 회전: cylinderGeometry는 기본적으로 Y축이 length라
+    // X축 90deg 회전해서 Z축이 길이가 되도록.
+    <mesh rotation={[Math.PI / 2, 0, 0]}>
+      <cylinderGeometry args={[1.2, 1.2, 30, 96, 1, true]} />
+      <shaderMaterial
+        ref={matRef}
+        uniforms={uniforms}
+        vertexShader={vert}
+        fragmentShader={frag}
+        side={THREE.BackSide}
+        transparent
+        depthWrite={false}
+      />
+    </mesh>
+  )
+}
+
+// ── Shaders ──────────────────────────────────────────────────
+const vert = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`
+
+const frag = /* glsl */ `
+  precision highp float;
+  uniform float uTime;
+  uniform float uProgress;
+  varying vec2 vUv;
+
+  // 빠른 hash — 별/점 노이즈
+  float hash21(vec2 p) {
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+  }
+
+  // 셀(grid) 기반 별 점 — 셀당 하나의 별 위치/크기 랜덤
+  float starLayer(vec2 uv, float scale, float threshold) {
+    vec2 c = uv * scale;
+    vec2 cell = floor(c);
+    vec2 fr   = fract(c);
+    float h = hash21(cell);
+    if (h < threshold) return 0.0;
+    // 셀 내부 임의 위치
+    vec2 starPos = vec2(hash21(cell + 13.0), hash21(cell + 71.0));
+    float d = length(fr - starPos);
+    float size = mix(0.05, 0.15, hash21(cell + 99.0));
+    return smoothstep(size, 0.0, d) * (h - threshold) / (1.0 - threshold);
+  }
+
+  void main() {
+    // vUv.y: 0(카메라 끝) → 1(터널 안쪽). 카메라 쪽으로 빨려들어가도록 스크롤.
+    // 진행도(uProgress)에 따라 가속 — 끝에 갈수록 빠름
+    float speed = mix(0.6, 2.4, uProgress);
+    float scrolled = vUv.y - uTime * speed;
+
+    // 약간의 spiral twist — uv.x를 깊이에 따라 회전
+    float twist = scrolled * 1.2;
+    vec2 starUv = vec2(vUv.x + twist * 0.05, scrolled);
+
+    // 3-layer parallax stars (가까운 큰별 + 중간 + 먼 작은별)
+    float s1 = starLayer(starUv, vec2(40.0, 16.0).x * 1.0, 0.92) * 1.0;
+    float s2 = starLayer(starUv * vec2(2.2, 1.0) + 11.7, 80.0, 0.94) * 0.7;
+    float s3 = starLayer(starUv * vec2(4.6, 1.0) + 33.1, 160.0, 0.96) * 0.45;
+    float stars = s1 + s2 + s3;
+
+    // 깊이 기반 컬러 그라데이션 — 카메라 가까이는 어두운 보라, 안쪽은 마젠타→시안→흰색
+    vec3 c0 = vec3(0.06, 0.03, 0.18);   // 입구 어두운 보라
+    vec3 c1 = vec3(0.42, 0.18, 0.85);   // 중간 보라/마젠타
+    vec3 c2 = vec3(0.40, 0.75, 1.00);   // 깊은 곳 시안
+    vec3 c3 = vec3(1.00, 0.95, 1.00);   // 코어 화이트
+
+    float depth = vUv.y;
+    vec3 color = mix(c0, c1, smoothstep(0.0, 0.55, depth));
+    color = mix(color, c2, smoothstep(0.45, 0.85, depth));
+    color = mix(color, c3, smoothstep(0.85, 1.0, depth));
+
+    // 터널 둘레 따라 뱀처럼 굽이치는 빛줄기 (uTime 기반 sine)
+    float swirl = sin(vUv.x * 6.2832 * 4.0 + uTime * 3.0 + scrolled * 8.0) * 0.5 + 0.5;
+    color += vec3(0.5, 0.3, 0.8) * swirl * 0.18 * smoothstep(0.2, 0.9, depth);
+
+    // 별 발광 — 깊이에 따라 색 다름
+    vec3 starTint = mix(vec3(0.9, 0.7, 1.0), vec3(0.7, 0.95, 1.0), vUv.y);
+    color += stars * starTint * 2.5;
+
+    // 입구 vignette — 카메라 바로 앞은 어둡게 (터널 안으로 빨려들어가는 느낌)
+    float vignette = smoothstep(0.0, 0.25, vUv.y);
+    color *= vignette;
+
+    // 마지막 화이트아웃 — uProgress 0.7 → 1.0
+    float whiteout = smoothstep(0.7, 1.0, uProgress);
+    color = mix(color, vec3(1.0), whiteout);
+
+    // 알파 페이드 — 시작 0.15까지 fade-in, 끝 0.95-1.0 fade-out
+    float alpha = smoothstep(0.0, 0.15, uProgress) * (1.0 - smoothstep(0.95, 1.0, uProgress));
+
+    gl_FragColor = vec4(color, alpha);
+  }
+`

@@ -75,31 +75,36 @@ function RankingBoardComponent({ ranking }) {
           return (
             <li key={entry.id} style={{
               display: 'grid',
-              gridTemplateColumns: `${cx(18)} minmax(0,1fr) auto`,
+              // 순위 32px(두자리 #99까지 여유) / 닉네임 / 점수 — gap 넉넉하게
+              gridTemplateColumns: `${cx(28)} minmax(0,1fr) auto`,
               alignItems: 'center',
-              gap: cx(6),
-              padding: `${cy(4)} ${cx(6)}`,
+              columnGap: cx(10),
+              padding: `${cy(5)} ${cx(8)}`,
               borderRadius: 4,
               background: bg,
             }}>
               <span style={{
                 fontSize: fsize(10),
                 fontFamily: FONT_NUMERIC,
-                textAlign: 'center',
+                textAlign: 'right',
+                paddingRight: cx(2),
                 color,
-                opacity: mine ? 1 : 0.85,
-              }}>{entry.rank}</span>
+                opacity: mine ? 1 : 0.75,
+                letterSpacing: 0.3,
+              }}>#{entry.rank}</span>
               <span style={{
                 fontSize: fsize(11),
                 color,
                 whiteSpace: 'nowrap',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
+                paddingLeft: cx(2),
               }}>{entry.name}</span>
               <strong style={{
                 fontSize: fsize(11),
                 fontFamily: FONT_NUMERIC,
                 color,
+                paddingLeft: cx(4),
               }}>{entry.score}</strong>
             </li>
           );
