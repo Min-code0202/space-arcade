@@ -27,8 +27,8 @@ import './BulletDodgeApp.css'
 const PRIVATE_QUEUE = '/user/queue/private'
 const ROOM_TOPIC = (roomId: string) => `/topic/room/${roomId}`
 
-/** BE 종료 스케줄(인트로 5 + 카운트다운 3 + 게임 60 = 68초)에 7초 여유 */
-const SAFETY_TIMEOUT_MS = 75_000
+/** BE 종료 스케줄(대기 12 + 카운트다운 3 + 게임 60 = 75초)에 여유 */
+const SAFETY_TIMEOUT_MS = 85_000
 
 interface AppProps {
   roomId: string

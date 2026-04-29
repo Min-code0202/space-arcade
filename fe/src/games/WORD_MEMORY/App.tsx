@@ -28,11 +28,16 @@ import './WordMemoryGame.css'
 const PRIVATE_QUEUE = '/user/queue/private'
 const ROOM_TOPIC = (roomId: string) => `/topic/room/${roomId}`
 
-/** BE GameService.DELAY_SECONDS = 3 + 약간의 여유 */
-const JOIN_DELAY_MS = 3500
+/**
+ * JOIN을 mount 즉시 보낸다.
+ * 원래 3.5s 지연 — BE GameService.DELAY_SECONDS(3s) 전에 JOIN 보내면 sessions 비어 무시되기 때문이었다.
+ * 현재 FE 흐름: GAME_LOAD → 룰렛(SlotReveal ~6.4s) → 포탈(PortalTransition ~3.0s) → App mount.
+ * mount 시점에 이미 GAME_LOAD로부터 9.4초가 지났으므로 BE.start()는 7초 전에 끝나 있음 → 즉시 JOIN해도 안전.
+ */
+const JOIN_DELAY_MS = 0
 
-/** BE 종료 스케줄(인트로 5 + MEMORIZE 30 + INPUT 60 = 95초)에 10초 여유 */
-const SAFETY_TIMEOUT_MS = 105_000
+/** BE 종료 스케줄(대기 12 + MEMORIZE 30 + INPUT 60 = 102초)에 여유 */
+const SAFETY_TIMEOUT_MS = 110_000
 
 interface AppProps {
   roomId: string
