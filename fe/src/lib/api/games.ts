@@ -14,4 +14,4 @@ export interface GameSummary {
 }
 
 export const listGames = () =>
-  api<GameSummary[]>('/api/v1/games', { auth: false })
+  api<GameSummary[]>('/api/v1/games')
