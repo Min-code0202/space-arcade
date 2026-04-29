@@ -49,7 +49,7 @@ import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.BUBBLE_
 @RequiredArgsConstructor
 public class BubbleBoomHandler implements GameHandler {
     private static final int GAME_TIME_LIMIT_SECONDS = 75;
-    private static final long RANK_BROADCAST_INTERVAL_MS = 300L;
+    private static final long RANK_BROADCAST_INTERVAL_MS = 500L;
 
     private final RoomScheduler roomScheduler;
     private final RoomPublisher roomPublisher;

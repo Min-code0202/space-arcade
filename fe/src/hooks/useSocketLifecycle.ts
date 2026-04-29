@@ -31,11 +31,6 @@ export function useSocketLifecycle() {
       client.subscribe("/user/queue/private", (msg) => {
         try {
           const event = JSON.parse(msg.body) as SocketEvent;
-          console.log(
-            `[PRIVATE ${new Date().toISOString()}]`,
-            event.eventType,
-            event.payload,
-          );
           if (event.eventType === "ROOM_SYNC") {
             const payload = event.payload as RoomSyncPayload;
             useRoomStore
@@ -58,11 +53,6 @@ export function useSocketLifecycle() {
       client.subscribe(`/topic/room/${roomId}`, (msg) => {
         try {
           const event = JSON.parse(msg.body) as SocketEvent;
-          console.log(
-            `[GLOBAL ${new Date().toISOString()}]`,
-            event.eventType,
-            event.payload,
-          );
           if (event.eventType === "GAME_LOAD") {
             useRoomStore
               .getState()
