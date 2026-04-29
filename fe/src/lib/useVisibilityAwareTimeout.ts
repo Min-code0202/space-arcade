@@ -18,8 +18,7 @@ export function useVisibilityAwareTimeout(
   cbRef.current = cb;
 
   useEffect(() => {
-    // cb가 첫 프레임에 아직 없더라도 타이머는 걸어 둔다 — 발화 시점에 cbRef.current?.() 로 호출.
-    // (안 그러면 WebGL/포탈 등에서 onComplete 누락 시 영구 정체)
+    if (!cbRef.current) return;
     let fired = false;
     const startedAt = performance.now();
     let timeoutId = window.setTimeout(tryFire, durationMs);
