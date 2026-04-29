@@ -64,6 +64,11 @@ public class RoomRepository {
         updateFieldValue(roomId, "hostId", String.valueOf(hostId));
     }
 
+    public void delete(String roomId) {
+        String key = RoomRedisKeys.getRoomKey(roomId);
+        redisOperator.delete(key);
+    }
+
     private void updateFieldValue(String roomId, String field, String value) {
         String key = RoomRedisKeys.getRoomKey(roomId);
         redisOperator.putHashEntry(key, field, value);

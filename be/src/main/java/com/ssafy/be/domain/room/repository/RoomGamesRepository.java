@@ -49,4 +49,9 @@ public class RoomGamesRepository {
                 .filter(list -> !list.isEmpty())
                 .map(list -> Long.parseLong(list.get(0)));
     }
+
+    public void delete(String roomId) {
+        String key = RoomRedisKeys.getRoomGamesKey(roomId);
+        redisOperator.delete(key);
+    }
 }
