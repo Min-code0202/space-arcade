@@ -45,6 +45,21 @@ const img = (src: string): HTMLImageElement => {
   return i;
 };
 
+/**
+ * HTMLAudioElement의 WebMediaPlayer 자원 즉시 해제.
+ * pause만 하면 브라우저가 즉시 해제하지 않아 탭당 한도(약 75개)에 걸려
+ * "Blocked attempt to create a WebMediaPlayer" 경고와 게임 전환 지연 발생.
+ */
+const releaseAudio = (audio: HTMLAudioElement): void => {
+  try {
+    audio.pause();
+    audio.removeAttribute("src");
+    audio.load();
+  } catch {
+    /* noop */
+  }
+};
+
 const initialState = (): GameState => ({
   started: false,
   running: false,
@@ -175,7 +190,12 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
     oceanAudioRef.current = ocean;
 
     return () => {
-      ocean.pause();
+      // 컴포넌트 언마운트 시 base 인스턴스까지 모두 해제하여
+      // 다음 게임 마운트 시 WebMediaPlayer 한도 초과로 인한 전환 지연 방지
+      releaseAudio(ocean);
+      releaseAudio(pop);
+      releaseAudio(err);
+      releaseAudio(wave);
     };
   }, []);
 
@@ -184,11 +204,13 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
     if (!base) return;
     const instance = base.cloneNode(true) as HTMLAudioElement;
     instance.volume = base.volume;
+    // 클론된 SFX는 일회성 — 종료/실패 시 즉시 해제하여 WebMediaPlayer 누적 방지
+    const release = () => releaseAudio(instance);
+    instance.addEventListener("ended", release, { once: true });
+    instance.addEventListener("error", release, { once: true });
     const promise = instance.play();
     if (promise && typeof promise.catch === "function") {
-      promise.catch(() => {
-        /* autoplay 차단 / 누락 무시 */
-      });
+      promise.catch(release);
     }
   }, []);
 
@@ -197,11 +219,12 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
     if (!base) return;
     const instance = base.cloneNode(true) as HTMLAudioElement;
     instance.volume = base.volume;
+    const release = () => releaseAudio(instance);
+    instance.addEventListener("ended", release, { once: true });
+    instance.addEventListener("error", release, { once: true });
     const promise = instance.play();
     if (promise && typeof promise.catch === "function") {
-      promise.catch(() => {
-        /* autoplay 차단 / 누락 무시 */
-      });
+      promise.catch(release);
     }
   }, []);
 
@@ -254,11 +277,12 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
     if (!base) return;
     const instance = base.cloneNode(true) as HTMLAudioElement;
     instance.volume = base.volume;
+    const release = () => releaseAudio(instance);
+    instance.addEventListener("ended", release, { once: true });
+    instance.addEventListener("error", release, { once: true });
     const promise = instance.play();
     if (promise && typeof promise.catch === "function") {
-      promise.catch(() => {
-        /* autoplay 차단 / 누락 무시 */
-      });
+      promise.catch(release);
     }
   }, []);
 
