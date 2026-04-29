@@ -58,7 +58,7 @@ export const PlumBlossomSlashHud = memo(
   }) {
     const timeIsDanger = snapshot.timeLeftMs <= 5000 && snapshot.timeLeftMs > 0;
     return (
-      <aside className="absolute right-4 top-[clamp(5.75rem,9vw,8.25rem)] z-20 flex items-end gap-4">
+      <aside className="absolute right-4 top-[clamp(5.75rem,9cqw,8.25rem)] z-20 flex items-end gap-4">
         <HudStat
           label="남은 시간"
           value={formatTimeLeft(snapshot.timeLeftMs)}
@@ -179,7 +179,7 @@ export const PlumBlossomSlashInfo = memo(
         </button>
         <div
           className={[
-            "absolute right-0 top-[calc(100%+12px)] z-30 grid w-fit min-w-[340px] max-w-[90vw] gap-3 px-16 py-14 transition-all duration-150",
+            "absolute right-0 top-[calc(100%+12px)] z-30 grid w-fit min-w-[340px] max-w-[90cqw] gap-3 px-16 py-14 transition-all duration-150",
             isOpen
               ? "pointer-events-auto translate-y-0 opacity-100"
               : "pointer-events-none -translate-y-1.5 opacity-0",
@@ -247,7 +247,7 @@ export const PlumBlossomSlashOverlays = memo(
           >
             <strong
               className={[
-                "text-[clamp(1.7rem,3.8vw,3.4rem)] font-bold leading-none text-[#d9b67a] [text-shadow:0_0_12px_rgba(217,182,122,0.4),0_4px_10px_rgba(0,0,0,0.6)]",
+                "text-[clamp(1.7rem,3.8cqw,3.4rem)] font-bold leading-none text-[#d9b67a] [text-shadow:0_0_12px_rgba(217,182,122,0.4),0_4px_10px_rgba(0,0,0,0.6)]",
                 /^\d/.test(snapshot.readyDisplay.countdownText)
                   ? "font-joseon-nums"
                   : "",
@@ -353,7 +353,7 @@ export const PlumBlossomSlashOverlays = memo(
             <span className="text-lg font-semibold tracking-[0.4em] text-[#ff9f9f] [text-shadow:0_0_3px_rgba(0,0,0,1),0_2px_5px_rgba(0,0,0,0.85)]">
               수련 실패
             </span>
-            <strong className="text-[clamp(2rem,4.5vw,3.2rem)] font-bold text-[#ff5252] [text-shadow:0_0_16px_rgba(255,82,82,0.5),0_0_5px_rgba(0,0,0,0.7),0_4px_10px_rgba(0,0,0,0.7)]">
+            <strong className="text-[clamp(2rem,4.5cqw,3.2rem)] font-bold text-[#ff5252] [text-shadow:0_0_16px_rgba(255,82,82,0.5),0_0_5px_rgba(0,0,0,0.7),0_4px_10px_rgba(0,0,0,0.7)]">
               실패
             </strong>
             <span className="text-lg text-[#e8ceaa] tracking-wider [text-shadow:0_0_3px_rgba(0,0,0,1),0_2px_5px_rgba(0,0,0,0.85)]">
@@ -364,7 +364,7 @@ export const PlumBlossomSlashOverlays = memo(
 
         {snapshot.centerBanner ? (
           <div className="pointer-events-none absolute left-1/2 top-[10%] z-20 flex -translate-x-1/2 flex-col items-center gap-1 text-center">
-            <strong className="bg-[linear-gradient(180deg,#e0eeff,#9ec6e8_50%,#4a7da5)] bg-clip-text text-[clamp(1.8rem,3.5vw,2.8rem)] font-bold leading-tight text-transparent [filter:drop-shadow(0_0_3px_rgba(0,0,0,1))_drop-shadow(0_0_8px_rgba(0,0,0,0.95))_drop-shadow(0_0_14px_rgba(150,200,240,0.55))]">
+            <strong className="bg-[linear-gradient(180deg,#e0eeff,#9ec6e8_50%,#4a7da5)] bg-clip-text text-[clamp(1.8rem,3.5cqw,2.8rem)] font-bold leading-tight text-transparent [filter:drop-shadow(0_0_3px_rgba(0,0,0,1))_drop-shadow(0_0_8px_rgba(0,0,0,0.95))_drop-shadow(0_0_14px_rgba(150,200,240,0.55))]">
               {snapshot.centerBanner.title}
             </strong>
           </div>
@@ -406,7 +406,7 @@ function PlumBlossomSlashResultCard({
       <span className="inline-flex items-center justify-center gap-3 text-[1.84rem] font-semibold tracking-[0.2em] text-[#d9b67a] before:h-px before:w-16 before:bg-current before:opacity-50 before:content-[''] after:h-px after:w-16 after:bg-current after:opacity-50 after:content-['']">
         게임 종료
       </span>
-      <strong className="whitespace-nowrap text-[clamp(1.3rem,1.7vw,1.9rem)] font-semibold text-[#f5e8d0]">
+      <strong className="whitespace-nowrap text-[clamp(1.3rem,1.7cqw,1.9rem)] font-semibold text-[#f5e8d0]">
         당신의 경지는...{" "}
         <span className="text-[#d9b67a] [text-shadow:0_0_18px_rgba(217,182,122,0.55),0_2px_6px_rgba(0,0,0,0.5)]">
           「{result.realm}」

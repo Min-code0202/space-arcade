@@ -52,7 +52,7 @@ export function PlumBlossomSlashModule(props: PlumBlossomSlashModuleProps) {
 
   return (
     <section className="mx-auto w-full max-w-[1280px]">
-      <div className="relative mx-auto aspect-video w-full max-h-[calc(100vh-80px)] overflow-hidden rounded-[24px] border border-white/15 bg-[linear-gradient(180deg,rgba(255,252,255,0.12),rgba(255,255,255,0.02)),rgba(23,14,23,0.72)] shadow-[0_28px_90px_rgba(8,6,12,0.42)] backdrop-blur-[18px] sm:rounded-[30px] lg:rounded-[36px]">
+      <div className="relative mx-auto aspect-video w-full max-h-full overflow-hidden rounded-[24px] border border-white/15 bg-[linear-gradient(180deg,rgba(255,252,255,0.12),rgba(255,255,255,0.02)),rgba(23,14,23,0.72)] shadow-[0_28px_90px_rgba(8,6,12,0.42)] backdrop-blur-[18px] sm:rounded-[30px] lg:rounded-[36px]">
         <PlumBlossomSlashScene
           snapshot={snapshot}
           onSlash={handleSlash}
@@ -75,7 +75,7 @@ export function PlumBlossomSlashModule(props: PlumBlossomSlashModuleProps) {
               <img
                 src={PLUM_BLOSSOM_ASSETS.logo}
                 alt="매화일섬 로고"
-                className="relative h-[clamp(3rem,5.5vw,4.75rem)] w-auto object-contain"
+                className="relative h-[clamp(3rem,5.5cqw,4.75rem)] w-auto object-contain"
                 draggable={false}
               />
             </div>

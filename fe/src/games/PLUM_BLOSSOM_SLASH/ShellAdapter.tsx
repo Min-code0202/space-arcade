@@ -8,7 +8,14 @@ export default function PlumBlossomSlashShellAdapter(props: GameModuleProps) {
   return (
     <div
       className="plum-blossom-slash-root"
-      style={{ width: "100%", height: "100%" }}
+      // containerType: 자식이 cqw/cqh를 부모(이 div) 사이즈 기준으로 계산하게 함
+      // position: 자식 absolute의 기준점
+      style={{
+        width: "100%",
+        height: "100%",
+        containerType: "size",
+        position: "relative",
+      }}
     >
       <App
         roomId={roomId ?? ""}

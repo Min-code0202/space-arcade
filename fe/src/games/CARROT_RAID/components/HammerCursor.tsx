@@ -30,6 +30,8 @@ export function HammerCursor({
   const latestPositionRef = useRef<Point>(DEFAULT_POSITION);
   const isInsideRef = useRef(false);
   const boundsRef = useRef<DOMRect | null>(null);
+  // absolute로 그릴 때 left/top의 기준이 되는 가장 가까운 positioned ancestor의 bounds
+  const offsetParentBoundsRef = useRef<DOMRect | null>(null);
   const missTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -44,6 +46,10 @@ export function HammerCursor({
       const currentContainer = containerRef.current;
       boundsRef.current = currentContainer
         ? currentContainer.getBoundingClientRect()
+        : null;
+      const offsetParent = rootRef.current?.offsetParent as HTMLElement | null;
+      offsetParentBoundsRef.current = offsetParent
+        ? offsetParent.getBoundingClientRect()
         : null;
     }
 
@@ -93,11 +99,16 @@ export function HammerCursor({
       currentRoot.style.animation = animation;
     }
 
-    function handleMouseMove(event: MouseEvent) {
-      latestPositionRef.current = {
-        x: event.clientX,
-        y: event.clientY,
+    function toLocal(clientX: number, clientY: number): Point {
+      const parentBounds = offsetParentBoundsRef.current;
+      return {
+        x: parentBounds ? clientX - parentBounds.left : clientX,
+        y: parentBounds ? clientY - parentBounds.top : clientY,
       };
+    }
+
+    function handleMouseMove(event: MouseEvent) {
+      latestPositionRef.current = toLocal(event.clientX, event.clientY);
       isInsideRef.current = isInsideContainer(event.clientX, event.clientY);
       scheduleApply();
     }
@@ -117,7 +128,7 @@ export function HammerCursor({
 
       const clickX = event.clientX;
       const clickY = event.clientY;
-      latestPositionRef.current = { x: clickX, y: clickY };
+      latestPositionRef.current = toLocal(clickX, clickY);
       isInsideRef.current = true;
       scheduleApply();
 
@@ -179,7 +190,7 @@ export function HammerCursor({
 
   return (
     <div
-      className="pointer-events-none fixed z-[999] w-[122px] will-change-transform"
+      className="pointer-events-none absolute z-[999] w-[122px] will-change-transform"
       aria-hidden="true"
       ref={rootRef}
       style={{

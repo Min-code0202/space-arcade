@@ -126,9 +126,9 @@ function PhaseOverlayComponent({
     : baseTitleTextShadow;
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-60" aria-live="polite">
+    <div className="pointer-events-none absolute inset-0 z-60" aria-live="polite">
       <div
-        className="absolute left-1/2 top-1/2 w-[min(calc(100vw-2rem),540px)] -translate-x-1/2 -translate-y-1/2 px-4"
+        className="absolute left-1/2 top-1/2 w-[min(calc(100cqw-2rem),540px)] -translate-x-1/2 -translate-y-1/2 px-4"
         style={{
           left: anchorX ? `${anchorX}px` : undefined,
         }}
@@ -139,7 +139,7 @@ function PhaseOverlayComponent({
         >
           {hasLabel ? (
             <h3
-              className="m-0 block text-[clamp(2rem,4vw,3rem)] leading-[1.08] tracking-wider text-[#fff9dc]"
+              className="m-0 block text-[clamp(2rem,4cqw,3rem)] leading-[1.08] tracking-wider text-[#fff9dc]"
               style={{
                 textShadow: baseTitleTextShadow,
               }}
@@ -239,7 +239,7 @@ function PhaseOverlayComponent({
           {hasTitle && !showMessageBeforeTitle ? (
             <h2
               className={[
-                "m-0 block text-[clamp(2rem,4vw,3rem)] leading-[1.22] tracking-wider",
+                "m-0 block text-[clamp(2rem,4cqw,3rem)] leading-[1.22] tracking-wider",
                 countdownTone?.textClass ?? "text-[#fff9dc]",
                 hasLabel ? "mt-2.5" : "",
               ].join(" ")}
@@ -266,7 +266,7 @@ function PhaseOverlayComponent({
           {hasTitle && showMessageBeforeTitle ? (
             <h2
               className={[
-                "m-0 block text-[clamp(2rem,4vw,3rem)] leading-[1.22] tracking-wider",
+                "m-0 block text-[clamp(2rem,4cqw,3rem)] leading-[1.22] tracking-wider",
                 countdownTone?.textClass ?? "text-[#fff9dc]",
                 showMessageBeforeTitle ? "mt-4.5" : hasLabel ? "mt-2.5" : "",
               ].join(" ")}
