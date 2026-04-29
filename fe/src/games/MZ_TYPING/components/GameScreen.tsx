@@ -1,8 +1,20 @@
-import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import {
+  useState,
+  useEffect,
+  useRef,
+  useCallback,
+  useMemo,
+} from "react";
 import { motion } from "framer-motion";
-import type { TypingStartPayload, TypingSubmitPayload, WordResult } from "../socket/types";
+import type {
+  TypingStartPayload,
+  TypingSubmitPayload,
+  WordResult,
+} from "../socket/types";
 import { TimerBar } from "./TimerBar";
 import { ComboIndicator } from "./ComboIndicator";
+import { useBeatPhase, MS_PER_BEAT, RAVE_BPM } from "../hooks/useBeatClock";
+import { useRaveAudio } from "../hooks/useRaveAudio";
 
 interface GameScreenProps {
   roundData: TypingStartPayload;
@@ -74,7 +86,10 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
 
   const localOffsetRef = useRef(Date.now() - serverNow);
 
-  const serverNowMs = useCallback(() => Date.now() - localOffsetRef.current, []);
+  const serverNowMs = useCallback(
+    () => Date.now() - localOffsetRef.current,
+    [],
+  );
 
   const calcRemainingSec = useCallback(() => {
     const sec = (roundEndAt - serverNowMs()) / 1000;
@@ -87,23 +102,7 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
   const [submitted, setSubmitted] = useState(false);
   const [wordIndex, setWordIndex] = useState(0);
   const [comboDisplay, setComboDisplay] = useState(0);
-
-  type SentenceEffect = "normal" | "corner" | "shake";
-  const CORNER_POSITIONS = [
-    { x: "30cqw", y: "-20cqh" },
-    { x: "-30cqw", y: "-20cqh" },
-    { x: "30cqw", y: "20cqh" },
-    { x: "-30cqw", y: "20cqh" },
-  ];
-  const [sentenceEffect] = useState<SentenceEffect>(() => {
-    const r = Math.random();
-    if (r < 0.5) return "normal";
-    if (r < 0.75) return "corner";
-    return "shake";
-  });
-  const [cornerPos] = useState(
-    () => CORNER_POSITIONS[Math.floor(Math.random() * CORNER_POSITIONS.length)],
-  );
+  const prevInputLenRef = useRef(0);
 
   const currentWord = words[wordIndex] ?? "";
   const wordStartRef = useRef(Date.now());
@@ -119,6 +118,21 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
   useEffect(() => {
     onSubmitRef.current = onSubmit;
   }, [onSubmit]);
+
+  const raveActive = !submitted && words.length > 0;
+  const beatPhase = useBeatPhase(
+    serverNowMs,
+    scheduledStartAt,
+    raveActive,
+  );
+  const beatGlow =
+    0.2 + 0.8 * Math.pow(Math.cos(beatPhase * Math.PI * 2) * 0.5 + 0.5, 1.2);
+
+  const { resume, playHitCorrect, playHitWrong } = useRaveAudio(
+    serverNowMs,
+    scheduledStartAt,
+    raveActive,
+  );
 
   const handleFinalSubmit = useCallback(
     (timeLeftOnSubmit: number) => {
@@ -140,6 +154,7 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
   useEffect(() => {
     localOffsetRef.current = Date.now() - serverNow;
     setInput("");
+    prevInputLenRef.current = 0;
     setSubmitted(false);
     submitRef.current = false;
     setWordIndex(0);
@@ -192,10 +207,7 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
     (typed: string) => {
       const original = words[wordIndex]!;
       const elapsedMs = Math.max(0, Date.now() - wordStartRef.current);
-      const next = [
-        ...resultsRef.current,
-        { original, typed, elapsedMs },
-      ];
+      const next = [...resultsRef.current, { original, typed, elapsedMs }];
       resultsRef.current = next;
       setComboDisplay(maxComboStreak(next));
     },
@@ -212,20 +224,42 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
       }
       pushWordResult(typed);
       setInput("");
+      prevInputLenRef.current = 0;
       setWordIndex((i) => i + 1);
     },
-    [wordIndex, words.length, pushWordResult, handleFinalSubmit, calcRemainingSec],
+    [
+      wordIndex,
+      words.length,
+      pushWordResult,
+      handleFinalSubmit,
+      calcRemainingSec,
+    ],
   );
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key !== "Enter" || submitted) return;
     e.preventDefault();
+    void resume();
     tryFinishOrNext(input);
   };
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (submitted) return;
+    void resume();
     const val = e.target.value;
+    const prevLen = prevInputLenRef.current;
+
+    if (val.length > prevLen) {
+      const idx = val.length - 1;
+      const typedChar = val[idx]!;
+      const expected = currentWord[idx];
+      if (expected !== undefined) {
+        if (typedChar === expected) playHitCorrect();
+        else playHitWrong();
+      }
+    }
+
+    prevInputLenRef.current = val.length;
     setInput(val);
 
     if (val.length > 0 && val.length <= currentWord.length) {
@@ -264,91 +298,97 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
     );
   }
 
+  const shellStyle = {
+    "--beat-glow": beatGlow,
+    "--beat-phase": beatPhase,
+  } as React.CSSProperties;
+
   return (
-    <motion.div
-      initial={{ opacity: 0, x: 50 }}
-      animate={{ opacity: 1, x: 0 }}
-      exit={{ opacity: 0, x: -50 }}
-      className="flex flex-col items-center justify-center h-full p-6 w-full max-w-4xl mx-auto"
-    >
-      <div className="w-full flex justify-between items-center mb-8">
-        <h2 className="text-3xl font-bold text-primary">
-          라운드 {roundNumber}/{totalRounds}
-        </h2>
-        <p className="text-sm text-muted-foreground tabular-nums">
-          단어 {wordIndex + 1} / {words.length}
-        </p>
-        <ComboIndicator combo={comboDisplay} />
-      </div>
+    <div className="relative h-full w-full" style={shellStyle}>
+      <div
+        className="mz-typing-rave-pulse absolute inset-0 pointer-events-none rounded-[inherit]"
+        aria-hidden
+      />
+      <motion.div
+        initial={{ opacity: 0, x: 50 }}
+        animate={{ opacity: 1, x: 0 }}
+        exit={{ opacity: 0, x: -50 }}
+        className="relative flex flex-col items-center justify-center h-full p-6 w-full max-w-4xl mx-auto mz-typing-rave-content"
+      >
+        <div className="w-full flex justify-between items-start mb-6 gap-4">
+          <div>
+            <h2 className="text-3xl font-bold text-primary">
+              라운드 {roundNumber}/{totalRounds}
+            </h2>
+            <p className="mz-typing-bpm-badge mt-1">
+              리듬 타이핑 · {RAVE_BPM} BPM · 비트당{" "}
+              {(MS_PER_BEAT / 1000).toFixed(2)}s
+            </p>
+          </div>
+          <div className="text-right">
+            <p className="text-sm text-muted-foreground tabular-nums mb-2">
+              단어 {wordIndex + 1} / {words.length}
+            </p>
+            <ComboIndicator combo={comboDisplay} />
+          </div>
+        </div>
 
-      <TimerBar current={timeLeft} max={durationSeconds} />
+        <TimerBar current={timeLeft} max={durationSeconds} beatGlow={beatGlow} />
 
-      <div className="my-16 text-center w-full">
-        <motion.div
-          className="mb-12"
-          initial={
-            sentenceEffect === "corner"
-              ? { scale: 0.28, x: cornerPos.x, y: cornerPos.y }
-              : { scale: 1, x: 0, y: 0 }
-          }
-          animate={
-            sentenceEffect === "corner"
-              ? { scale: 0.28, x: cornerPos.x, y: cornerPos.y }
-              : sentenceEffect === "shake"
-                ? { x: [-18, 18, -18, 18, -12, 12, -6, 6, 0] }
-                : { scale: 1, x: 0, y: 0 }
-          }
-          transition={
-            sentenceEffect === "shake"
-              ? { repeat: Infinity, duration: 0.4, ease: "linear" }
-              : { duration: 0 }
-          }
-        >
-          <div className="text-4xl md:text-5xl font-mono tracking-wider p-8 bg-card/50 rounded-2xl border border-border shadow-inner min-h-[160px] flex items-center justify-center">
+        <div className="my-12 text-center w-full">
+          <div
+            className="text-4xl md:text-5xl font-mono tracking-wider mb-10 p-8 bg-card/50 rounded-2xl border border-border shadow-inner min-h-[160px] flex items-center justify-center mz-typing-word-card"
+            style={{ "--beat-glow": beatGlow } as React.CSSProperties}
+          >
             <p className="text-center leading-relaxed break-keep">
               {renderWord}
             </p>
           </div>
-        </motion.div>
 
-        <p className="text-xs text-muted-foreground mb-2">
-          Enter로 현재 단어 제출 · 남은 단어는 타이머 종료 시 자동 제출
-        </p>
+          <p className="text-xs text-muted-foreground mb-3">
+            Enter로 단어 제출 · 라운드 {durationSeconds}초 · 남은 단어는 종료 시
+            자동 제출
+          </p>
 
-        <motion.div
-          animate={isShake ? { x: [-10, 10, -10, 10, 0] } : {}}
-          transition={{ duration: 0.2 }}
-        >
-          <input
-            ref={inputElRef}
-            type="text"
-            value={input}
-            onChange={handleInputChange}
-            onKeyDown={handleKeyDown}
-            disabled={submitted}
-            className={`w-full bg-background border-2 p-6 text-3xl font-mono text-center rounded-xl focus:outline-none transition-colors disabled:opacity-60
+          <motion.div
+            animate={isShake ? { x: [-10, 10, -10, 10, 0] } : {}}
+            transition={{ duration: 0.2 }}
+          >
+            <input
+              ref={inputElRef}
+              type="text"
+              value={input}
+              onChange={handleInputChange}
+              onKeyDown={handleKeyDown}
+              disabled={submitted}
+              className={`w-full bg-background border-2 p-6 text-3xl font-mono text-center rounded-xl focus:outline-none transition-colors disabled:opacity-60
               ${
                 submitted
                   ? "border-muted"
                   : input.length > 0
                     ? input === currentWord.substring(0, input.length)
-                      ? "border-accent shadow-[0_0_15px_rgba(34,197,94,0.3)]"
-                      : "border-destructive shadow-[0_0_15px_rgba(239,68,68,0.3)]"
-                    : "border-muted focus:border-primary focus:shadow-[0_0_15px_rgba(124,58,237,0.3)]"
+                      ? "border-accent shadow-[0_0_15px_rgba(34,197,94,0.35)]"
+                      : "border-destructive shadow-[0_0_15px_rgba(239,68,68,0.35)]"
+                    : "border-muted focus:border-primary focus:shadow-[0_0_15px_rgba(124,58,237,0.35)]"
               }
             `}
-            placeholder={submitted ? "제출 완료..." : "여기에 입력하세요"}
-            autoComplete="off"
-            spellCheck={false}
-          />
-        </motion.div>
+              placeholder={submitted ? "제출 완료..." : "여기에 입력하세요"}
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </motion.div>
 
-        {submitted && (
           <p className="mt-4 text-muted-foreground text-sm">
-            전송 완료! 결과를 기다려주세요..
+            Enter를 눌러 제출하세요
           </p>
-        )}
-      </div>
-    </motion.div>
+
+          {submitted && (
+            <p className="mt-2 text-muted-foreground text-sm">
+              전송 완료! 결과를 기다려주세요..
+            </p>
+          )}
+        </div>
+      </motion.div>
+    </div>
   );
 }

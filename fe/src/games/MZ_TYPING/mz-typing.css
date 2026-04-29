@@ -79,3 +79,103 @@
 .mz-typing-game .border-primary\/50 { border-color: hsl(262 83% 58% / 0.5); }
 .mz-typing-game .bg-accent\/20   { background-color: hsl(142 71% 45% / 0.2); }
 .mz-typing-game .border-accent\/60 { border-color: hsl(142 71% 45% / 0.6); }
+
+/* ─── 레이브 클럽 · 140 BPM 비주얼 (비트 위상은 인라인 style --beat-phase 0~1) ─── */
+
+.mz-typing-rave-shell {
+  position: relative;
+  isolation: isolate;
+}
+
+.mz-typing-rave-bg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background:
+    radial-gradient(ellipse 120% 80% at 50% 100%, hsl(280 90% 22% / 0.45), transparent 55%),
+    radial-gradient(ellipse 90% 60% at 80% 20%, hsl(330 85% 35% / 0.25), transparent 50%),
+    radial-gradient(ellipse 70% 50% at 10% 40%, hsl(190 90% 28% / 0.12), transparent 45%);
+}
+
+.mz-typing-rave-grid {
+  position: absolute;
+  inset: 0;
+  opacity: 0.12;
+  background-image:
+    linear-gradient(hsl(262 83% 58% / 0.5) 1px, transparent 1px),
+    linear-gradient(90deg, hsl(262 83% 58% / 0.35) 1px, transparent 1px);
+  background-size: 48px 48px;
+  animation: mz-grid-scroll 8s linear infinite;
+}
+
+@keyframes mz-grid-scroll {
+  from { background-position: 0 0; }
+  to { background-position: 48px 48px; }
+}
+
+.mz-typing-rave-scan {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    hsl(0 0% 0% / 0.08) 2px,
+    hsl(0 0% 0% / 0.08) 4px
+  );
+  pointer-events: none;
+  opacity: 0.35;
+}
+
+.mz-typing-rave-pulse {
+  position: absolute;
+  inset: -20%;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at 50% 50%,
+    hsl(262 90% 58% / calc(0.06 + var(--beat-glow, 0) * 0.14)),
+    transparent 55%
+  );
+  transition: opacity 0.05s linear;
+}
+
+.mz-typing-rave-content {
+  position: relative;
+  z-index: 1;
+}
+
+@keyframes mz-beat-border {
+  0%, 100% {
+    box-shadow:
+      0 0 0 1px hsl(262 83% 58% / 0.35),
+      0 0 calc(20px + var(--beat-glow, 0) * 40px) hsl(262 83% 58% / calc(0.25 + var(--beat-glow, 0) * 0.35));
+  }
+  50% {
+    box-shadow:
+      0 0 0 1px hsl(330 81% 60% / 0.45),
+      0 0 calc(28px + var(--beat-glow, 0) * 50px) hsl(330 81% 60% / calc(0.2 + var(--beat-glow, 0) * 0.4));
+  }
+}
+
+.mz-typing-word-card {
+  animation: mz-beat-border calc(60s / 140) ease-in-out infinite;
+}
+
+.mz-typing-bpm-badge {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.2em;
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  color: hsl(240 5% 55%);
+}
+
+/* 대기·결과 화면용 은은한 비트 펄스 (CSS만, 오디오 없음) */
+@keyframes mz-wait-pulse {
+  0%, 100% { opacity: 0.85; filter: brightness(1); }
+  50% { opacity: 1; filter: brightness(1.08); }
+}
+
+.mz-typing-wait-beat {
+  animation: mz-wait-pulse calc(60s / 140) ease-in-out infinite;
+}
