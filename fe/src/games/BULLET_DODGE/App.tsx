@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactElement } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
 import type { Client } from '@stomp/stompjs'
 import { BulletDodge } from './BulletDodge'
 import type { BulletDodgeResult } from './core/types'
@@ -6,14 +6,15 @@ import type { BulletDodgeResult } from './core/types'
 /**
  * BulletDodge 통합 셸 어댑터.
  *
- * [책임]
- *   - STOMP 구독: /topic/room/{roomId}, /user/queue/private
- *   - BULLET_DODGE_START 수신 → seed 추출 → BulletDodge 마운트
- *   - BulletDodge.onResult → DEATH/CLEAR envelope 송신
- *   - BULLET_DODGE_END 수신 → 결과 화면 + 셸에 onEnd 알림
+ * [패턴 — DASH_DASH / IN_THE_HEXAGON과 통일]
+ *   - 마운트 시 게임별 STOMP 토픽 구독
+ *   - 게임 종료(FE 로컬 감지) 시 즉시 publish + onEnd 호출
+ *     → fe Shell이 'loading'으로 전환되고, BE의 GAME_INTERMEDIATE_RANK / GAME_LOAD를 자연스럽게 받아
+ *       다음 게임으로 진행
+ *   - BE의 BULLET_DODGE_END broadcast를 기다리지 않음 (네트워크 끊김 등으로 안 올 수 있어 위험)
  *
  * [BE 프로토콜]
- *   서버→클라: BULLET_DODGE_START / BULLET_DODGE_UPDATE / BULLET_DODGE_END
+ *   서버→클라: BULLET_DODGE_START / BULLET_DODGE_UPDATE
  *   클라→서버: BULLET_DODGE_DEATH / BULLET_DODGE_CLEAR
  */
 
@@ -27,11 +28,53 @@ interface AppProps {
   onEnd: (score: number) => void
 }
 
-export default function App({ roomId, myNickname, socket, onEnd }: AppProps): ReactElement {
+export default function App({ roomId, socket, onEnd }: AppProps): ReactElement {
   const [seed, setSeed] = useState<number | null>(null)
-  const [endResult, setEndResult] = useState<BulletDodgeEndPayload | null>(null)
   const [lastEvent, setLastEvent] = useState<BulletDodgeUpdatePayload | null>(null)
 
+  // 게임 종료 onEnd 중복 호출 방지 (FE 로컬 감지와 BE 이벤트 중 먼저 오는 쪽 한 번만)
+  const endSentRef = useRef(false)
+
+  // 백그라운드 탭 등으로 소켓이 일시 끊긴 경우 publish가 throw됨.
+  // 끊긴 동안 보내지 못한 메시지를 큐에 쌓아두고 재연결 후 자동 flush.
+  const pendingPublishRef = useRef<Array<{ destination: string; body: string }>>([])
+
+  useEffect(() => {
+    if (!socket) return
+    const flushInterval = setInterval(() => {
+      if (!socket.connected || pendingPublishRef.current.length === 0) return
+      const drain = pendingPublishRef.current
+      pendingPublishRef.current = []
+      drain.forEach((msg) => {
+        try {
+          socket.publish(msg)
+        } catch (err) {
+          console.warn('[BulletDodgeApp] retry publish failed, re-queue:', err)
+          pendingPublishRef.current.push(msg)
+        }
+      })
+    }, 500)
+    return () => clearInterval(flushInterval)
+  }, [socket])
+
+  const safePublish = useCallback(
+    (destination: string, body: string) => {
+      if (socket?.connected) {
+        try {
+          socket.publish({ destination, body })
+          return
+        } catch (err) {
+          console.warn('[BulletDodgeApp] publish failed, queueing:', err)
+        }
+      } else {
+        console.warn('[BulletDodgeApp] socket disconnected, queueing:', destination)
+      }
+      pendingPublishRef.current.push({ destination, body })
+    },
+    [socket],
+  )
+
+  // 서버 메시지 구독 (BULLET_DODGE_START → seed, UPDATE → 다른 사용자 종료 토스트)
   useEffect(() => {
     if (!socket || !roomId) return
 
@@ -42,15 +85,12 @@ export default function App({ roomId, myNickname, socket, onEnd }: AppProps): Re
           case 'BULLET_DODGE_START': {
             const p = env.payload as BulletDodgeStartPayload
             setSeed(p.seed)
-            setEndResult(null)
             setLastEvent(null)
+            endSentRef.current = false
             return
           }
           case 'BULLET_DODGE_UPDATE':
             setLastEvent(env.payload as BulletDodgeUpdatePayload)
-            return
-          case 'BULLET_DODGE_END':
-            setEndResult(env.payload as BulletDodgeEndPayload)
             return
           default:
             return
@@ -60,46 +100,35 @@ export default function App({ roomId, myNickname, socket, onEnd }: AppProps): Re
       }
     }
 
-    const subRoom = socket.subscribe(ROOM_TOPIC(roomId), dispatch)
     const subPrivate = socket.subscribe(PRIVATE_QUEUE, dispatch)
+    const subRoom = socket.subscribe(ROOM_TOPIC(roomId), dispatch)
 
     return () => {
-      try { subRoom.unsubscribe() } catch { /* ignore */ }
       try { subPrivate.unsubscribe() } catch { /* ignore */ }
+      try { subRoom.unsubscribe() } catch { /* ignore */ }
     }
   }, [socket, roomId])
 
   const handleResult = useCallback(
     (result: BulletDodgeResult) => {
-      if (!socket || !roomId) return
-      if (result.cleared) {
-        socket.publish({
-          destination: `/app/room/${roomId}`,
-          body: JSON.stringify({ eventType: 'BULLET_DODGE_CLEAR', payload: {} }),
-        })
-      } else {
-        socket.publish({
-          destination: `/app/room/${roomId}`,
-          body: JSON.stringify({
+      if (endSentRef.current) return
+      endSentRef.current = true
+
+      const destination = `/app/room/${roomId}`
+      const body = result.cleared
+        ? JSON.stringify({ eventType: 'BULLET_DODGE_CLEAR', payload: {} })
+        : JSON.stringify({
             eventType: 'BULLET_DODGE_DEATH',
             payload: { survivalTimeSec: result.survivalTimeSec },
-          }),
-        })
-      }
+          })
+      safePublish(destination, body)
+
+      // 즉시 fe Shell에 알림 → 'loading' 전환 → BE 후속 이벤트로 다음 게임 진행
+      onEnd(result.score)
     },
-    [socket, roomId],
+    [safePublish, roomId, onEnd],
   )
 
-  // 라운드 종료 신호 수신 → 결과 보여주고 셸에 onEnd 알림
-  useEffect(() => {
-    if (!endResult) return
-    const myRow = endResult.rankings.find((r) => r.nickname === myNickname)
-    onEnd(myRow?.score ?? 0)
-  }, [endResult, myNickname, onEnd])
-
-  if (endResult) {
-    return <RoundResultView result={endResult} />
-  }
   if (seed === null) {
     return <WaitingView />
   }
@@ -148,24 +177,6 @@ function FinishedToast({ event }: { event: BulletDodgeUpdatePayload }): ReactEle
   )
 }
 
-function RoundResultView({ result }: { result: BulletDodgeEndPayload }): ReactElement {
-  return (
-    <div style={overlayStyle}>
-      <div style={{ fontSize: 24, marginBottom: 16, fontWeight: 'bold' }}>라운드 종료</div>
-      <ol style={{ margin: 0, padding: 0, listStyle: 'none', textAlign: 'left' }}>
-        {result.rankings.map((r) => (
-          <li key={r.userId} style={{ padding: '4px 0', fontSize: 16 }}>
-            {r.rank}위 — {r.nickname}: {r.score}점{' '}
-            <span style={{ opacity: 0.7, fontSize: 13 }}>
-              ({r.survivalTimeSec.toFixed(1)}s{r.cleared ? ' 클리어' : ''})
-            </span>
-          </li>
-        ))}
-      </ol>
-    </div>
-  )
-}
-
 const overlayStyle: React.CSSProperties = {
   width: '100%',
   height: '100%',
@@ -196,16 +207,4 @@ interface BulletDodgeUpdatePayload {
   nickname: string
   survivalTimeSec: number
   cleared: boolean
-}
-
-interface BulletDodgeEndPayload {
-  rankings: Array<{
-    userId: number
-    nickname: string
-    survivalTimeSec: number
-    rank: number
-    score: number
-    cleared: boolean
-  }>
-  endedAt: number
 }
