@@ -4,25 +4,32 @@ import com.ssafy.be.domain.mztyping.entity.Sentence;
 import lombok.Builder;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Builder
 public record Round(
         int roundNumber,
         int totalRounds,
-        long sentenceId,
-        String sentenceContent,
+        List<String> words,
         int timeLimitSec,
         LocalDateTime startedAt
 ) {
-    public static Round of(int roundNumber, int totalRounds,Sentence sentence, LocalDateTime startedAt) {
+    public static Round of(int roundNumber, int totalRounds, Sentence sentence, LocalDateTime startedAt) {
+        return of(roundNumber, totalRounds, List.of(sentence.getContent()), sentence.getTimeLimit(), startedAt);
+    }
+
+    public static Round of(int roundNumber, int totalRounds, List<String> words, int timeLimitSec, LocalDateTime startedAt) {
         return Round.builder()
                 .roundNumber(roundNumber)
                 .totalRounds(totalRounds)
-                .sentenceId(sentence.getId())
-                .sentenceContent(sentence.getContent())
-                .timeLimitSec(sentence.getTimeLimit())
+                .words(words)
+                .timeLimitSec(timeLimitSec)
                 .startedAt(startedAt)
                 .build();
+    }
+
+    public String joinedWords() {
+        return String.join("", words);
     }
 
     public boolean isWithinTimeLimit(LocalDateTime submittedAt) {

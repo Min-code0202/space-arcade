@@ -105,10 +105,10 @@ public class MzTypingHandler implements GameHandler {
                 roomId,
                 nowEpochMs,
                 nowEpochMs,
-                sentence.getTimeLimit(),
+                round.timeLimitSec(),
                 roundNumber,
                 TOTAL_ROUNDS,
-                List.of(sentence.getContent())
+                round.words()
         );
         roomPublisher.publish(RoomPublishTask.of(BROADCAST, TYPING_START, roomId, null, response));
 
@@ -177,7 +177,7 @@ public class MzTypingHandler implements GameHandler {
 
         long elapsedMs = ChronoUnit.MILLIS.between(round.startedAt(), submittedAt);
         long remainingMs = (long) round.timeLimitSec() * 1000 - elapsedMs;
-        double accuracy = withinLimit ? calculateAccuracy(typed, round.sentenceContent()) : 0.0;
+        double accuracy = withinLimit ? calculateAccuracy(typed, round.joinedWords()) : 0.0;
         int score = withinLimit ? calculateScore(accuracy, (int) (remainingMs / 1000)) : 0;
 
         // 제출 정보 및 이력 저장
