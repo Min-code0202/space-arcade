@@ -442,7 +442,7 @@ export function CarrotDefenseGame({
       <HammerCursor containerRef={playAreaRef} />
 
       {showFinalResult && (
-        <FinalResultCard ranking={ranking} myScore={game.score} />
+        <FinalResultCard ranking={ranking} />
       )}
     </div>
   );
@@ -450,10 +450,8 @@ export function CarrotDefenseGame({
 
 function FinalResultCard({
   ranking,
-  myScore,
 }: {
   ranking: ReturnType<typeof useMinigameRanking>["ranking"];
-  myScore: number;
 }) {
   return (
     <div
