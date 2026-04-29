@@ -5,7 +5,7 @@ import com.ssafy.be.global.infra.redis.RedisOperator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
-import java.util.Set;
+import java.util.List;
 
 @RequiredArgsConstructor
 @Repository
@@ -14,16 +14,16 @@ public class RoomListRepository {
 
     public void save(String roomId) {
         String key = RoomRedisKeys.getRoomListKey();
-        redisOperator.setAdd(key, roomId);
+        redisOperator.listRightPush(key, roomId);
     }
 
-    public Set<String> findAll() {
+    public List<String> findAll() {
         String key = RoomRedisKeys.getRoomListKey();
-        return redisOperator.setMembers(key);
+        return redisOperator.listRange(key, 0, -1);
     }
 
     public void delete(String roomId) {
         String key = RoomRedisKeys.getRoomListKey();
-        redisOperator.setRemove(key, roomId);
+        redisOperator.listRemove(key, roomId);
     }
 }

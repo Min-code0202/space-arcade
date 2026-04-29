@@ -60,8 +60,7 @@ public class RoomService {
     public List<RoomListResponse> getAllRooms() {
         return roomListRepository.findAll().stream()
                 .map(roomRepository::findById)
-                .filter(Optional::isPresent)
-                .map(Optional::get)
+                .flatMap(Optional::stream)
                 .map(room -> {
                     List<Long> gameIds = roomGamesRepository.findAll(room.roomId());
 
