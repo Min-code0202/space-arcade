@@ -57,7 +57,9 @@ export default function ResultPage() {
           transition={{ delay: 0.2 }}
           className="flex flex-col items-center gap-3 bg-black/40 border border-purple-400/30 rounded-2xl px-12 py-8"
         >
-          <p className="text-7xl">{MEDAL[result.rank] ?? `${result.rank}위`}</p>
+          {MEDAL[result.rank] ? (
+            <p className="text-7xl">{MEDAL[result.rank]}</p>
+          ) : null}
           <p className="text-4xl font-bold">{result.rank}위</p>
           <p className="text-xl text-white/60">{result.score.toLocaleString()}점</p>
         </motion.div>
