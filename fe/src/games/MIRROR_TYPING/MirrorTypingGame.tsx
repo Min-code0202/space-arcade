@@ -186,7 +186,7 @@ export function MirrorTypingGame({ roomId, socket, onEnd }: MirrorTypingGameProp
 
   if (isIntro) {
     return (
-      <main className="mx-auto flex min-h-screen w-full max-w-[1320px] items-center px-4 py-8">
+      <main className="mx-auto flex h-full w-full items-center px-4 py-8">
         <IntroTutorialOverlay countdown={introCountdown} />
       </main>
     );
@@ -194,7 +194,7 @@ export function MirrorTypingGame({ roomId, socket, onEnd }: MirrorTypingGameProp
 
   if (gamePhase === "result") {
     return (
-      <main className="mx-auto flex min-h-screen w-full max-w-[1320px] items-center justify-center px-4 py-8">
+      <main className="mx-auto flex h-full w-full items-center justify-center px-4 py-8">
         <section className="game-complete" aria-live="polite">
           <p className="game-complete-label">MIRROR TYPING COMPLETE</p>
           <p className="game-complete-score">{score}</p>
@@ -208,7 +208,7 @@ export function MirrorTypingGame({ roomId, socket, onEnd }: MirrorTypingGameProp
   const chapterTitle = chapterIntroFor !== null ? ROUND_TITLES[chapterIntroFor] : "";
 
   return (
-    <main className="mx-auto min-h-screen w-full max-w-[1320px] px-4 py-5">
+    <main className="mx-auto h-full w-full px-4 py-5">
       <section className="game-layout mx-auto flex w-full max-w-[1180px] flex-col gap-3">
         <div className="top-command-row">
           <aside className="butler-wing">

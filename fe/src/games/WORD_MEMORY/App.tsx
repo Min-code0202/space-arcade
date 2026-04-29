@@ -6,16 +6,19 @@ import './WordMemoryGame.css'
 /**
  * WordMemory 통합 셸 어댑터.
  *
- * [패턴 — DASH_DASH / IN_THE_HEXAGON과 통일]
- *   - 마운트 시 STOMP 구독, 3.5초 후 WORD_MEMORY_JOIN 송신
- *     (BE.start()이 GAME_LOAD 후 3초 뒤 실행되므로 그 전에 JOIN하면 sessions 비어 무시됨)
- *   - WORD_MEMORY_START 수신 → words/serverStartAt 추출 → WordMemoryGame 마운트
- *   - 게임 90초 완료(FE 로컬) 시 SUBMIT publish + 즉시 onEnd 호출
- *     → fe Shell이 'loading'으로 전환되고, BE의 GAME_INTERMEDIATE_RANK / GAME_LOAD로 다음 게임 진행
- *   - BE의 WORD_MEMORY_END broadcast를 기다리지 않음
+ * [흐름]
+ *   1. 마운트 → STOMP 구독, 3.5초 후 WORD_MEMORY_JOIN 송신
+ *      (BE.start()이 GAME_LOAD 후 3초 뒤 실행되므로 그 전에 JOIN 보내면 sessions 비어 무시됨)
+ *   2. WORD_MEMORY_START 수신 → 단어/serverStartAt 추출 → WordMemoryGame 마운트
+ *   3. 90초 입력 완료 → WORD_MEMORY_SUBMIT publish + WaitingForOthersView 노출
+ *   4. WORD_MEMORY_END 수신 → 결과 추출 → onEnd로 fe Shell에 알림
+ *
+ * [안전망]
+ *   - publish 큐 — 백그라운드 끊김에도 재연결 후 자동 flush
+ *   - BE END 안 오면 100초 후 강제 onEnd (BE schedule ~93초 + 7초 여유)
  *
  * [BE 프로토콜]
- *   서버→클라: WORD_MEMORY_START / WORD_MEMORY_LEADERBOARD
+ *   서버→클라: WORD_MEMORY_START / WORD_MEMORY_LEADERBOARD / WORD_MEMORY_END
  *   클라→서버: WORD_MEMORY_JOIN / WORD_MEMORY_PROGRESS / WORD_MEMORY_SUBMIT
  */
 
@@ -24,6 +27,9 @@ const ROOM_TOPIC = (roomId: string) => `/topic/room/${roomId}`
 
 /** BE GameService.DELAY_SECONDS = 3 + 약간의 여유 */
 const JOIN_DELAY_MS = 3500
+
+/** BE 종료 스케줄(GAME_LOAD+3+90초)에 충분한 여유 */
+const SAFETY_TIMEOUT_MS = 100_000
 
 interface AppProps {
   roomId: string
@@ -39,13 +45,27 @@ interface WordMemoryStartPayload {
   words: string[]
 }
 
-export default function App({ roomId, socket, onEnd }: AppProps): ReactElement {
+interface WordMemoryEndPayload {
+  rankings: Array<{
+    userId: string
+    nickname: string
+    score: number
+    rank: number
+    detail: string
+  }>
+  endedAt: number
+}
+
+export default function App({ roomId, socket, myNickname, onEnd }: AppProps): ReactElement {
   const [startPayload, setStartPayload] = useState<WordMemoryStartPayload | null>(null)
+  const [endResult, setEndResult] = useState<WordMemoryEndPayload | null>(null)
+  const [isLocalEnded, setIsLocalEnded] = useState(false)
 
   const lastScoreRef = useRef(0)
-  const endSentRef = useRef(false)
+  const onEndSentRef = useRef(false)
   const pendingPublishRef = useRef<Array<{ destination: string; body: string }>>([])
 
+  // 큐에 쌓인 publish를 socket.connected일 때 일괄 flush
   useEffect(() => {
     if (!socket) return
     const flushInterval = setInterval(() => {
@@ -87,9 +107,18 @@ export default function App({ roomId, socket, onEnd }: AppProps): ReactElement {
     const dispatch = (message: { body: string }) => {
       try {
         const env = JSON.parse(message.body) as { eventType?: string; payload?: unknown }
-        if (env.eventType === 'WORD_MEMORY_START') {
-          setStartPayload(env.payload as WordMemoryStartPayload)
-          endSentRef.current = false
+        switch (env.eventType) {
+          case 'WORD_MEMORY_START':
+            setStartPayload(env.payload as WordMemoryStartPayload)
+            setEndResult(null)
+            setIsLocalEnded(false)
+            onEndSentRef.current = false
+            return
+          case 'WORD_MEMORY_END':
+            setEndResult(env.payload as WordMemoryEndPayload)
+            return
+          default:
+            return
         }
       } catch {
         // ignore malformed frames
@@ -124,26 +153,47 @@ export default function App({ roomId, socket, onEnd }: AppProps): ReactElement {
     [safePublish, roomId],
   )
 
+  // 90초 입력 완료 → SUBMIT 송신 + 다른 플레이어 기다리기
   const handleComplete = useCallback(
     (result: { score: number; detail: string; correctWords: string[] }) => {
-      if (endSentRef.current) return
-      endSentRef.current = true
-
+      if (isLocalEnded) return
+      setIsLocalEnded(true)
       lastScoreRef.current = result.score
-
       safePublish(`/app/room/${roomId}`, JSON.stringify({
         eventType: 'WORD_MEMORY_SUBMIT',
         payload: { correctWords: result.correctWords },
       }))
-
-      // 즉시 fe Shell에 알림 → 'loading' 전환 → BE 후속 이벤트로 다음 게임 진행
-      onEnd(result.score)
     },
-    [safePublish, roomId, onEnd],
+    [isLocalEnded, safePublish, roomId],
   )
+
+  // BE END 수신 → fe Shell에 onEnd 알림
+  useEffect(() => {
+    if (!endResult || onEndSentRef.current) return
+    onEndSentRef.current = true
+    const myRow = endResult.rankings.find((r) => r.nickname === myNickname)
+    onEnd(myRow?.score ?? lastScoreRef.current)
+  }, [endResult, myNickname, onEnd])
+
+  // 안전망: BE END가 100초 내에 안 오면 강제로 onEnd
+  useEffect(() => {
+    if (!startPayload) return
+    const timeout = setTimeout(() => {
+      if (onEndSentRef.current) return
+      console.warn('[WordMemoryApp] BE END not received within safety window, forcing onEnd')
+      onEndSentRef.current = true
+      onEnd(lastScoreRef.current)
+    }, SAFETY_TIMEOUT_MS)
+    return () => clearTimeout(timeout)
+  }, [startPayload, onEnd])
 
   if (!startPayload) {
     return <WaitingView />
+  }
+
+  // 로컬 90초 끝나고 BE END 받기 전 — 다른 플레이어 기다리는 중
+  if (isLocalEnded) {
+    return <WaitingForOthersView score={lastScoreRef.current} />
   }
 
   return (
@@ -164,6 +214,17 @@ function WaitingView(): ReactElement {
   return (
     <div style={overlayStyle}>
       <div style={{ fontSize: 18, opacity: 0.85 }}>게임 시작 신호 대기 중…</div>
+    </div>
+  )
+}
+
+function WaitingForOthersView({ score }: { score: number }): ReactElement {
+  return (
+    <div style={overlayStyle}>
+      <div style={{ fontSize: 22, marginBottom: 12, fontWeight: 600 }}>
+        다른 플레이어를 기다리는 중…
+      </div>
+      <div style={{ fontSize: 14, opacity: 0.7 }}>내 점수: {score}점</div>
     </div>
   )
 }
