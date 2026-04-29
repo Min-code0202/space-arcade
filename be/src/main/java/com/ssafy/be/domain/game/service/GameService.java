@@ -29,10 +29,13 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import static com.ssafy.be.global.websocket.publisher.type.DestType.BROADCAST;
 import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.*;
+import static java.util.stream.Collectors.*;
 
 @RequiredArgsConstructor
 @Service
@@ -87,12 +90,15 @@ public class GameService {
         // 방 현재 진행중인 게임 변경
         roomRepository.updateCurrentGameIndex(roomId, nextGameIndex);
 
-        // 현재까지 진행된 게임 타입 목록 조회
+        // 현재까지 진행된 게임 타입 목록 조회 (Redis 저장 순서 유지)
         List<Long> allGameIds = roomGamesRepository.findAll(roomId);
         List<Long> historyIds = allGameIds.subList(0, nextGameIndex + 1);
 
-        List<GameType> gameHistories = gameRepository.findAllById(historyIds).stream()
-                .map(Game::getType)
+        Map<Long, GameType> gameTypeById = gameRepository.findAllById(historyIds).stream()
+                .collect(toMap(Game::getId, Game::getType));
+
+        List<GameType> gameHistories = historyIds.stream()
+                .map(gameTypeById::get)
                 .toList();
 
         // 불러온 게임 정보 broadcast
