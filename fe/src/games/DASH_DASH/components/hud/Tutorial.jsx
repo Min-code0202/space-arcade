@@ -1,16 +1,16 @@
 import { FONT_DISPLAY, FONT_NUMERIC, SHADOW_TEXT, pixelBorder, fsize } from './tokens.js';
+import { DashTutorialDemo } from './TutorialDemo.jsx';
 
 /**
  * 게임 조작 가이드 — 에셋 로딩 단계에서만 노출.
- * 핵심 한 줄 + 키 안내 1~2개. 장애물 종류 등 부가설명은 제거 (인게임에서 자연스럽게 학습).
+ * 텍스트 키 안내 대신 실제 스프라이트 미니 데모로 시나리오를 보여줘 즉각 이해 유도.
  */
 export function Tutorial() {
   return (
     <div style={{
-      display: 'flex', flexDirection: 'column', gap: 18,
+      display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16,
       background: 'rgba(10,6,2,0.94)',
-      padding: '28px 36px',
-      minWidth: 420, maxWidth: 560,
+      padding: '24px 28px',
       ...pixelBorder('#8a6a28', 2),
     }}>
       <div style={{
@@ -21,41 +21,15 @@ export function Tutorial() {
         60초 안에 GOAL까지!
       </div>
 
-      <div style={{
-        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 14,
-        fontFamily: FONT_DISPLAY, fontSize: fsize(20),
-        color: '#fff0c8', textShadow: SHADOW_TEXT,
-      }}>
-        <Key>Space</Key>
-        <span style={{ color: '#a89070', fontSize: fsize(14) }}>또는</span>
-        <Key>↑</Key>
-        <span style={{ marginLeft: 6 }}>점프</span>
-      </div>
+      <DashTutorialDemo />
 
       <div style={{
-        textAlign: 'center', fontFamily: FONT_NUMERIC, fontSize: fsize(14),
+        textAlign: 'center', fontFamily: FONT_NUMERIC, fontSize: fsize(13),
         color: '#c0a890', letterSpacing: 1, textShadow: SHADOW_TEXT,
+        lineHeight: 1.5,
       }}>
-        장애물 피하고 코인 모으기
+        장애물 다가오면 <b style={{ color: '#ffe080' }}>Space / ↑</b>로 점프 — 코인 줍기
       </div>
     </div>
-  );
-}
-
-function Key({ children }) {
-  return (
-    <span style={{
-      display: 'inline-block',
-      minWidth: 32, padding: '6px 14px',
-      background: 'rgba(40,26,10,0.92)',
-      color: '#ffe8b0',
-      fontFamily: FONT_NUMERIC, fontSize: fsize(16),
-      fontWeight: 700, letterSpacing: 1,
-      textAlign: 'center', textShadow: SHADOW_TEXT,
-      whiteSpace: 'nowrap',
-      ...pixelBorder('#c8a060', 2),
-    }}>
-      {children}
-    </span>
   );
 }

@@ -2,30 +2,33 @@ import { useCallback, useEffect, useRef, useState, type ReactElement } from 'rea
 import type { Client } from '@stomp/stompjs'
 import { BulletDodge } from './BulletDodge'
 import type { BulletDodgeResult } from './core/types'
+import './BulletDodgeApp.css'
 
 /**
  * BulletDodge 통합 셸 어댑터.
  *
  * [흐름]
- *   1. 마운트 → STOMP 구독 (room/private)
- *   2. BULLET_DODGE_START 수신 → seed 추출 → BulletDodge 마운트
- *   3. 로컬 게임 종료(사망/클리어) → DEATH/CLEAR publish + WaitingForOthersView 노출
- *   4. BULLET_DODGE_END 수신 → 결과 추출 → onEnd로 fe Shell에 알림 → fe Shell이 다음 단계로 진행
+ *   1. 마운트 → STOMP 구독 (room/private) + READY 송신
+ *   2. BULLET_DODGE_START 수신 → seed/serverStartAt 추출
+ *   3. serverStartAt까지 IntroOverlay 노출 (게임 설명, ~5초)
+ *   4. serverStartAt 도달 → BulletDodge 마운트 (자체 카운트다운 3-2-1 후 60초 플레이)
+ *   5. 로컬 게임 종료(사망/클리어) → DEATH/CLEAR publish + WaitingForOthersView 노출
+ *   6. BULLET_DODGE_END 수신 → 결과 추출 → onEnd로 fe Shell에 알림
  *
  * [안전망]
- *   - publish는 큐 기반 — 백그라운드 탭 등으로 끊겨도 재연결 시 자동 flush
- *   - BE END 안 오면 70초 후 강제 onEnd (BE schedule 63초 + 7초 여유)
+ *   - publish 큐: 백그라운드 끊김에도 재연결 시 자동 flush
+ *   - BE END 안 오면 75초 후 강제 onEnd (BE schedule 68초 + 7초 여유)
  *
  * [BE 프로토콜]
  *   서버→클라: BULLET_DODGE_START / BULLET_DODGE_UPDATE / BULLET_DODGE_END
- *   클라→서버: BULLET_DODGE_DEATH / BULLET_DODGE_CLEAR
+ *   클라→서버: BULLET_DODGE_READY / BULLET_DODGE_DEATH / BULLET_DODGE_CLEAR
  */
 
 const PRIVATE_QUEUE = '/user/queue/private'
 const ROOM_TOPIC = (roomId: string) => `/topic/room/${roomId}`
 
-/** BE 종료 스케줄(63초)에 7초 여유 — 끝나기 전에 fallback 발화 안 되게 */
-const SAFETY_TIMEOUT_MS = 70_000
+/** BE 종료 스케줄(대기 12 + 카운트다운 3 + 게임 60 = 75초)에 여유 */
+const SAFETY_TIMEOUT_MS = 85_000
 
 interface AppProps {
   roomId: string
@@ -36,6 +39,8 @@ interface AppProps {
 
 export default function App({ roomId, socket, myNickname, onEnd }: AppProps): ReactElement {
   const [seed, setSeed] = useState<number | null>(null)
+  const [serverStartAt, setServerStartAt] = useState<number | null>(null)
+  const [introDone, setIntroDone] = useState(false)
   const [endResult, setEndResult] = useState<BulletDodgeEndPayload | null>(null)
   const [lastEvent, setLastEvent] = useState<BulletDodgeUpdatePayload | null>(null)
   const [isLocalEnded, setIsLocalEnded] = useState(false)
@@ -89,6 +94,9 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
           case 'BULLET_DODGE_START': {
             const p = env.payload as BulletDodgeStartPayload
             setSeed(p.seed)
+            setServerStartAt(p.serverStartAt)
+            // 늦게 마운트해서 이미 인트로 시간이 지났으면 즉시 게임 진입.
+            setIntroDone(Date.now() >= p.serverStartAt)
             setEndResult(null)
             setLastEvent(null)
             setIsLocalEnded(false)
@@ -112,8 +120,7 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
     const subPrivate = socket.subscribe(PRIVATE_QUEUE, dispatch)
     const subRoom = socket.subscribe(ROOM_TOPIC(roomId), dispatch)
 
-    // BULLET_DODGE_READY 송신 → BE의 start() BROADCAST를 놓친 경우(2번째+ 게임에서
-    // between-games 5초 동안 mount 안 되어 START 누락) BE가 PRIVATE으로 재발행해줌.
+    // BULLET_DODGE_READY 송신 → 2번째+ 게임에서 BROADCAST 놓쳤을 때 PRIVATE으로 재발행 받기
     safePublish(`/app/room/${roomId}`, JSON.stringify({
       eventType: 'BULLET_DODGE_READY',
       payload: {},
@@ -125,10 +132,21 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
     }
   }, [socket, roomId, safePublish])
 
+  // 인트로 타이머: serverStartAt 도달 시 introDone=true
+  useEffect(() => {
+    if (serverStartAt === null || introDone) return
+    const remaining = serverStartAt - Date.now()
+    if (remaining <= 0) {
+      setIntroDone(true)
+      return
+    }
+    const t = setTimeout(() => setIntroDone(true), remaining)
+    return () => clearTimeout(t)
+  }, [serverStartAt, introDone])
+
   // 로컬 게임 종료(사망/클리어) — DEATH/CLEAR 송신 + WaitingForOthersView 노출
   const handleResult = useCallback(
     (result: BulletDodgeResult) => {
-      console.log('[BulletDodgeApp] handleResult fired:', result)  // 진단용
       if (isLocalEnded) return
       setIsLocalEnded(true)
 
@@ -139,7 +157,6 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
             eventType: 'BULLET_DODGE_DEATH',
             payload: { survivalTimeSec: result.survivalTimeSec },
           })
-      console.log('[BulletDodgeApp] publishing:', body)  // 진단용
       safePublish(destination, body)
     },
     [isLocalEnded, safePublish, roomId],
@@ -153,7 +170,7 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
     onEnd(myRow?.score ?? 0)
   }, [endResult, myNickname, onEnd])
 
-  // 안전망: BE END가 70초 내에 안 오면 강제로 onEnd (네트워크 사고 대비)
+  // 안전망: BE END가 75초 내에 안 오면 강제로 onEnd
   useEffect(() => {
     if (seed === null) return
     const timeout = setTimeout(() => {
@@ -167,8 +184,19 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
 
   return (
     <div style={containerStyle}>
-      {seed === null ? (
+      {seed === null || serverStartAt === null ? (
         <WaitingView />
+      ) : !introDone ? (
+        <IntroOverlay
+          title="탄막 피하기"
+          lines={[
+            '사방에서 날아오는 총알을 피해',
+            '60초간 살아남으면 클리어!',
+            '10초마다 탄막이 거세집니다.',
+            '⬅ ➡ ⬆ ⬇ 화살표로 이동',
+          ]}
+          serverStartAt={serverStartAt}
+        />
       ) : isLocalEnded ? (
         <WaitingForOthersView lastEvent={lastEvent} />
       ) : (
@@ -182,8 +210,7 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
 }
 
 // ============================================================
-//  Layout — GamePage shell이 이미 16:9 박스를 제공하므로 100%×100% 채움.
-//  containerType:size로 자식이 cqw/cqh 단위 사용 가능.
+//  Layout
 // ============================================================
 
 const containerStyle: React.CSSProperties = {
@@ -203,6 +230,45 @@ function WaitingView(): ReactElement {
   return (
     <div style={overlayStyle}>
       <div style={{ fontSize: 18, opacity: 0.85 }}>게임 시작 신호 대기 중…</div>
+    </div>
+  )
+}
+
+function IntroOverlay({
+  title,
+  lines,
+  serverStartAt,
+}: {
+  title: string
+  lines: string[]
+  serverStartAt: number
+}): ReactElement {
+  const [remainingSec, setRemainingSec] = useState(() =>
+    Math.max(0, Math.ceil((serverStartAt - Date.now()) / 1000)),
+  )
+  useEffect(() => {
+    const interval = setInterval(() => {
+      const r = Math.max(0, Math.ceil((serverStartAt - Date.now()) / 1000))
+      setRemainingSec(r)
+    }, 100)
+    return () => clearInterval(interval)
+  }, [serverStartAt])
+
+  return (
+    <div className="bd-intro-stage">
+      <div className="bd-intro-bg" />
+      <div className="bd-intro-panel">
+        <div className="bd-intro-eyebrow">⚠ MISSION BRIEFING</div>
+        <h1 className="bd-intro-title">{title}</h1>
+        <div className="bd-intro-divider" />
+        <ul className="bd-intro-lines">
+          {lines.map((line, i) => <li key={i}>{line}</li>)}
+        </ul>
+        <div className="bd-intro-footer">
+          <span className="bd-intro-count-num">{remainingSec}</span>
+          <span className="bd-intro-count-unit">초 후 작전 개시</span>
+        </div>
+      </div>
     </div>
   )
 }
@@ -257,6 +323,8 @@ const overlayStyle: React.CSSProperties = {
   color: '#ffffff',
   fontFamily: 'Pretendard, sans-serif',
   background: '#0a0a0a',
+  padding: '4cqw',
+  boxSizing: 'border-box',
 }
 
 // ============================================================

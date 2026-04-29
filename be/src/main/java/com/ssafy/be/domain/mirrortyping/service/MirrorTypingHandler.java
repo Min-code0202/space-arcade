@@ -49,7 +49,7 @@ import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.MIRROR_
 @RequiredArgsConstructor
 public class MirrorTypingHandler implements GameHandler {
     private static final int GAME_TIME_LIMIT_SECONDS = 150;
-    private static final long RANK_BROADCAST_INTERVAL_MS = 300L;
+    private static final long RANK_BROADCAST_INTERVAL_MS = 500L;
 
     private final RoomScheduler roomScheduler;
     private final RoomPublisher roomPublisher;
@@ -62,6 +62,10 @@ public class MirrorTypingHandler implements GameHandler {
 
     private final ScheduledExecutorService broadcastExecutor = Executors.newScheduledThreadPool(1);
     private final ConcurrentHashMap<String, ScheduledFuture<?>> rankingTasks = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, List<RankSnapshotEntry>> lastBroadcastSnapshots = new ConcurrentHashMap<>();
+
+    private record RankSnapshotEntry(Long userId, double score, int rank) {
+    }
 
     @PreDestroy
     public void shutdown() {
@@ -121,6 +125,7 @@ public class MirrorTypingHandler implements GameHandler {
 
         // 랭킹 배치 태스크 중지
         cancelRankingTask(roomId);
+        lastBroadcastSnapshots.remove(roomId);
 
         // 자체 게임 점수를 누적 점수(RoomTotalScoreRepository)에 일괄 누적
         // 미제출자도 자체 zset에 점수가 있으면 누적되어 데이터 손실 방지
@@ -203,6 +208,16 @@ public class MirrorTypingHandler implements GameHandler {
     private void publishRankingUpdate(String roomId) {
         List<TotalScore> ranked = scoreRepository.findAllRanked(roomId);
         if (ranked.isEmpty()) return;
+
+        // 이전 broadcast와 동일한 (userId, score, rank) 조합이면 skip — 불필요한 네트워크/렌더 부하 방지
+        List<RankSnapshotEntry> currentSnapshot = new ArrayList<>(ranked.size());
+        for (int i = 0; i < ranked.size(); i++) {
+            TotalScore entry = ranked.get(i);
+            currentSnapshot.add(new RankSnapshotEntry(entry.userId(), entry.score(), i + 1));
+        }
+        List<RankSnapshotEntry> previous = lastBroadcastSnapshots.get(roomId);
+        if (previous != null && previous.equals(currentSnapshot)) return;
+        lastBroadcastSnapshots.put(roomId, currentSnapshot);
 
         List<MirrorParticipantResponse> participants = new ArrayList<>(ranked.size());
         for (int i = 0; i < ranked.size(); i++) {

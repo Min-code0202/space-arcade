@@ -48,7 +48,7 @@ export function RoundResultScreen({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="flex flex-col items-center min-h-screen w-full max-w-2xl mx-auto px-8 pt-12 pb-12 gap-5"
+      className="flex flex-col items-center h-full w-full max-w-2xl mx-auto px-8 pt-12 pb-12 gap-5 overflow-y-auto"
     >
       <div className="w-full flex flex-col items-center gap-2 mb-2">
         <p className="text-2xl font-black text-primary">

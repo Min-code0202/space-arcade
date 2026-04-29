@@ -26,42 +26,56 @@
 }
 
 /**
- * .mz-typing-game 스코프로 CSS 변수 값을 격리.
- * 이 클래스 밖에서는 --background 등이 미정의라 Tailwind 유틸리티가
- * 빈 hsl()로 평가되어 다른 컴포넌트에 영향을 주지 않는다.
+ * .mz-typing-game 스코프.
+ * @theme inline의 hsl(var(--*)) 참조가 빌드 환경에 따라 동작하지 않을 수 있으므로,
+ * 게임 내부 색상을 직접 CSS 규칙으로도 보장한다.
  */
 .mz-typing-game {
-  /* Dark background with neon accents */
+  /* CSS 변수 정의 (Tailwind @theme inline 경로용) */
   --background: 240 10% 4%;
   --foreground: 0 0% 98%;
-
   --card: 240 10% 6%;
   --card-foreground: 0 0% 98%;
-
-  /* Electric Purple */
   --primary: 262 83% 58%;
   --primary-foreground: 0 0% 98%;
-
-  /* Hot Pink */
   --secondary: 330 81% 60%;
   --secondary-foreground: 0 0% 98%;
-
   --muted: 240 10% 12%;
   --muted-foreground: 240 5% 65%;
-
-  /* Neon Green */
   --accent: 142 71% 45%;
   --accent-foreground: 0 0% 9%;
-
   --destructive: 0 84% 60%;
   --destructive-foreground: 0 0% 98%;
-
   --border: 240 10% 12%;
   --input: 240 10% 12%;
   --ring: 262 83% 58%;
-
   --radius: 0.5rem;
+
+  /* 직접 적용 — @theme inline이 빈 hsl()로 평가될 때 fallback */
+  background-color: hsl(240 10% 4%);
+  color: hsl(0 0% 98%);
 
   color-scheme: dark;
   font-family: 'Inter', 'Galmuri11', sans-serif;
 }
+
+/* Tailwind 유틸리티 클래스를 .mz-typing-game 스코프에서 직접 재정의.
+   @theme inline이 런타임에 제대로 평가되지 않는 환경을 위한 보장 레이어. */
+.mz-typing-game .bg-background  { background-color: hsl(240 10% 4%); }
+.mz-typing-game .text-foreground { color: hsl(0 0% 98%); }
+.mz-typing-game .bg-card         { background-color: hsl(240 10% 6%); }
+.mz-typing-game .text-card-foreground { color: hsl(0 0% 98%); }
+.mz-typing-game .text-primary    { color: hsl(262 83% 58%); }
+.mz-typing-game .text-secondary  { color: hsl(330 81% 60%); }
+.mz-typing-game .text-muted-foreground { color: hsl(240 5% 65%); }
+.mz-typing-game .text-accent     { color: hsl(142 71% 45%); }
+.mz-typing-game .text-destructive { color: hsl(0 84% 60%); }
+.mz-typing-game .border-border   { border-color: hsl(240 10% 12%); }
+.mz-typing-game .border-muted    { border-color: hsl(240 10% 12%); }
+.mz-typing-game .border-primary  { border-color: hsl(262 83% 58%); }
+.mz-typing-game .border-accent   { border-color: hsl(142 71% 45%); }
+.mz-typing-game .border-destructive { border-color: hsl(0 84% 60%); }
+.mz-typing-game .bg-primary\/10  { background-color: hsl(262 83% 58% / 0.1); }
+.mz-typing-game .border-primary\/50 { border-color: hsl(262 83% 58% / 0.5); }
+.mz-typing-game .bg-accent\/20   { background-color: hsl(142 71% 45% / 0.2); }
+.mz-typing-game .border-accent\/60 { border-color: hsl(142 71% 45% / 0.6); }

@@ -27,11 +27,12 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
   const [submitted, setSubmitted] = useState(false);
 
   type SentenceEffect = "normal" | "corner" | "shake";
+  // cqw/cqh: ShellAdapter의 containerType="size" 기준 — vw/vh 쓰면 overflow:hidden에 잘림
   const CORNER_POSITIONS = [
-    { x: "36vw",  y: "-26vh" },
-    { x: "-36vw", y: "-26vh" },
-    { x: "36vw",  y: "26vh"  },
-    { x: "-36vw", y: "26vh"  },
+    { x: "30cqw",  y: "-20cqh" },
+    { x: "-30cqw", y: "-20cqh" },
+    { x: "30cqw",  y: "20cqh"  },
+    { x: "-30cqw", y: "20cqh"  },
   ];
   const [sentenceEffect] = useState<SentenceEffect>(() => {
     const r = Math.random();
@@ -135,7 +136,7 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
       initial={{ opacity: 0, x: 50 }}
       animate={{ opacity: 1, x: 0 }}
       exit={{ opacity: 0, x: -50 }}
-      className="flex flex-col items-center justify-center min-h-screen p-6 w-full max-w-4xl mx-auto"
+      className="flex flex-col items-center justify-center h-full p-6 w-full max-w-4xl mx-auto"
     >
       <div className="w-full flex justify-between items-center mb-8">
         <h2 className="text-3xl font-bold text-primary">

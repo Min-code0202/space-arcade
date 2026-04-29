@@ -62,6 +62,18 @@ public class WordMemoryHandler implements GameHandler {
     private static final int INPUT_DURATION_SEC = 60;
     private static final int WORD_COUNT = 30;
     private static final int TOTAL_DURATION_SEC = MEMORIZE_DURATION_SEC + INPUT_DURATION_SEC;
+    /**
+     * 게임 시작 전 대기 시간(초). FE 룰렛/포탈 진행 시간 + 실제 인트로 노출 5초.
+     * BE는 serverStartAt을 (now + INTRO_DURATION_SEC)으로 보내고,
+     * 종료 스케줄에 이 시간을 추가해 대기 + MEMORIZE + INPUT = 102초로 잡는다.
+     *
+     * 내역: GameService.DELAY_SECONDS=3 후 start() 실행 → 그 시점부터 12초 뒤 MEMORIZE 시작.
+     *   - FE 룰렛(SlotReveal 6.4s) + 포탈(PortalTransition 3.0s) ≈ 9.4초가 GAME_LOAD부터 마운트까지
+     *   - GAME_LOAD부터 start()까지 3초 → start 시점에 마운트까지 6.4초 남음
+     *   - 그 위로 5초 인트로 노출 → 12초 ≒ 6.4 + 5
+     * FE 룰렛/포탈 길이가 바뀌면 이 값도 조정 필요.
+     */
+    private static final int INTRO_DURATION_SEC = 12;
 
     private static final Duration PLAYER_STATE_TTL = Duration.ofMinutes(10);
     private static final String PLAYER_STATE_KEY_PREFIX = "wm:session:";
@@ -102,12 +114,19 @@ public class WordMemoryHandler implements GameHandler {
         long seed = ThreadLocalRandom.current().nextLong();
         WordBank bank = wordBankProvider.getBank();
         List<String> sharedSet = bank.pickSharedSet(seed, WORD_COUNT);
-        long serverStartAt = System.currentTimeMillis();
+        // serverStartAt: 인트로(5초) 후 MEMORIZE 페이즈가 시작되는 시각.
+        // FE App.tsx는 이 시각까지 IntroOverlay를 노출하고, 그 후 WordMemoryGame을 마운트한다.
+        long serverStartAt = System.currentTimeMillis() + INTRO_DURATION_SEC * 1000L;
 
         sessions.put(room.roomId(), new SessionContext(seed, sharedSet, serverStartAt));
         broadcaster.registerSession(room.roomId());
 
-        roomScheduler.scheduleTask(room.roomId(), TOTAL_DURATION_SEC, () -> end(room));
+        // 인트로(5초) + 게임 진행(MEMORIZE 30 + INPUT 60 = 90초) = 95초 후 강제 종료.
+        roomScheduler.scheduleTask(
+                room.roomId(),
+                INTRO_DURATION_SEC + TOTAL_DURATION_SEC,
+                () -> end(room)
+        );
 
         log.info("WordMemory 시작 room={} seed={} (참가자는 JOIN 메시지로 동적 등록)",
                 room.roomId(), seed);
