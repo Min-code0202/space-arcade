@@ -7,6 +7,9 @@ import { useRoomStore } from '../store/roomStore'
 
 const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:8080'
 
+// TODO: 백엔드 API 생기면 그 값으로 교체
+const TOTAL_GAME_COUNT = 10
+
 interface RoomSummary {
   roomId: string
   title: string
@@ -97,6 +100,15 @@ export default function RoomListPage() {
     navigate(`/rooms/${room.roomId}`)
   }
 
+  const STATUS_ORDER: Record<RoomSummary['status'], number> = {
+    WAITING: 0,
+    PLAYING: 1,
+    FINISHED: 2,
+  }
+  const visibleRooms = rooms
+    .filter((r) => r.status !== 'FINISHED')
+    .sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status])
+
   return (
     <div className="relative flex flex-col min-h-screen text-white">
       <SpaceBackground />
@@ -123,7 +135,7 @@ export default function RoomListPage() {
       <main className="relative z-10 flex-1 px-8 py-8">
         {loading ? (
           <div className="flex items-center justify-center h-64 text-white/40">불러오는 중...</div>
-        ) : rooms.length === 0 ? (
+        ) : visibleRooms.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-64 gap-4">
             <p className="text-white/40 text-lg">아직 방이 없습니다.</p>
             <button
@@ -135,7 +147,7 @@ export default function RoomListPage() {
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-            {rooms.map((room) => (
+            {visibleRooms.map((room) => (
               <motion.div
                 key={room.roomId}
                 initial={{ opacity: 0, y: 16 }}
@@ -197,14 +209,14 @@ export default function RoomListPage() {
                 </div>
                 <div className="flex flex-col gap-2">
                   <label className="text-sm text-white/60">게임 수</label>
-                  <div className="flex items-center gap-3">
-                    {[1, 2, 3, 4, 5].map((n) => (
+                  <div className="grid grid-cols-5 gap-2">
+                    {Array.from({ length: TOTAL_GAME_COUNT }, (_, i) => i + 1).map((n) => (
                       <button
                         key={n}
                         type="button"
                         onClick={() => setCreateGameCount(n)}
                         className={[
-                          'flex-1 py-2.5 rounded-xl border text-sm font-semibold transition',
+                          'py-2.5 rounded-xl border text-sm font-semibold transition',
                           createGameCount === n
                             ? 'border-purple-400 bg-purple-600 text-white'
                             : 'border-white/20 text-white/50 hover:border-white/40',
