@@ -1,0 +1,160 @@
+/* =====================================================================
+   BulletDodge ShellAdapter용 화면 (인트로 / 대기) 스타일
+
+   [단위 정책]
+   부모(셸)가 제공하는 16:9 letterbox(컨테이너) 기준.
+   - cqw / cqh: 컨테이너 폭/높이의 1%
+   - px: 1~3px 굵기 보더 등 sharp해야 하는 값만
+   - 디자인 기준: 1280×720
+   ===================================================================== */
+
+/* ---------- 인트로: 우주 작전 브리핑 ---------- */
+.bd-intro-stage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Pretendard', 'Noto Sans KR', sans-serif;
+  color: #e6f0ff;
+  overflow: hidden;
+}
+
+/* 우주 배경: 짙은 남색 그라디언트 + 별 (radial-gradient 다중 레이어) */
+.bd-intro-bg {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 18% 32%, rgba(122, 42, 85, 0.28) 0%, transparent 36%),
+    radial-gradient(circle at 78% 22%, rgba(90, 42, 122, 0.32) 0%, transparent 38%),
+    radial-gradient(circle at 50% 88%, rgba(42, 74, 122, 0.22) 0%, transparent 40%),
+    linear-gradient(180deg, #0b1330 0%, #050916 100%);
+}
+/* 별 — 작은 점들을 background-image로 박아둠 (정적) */
+.bd-intro-bg::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(1px 1px at 12% 24%, #ffffff 100%, transparent 100%),
+    radial-gradient(1px 1px at 28% 78%, #ffffff 100%, transparent 100%),
+    radial-gradient(1px 1px at 42% 18%, #d8e4ff 100%, transparent 100%),
+    radial-gradient(2px 2px at 56% 48%, #fff7c8 100%, transparent 100%),
+    radial-gradient(1px 1px at 68% 86%, #ffffff 100%, transparent 100%),
+    radial-gradient(1px 1px at 76% 12%, #c8d8ff 100%, transparent 100%),
+    radial-gradient(2px 2px at 88% 64%, #ffffff 100%, transparent 100%),
+    radial-gradient(1px 1px at 8% 64%, #ffd8a8 100%, transparent 100%),
+    radial-gradient(1px 1px at 36% 92%, #ffffff 100%, transparent 100%),
+    radial-gradient(1px 1px at 92% 36%, #ffffff 100%, transparent 100%);
+  background-repeat: no-repeat;
+  opacity: 0.85;
+  animation: bd-intro-twinkle 3.2s ease-in-out infinite;
+}
+@keyframes bd-intro-twinkle {
+  0%, 100% { opacity: 0.85; }
+  50% { opacity: 0.45; }
+}
+
+.bd-intro-panel {
+  position: relative;
+  z-index: 1;
+  max-width: 56cqw;
+  padding: 3cqw 5cqw 2.4cqw;
+  background:
+    linear-gradient(180deg, rgba(10, 18, 38, 0.92) 0%, rgba(8, 12, 28, 0.96) 100%);
+  border: 2px solid #ffd166;
+  border-radius: 4px;
+  /* 외곽 글로우 + 내부 스캔라인 느낌 */
+  box-shadow:
+    0 0 0 1px rgba(255, 209, 102, 0.25),
+    0 0 32px rgba(255, 209, 102, 0.18),
+    0 14px 42px rgba(0, 0, 0, 0.7),
+    inset 0 0 60px rgba(255, 209, 102, 0.04);
+  text-align: center;
+  animation: bd-intro-rise 0.5s ease-out;
+}
+@keyframes bd-intro-rise {
+  from { opacity: 0; transform: translateY(2cqh) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.bd-intro-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6cqw;
+  font-size: 1.1cqw;
+  letter-spacing: 0.5cqw;
+  color: #ff6b6b;
+  text-transform: uppercase;
+  margin-bottom: 1.2cqw;
+}
+.bd-intro-eyebrow::before,
+.bd-intro-eyebrow::after {
+  content: '';
+  width: 1.6cqw;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.6;
+}
+
+.bd-intro-title {
+  font-size: 4.4cqw;
+  font-weight: 800;
+  color: #ffd166;
+  margin: 0 0 1.4cqw;
+  letter-spacing: 0.3cqw;
+  text-shadow:
+    0 0 12px rgba(255, 209, 102, 0.55),
+    0 0 24px rgba(255, 209, 102, 0.3);
+}
+
+.bd-intro-divider {
+  width: 60%;
+  height: 1px;
+  margin: 0 auto 1.8cqw;
+  background: linear-gradient(
+    to right,
+    transparent 0%,
+    #ffd166 50%,
+    transparent 100%
+  );
+  opacity: 0.55;
+}
+
+.bd-intro-lines {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 2.2cqw;
+  font-size: 1.7cqw;
+  line-height: 1.9;
+  color: #e6f0ff;
+}
+.bd-intro-lines li {
+  padding: 0;
+}
+
+.bd-intro-footer {
+  border-top: 1px dashed rgba(255, 209, 102, 0.4);
+  padding-top: 1.2cqw;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0.6cqw;
+}
+.bd-intro-count-num {
+  font-size: 3cqw;
+  font-weight: 800;
+  color: #ffd166;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 12px rgba(255, 209, 102, 0.5);
+  animation: bd-intro-tick 1s ease-in-out infinite;
+}
+@keyframes bd-intro-tick {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.08); color: #ff6b6b; text-shadow: 0 0 16px rgba(255, 107, 107, 0.6); }
+}
+.bd-intro-count-unit {
+  font-size: 1.3cqw;
+  color: #b8c4d8;
+  letter-spacing: 0.25cqw;
+}

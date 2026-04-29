@@ -74,26 +74,29 @@ public class BulletDodgeHandler implements GameHandler {
     @Override
     public void start(Room room) {
         long seed = ThreadLocalRandom.current().nextLong();
-        Instant startedAt = Instant.now();
+        // serverStartAt: 인트로(5초) 후 실제 게임이 시작되는 시각.
+        // FE App.tsx는 이 시각까지 IntroOverlay를 노출하고, 그 후에 BulletDodge를 마운트한다.
+        Instant gameStartsAt = Instant.now().plusSeconds(BulletDodgeConstants.INTRO_DURATION_SEC);
 
         BulletDodgeSession session = sessionManager.create(new BulletDodgeSession(
-                room.roomId(), seed, startedAt, room.participantCount()
+                room.roomId(), seed, gameStartsAt, room.participantCount()
         ));
 
         BulletDodgeStartResponse payload = new BulletDodgeStartResponse(
                 seed,
-                startedAt.toEpochMilli(),
+                gameStartsAt.toEpochMilli(),
                 BulletDodgeConstants.GAME_DURATION_SEC,
                 BulletDodgeConstants.PHASE_DURATION_SEC
         );
         roomPublisher.publish(RoomPublishTask.of(BROADCAST, BULLET_DODGE_START, room.roomId(), null, payload));
 
-        // FE 카운트다운(3초) + 실제 플레이(60초) = 63초 후 강제 종료.
-        // 그래야 FE PLAYING 진입 후 정확히 GAME_DURATION_SEC만큼 진행됨.
+        // 인트로(5초) + FE 카운트다운(3초) + 실제 플레이(60초) = 68초 후 강제 종료.
         // 전원이 일찍 끝나면 onDeath/onClear에서 cancel 후 즉시 end.
         roomScheduler.scheduleTask(
                 room.roomId(),
-                BulletDodgeConstants.COUNTDOWN_DURATION_SEC + BulletDodgeConstants.GAME_DURATION_SEC,
+                BulletDodgeConstants.INTRO_DURATION_SEC
+                        + BulletDodgeConstants.COUNTDOWN_DURATION_SEC
+                        + BulletDodgeConstants.GAME_DURATION_SEC,
                 () -> end(room)
         );
 

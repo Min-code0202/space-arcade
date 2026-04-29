@@ -62,6 +62,12 @@ public class WordMemoryHandler implements GameHandler {
     private static final int INPUT_DURATION_SEC = 60;
     private static final int WORD_COUNT = 30;
     private static final int TOTAL_DURATION_SEC = MEMORIZE_DURATION_SEC + INPUT_DURATION_SEC;
+    /**
+     * 게임 시작 전 인트로(설명) 표시 시간(초). FE App.tsx의 IntroOverlay와 동기화.
+     * BE는 serverStartAt을 (now + INTRO_DURATION_SEC)으로 보내고,
+     * 종료 스케줄에 이 시간을 추가해 인트로 + MEMORIZE + INPUT = 95초로 잡는다.
+     */
+    private static final int INTRO_DURATION_SEC = 5;
 
     private static final Duration PLAYER_STATE_TTL = Duration.ofMinutes(10);
     private static final String PLAYER_STATE_KEY_PREFIX = "wm:session:";
@@ -102,12 +108,19 @@ public class WordMemoryHandler implements GameHandler {
         long seed = ThreadLocalRandom.current().nextLong();
         WordBank bank = wordBankProvider.getBank();
         List<String> sharedSet = bank.pickSharedSet(seed, WORD_COUNT);
-        long serverStartAt = System.currentTimeMillis();
+        // serverStartAt: 인트로(5초) 후 MEMORIZE 페이즈가 시작되는 시각.
+        // FE App.tsx는 이 시각까지 IntroOverlay를 노출하고, 그 후 WordMemoryGame을 마운트한다.
+        long serverStartAt = System.currentTimeMillis() + INTRO_DURATION_SEC * 1000L;
 
         sessions.put(room.roomId(), new SessionContext(seed, sharedSet, serverStartAt));
         broadcaster.registerSession(room.roomId());
 
-        roomScheduler.scheduleTask(room.roomId(), TOTAL_DURATION_SEC, () -> end(room));
+        // 인트로(5초) + 게임 진행(MEMORIZE 30 + INPUT 60 = 90초) = 95초 후 강제 종료.
+        roomScheduler.scheduleTask(
+                room.roomId(),
+                INTRO_DURATION_SEC + TOTAL_DURATION_SEC,
+                () -> end(room)
+        );
 
         log.info("WordMemory 시작 room={} seed={} (참가자는 JOIN 메시지로 동적 등록)",
                 room.roomId(), seed);

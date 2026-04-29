@@ -20,6 +20,13 @@ public final class BulletDodgeConstants {
      */
     public static final int COUNTDOWN_DURATION_SEC = 3;
 
+    /**
+     * 게임 시작 전 인트로(설명) 표시 시간(초). FE App.tsx의 IntroOverlay와 동기화.
+     * BE는 serverStartAt을 (now + INTRO_DURATION_SEC)으로 보내고,
+     * 종료 스케줄에 이 시간을 추가해 인트로 + 카운트다운 + 게임 = 68초로 잡는다.
+     */
+    public static final int INTRO_DURATION_SEC = 5;
+
     /** 페이즈 전환 주기(초). 60초 / 10초 = 총 6페이즈. */
     public static final int PHASE_DURATION_SEC = 10;
 
