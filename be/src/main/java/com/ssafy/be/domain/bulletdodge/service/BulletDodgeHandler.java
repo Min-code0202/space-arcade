@@ -10,6 +10,7 @@ import com.ssafy.be.domain.game.entity.type.GameType;
 import com.ssafy.be.domain.game.event.GameEndedEvent;
 import com.ssafy.be.domain.game.service.GameHandler;
 import com.ssafy.be.domain.room.model.Room;
+import com.ssafy.be.domain.room.repository.RoomParticipantRepository;
 import com.ssafy.be.domain.room.repository.RoomTotalScoreRepository;
 import com.ssafy.be.domain.room.scheduler.RoomScheduler;
 import com.ssafy.be.domain.user.model.Guest;
@@ -57,6 +58,7 @@ public class BulletDodgeHandler implements GameHandler {
     private final RoomScheduler roomScheduler;
     private final RoomPublisher roomPublisher;
     private final RoomTotalScoreRepository totalScoreRepository;
+    private final RoomParticipantRepository roomParticipantRepository;
     private final GuestRepository guestRepository;
     private final ApplicationEventPublisher eventPublisher;
 
@@ -78,8 +80,12 @@ public class BulletDodgeHandler implements GameHandler {
         // FE App.tsx는 이 시각까지 IntroOverlay를 노출하고, 그 후에 BulletDodge를 마운트한다.
         Instant gameStartsAt = Instant.now().plusSeconds(BulletDodgeConstants.INTRO_DURATION_SEC);
 
+        // room.participantCount()는 호스트 중복 카운트(생성 시 +1, joinRoom에서 +1) 버그가 있어
+        // 실제 등록된 참가자 수로 직접 계산. 솔로 플레이가 1/1로 정상 종료되도록 보장.
+        int actualParticipantCount = roomParticipantRepository.findAll(room.roomId()).size();
+
         BulletDodgeSession session = sessionManager.create(new BulletDodgeSession(
-                room.roomId(), seed, gameStartsAt, room.participantCount()
+                room.roomId(), seed, gameStartsAt, actualParticipantCount
         ));
 
         BulletDodgeStartResponse payload = new BulletDodgeStartResponse(
