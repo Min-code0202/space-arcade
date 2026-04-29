@@ -145,22 +145,22 @@ public class RoomService {
 
             roomParticipantOrderRepository.findFirst(roomId)
                     .ifPresentOrElse(
-                            // 참석자 존재
+                            // 참석자 존재 -> 방장 위임
                             nextHostId -> {
                                 roomRepository.updateHostId(roomId, nextHostId);
                                 RoomPublishTask hostDelegateTask = RoomPublishTask.of(DestType.PRIVATE, HOST_DELEGATE, roomId, nextHostId, null);
                                 tasks.add(hostDelegateTask);
                             },
 
-                            // 참석자 없음 — 방 폭파
-                            () -> destroyRoom(roomId)
+                            // 참석자 없음 —> 방 폭파
+                            () -> clearRoom(roomId)
                     );
         }
 
         return tasks;
     }
 
-    private void destroyRoom(String roomId) {
+    private void clearRoom(String roomId) {
         roomParticipantRepository.deleteAll(roomId);
         roomParticipantOrderRepository.deleteAll(roomId);
         roomGamesRepository.delete(roomId);

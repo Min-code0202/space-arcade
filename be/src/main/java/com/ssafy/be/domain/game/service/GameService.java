@@ -158,12 +158,7 @@ public class GameService {
         roomPublisher.publish(RoomPublishTask.of(BROADCAST, GAME_END, room.roomId(), null, response));
 
         // 방 관련 레디스 데이터 정리
-        roomListRepository.delete(room.roomId());
-        roomGamesRepository.delete(room.roomId());
-        roomParticipantRepository.deleteAll(room.roomId());
-        roomParticipantOrderRepository.deleteAll(room.roomId());
-        roomTotalScoreRepository.delete(room.roomId());
-        roomRepository.delete(room.roomId());
+        clearRoom(room);
     }
 
     public GameType getCurrentGame(String roomId) {
@@ -177,6 +172,15 @@ public class GameService {
                 .orElseThrow(() -> new BusinessException(GameErrorType.GAME_NOT_FOUND));
 
         return game.getType();
+    }
+
+    private void clearRoom(Room room) {
+        roomListRepository.delete(room.roomId());
+        roomGamesRepository.delete(room.roomId());
+        roomParticipantRepository.deleteAll(room.roomId());
+        roomParticipantOrderRepository.deleteAll(room.roomId());
+        roomTotalScoreRepository.delete(room.roomId());
+        roomRepository.delete(room.roomId());
     }
 
     private void validateWaitingState(Room room) {
