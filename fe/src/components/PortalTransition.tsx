@@ -13,6 +13,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame } from '@react-three/fiber'
 import { Stars } from '@react-three/drei'
 import * as THREE from 'three'
+import { useVisibilityAwareTimeout } from '../lib/useVisibilityAwareTimeout'
 
 interface PortalTransitionProps {
   durationMs?: number
@@ -25,11 +26,8 @@ export default function PortalTransition({
 }: PortalTransitionProps) {
   const [contextLost, setContextLost] = useState(false)
 
-  useEffect(() => {
-    if (!onComplete) return
-    const t = setTimeout(onComplete, durationMs)
-    return () => clearTimeout(t)
-  }, [onComplete, durationMs])
+  // 탭 백그라운드 throttling 회피: wall-clock 기반 + visibilitychange catch-up.
+  useVisibilityAwareTimeout(onComplete, durationMs)
 
   return (
     <div

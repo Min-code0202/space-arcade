@@ -10,7 +10,6 @@
 
 let ctx: AudioContext | null = null
 let masterGain: GainNode | null = null
-let muted = false
 
 function ensure(): AudioContext | null {
   if (typeof window === 'undefined') return null
@@ -32,10 +31,6 @@ export function unlock(): void {
   if (c && c.state === 'suspended') c.resume().catch(() => undefined)
 }
 
-export function setMuted(v: boolean): void {
-  muted = v
-}
-
 // ── 단일 톤 합성 헬퍼 ───────────────────────────────────────────────
 function tone(opts: {
   freq: number
@@ -47,7 +42,6 @@ function tone(opts: {
   freqEndRatio?: number       // 종료 시점의 freq 배율 (chirp/sweep용)
   startOffsetMs?: number      // 누적 호출 타이밍 어긋남 방지용
 }): void {
-  if (muted) return
   const c = ensure()
   if (!c || !masterGain) return
   const now = c.currentTime + (opts.startOffsetMs ?? 0) / 1000
