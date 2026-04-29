@@ -23,6 +23,7 @@ const GAME_FILES: Record<string, string> = {
   IN_THE_HEXAGON:     'in_the_hexagon',
   BUBBLE_BOOM:        'bubble_boom',
   MIRROR_TYPING:      'mirror_typing',
+  SPELL_CASTING:      'spell_casting',
 }
 
 // 슬롯 결과물 제목/부제목/제작자 — 노션 게임 공식 명칭 + 한 줄 간단 설명 + 작성자.
@@ -55,6 +56,9 @@ const GAME_META: Record<string, { color: string; ko: string; desc: string; autho
   MIRROR_TYPING:      { color: '#d0d0d0', ko: '미러 타자',
     desc: '거울에 비친 단어를 정/역순으로 입력. 마지막은 거울이 깨진다',
     author: '정재민' },
+  SPELL_CASTING:      { color: '#a070ff', ko: '스펠 캐스팅',
+    desc: '4원소 룬(D/F/J/K) 시퀀스를 정확히 입력해 마법사가 영창하는 게임',
+    author: '김민재' },
 }
 
 const POOL_TYPES = Object.keys(GAME_FILES)
