@@ -237,10 +237,8 @@ public class BlossomSlashSocketService {
 
         List<BlossomSlashPlayer> players = blossomSlashPlayerRepository.findAllByRoomId(roomId);
 
-        // 누적 점수 반영 (게임당 1회)
-        for (BlossomSlashPlayer player : players) {
-            roomTotalScoreRepository.save(roomId, player.userId(), player.score());
-        }
+        // 누적 점수 반영 (게임당 1회): 순위 기반 (참가자 수 - rank + 1), competition ranking
+        increaseTotalScore(room, players);
 
         // 최종 랭킹 private 전달
         RankingSnapshot snapshot = buildRankingSnapshot(players);
@@ -294,6 +292,30 @@ public class BlossomSlashSocketService {
 
         // 핸들러를 통해 종료 → finalizeMatch + GameEndedEvent
         handlerProvider.getObject().end(room);
+    }
+
+    /**
+     * 누적 점수 반영: 참가자 수 - rank + 1, competition ranking (1224 방식).
+     * 동점자는 같은 raw score를 갖고 같은 가산 점수를 받음.
+     */
+    private void increaseTotalScore(Room room, List<BlossomSlashPlayer> players) {
+        String roomId = room.roomId();
+        List<BlossomSlashPlayer> sorted = players.stream()
+                .sorted(Comparator.comparingInt(BlossomSlashPlayer::score).reversed())
+                .toList();
+
+        int n = room.participantCount();
+        int rank = 1;
+        Integer prevScore = null;
+        for (int i = 0; i < sorted.size(); i++) {
+            BlossomSlashPlayer p = sorted.get(i);
+            if (prevScore == null || p.score() != prevScore) {
+                rank = i + 1;
+            }
+            double totalScore = n - rank + 1;
+            roomTotalScoreRepository.save(roomId, p.userId(), totalScore);
+            prevScore = p.score();
+        }
     }
 
     private void cleanupRedis(String roomId) {

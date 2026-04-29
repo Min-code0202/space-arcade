@@ -199,10 +199,8 @@ public class CarrotRaidSocketService {
 
         List<CarrotRaidPlayer> players = carrotRaidPlayerRepository.findAllByRoomId(roomId);
 
-        // 누적 점수 반영 (게임당 1회)
-        for (CarrotRaidPlayer player : players) {
-            roomTotalScoreRepository.save(roomId, player.userId(), player.score());
-        }
+        // 누적 점수 반영 (게임당 1회): 순위 기반 (참가자 수 - rank + 1), competition ranking
+        increaseTotalScore(room, players);
 
         // 최종 랭킹 private 전달
         RankingSnapshot snapshot = buildRankingSnapshot(roomId);
@@ -263,6 +261,30 @@ public class CarrotRaidSocketService {
         Set<String> keys = redisOperator.getKeys(CarrotRaidRedisKeys.getPlayerKeyPattern(roomId));
         if (keys != null) {
             keys.forEach(redisOperator::delete);
+        }
+    }
+
+    /**
+     * 누적 점수 반영: 참가자 수 - rank + 1, competition ranking (1224 방식).
+     * 동점자는 같은 raw score를 갖고 같은 가산 점수를 받음.
+     */
+    private void increaseTotalScore(Room room, List<CarrotRaidPlayer> players) {
+        String roomId = room.roomId();
+        List<CarrotRaidPlayer> sorted = players.stream()
+                .sorted(Comparator.comparingInt(CarrotRaidPlayer::score).reversed())
+                .toList();
+
+        int n = room.participantCount();
+        int rank = 1;
+        Integer prevScore = null;
+        for (int i = 0; i < sorted.size(); i++) {
+            CarrotRaidPlayer p = sorted.get(i);
+            if (prevScore == null || p.score() != prevScore) {
+                rank = i + 1;
+            }
+            double totalScore = n - rank + 1;
+            roomTotalScoreRepository.save(roomId, p.userId(), totalScore);
+            prevScore = p.score();
         }
     }
 
