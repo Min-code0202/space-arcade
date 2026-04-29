@@ -11,7 +11,10 @@ import ResultPage from './pages/ResultPage'
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const token = useUserStore((s) => s.token)
-  if (!token) return <Navigate to="/" replace />
+  const nickname = useUserStore((s) => s.nickname)
+  // 닉네임 미입력 상태로 /rooms 링크 직접 진입하는 경로 차단.
+  // token만 있고 nickname이 비어 있으면 LoginPage로 리다이렉트.
+  if (!token || !nickname) return <Navigate to="/" replace />
   return <>{children}</>
 }
 
