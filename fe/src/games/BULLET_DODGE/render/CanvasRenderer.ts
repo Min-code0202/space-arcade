@@ -1,5 +1,6 @@
 import type { GameSnapshot } from '../core/BulletDodgeGame';
 import {
+  BACKGROUND_GRADIENT,
   BULLET_RADIUS,
   BULLET_VISUAL_HEIGHT,
   BULLET_VISUAL_WIDTH,
@@ -60,6 +61,15 @@ export class CanvasRenderer {
   private showHitbox: boolean;
   private readonly resizeObserver: ResizeObserver;
 
+  // 캔버스 표시 크기와 그 안에서 게임 월드(4:3)의 uniform-fit 배치 정보.
+  // 매 프레임 두 단계로 그림 — Stage 1은 전체 캔버스, Stage 2는 게임 영역.
+  private displayWidth = 0;
+  private displayHeight = 0;
+  private uniformScale = 1;
+  private gameOffsetX = 0;
+  private gameOffsetY = 0;
+  private fullCanvasGradient: CanvasGradient | null = null;
+
   constructor(canvas: HTMLCanvasElement, options: CanvasRendererOptions = {}) {
     const ctx = canvas.getContext('2d');
     if (!ctx) {
@@ -71,8 +81,9 @@ export class CanvasRenderer {
     this.assets = options.assets;
     this.showHitbox = options.showHitbox ?? false;
 
-    // CSS 크기는 부모가 결정 (4:3 비율 유지하며 viewport 채움).
-    // ResizeObserver로 표시 크기 변경을 감지하여 internal pixel + ctx scale을 동기화.
+    // CSS 크기는 부모(셸 16:9 letterbox)가 결정. 매 frame 두 단계로 그림:
+    //   1) 전체 캔버스(16:9) — 배경 그라디언트
+    //   2) 가운데 배치된 게임 월드(4:3) — uniform scale로 별/성운/플레이어/총알
     this.syncCanvasToDisplaySize();
     this.resizeObserver = new ResizeObserver(() => this.syncCanvasToDisplaySize());
     this.resizeObserver.observe(canvas);
@@ -88,15 +99,17 @@ export class CanvasRenderer {
   }
 
   /**
-   * canvas의 표시 크기(getBoundingClientRect)에 맞춰 internal 픽셀 수와 ctx scale을 갱신.
+   * 캔버스 internal 픽셀 + uniform-fit 게임 영역 좌표/스케일 갱신.
    *
    * [동작]
-   *   게임 좌표는 항상 WORLD_WIDTH × WORLD_HEIGHT (800×600).
-   *   화면 표시 크기가 1600×1200이면 ctx.scale(1600/800, 1200/600) = scale(2, 2).
-   *   따라서 모든 그리기 코드는 게임 좌표(0~800, 0~600) 기준 그대로 동작.
+   *   캔버스 표시 크기 (CSS px) → internal pixel (× dpr) 동기화.
+   *   게임 월드(800×600)를 캔버스(16:9 등)에 letterbox-fit:
+   *     uniformScale = min(W/800, H/600)
+   *     gameOffset   = 캔버스 가운데 정렬용
+   *   ctx 변환행렬은 매 프레임 render()에서 단계별로 새로 설정.
    *
    * [HiDPI]
-   *   internal 픽셀에 dpr까지 곱해서 retina 디스플레이에서도 선명하게.
+   *   internal 픽셀에 dpr까지 곱해 retina 디스플레이에서도 선명하게.
    */
   private syncCanvasToDisplaySize(): void {
     const rect = this.canvas.getBoundingClientRect();
@@ -116,10 +129,25 @@ export class CanvasRenderer {
 
     this.canvas.width = internalWidth;
     this.canvas.height = internalHeight;
-    // canvas.width 할당 시 ctx 변환행렬이 reset되므로 매번 새로 적용.
-    const scaleX = (displayWidth / WORLD_WIDTH) * this.dpr;
-    const scaleY = (displayHeight / WORLD_HEIGHT) * this.dpr;
-    this.ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
+    this.displayWidth = displayWidth;
+    this.displayHeight = displayHeight;
+
+    // 게임 월드(4:3) uniform-fit 배치
+    this.uniformScale = Math.min(
+      displayWidth / WORLD_WIDTH,
+      displayHeight / WORLD_HEIGHT,
+    );
+    const gameAreaWidth = WORLD_WIDTH * this.uniformScale;
+    const gameAreaHeight = WORLD_HEIGHT * this.uniformScale;
+    this.gameOffsetX = (displayWidth - gameAreaWidth) / 2;
+    this.gameOffsetY = (displayHeight - gameAreaHeight) / 2;
+
+    // 전체 캔버스를 덮는 세로 그라디언트 (게임 영역 좌우 빈 공간을 자연스럽게 채움).
+    // identity transform 기준 좌표라 매 resize마다 재생성.
+    const grad = this.ctx.createLinearGradient(0, 0, 0, displayHeight);
+    grad.addColorStop(0, BACKGROUND_GRADIENT.top);
+    grad.addColorStop(1, BACKGROUND_GRADIENT.bottom);
+    this.fullCanvasGradient = grad;
   }
 
   /** 외부에서 토글 가능. 개발 HUD에 토글 버튼 붙일 때 사용. */
@@ -131,10 +159,29 @@ export class CanvasRenderer {
    * 한 프레임 그리기.
    * @param snapshot 게임 상태
    * @param dt 직전 프레임으로부터의 경과 시간(초). 배경 별 이동 계산용.
+   *
+   * [두 단계 렌더링]
+   *   1) 전체 캔버스(16:9)에 배경 그라디언트 — 게임 영역 좌우 빈 공간을 채움
+   *   2) 게임 영역(4:3 가운데 배치)에 별·성운·게임 콘텐츠 — uniform scale로 왜곡 없이
    */
   render(snapshot: GameSnapshot, dt: number): void {
-    // 배경 먼저 — 그라디언트 + 별. clear도 여기서 함께 처리됨.
-    this.starField.render(this.ctx, dt);
+    const ctx = this.ctx;
+
+    // Stage 1: 전체 캔버스 그라디언트
+    // setTransform(dpr, 0, 0, dpr, 0, 0) → CSS px 기준 좌표로 그림 (canvas internal은 × dpr)
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    if (this.fullCanvasGradient) {
+      ctx.fillStyle = this.fullCanvasGradient;
+      ctx.fillRect(0, 0, this.displayWidth, this.displayHeight);
+    }
+
+    // Stage 2: 게임 영역(WORLD 좌표계) — uniform scale + offset 적용
+    // 이 transform 안에서 모든 그리기 코드는 0~WORLD_WIDTH, 0~WORLD_HEIGHT 좌표로 동작
+    const s = this.uniformScale * this.dpr;
+    ctx.setTransform(s, 0, 0, s, this.gameOffsetX * this.dpr, this.gameOffsetY * this.dpr);
+
+    // 별/성운 (StarField는 WORLD 좌표 기준이라 자동으로 게임 영역 안에 그려짐)
+    this.starField.render(ctx, dt);
 
     this.drawBullets(snapshot);  // 총알을 먼저 그려서 플레이어가 위에 오도록
     this.drawPlayer(snapshot);

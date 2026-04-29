@@ -3,13 +3,18 @@
    - 배경: 업로드된 고대 유적 이미지
    - 비석: 돌 질감 + 새겨진 글씨
    - 양피지: 따뜻한 베이지 톤
+
+   [단위 정책]
+   부모(셸)가 제공하는 16:9 letterbox(컨테이너) 기준.
+   - cqw / cqh: 컨테이너 폭/높이의 1% (모듈 작성 규칙)
+   - px: 1~3px 굵기 보더, 작은 border-radius 등 시각적으로 sharp해야 하는 값만
+   - 디자인 기준: 1280×720 (1px ≈ 0.078cqw)
    ===================================================================== */
 
 .wm-stage {
   position: relative;
   width: 100%;
   height: 100%;
-  min-height: 600px;
   overflow: hidden;
   font-family: 'Noto Serif KR', 'Cinzel', serif;
   color: #f5e6c8;
@@ -36,27 +41,27 @@
 /* ---------- HUD ---------- */
 .wm-hud {
   position: absolute;
-  top: 20px;
+  top: 1.6cqw;
   left: 50%;
   transform: translateX(-50%);
   z-index: 10;
   display: flex;
-  gap: 20px;
+  gap: 1.6cqw;
   align-items: center;
-  padding: 10px 24px;
+  padding: 0.8cqw 1.9cqw;
   background: rgba(20, 15, 10, 0.75);
   border: 2px solid #c9a55c;
   border-radius: 4px;
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.5);
-  font-size: 18px;
-  letter-spacing: 2px;
+  font-size: 1.4cqw;
+  letter-spacing: 0.16cqw;
 }
 .wm-hud__phase {
   color: #e8c674;
   font-weight: bold;
 }
 .wm-hud__timer {
-  font-size: 28px;
+  font-size: 2.2cqw;
   color: #f5e6c8;
   font-variant-numeric: tabular-nums; /* 숫자 폭 고정 → 시간 표시 흔들림 없음 */
 }
@@ -75,7 +80,7 @@
 /* ---------- 콘텐츠 영역 ---------- */
 .wm-content {
   position: absolute;
-  inset: 80px 40px 40px 40px;
+  inset: 6.3cqw 3.1cqw 3.1cqw 3.1cqw;
   z-index: 2;
   display: flex;
   align-items: center;
@@ -87,10 +92,10 @@
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   grid-template-rows: repeat(6, 1fr);
-  gap: 8px;
+  gap: 0.6cqw;
   width: 100%;
-  max-width: 900px;
-  padding: 24px;
+  max-width: 70cqw;
+  padding: 1.9cqw;
   background: linear-gradient(180deg, #8a7a5a 0%, #6b5b3d 100%);
   border: 3px solid #2a1f10;
   border-radius: 4px;
@@ -105,8 +110,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 56px;
-  padding: 8px;
+  min-height: 6.1cqh;
+  padding: 0.6cqw;
   background: rgba(60, 45, 25, 0.6);
   border: 1px solid rgba(30, 20, 10, 0.8);
   border-radius: 2px;
@@ -118,8 +123,8 @@
 .wm-stele-text {
   color: #2a1f10;
   font-weight: bold;
-  font-size: 18px;
-  letter-spacing: 1px;
+  font-size: 1.4cqw;
+  letter-spacing: 0.08cqw;
   /* 새겨진 글씨 효과 */
   text-shadow:
     1px 1px 0 rgba(255, 220, 150, 0.3),
@@ -129,7 +134,7 @@
 /* ---------- 입력 단계: 양피지 ---------- */
 .wm-input-stage {
   width: 100%;
-  max-width: 700px;
+  max-width: 55cqw;
   animation: wm-fade-in 0.4s ease-out;
 }
 @keyframes wm-fade-in {
@@ -138,7 +143,7 @@
 }
 
 .wm-parchment {
-  padding: 32px;
+  padding: 2.5cqw;
   background: linear-gradient(135deg, #f4e4bc 0%, #e8d19a 100%);
   border: 2px solid #8b6f3a;
   border-radius: 4px;
@@ -160,17 +165,17 @@
 
 .wm-input-row {
   position: relative;
-  margin-bottom: 20px;
+  margin-bottom: 1.6cqw;
 }
 .wm-input {
   width: 100%;
   box-sizing: border-box;
-  padding: 16px 20px;
+  padding: 1.25cqw 1.6cqw;
   background: rgba(255, 255, 255, 0.4);
   border: 2px solid #8b6f3a;
   border-radius: 2px;
   font-family: inherit;
-  font-size: 22px;
+  font-size: 1.7cqw;
   color: #2a1f10;
   outline: none;
   transition: border-color 0.15s;
@@ -182,12 +187,12 @@
 
 .wm-feedback {
   position: absolute;
-  right: 12px;
+  right: 0.94cqw;
   top: 50%;
   transform: translateY(-50%);
-  padding: 6px 14px;
+  padding: 0.47cqw 1.1cqw;
   border-radius: 2px;
-  font-size: 14px;
+  font-size: 1.1cqw;
   font-weight: bold;
   animation: wm-feedback-pop 0.15s ease-out;
 }
@@ -210,32 +215,32 @@
 
 /* ---------- 맞힌 단어 목록 ---------- */
 .wm-correct-list__header {
-  margin-bottom: 10px;
-  padding-bottom: 8px;
+  margin-bottom: 0.78cqw;
+  padding-bottom: 0.625cqw;
   border-bottom: 1px dashed #8b6f3a;
-  font-size: 14px;
+  font-size: 1.1cqw;
   color: #5a3f20;
 }
 .wm-correct-list__header strong {
-  font-size: 18px;
+  font-size: 1.4cqw;
   color: #2a1f10;
 }
 .wm-correct-list__items {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  max-height: 200px;
+  gap: 0.625cqw;
+  max-height: 27.8cqh;
   overflow-y: auto;
   padding: 0;
   margin: 0;
   list-style: none;
 }
 .wm-correct-item {
-  padding: 4px 12px;
+  padding: 0.31cqw 0.94cqw;
   background: rgba(61, 122, 61, 0.15);
   border: 1px solid #3d7a3d;
-  border-radius: 12px;
-  font-size: 14px;
+  border-radius: 0.94cqw;
+  font-size: 1.1cqw;
   color: #2a4a2a;
   animation: wm-word-drop 0.25s ease-out;
 }
@@ -253,20 +258,20 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 24px;
+  gap: 1.9cqw;
   color: #f5e6c8;
 }
 .wm-loading__spinner {
-  width: 48px;
-  height: 48px;
+  width: 3.75cqw;
+  height: 3.75cqw;
   border: 4px solid rgba(245, 230, 200, 0.2);
   border-top-color: #e8c674;
   border-radius: 50%;
   animation: wm-spin 0.9s linear infinite;
 }
 .wm-loading__text {
-  font-size: 18px;
-  letter-spacing: 4px;
+  font-size: 1.4cqw;
+  letter-spacing: 0.31cqw;
   text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
 }
 @keyframes wm-spin {
@@ -278,8 +283,8 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
-  padding: 48px 64px;
+  gap: 0.94cqw;
+  padding: 3.75cqw 5cqw;
   background: linear-gradient(135deg, #f4e4bc 0%, #e8d19a 100%);
   border: 2px solid #8b6f3a;
   border-radius: 4px;
@@ -291,8 +296,8 @@
   animation: wm-fade-in 0.5s ease-out;
 }
 .wm-result__label {
-  font-size: 16px;
-  letter-spacing: 4px;
+  font-size: 1.25cqw;
+  letter-spacing: 0.31cqw;
   color: #7a5a2a;
   text-transform: uppercase;
 }
@@ -300,18 +305,18 @@
   line-height: 1;
 }
 .wm-result__count {
-  font-size: 80px;
+  font-size: 6.25cqw;
   font-weight: bold;
   color: #2a1f10;
 }
 .wm-result__total {
-  font-size: 32px;
+  font-size: 2.5cqw;
   color: #7a5a2a;
 }
 .wm-result__sub {
-  font-size: 18px;
+  font-size: 1.4cqw;
   color: #5a3f20;
-  letter-spacing: 1px;
+  letter-spacing: 0.08cqw;
 }
 
 /* ---------- 비석 붕괴 연출 ---------- */
@@ -327,20 +332,22 @@
 .wm-stone-chunk {
   position: absolute;
   top: 30%;
-  width: 40px;
-  height: 40px;
+  width: 3.13cqw;
+  height: 3.13cqw;
   background: linear-gradient(135deg, #8a7a5a 0%, #5a4a2d 100%);
   border: 1px solid #2a1f10;
   box-shadow: inset 0 1px 0 rgba(255, 220, 150, 0.2);
   animation: wm-stone-fall 1.5s ease-in forwards;
 }
 @keyframes wm-stone-fall {
+  /* 컨테이너 박스 기준 — 박스 높이의 120% 만큼 떨어지면 화면 밖.
+     vh를 쓰면 viewport 기준이라 letterbox 박스를 뚫고 나감. */
   0% {
     transform: translateY(0) rotate(0deg);
     opacity: 1;
   }
   100% {
-    transform: translateY(120vh) rotate(720deg);
+    transform: translateY(120cqh) rotate(720deg);
     opacity: 0;
   }
 }

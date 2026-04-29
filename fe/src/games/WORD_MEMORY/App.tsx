@@ -187,27 +187,51 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
     return () => clearTimeout(timeout)
   }, [startPayload, onEnd])
 
-  if (!startPayload) {
-    return <WaitingView />
-  }
-
-  // 로컬 90초 끝나고 BE END 받기 전 — 다른 플레이어 기다리는 중
-  if (isLocalEnded) {
-    return <WaitingForOthersView score={lastScoreRef.current} />
-  }
-
   return (
-    <WordMemoryGame
-      key={startPayload.serverStartAt}
-      config={{
-        serverStartAt: startPayload.serverStartAt,
-        payload: { words: startPayload.words },
-      }}
-      onReady={() => { /* no-op */ }}
-      onProgress={handleProgress}
-      onComplete={handleComplete}
-    />
+    <div style={shellStyle}>
+      <div style={letterboxStyle}>
+        {!startPayload ? (
+          <WaitingView />
+        ) : isLocalEnded ? (
+          <WaitingForOthersView score={lastScoreRef.current} />
+        ) : (
+          <WordMemoryGame
+            key={startPayload.serverStartAt}
+            config={{
+              serverStartAt: startPayload.serverStartAt,
+              payload: { words: startPayload.words },
+            }}
+            onReady={() => { /* no-op */ }}
+            onProgress={handleProgress}
+            onComplete={handleComplete}
+          />
+        )}
+      </div>
+    </div>
   )
+}
+
+// ============================================================
+//  Layout — 셸 16:9 letterbox (dash-dash / in-the-hexagon과 동일 패턴)
+// ============================================================
+
+const shellStyle: React.CSSProperties = {
+  width: '100%',
+  height: '100%',
+  background: '#0a0a0a',
+  overflow: 'hidden',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+}
+
+const letterboxStyle: React.CSSProperties = {
+  position: 'relative',
+  aspectRatio: '16 / 9',
+  width: 'min(100%, calc(100% * 16 / 9))',
+  height: 'min(100%, calc(100% * 9 / 16))',
+  overflow: 'hidden',
+  containerType: 'size',
 }
 
 function WaitingView(): ReactElement {

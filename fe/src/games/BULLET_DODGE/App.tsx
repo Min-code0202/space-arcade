@@ -165,21 +165,46 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
     return () => clearTimeout(timeout)
   }, [seed, onEnd])
 
-  if (seed === null) {
-    return <WaitingView />
-  }
-
-  // 로컬 종료 후 BE END 받기 전 — 다른 플레이어 기다리는 중
-  if (isLocalEnded) {
-    return <WaitingForOthersView lastEvent={lastEvent} />
-  }
-
   return (
-    <>
-      <BulletDodge key={seed} seed={seed} onResult={handleResult} />
-      {lastEvent && <FinishedToast event={lastEvent} />}
-    </>
+    <div style={shellStyle}>
+      <div style={letterboxStyle}>
+        {seed === null ? (
+          <WaitingView />
+        ) : isLocalEnded ? (
+          <WaitingForOthersView lastEvent={lastEvent} />
+        ) : (
+          <>
+            <BulletDodge key={seed} seed={seed} onResult={handleResult} />
+            {lastEvent && <FinishedToast event={lastEvent} />}
+          </>
+        )}
+      </div>
+    </div>
   )
+}
+
+// ============================================================
+//  Layout — 셸 16:9 letterbox (dash-dash / in-the-hexagon과 동일 패턴)
+// ============================================================
+
+const shellStyle: React.CSSProperties = {
+  width: '100%',
+  height: '100%',
+  background: '#0c0905',
+  overflow: 'hidden',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+}
+
+const letterboxStyle: React.CSSProperties = {
+  position: 'relative',
+  aspectRatio: '16 / 9',
+  width: 'min(100%, calc(100% * 16 / 9))',
+  height: 'min(100%, calc(100% * 9 / 16))',
+  overflow: 'hidden',
+  // 컨테이너 쿼리 단위(cqw/cqh)를 자식 컴포넌트가 쓸 수 있도록
+  containerType: 'size',
 }
 
 // ============================================================

@@ -251,11 +251,11 @@ const styles = {
     overflow: 'hidden' as const,
   },
   canvas: {
-    // 부모(root)의 빈 공간에서 4:3 비율 유지하며 최대 확대.
-    // 가로/세로 어느 쪽이 더 좁아도 letterbox 형태로 들어맞음.
-    maxWidth: '100%',
-    maxHeight: '100%',
-    aspectRatio: '4 / 3',
+    // 부모(셸 16:9 letterbox)를 가득 채움.
+    // 게임 월드(4:3)는 CanvasRenderer가 내부에서 가운데 정렬 + uniform scale로 그림.
+    // 캔버스의 16:9와 게임 월드의 4:3 사이 빈 공간(좌우)은 배경 그라디언트로 채워짐.
+    width: '100%',
+    height: '100%',
     backgroundColor: '#000000',
     display: 'block',
   },
