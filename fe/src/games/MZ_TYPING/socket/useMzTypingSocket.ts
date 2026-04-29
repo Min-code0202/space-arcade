@@ -1,45 +1,58 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Client, IMessage } from "@stomp/stompjs";
 
-import { useRoomStore } from "../../../store/roomStore";
+import { useMinigameSync } from "../../../lib/minigameSync";
 import type {
-  RoomEventType,
   SocketErrorPayload,
-  StompResponse,
   TypingEndPayload,
   TypingResultPayload,
   TypingStartPayload,
   TypingSubmitPayload,
 } from "./types";
 
-function roomTopic(roomId: string) {
-  return `/topic/room/${roomId}`;
-}
-
-const PRIVATE_QUEUE = "/user/queue/private";
 const ERROR_QUEUE = "/user/queue/errors";
 
-function parseResponse<T = unknown>(body: string): StompResponse<T> | null {
-  try {
-    const parsed = JSON.parse(body) as unknown;
-    if (
-      !parsed ||
-      typeof parsed !== "object" ||
-      typeof (parsed as { eventType?: unknown }).eventType !== "string"
-    ) {
-      return null;
-    }
-    return parsed as StompResponse<T>;
-  } catch {
+/** BE TypingStartResponse → 클라이언트 페이로드 (필수 필드 누락 시 null). */
+function normalizeMzTypingStart(raw: unknown): TypingStartPayload | null {
+  if (!raw || typeof raw !== "object") return null;
+  const o = raw as Record<string, unknown>;
+  const matchId = typeof o.matchId === "string" ? o.matchId : null;
+  const serverNow = typeof o.serverNow === "number" ? o.serverNow : null;
+  const scheduledStartAt =
+    typeof o.scheduledStartAt === "number" ? o.scheduledStartAt : null;
+  const durationSeconds =
+    typeof o.durationSeconds === "number" ? o.durationSeconds : null;
+  const roundNumber = typeof o.roundNumber === "number" ? o.roundNumber : null;
+  const totalRounds = typeof o.totalRounds === "number" ? o.totalRounds : null;
+  const words = Array.isArray(o.words)
+    ? o.words.filter((w): w is string => typeof w === "string")
+    : null;
+  if (
+    matchId === null ||
+    serverNow === null ||
+    scheduledStartAt === null ||
+    durationSeconds === null ||
+    roundNumber === null ||
+    totalRounds === null ||
+    words === null ||
+    words.length === 0
+  ) {
     return null;
   }
+  return {
+    matchId,
+    serverNow,
+    scheduledStartAt,
+    durationSeconds,
+    roundNumber,
+    totalRounds,
+    words,
+  };
 }
 
 export interface UseMzTypingSocketOptions {
-  /** GamePage에서 주입받는 공유 STOMP 클라이언트 */
   socket: Client;
   roomId: string;
-  /** GAME_END 수신 시 즉시 호출 (state 업데이트 전 동기 호출로 unmount 경쟁 방지) */
   onEnd?: (score: number) => void;
 }
 
@@ -60,9 +73,10 @@ export function useMzTypingSocket({
   onEnd,
 }: UseMzTypingSocketOptions): UseMzTypingSocketResult {
   const [connected, setConnected] = useState(socket.connected);
-  const [currentRound, setCurrentRound] = useState<TypingStartPayload | null>(null);
-  const [roundLeaderboard, setRoundLeaderboard] = useState<TypingEndPayload | null>(null);
-  const [personalResult, setPersonalResult] = useState<TypingResultPayload | null>(null);
+  const [roundLeaderboard, setRoundLeaderboard] =
+    useState<TypingEndPayload | null>(null);
+  const [personalResult, setPersonalResult] =
+    useState<TypingResultPayload | null>(null);
   const [totalScore, setTotalScore] = useState(0);
   const [isGameOver, setIsGameOver] = useState(false);
   const [lastError, setLastError] = useState<SocketErrorPayload | null>(null);
@@ -70,54 +84,59 @@ export function useMzTypingSocket({
   const submittedRef = useRef(false);
   const totalScoreRef = useRef(0);
   const onEndRef = useRef(onEnd);
-  useEffect(() => { onEndRef.current = onEnd; }, [onEnd]);
+  useEffect(() => {
+    onEndRef.current = onEnd;
+  }, [onEnd]);
+
+  const currentRound = useMinigameSync<TypingStartPayload>(
+    {
+      startEvent: "TYPING_START",
+      // BE에 READY 핸들러 없음 — publish 안 함 (skipReadyPublish).
+      readyEvent: "MZ_TYPING_READY",
+      socket,
+      roomId,
+      normalize: normalizeMzTypingStart,
+      skipReadyPublish: true,
+      extraEvents: {
+        TYPING_END: (payload) =>
+          setRoundLeaderboard(payload as TypingEndPayload),
+        TYPING_RESULT: (payload) => {
+          const result = payload as TypingResultPayload;
+          totalScoreRef.current += result.score;
+          setTotalScore((prev) => prev + result.score);
+          setPersonalResult(result);
+        },
+        GAME_END: () => {
+          onEndRef.current?.(totalScoreRef.current);
+          setIsGameOver(true);
+        },
+      },
+    },
+  );
+
+  // 새 라운드 START마다 라운드 결과 버퍼·제출 플래그 초기화
+  useEffect(() => {
+    if (!currentRound) return;
+    setRoundLeaderboard(null);
+    setPersonalResult(null);
+    submittedRef.current = false;
+  }, [currentRound?.matchId, currentRound?.roundNumber]);
 
   useEffect(() => {
     setConnected(socket.connected);
+  }, [socket]);
 
-    const handleRoomMessage = (message: IMessage) => {
-      const response = parseResponse(message.body);
-      if (!response) return;
-
-      const eventType = response.eventType as RoomEventType;
-
-      switch (eventType) {
-        case "TYPING_START":
-          setCurrentRound(response.payload as TypingStartPayload);
-          setRoundLeaderboard(null);
-          setPersonalResult(null);
-          submittedRef.current = false;
-          break;
-        case "TYPING_END":
-          setRoundLeaderboard(response.payload as TypingEndPayload);
-          break;
-        case "GAME_END":
-          // onEnd를 state 업데이트보다 먼저 동기 호출해 unmount 경쟁 방지
-          onEndRef.current?.(totalScoreRef.current);
-          setIsGameOver(true);
-          break;
-        default:
-          break;
-      }
-    };
-
-    const handlePrivateMessage = (message: IMessage) => {
-      const response = parseResponse(message.body);
-      if (!response) return;
-
-      if (response.eventType === "TYPING_RESULT") {
-        const result = response.payload as TypingResultPayload;
-        totalScoreRef.current += result.score;
-        setTotalScore((prev) => prev + result.score);
-        setPersonalResult(result);
-      }
-    };
+  useEffect(() => {
+    if (!socket || !roomId) return;
 
     const handleError = (message: IMessage) => {
       try {
         const parsed = JSON.parse(message.body) as unknown;
         if (parsed && typeof parsed === "object") {
-          const err = parsed as { payload?: SocketErrorPayload; message?: string };
+          const err = parsed as {
+            payload?: SocketErrorPayload;
+            message?: string;
+          };
           setLastError(err.payload ?? { message: err.message ?? "unknown error" });
         }
       } catch {
@@ -125,25 +144,9 @@ export function useMzTypingSocket({
       }
     };
 
-    const subRoom = socket.subscribe(roomTopic(roomId), handleRoomMessage);
-    const subPrivate = socket.subscribe(PRIVATE_QUEUE, handlePrivateMessage);
     const subError = socket.subscribe(ERROR_QUEUE, handleError);
 
-    // 슬롯+포탈(~5.5s) 동안 broadcast된 첫 라운드 TYPING_START가 mount 전에 와서 유실되는 race 차단.
-    // useSocketLifecycle이 *_START 이벤트를 store에 buffer해둠 → mount 시 consume.
-    const buffered = useRoomStore
-      .getState()
-      .consumeGameStart("TYPING_START");
-    if (buffered) {
-      setCurrentRound(buffered as TypingStartPayload);
-      setRoundLeaderboard(null);
-      setPersonalResult(null);
-      submittedRef.current = false;
-    }
-
     return () => {
-      subRoom.unsubscribe();
-      subPrivate.unsubscribe();
       subError.unsubscribe();
     };
   }, [socket, roomId]);

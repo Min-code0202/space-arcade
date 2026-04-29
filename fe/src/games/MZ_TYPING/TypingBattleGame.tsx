@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence } from "framer-motion";
 import type { Client } from "@stomp/stompjs";
+import { useScheduledFlowStart } from "../../lib/minigameSync";
 import { useMzTypingSocket } from "./socket/useMzTypingSocket";
 import { WaitingScreen } from "./components/WaitingScreen";
 import { GameScreen } from "./components/GameScreen";
@@ -41,23 +42,8 @@ export function TypingBattleGame({
   const [snapshotTotalRounds, setSnapshotTotalRounds] = useState(0);
   const [snapshotSentenceLength, setSnapshotSentenceLength] = useState(0);
 
-  // 라운드별 scheduledStartAt(epoch ms) 도달 전 대기 — 동시 시작 보장.
-  const [flowStarted, setFlowStarted] = useState(false);
-  useEffect(() => {
-    if (!currentRound) {
-      setFlowStarted(false);
-      return;
-    }
-    const startAt = currentRound.scheduledStartAt;
-    const remaining = startAt - Date.now();
-    if (remaining <= 0) {
-      setFlowStarted(true);
-      return;
-    }
-    setFlowStarted(false);
-    const t = window.setTimeout(() => setFlowStarted(true), remaining);
-    return () => window.clearTimeout(t);
-  }, [currentRound?.roundNumber, currentRound?.scheduledStartAt]);
+  // DASH_DASH와 동일: scheduledStartAt까지 대기 후 입력 화면 (동시 시작).
+  const flowStarted = useScheduledFlowStart(currentRound);
 
   useEffect(() => {
     if (currentRound) {
