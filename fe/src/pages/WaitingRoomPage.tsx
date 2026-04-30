@@ -33,6 +33,16 @@ export default function WaitingRoomPage() {
   const [joined, setJoined] = useState(false);
   const navigatingToGame = useRef(false);
 
+  // 딥링크(/rooms/:roomId)로 직접 진입한 경우 RoomListPage를 안 거쳐 store.roomId가 비어 있다.
+  // useSocketLifecycle은 store.roomId가 채워져 있어야 활성화되므로 URL roomId를 placeholder로 주입.
+  // title/gameCount는 ROOM_SYNC 응답으로 곧 덮어씌워짐.
+  useEffect(() => {
+    if (!roomId) return;
+    if (useRoomStore.getState().roomId !== roomId) {
+      useRoomStore.getState().setRoom(roomId, "", 0);
+    }
+  }, [roomId]);
+
   // 방 입장 REST — joinRoom이 ROOM_005(재진입)는 성공으로 처리
   useEffect(() => {
     if (import.meta.env.DEV) {
