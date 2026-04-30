@@ -13,7 +13,7 @@ import type {
 } from "../socket/types";
 import { TimerBar } from "./TimerBar";
 import { ComboIndicator } from "./ComboIndicator";
-import { useBeatPhase, MS_PER_BEAT, RAVE_BPM } from "../hooks/useBeatClock";
+import { MS_PER_BEAT, RAVE_BPM } from "../hooks/useBeatClock";
 import { useRaveAudio } from "../hooks/useRaveAudio";
 
 interface GameScreenProps {
@@ -71,6 +71,7 @@ function buildPayload(
   };
 }
 
+/** Typing-Battle.zip `GameScreen` 레이아웃 + 서버 다단어·동시 시작 로직 + DJ 비트(오디오만). */
 export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
   const {
     roundNumber,
@@ -120,13 +121,6 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
   }, [onSubmit]);
 
   const raveActive = !submitted && words.length > 0;
-  const beatPhase = useBeatPhase(
-    serverNowMs,
-    scheduledStartAt,
-    raveActive,
-  );
-  const beatGlow =
-    0.2 + 0.8 * Math.pow(Math.cos(beatPhase * Math.PI * 2) * 0.5 + 0.5, 1.2);
 
   const { resume, playHitCorrect, playHitWrong } = useRaveAudio(
     serverNowMs,
@@ -298,97 +292,74 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
     );
   }
 
-  const shellStyle = {
-    "--beat-glow": beatGlow,
-    "--beat-phase": beatPhase,
-  } as React.CSSProperties;
-
   return (
-    <div className="relative h-full w-full" style={shellStyle}>
-      <div
-        className="mz-typing-rave-pulse absolute inset-0 pointer-events-none rounded-[inherit]"
-        aria-hidden
-      />
-      <motion.div
-        initial={{ opacity: 0, x: 50 }}
-        animate={{ opacity: 1, x: 0 }}
-        exit={{ opacity: 0, x: -50 }}
-        className="relative flex flex-col items-center justify-center h-full p-6 w-full max-w-4xl mx-auto mz-typing-rave-content"
-      >
-        <div className="w-full flex justify-between items-start mb-6 gap-4">
-          <div>
-            <h2 className="text-3xl font-bold text-primary">
-              라운드 {roundNumber}/{totalRounds}
-            </h2>
-            <p className="mz-typing-bpm-badge mt-1">
-              리듬 타이핑 · {RAVE_BPM} BPM · 비트당{" "}
-              {(MS_PER_BEAT / 1000).toFixed(2)}s
-            </p>
-          </div>
-          <div className="text-right">
-            <p className="text-sm text-muted-foreground tabular-nums mb-2">
-              단어 {wordIndex + 1} / {words.length}
-            </p>
-            <ComboIndicator combo={comboDisplay} />
-          </div>
+    <motion.div
+      initial={{ opacity: 0, x: 50 }}
+      animate={{ opacity: 1, x: 0 }}
+      exit={{ opacity: 0, x: -50 }}
+      className="flex flex-col items-center justify-center h-full p-6 w-full max-w-4xl mx-auto overflow-y-auto"
+    >
+      <div className="w-full flex justify-between items-center mb-8 gap-4">
+        <div>
+          <h2 className="text-3xl font-bold text-primary">
+            라운드 {roundNumber}/{totalRounds}
+          </h2>
+          <p className="text-xs text-muted-foreground font-mono tracking-widest mt-1 uppercase">
+            DJ booth · {RAVE_BPM} BPM · {(MS_PER_BEAT / 1000).toFixed(2)}s/beat
+          </p>
+        </div>
+        <ComboIndicator combo={comboDisplay} />
+      </div>
+
+      <TimerBar current={timeLeft} max={durationSeconds} />
+
+      <div className="my-16 text-center w-full">
+        <p className="text-sm text-muted-foreground mb-3 tabular-nums">
+          단어 {wordIndex + 1} / {words.length}
+        </p>
+        <div className="text-4xl md:text-5xl font-mono tracking-wider mb-12 p-8 bg-card/50 rounded-2xl border border-border shadow-inner min-h-[160px] flex items-center justify-center">
+          {renderWord}
         </div>
 
-        <TimerBar current={timeLeft} max={durationSeconds} beatGlow={beatGlow} />
-
-        <div className="my-12 text-center w-full">
-          <div
-            className="text-4xl md:text-5xl font-mono tracking-wider mb-10 p-8 bg-card/50 rounded-2xl border border-border shadow-inner min-h-[160px] flex items-center justify-center mz-typing-word-card"
-            style={{ "--beat-glow": beatGlow } as React.CSSProperties}
-          >
-            <p className="text-center leading-relaxed break-keep">
-              {renderWord}
-            </p>
-          </div>
-
-          <p className="text-xs text-muted-foreground mb-3">
-            Enter로 단어 제출 · 라운드 {durationSeconds}초 · 남은 단어는 종료 시
-            자동 제출
-          </p>
-
-          <motion.div
-            animate={isShake ? { x: [-10, 10, -10, 10, 0] } : {}}
-            transition={{ duration: 0.2 }}
-          >
-            <input
-              ref={inputElRef}
-              type="text"
-              value={input}
-              onChange={handleInputChange}
-              onKeyDown={handleKeyDown}
-              disabled={submitted}
-              className={`w-full bg-background border-2 p-6 text-3xl font-mono text-center rounded-xl focus:outline-none transition-colors disabled:opacity-60
+        <motion.div
+          animate={isShake ? { x: [-10, 10, -10, 10, 0] } : {}}
+          transition={{ duration: 0.2 }}
+        >
+          <input
+            ref={inputElRef}
+            type="text"
+            value={input}
+            onChange={handleInputChange}
+            onKeyDown={handleKeyDown}
+            disabled={submitted}
+            className={`w-full bg-background border-2 p-6 text-3xl font-mono text-center rounded-xl focus:outline-none transition-colors disabled:opacity-60
               ${
                 submitted
                   ? "border-muted"
                   : input.length > 0
                     ? input === currentWord.substring(0, input.length)
-                      ? "border-accent shadow-[0_0_15px_rgba(34,197,94,0.35)]"
-                      : "border-destructive shadow-[0_0_15px_rgba(239,68,68,0.35)]"
-                    : "border-muted focus:border-primary focus:shadow-[0_0_15px_rgba(124,58,237,0.35)]"
+                      ? "border-accent shadow-[0_0_15px_rgba(34,197,94,0.3)]"
+                      : "border-destructive shadow-[0_0_15px_rgba(239,68,68,0.3)]"
+                    : "border-muted focus:border-primary focus:shadow-[0_0_15px_rgba(124,58,237,0.3)]"
               }
             `}
-              placeholder={submitted ? "제출 완료..." : "여기에 입력하세요"}
-              autoComplete="off"
-              spellCheck={false}
-            />
-          </motion.div>
+            placeholder={submitted ? "제출 완료..." : "여기에 입력하세요"}
+            autoComplete="off"
+            spellCheck={false}
+          />
+        </motion.div>
 
-          <p className="mt-4 text-muted-foreground text-sm">
-            Enter를 눌러 제출하세요
+        <p className="mt-4 text-muted-foreground text-sm">
+          Enter를 눌러 단어를 제출하세요 · 라운드 {durationSeconds}초 · 종료 시
+          미완료는 자동 제출
+        </p>
+
+        {submitted && (
+          <p className="mt-2 text-muted-foreground text-sm">
+            전송 완료! 결과를 기다려주세요.
           </p>
-
-          {submitted && (
-            <p className="mt-2 text-muted-foreground text-sm">
-              전송 완료! 결과를 기다려주세요..
-            </p>
-          )}
-        </div>
-      </motion.div>
-    </div>
+        )}
+      </div>
+    </motion.div>
   );
 }
