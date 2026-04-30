@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { useLocation } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import SpaceBackground from '../components/SpaceBackground'
 import titleImg from '../assets/title-nobg.png'
@@ -8,12 +9,21 @@ import { validateName } from '../utils/inputValidation'
 
 const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:8080'
 
+// RequireAuth가 비로그인자를 리다이렉트할 때 location.state.from에 원래 URL을 넣어준다.
+type LocationState = { from?: { pathname: string; search?: string } } | null
+
 export default function LoginPage() {
   const [nickname, setNickname] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const wipeNavigate = useWipeNavigate()
+  const location = useLocation()
   const setUser = useUserStore((s) => s.setUser)
+
+  // 비로그인 상태에서 /rooms/:roomId 같은 보호 링크로 들어왔으면 로그인 후 그 URL로 복귀.
+  // 없으면(직접 / 진입, 또는 게임 진행 중 URL이라 보존 안 한 경우) /rooms로 fallback.
+  const from = (location.state as LocationState)?.from
+  const redirectTarget = from ? `${from.pathname}${from.search ?? ''}` : '/rooms'
 
   useEffect(() => {
     if (!error) return
@@ -46,7 +56,7 @@ export default function LoginPage() {
       const token = res.headers.get('Authorization')?.replace('Bearer ', '') ?? ''
       const data = await res.json()
       setUser(data.data?.nickname ?? nickname, token)
-      wipeNavigate('/rooms')
+      wipeNavigate(redirectTarget)
     } catch {
       setError('입장에 실패했습니다. 다시 시도해주세요.')
     } finally {
