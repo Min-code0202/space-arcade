@@ -15,6 +15,7 @@ import type {
 
 type GamePhase = "waiting" | "playing" | "roundResult" | "gameOver";
 const FINAL_RESULT_HOLD_MS = 2200;
+const ROUND_RESULT_ENTER_DELAY_MS = 700;
 
 interface TypingBattleGameProps {
   nickname: string;
@@ -47,9 +48,11 @@ export function TypingBattleGame({
   const [snapshotRound, setSnapshotRound] = useState(0);
   const [snapshotTotalRounds, setSnapshotTotalRounds] = useState(0);
   const [snapshotSentenceLength, setSnapshotSentenceLength] = useState(0);
+  const [pendingGameOver, setPendingGameOver] = useState(false);
 
   /** 결과 화면에 대응하는 라운드 번호(다음 START가 먼저 와도 personalResult.roundNumber 사용). */
   const lastShownResultRoundRef = useRef(0);
+  const roundResultEnterTimerRef = useRef<number | null>(null);
 
   // DASH_DASH와 동일: scheduledStartAt까지 대기 후 입력 화면 (동시 시작).
   const flowStarted = useScheduledFlowStart(currentRound);
@@ -80,10 +83,23 @@ export function TypingBattleGame({
     setSnapshotSentenceLength(endedRoundSentenceLength);
     lastShownResultRoundRef.current = typingEndStamp.roundNumber;
 
-    setPhase((p) => {
-      if (p === "playing" || p === "waiting") return "roundResult";
-      return p;
-    });
+    if (roundResultEnterTimerRef.current !== null) {
+      window.clearTimeout(roundResultEnterTimerRef.current);
+    }
+    roundResultEnterTimerRef.current = window.setTimeout(() => {
+      setPhase((p) => {
+        if (p === "playing" || p === "waiting") return "roundResult";
+        return p;
+      });
+      roundResultEnterTimerRef.current = null;
+    }, ROUND_RESULT_ENTER_DELAY_MS);
+
+    return () => {
+      if (roundResultEnterTimerRef.current !== null) {
+        window.clearTimeout(roundResultEnterTimerRef.current);
+        roundResultEnterTimerRef.current = null;
+      }
+    };
   }, [
     typingEndStamp,
     roundLeaderboard,
@@ -91,6 +107,16 @@ export function TypingBattleGame({
     currentRound?.totalRounds,
     endedRoundSentenceLength,
   ]);
+
+  useEffect(
+    () => () => {
+      if (roundResultEnterTimerRef.current !== null) {
+        window.clearTimeout(roundResultEnterTimerRef.current);
+        roundResultEnterTimerRef.current = null;
+      }
+    },
+    [],
+  );
 
   /** 라운드 결과 확인 후, 다음 라운드 scheduledStartAt 이후에만 플레이 화면으로 전환 */
   useEffect(() => {
@@ -101,16 +127,31 @@ export function TypingBattleGame({
   }, [phase, flowStarted, currentRound]);
 
   useEffect(() => {
-    if (isGameOver) {
-      // 마지막 라운드 TYPING_END 직후 GAME_END가 연달아 오면 결과 화면이 스킵될 수 있어
-      // 최종 라운드 결과를 잠깐 노출한 뒤 gameOver로 전환한다.
-      if (typingEndStamp !== null) {
-        const id = window.setTimeout(() => setPhase("gameOver"), FINAL_RESULT_HOLD_MS);
-        return () => window.clearTimeout(id);
-      }
-      setPhase("gameOver");
+    if (isGameOver) setPendingGameOver(true);
+  }, [isGameOver]);
+
+  useEffect(() => {
+    if (!pendingGameOver) return;
+    const isFinalRoundResult =
+      snapshotRound > 0 && snapshotTotalRounds > 0 && snapshotRound >= snapshotTotalRounds;
+
+    // 마지막 라운드는 결과 화면이 실제로 뜬 뒤에만 일정 시간 유지하고 gameOver로 이동.
+    if (isFinalRoundResult && phase === "roundResult") {
+      const id = window.setTimeout(() => {
+        setPhase("gameOver");
+        setPendingGameOver(false);
+      }, FINAL_RESULT_HOLD_MS);
+      return () => window.clearTimeout(id);
     }
-  }, [isGameOver, typingEndStamp]);
+
+    // 최종 라운드 결과 화면 진입 대기 중이면 여기서 즉시 넘기지 않는다.
+    if (isFinalRoundResult && (phase === "playing" || phase === "waiting")) {
+      return;
+    }
+
+    setPhase("gameOver");
+    setPendingGameOver(false);
+  }, [pendingGameOver, phase, snapshotRound, snapshotTotalRounds]);
 
   /** 제출만 전송. 라운드 종료·결과 화면 전환은 서버 TYPING_END + TYPING_RESULT 수신 시점에 맞춘다(전원 동시). */
   const onGameSubmit = useCallback(

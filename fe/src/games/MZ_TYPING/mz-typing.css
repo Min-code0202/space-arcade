@@ -481,7 +481,7 @@
 /* 양옆 EQ만 — 막대 직각, 아래 기준으로 위아래로 튐 */
 .mz-club-eq-rig {
   position: absolute;
-  top: 42%;
+  top: 48%;
   z-index: 7;
   pointer-events: none;
   display: flex;

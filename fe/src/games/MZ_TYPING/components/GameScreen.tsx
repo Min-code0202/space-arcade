@@ -92,6 +92,7 @@ const INTRO_HOLD_MS = 7000;
 const BE_PLAY_START_AFTER_SCHEDULED_MS = 4000;
 const COUNTDOWN_STEP_MS = 850;
 const COUNTDOWN_LABELS = ["3", "2", "1", "GO"] as const;
+const SUBMIT_EARLY_MS = 250;
 
 /** 스피커 리그 한쪽에 세우는 EQ 막대 개수 */
 const SPEAKER_EQ_BAR_COUNT = 9;
@@ -372,7 +373,7 @@ export function GameScreen({
       if (!end) return;
       const sec = Math.max(0, (end - Date.now()) / 1000);
       setTimeLeft(sec);
-      if (sec <= 0) {
+      if (sec * 1000 <= SUBMIT_EARLY_MS) {
         window.clearInterval(id);
         finalizeAtTimeout();
       }
@@ -380,11 +381,19 @@ export function GameScreen({
     return () => window.clearInterval(id);
   }, [playActive, submitted, finalizeAtTimeout, serverNowMs]);
 
+  // 모든 단어를 먼저 끝낸 경우 라운드 종료를 기다리지 않고 즉시 제출한다.
+  useEffect(() => {
+    if (!playActive || submitted) return;
+    if (words.length === 0) return;
+    if (wordIndex < words.length) return;
+    handleFinalSubmit(Math.max(0, timeLeft));
+  }, [playActive, submitted, words.length, wordIndex, handleFinalSubmit, timeLeft]);
+
   // 서버 절대시각 기반 하드 fallback: interval/상태 전이가 꼬여도 제출은 1회 보장.
   useEffect(() => {
     if (submitted) return;
     const hardEndAt = scheduledStartAt + BE_PLAY_START_AFTER_SCHEDULED_MS + durationMs;
-    const remainMs = Math.max(0, hardEndAt - Date.now() + 120);
+    const remainMs = Math.max(0, hardEndAt - Date.now() - SUBMIT_EARLY_MS);
     const t = window.setTimeout(() => {
       finalizeAtTimeout();
     }, remainMs);
