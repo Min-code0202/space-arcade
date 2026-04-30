@@ -8,6 +8,7 @@ import {
   type MinigameStartCommon,
 } from '../../lib/minigameSync'
 import type { BulletDodgeResult } from './core/types'
+import type { RankEntry } from '../../types/game'
 import './BulletDodgeApp.css'
 
 /**
@@ -40,7 +41,8 @@ interface AppProps {
   roomId: string
   myNickname: string
   socket: Client
-  onEnd: (score: number) => void
+  // GameModuleProps와 일치 — finalRanking 전달 시 GamePage minigame-result phase에서 게임 자체 ranking 노출.
+  onEnd: (score: number, finalRanking?: RankEntry[]) => void
 }
 
 interface BulletDodgeMatchInfo extends MinigameStartCommon {
@@ -186,12 +188,17 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
     [isLocalEnded, safePublish, roomId],
   )
 
-  // BE END 수신 → fe Shell에 onEnd 알림
+  // BE END 수신 → fe Shell에 onEnd 알림. finalRanking 전달 시 GamePage가 minigame-result phase 진입.
   useEffect(() => {
     if (!endResult || onEndSentRef.current) return
     onEndSentRef.current = true
     const myRow = endResult.rankings.find((r) => r.nickname === myNickname)
-    onEnd(myRow?.score ?? 0)
+    const finalRanking = endResult.rankings.map((r) => ({
+      nickname: r.nickname,
+      rank: r.rank,
+      score: r.score,
+    }))
+    onEnd(myRow?.score ?? 0, finalRanking)
   }, [endResult, myNickname, onEnd])
 
   // 안전망: BE END가 75초 내에 안 오면 강제로 onEnd

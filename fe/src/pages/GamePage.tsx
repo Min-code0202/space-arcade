@@ -299,12 +299,13 @@ export default function GamePage() {
 
       <main className="relative z-10 flex-1 flex items-center justify-center px-6 pt-2 pb-6 min-h-0">
         {/*
-          mode="wait"는 백그라운드 탭에서 exit 애니메이션이 RAF 정지로 멈추면
-          새 phase mount까지 막아서 모든 후속 phase 타이밍이 밀린다.
-          기본 모드(동시 exit/enter)로 두면 setPhase 즉시 새 phase가 mount되고,
-          exit는 시각적으로만 잠시 겹치는 정도라 타이밍에 영향 없음.
+          mode="wait"는 새 phase가 마운트되기 전 이전 phase를 unmount → flex 레이아웃에서 두 자식이
+          나란히 렌더되며 새 phase가 옆에서 들어오는 시각 버그 방지.
+          단 framer-motion의 RAF 기반 exit 애니메이션은 백그라운드 탭에서 정지되어 새 phase mount를
+          막을 수 있으므로 모든 motion.div에서 `exit` prop을 제거 — 즉시 unmount(애니메이션 없음)로
+          백그라운드 탭 정지 영향 차단. 시각 일관성 + 동기화 안정성 양립.
         */}
-        <AnimatePresence>
+        <AnimatePresence mode="wait">
           {/* ── 게임 로딩 중 ── */}
           {phase.kind === "loading" && (
             <motion.div
@@ -312,7 +313,6 @@ export default function GamePage() {
               className="absolute inset-0 pointer-events-none"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
             >
               <DimensionLoader
                 eyebrow="GO GO GO"
@@ -328,7 +328,6 @@ export default function GamePage() {
               className="flex flex-col items-center justify-center"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
             >
               <SlotReveal
                 gameType={phase.gameType}
@@ -347,7 +346,6 @@ export default function GamePage() {
               className="absolute inset-0"
               initial={{ opacity: 1 }}
               animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
             >
               <PortalTransition
                 durationMs={PORTAL_DURATION_MS}
@@ -377,7 +375,6 @@ export default function GamePage() {
               }}
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
             >
               {/*
                 게임 모듈 안의 position: fixed 요소(BUBBLE_BOOM의 .canvas-shell, HUD, NPC 등)를
@@ -413,7 +410,6 @@ export default function GamePage() {
               className="flex flex-col items-center justify-center gap-8 px-8"
               initial={{ opacity: 0, y: 30 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -30 }}
             >
               <p className="text-white/50 tracking-widest text-sm uppercase">
                 이번 게임 결과
@@ -441,7 +437,6 @@ export default function GamePage() {
               className="relative w-full max-w-2xl rounded-[28px] bg-white/3 border border-white/10 backdrop-blur-2xl p-12 flex flex-col gap-8 shadow-[0_8px_60px_rgba(168,85,247,0.12)] overflow-hidden"
               initial={{ opacity: 0, y: 30 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -30 }}
             >
               {/* 위쪽 미세한 빛줄 (헤드라이트) */}
               <span className="pointer-events-none absolute inset-x-12 top-0 h-px bg-linear-to-r from-transparent via-purple-300/40 to-transparent" />

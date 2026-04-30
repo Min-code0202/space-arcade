@@ -142,6 +142,12 @@ public class MirrorTypingHandler implements GameHandler {
             return;
         }
 
+        // 점수 변동 없는 솔로/빠른 종료 케이스에서 publishRankingUpdate의 skip-equals 가드 때문에
+        // FE가 MIRROR_SCORE_UPDATE를 한 번도 못 받는 버그 방어.
+        // 랭킹 태스크 중지 전에 dedup snapshot 비우고 마지막 1회 강제 broadcast.
+        lastBroadcastSnapshots.remove(roomId);
+        publishRankingUpdate(roomId);
+
         // 랭킹 배치 태스크 중지
         cancelRankingTask(roomId);
         lastBroadcastSnapshots.remove(roomId);
