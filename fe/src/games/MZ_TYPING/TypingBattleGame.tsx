@@ -7,7 +7,7 @@ import { WaitingScreen } from "./components/WaitingScreen";
 import { GameScreen } from "./components/GameScreen";
 import { RoundResultScreen } from "./components/RoundResultScreen";
 import { FinalScreen } from "./components/FinalScreen";
-import WaitingForOthers from "../../components/WaitingForOthers";
+import { WaitingForSync } from "./components/WaitingForSync";
 import type { TypingEndEntry, TypingResultPayload } from "./socket/types";
 
 type GamePhase = "waiting" | "playing" | "roundResult" | "gameOver";
@@ -58,7 +58,7 @@ export function TypingBattleGame({
       setSnapshotRound(currentRound?.roundNumber ?? 0);
       setSnapshotTotalRounds(currentRound?.totalRounds ?? 0);
       setSnapshotSentenceLength(
-        (currentRound?.words ?? []).join("").length,
+        (currentRound?.words ?? []).join(" ").length,
       );
       setPhase("roundResult");
     }
@@ -82,7 +82,7 @@ export function TypingBattleGame({
         )}
 
         {phase === "playing" && currentRound && !flowStarted && (
-          <WaitingForOthers key={`waiting-${currentRound.roundNumber}`} />
+          <WaitingForSync key={`waiting-${currentRound.roundNumber}`} />
         )}
 
         {phase === "playing" && currentRound && flowStarted && (
