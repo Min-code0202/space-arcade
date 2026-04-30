@@ -969,10 +969,8 @@ export function useCarrotDefenseGame({
     }
     matchInfoAppliedRef.current = true;
 
-    const clientOffsetMs = Date.now() - matchInfo.serverNow;
-    const scheduledStartAtClient = matchInfo.scheduledStartAt + clientOffsetMs;
-
-    const readyEndAbsolute = scheduledStartAtClient + matchInfo.readyDurationMs;
+    const readyEndAbsolute =
+      matchInfo.scheduledStartAt + matchInfo.readyDurationMs;
     const remainingReadyMs = Math.max(0, readyEndAbsolute - Date.now());
 
     matchConfigRef.current = {

@@ -111,6 +111,7 @@ type Phase =
 
 const PORTAL_DURATION_MS = 3000;
 const MINIGAME_RESULT_DURATION_MS = 5000; // 게임 내부 랭킹 노출 시간 (다음 GAME_INTERMEDIATE_RANK 도착 전 채움)
+const BETWEEN_GAMES_MIN_MS = 2000;
 
 export default function GamePage() {
   const { roomId } = useParams<{ roomId: string }>();
@@ -195,14 +196,29 @@ export default function GamePage() {
   const lastGameOrderRef = useRef<{ order: number; total: number } | null>(
     null,
   );
+  // between-games 진입 시각 — GAME_LOAD 도착 시 최소 표시시간 계산용.
+  // BE가 GAME_LOAD를 INTERMEDIATE_RANK 이후 5초 뒤에 보내므로 보통 5초 표시되지만, 더 빨리/늦게 와도 안전.
+  const betweenGamesShownAtRef = useRef<number | null>(null);
   useEffect(() => {
-    if (currentGameLoad) {
-      lastGameOrderRef.current = {
-        order: currentGameLoad.currentGameOrder,
-        total: currentGameLoad.totalGameCount,
-      };
+    if (!currentGameLoad) return;
+    lastGameOrderRef.current = {
+      order: currentGameLoad.currentGameOrder,
+      total: currentGameLoad.totalGameCount,
+    };
+    const shownAt = betweenGamesShownAtRef.current;
+    if (shownAt === null) {
+      // between-games 중이 아님 — 즉시 advance 시도 (advanceToNextGame 내부에서 phase 검사).
       advanceToNextGame();
+      return;
     }
+    // between-games 중 — 최소 표시 시간 보장 후 강제 advance.
+    const elapsed = Date.now() - shownAt;
+    const wait = Math.max(0, BETWEEN_GAMES_MIN_MS - elapsed);
+    const t = window.setTimeout(() => {
+      betweenGamesShownAtRef.current = null;
+      advanceToNextGame(true);
+    }, wait);
+    return () => window.clearTimeout(t);
   }, [currentGameLoad, advanceToNextGame]);
 
   // minigame-result phase 진입 시 5초 후 loading으로 — GAME_INTERMEDIATE_RANK / GAME_END 대기.
@@ -235,7 +251,10 @@ export default function GamePage() {
         participants: ranks,
       };
       setPhase({ kind: "between-games", leaderboard });
-      setTimeout(() => advanceToNextGame(true), 5000);
+      // between-games 종료는 GAME_LOAD 도착이 트리거 — fixed setTimeout 사용 안 함.
+      // BE가 GAME_LOAD를 INTERMEDIATE_RANK 5초 뒤에 보내므로 useEffect[currentGameLoad]가
+      // 최소 표시 시간(BETWEEN_GAMES_MIN_MS) 보장 후 advance 처리.
+      betweenGamesShownAtRef.current = Date.now();
     }
 
     if (event.eventType === "GAME_END") {
