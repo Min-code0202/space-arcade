@@ -133,41 +133,47 @@ export function RoundResultScreen({
       </div>
 
       <div className="w-full flex flex-col gap-3">
-        {leaderboard.map((entry, idx) => {
-          const isMe = entry.nickname === nickname;
-          const speed = calcTypingSpeed(
-            sentenceLength,
-            entry.elapsedMs,
-            entry.accuracy,
-          );
-          const s = rowStyle(isMe);
+        {leaderboard.length === 0 ? (
+          <p className="text-center text-muted-foreground text-sm py-6">
+            멀티플 순위를 불러오는 중…
+          </p>
+        ) : (
+          leaderboard.map((entry, idx) => {
+            const isMe = entry.nickname === nickname;
+            const speed = calcTypingSpeed(
+              sentenceLength,
+              entry.elapsedMs,
+              entry.accuracy,
+            );
+            const s = rowStyle(isMe);
 
-          return (
-            <motion.div
-              key={`${entry.nickname}-${idx}`}
-              initial={{ x: -16, opacity: 0 }}
-              animate={{ x: 0, opacity: 1 }}
-              transition={{ delay: 0.06 + idx * 0.05 }}
-              className={`flex items-center px-7 py-5 rounded-2xl ${s.bg} ${s.border} gap-5`}
-            >
-              <span
-                className={`w-14 text-lg font-black tabular-nums shrink-0 ${s.rankColor}`}
+            return (
+              <motion.div
+                key={`${entry.nickname}-${idx}`}
+                initial={{ x: -16, opacity: 0 }}
+                animate={{ x: 0, opacity: 1 }}
+                transition={{ delay: 0.06 + idx * 0.05 }}
+                className={`flex items-center px-7 py-5 rounded-2xl ${s.bg} ${s.border} gap-5`}
               >
-                {entry.rank}위
-              </span>
-              <span
-                className={`flex-1 text-lg font-semibold truncate ${s.nameColor}`}
-              >
-                {isMe ? "나 (YOU)" : entry.nickname}
-              </span>
-              <span
-                className={`text-lg font-mono tabular-nums shrink-0 ${s.speedColor}`}
-              >
-                {speed}타
-              </span>
-            </motion.div>
-          );
-        })}
+                <span
+                  className={`w-14 text-lg font-black tabular-nums shrink-0 ${s.rankColor}`}
+                >
+                  {entry.rank}위
+                </span>
+                <span
+                  className={`flex-1 text-lg font-semibold truncate ${s.nameColor}`}
+                >
+                  {isMe ? "나 (YOU)" : entry.nickname}
+                </span>
+                <span
+                  className={`text-lg font-mono tabular-nums shrink-0 ${s.speedColor}`}
+                >
+                  {speed}타
+                </span>
+              </motion.div>
+            );
+          })
+        )}
       </div>
 
       <p className="mt-2 text-muted-foreground text-sm animate-pulse text-center">

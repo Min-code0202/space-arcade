@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { AnimatePresence } from "framer-motion";
 import type { Client } from "@stomp/stompjs";
 import { useScheduledFlowStart } from "../../lib/minigameSync";
@@ -8,7 +8,11 @@ import { GameScreen } from "./components/GameScreen";
 import { RoundResultScreen } from "./components/RoundResultScreen";
 import { FinalScreen } from "./components/FinalScreen";
 import { WaitingForSync } from "./components/WaitingForSync";
-import type { TypingEndEntry, TypingResultPayload } from "./socket/types";
+import type {
+  TypingEndEntry,
+  TypingResultPayload,
+  TypingSubmitPayload,
+} from "./socket/types";
 
 type GamePhase = "waiting" | "playing" | "roundResult" | "gameOver";
 
@@ -70,6 +74,26 @@ export function TypingBattleGame({
     }
   }, [isGameOver]);
 
+  const onGameSubmit = useCallback(
+    (payload: TypingSubmitPayload) => {
+      if (!currentRound) return;
+      submitTyping(payload);
+      setSnapshotResult({
+        roundNumber: currentRound.roundNumber,
+        accuracy: payload.accuracy,
+        elapsedMs: payload.elapsedMs,
+        score: payload.score,
+        combo: payload.combo,
+      });
+      setSnapshotLeaderboard([]);
+      setSnapshotRound(currentRound.roundNumber);
+      setSnapshotTotalRounds(currentRound.totalRounds);
+      setSnapshotSentenceLength(currentRound.words.join(" ").length);
+      setPhase("roundResult");
+    },
+    [currentRound, submitTyping],
+  );
+
   return (
     <div className="h-full w-full bg-background text-foreground overflow-hidden font-sans">
       <AnimatePresence mode="wait">
@@ -89,7 +113,7 @@ export function TypingBattleGame({
           <GameScreen
             key={`playing-${currentRound.roundNumber}`}
             roundData={currentRound}
-            onSubmit={submitTyping}
+            onSubmit={onGameSubmit}
           />
         )}
 
