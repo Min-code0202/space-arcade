@@ -21,6 +21,7 @@ import com.ssafy.be.domain.room.model.Room;
 import com.ssafy.be.domain.room.repository.RoomParticipantRepository;
 import com.ssafy.be.domain.room.repository.RoomRepository;
 import com.ssafy.be.domain.room.repository.RoomTotalScoreRepository;
+import com.ssafy.be.domain.room.util.RankBasedScoreCalculator;
 import com.ssafy.be.domain.user.model.Guest;
 import com.ssafy.be.domain.user.repository.GuestRepository;
 import com.ssafy.be.global.infra.redis.RedisOperator;
@@ -295,7 +296,7 @@ public class CarrotRaidSocketService {
     }
 
     /**
-     * 누적 점수 반영: 참가자 수 - rank + 1, competition ranking (1224 방식).
+     * 누적 점수 반영: 1224 ranking + N - rank + 1 변환은 RankBasedScoreCalculator가 담당.
      * 동점자는 같은 raw score를 갖고 같은 가산 점수를 받음.
      */
     private void increaseTotalScore(Room room, List<CarrotRaidPlayer> players) {
@@ -306,17 +307,8 @@ public class CarrotRaidSocketService {
 
         // room.participantCount()는 호스트 중복 카운트 버그 → 실제 등록된 참가자 수로 직접 계산
         int n = roomParticipantRepository.findAll(roomId).size();
-        int rank = 1;
-        Integer prevScore = null;
-        for (int i = 0; i < sorted.size(); i++) {
-            CarrotRaidPlayer p = sorted.get(i);
-            if (prevScore == null || p.score() != prevScore) {
-                rank = i + 1;
-            }
-            double totalScore = n - rank + 1;
-            roomTotalScoreRepository.save(roomId, p.userId(), totalScore);
-            prevScore = p.score();
-        }
+        RankBasedScoreCalculator.compute(sorted, CarrotRaidPlayer::score, n)
+                .forEach(r -> roomTotalScoreRepository.save(roomId, r.entry().userId(), r.rankBasedScore()));
     }
 
     private void handleScoreUpdate(String roomId, Long userId, CarrotRaidSocketRequest request) {
