@@ -91,12 +91,10 @@ export function useMzTypingSocket({
   const currentRound = useMinigameSync<TypingStartPayload>(
     {
       startEvent: "TYPING_START",
-      // BE에 READY 핸들러 없음 — publish 안 함 (skipReadyPublish).
-      readyEvent: "MZ_TYPING_READY",
+      // useMinigameSync는 READY publish 안 함 (BE 절대시각 broadcast 모델)
       socket,
       roomId,
       normalize: normalizeMzTypingStart,
-      skipReadyPublish: true,
       extraEvents: {
         TYPING_END: (payload) =>
           setRoundLeaderboard(payload as TypingEndPayload),
