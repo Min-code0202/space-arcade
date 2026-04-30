@@ -3,9 +3,12 @@ package com.ssafy.be.domain.spellcasting.service;
 import com.ssafy.be.domain.game.entity.type.GameType;
 import com.ssafy.be.domain.game.event.GameEndedEvent;
 import com.ssafy.be.domain.game.service.GameHandler;
+import com.ssafy.be.domain.room.exception.RoomErrorType;
 import com.ssafy.be.domain.room.model.Room;
+import com.ssafy.be.domain.room.repository.RoomRepository;
 import com.ssafy.be.domain.room.repository.RoomTotalScoreRepository;
 import com.ssafy.be.domain.room.scheduler.RoomScheduler;
+import com.ssafy.be.global.exception.BusinessException;
 import com.ssafy.be.domain.spellcasting.dto.outbound.SpellCastingEndResponse;
 import com.ssafy.be.domain.spellcasting.dto.outbound.SpellCastingStartResponse;
 import com.ssafy.be.domain.user.model.Guest;
@@ -18,6 +21,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.redis.core.ZSetOperations.TypedTuple;
+import org.springframework.messaging.simp.SimpAttributesContextHolder;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -71,8 +75,10 @@ public class SpellCastingHandler implements GameHandler {
 
     private final SpellCastingScoreService scoreService;
     private final SpellCastingLeaderboardBroadcaster broadcaster;
+    private final SpellCastingSessionRegistry sessionRegistry;
     private final RoomScheduler roomScheduler;
     private final RoomPublisher roomPublisher;
+    private final RoomRepository roomRepository;
     private final RoomTotalScoreRepository totalScoreRepository;
     private final GuestRepository guestRepository;
     private final ApplicationEventPublisher eventPublisher;
@@ -149,6 +155,8 @@ public class SpellCastingHandler implements GameHandler {
      * 점수 등록(ZSET/HASH)만 처리. START는 handler.start()에서 BROADCAST로 이미 발행.
      */
     public void onJoin(String roomId, Long userId) {
+        bindCurrentSession(roomId, userId);
+
         SessionContext ctx = sessions.get(roomId);
         if (ctx == null) {
             log.debug("SpellCasting JOIN 무시(세션 없음) room={} user={}", roomId, userId);
@@ -166,8 +174,42 @@ public class SpellCastingHandler implements GameHandler {
      * 진행도 보고. 클라 신뢰 — @Valid로 범위만 차단되어 들어옴.
      */
     public void onProgress(String roomId, Long userId, int score) {
+        bindCurrentSession(roomId, userId);
         if (sessions.get(roomId) == null) return;
         scoreService.updateScore(roomId, userId.toString(), score);
+    }
+
+    /**
+     * WebSocket 세션 disconnect 처리.
+     * broadcaster의 participants에서 제거하여 0명이면 즉시 end 트리거 → 마지막 게임 timeout 대기 회피.
+     */
+    public void handleDisconnect(String sessionId) {
+        SpellCastingSessionRegistry.SessionBinding binding = sessionRegistry.remove(sessionId);
+        if (binding == null) return;
+
+        if (sessionRegistry.hasActiveSession(binding.roomId(), binding.userId())) {
+            return;  // 멀티 탭
+        }
+
+        String roomId = binding.roomId();
+        if (sessions.get(roomId) == null) return;  // 이미 종료
+
+        boolean nowEmpty = broadcaster.removeParticipantAndCheckEmpty(roomId, binding.userId().toString());
+        if (nowEmpty) {
+            // 마지막 1명까지 disconnect → 즉시 종료
+            Room room = roomRepository.findById(roomId)
+                    .orElseThrow(() -> new BusinessException(RoomErrorType.ROOM_NOT_FOUND));
+            end(room);
+        }
+    }
+
+    private void bindCurrentSession(String roomId, Long userId) {
+        try {
+            String sessionId = SimpAttributesContextHolder.currentAttributes().getSessionId();
+            sessionRegistry.bind(sessionId, roomId, userId);
+        } catch (IllegalStateException ignored) {
+            // STOMP context 외부 호출 — 무시
+        }
     }
 
     // ============================================================

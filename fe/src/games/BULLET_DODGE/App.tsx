@@ -124,7 +124,7 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
 
   // 공용 START/READY 라이프사이클: buffer consume + ROOM/PRIVATE 구독 + READY publish.
   // UPDATE/END는 같은 채널을 타고 오므로 extraEvents에서 분기 처리.
-  const matchInfo = useMinigameSync<BulletDodgeMatchInfo>({
+  const matchInfoFromSync = useMinigameSync<BulletDodgeMatchInfo>({
     startEvent: 'BULLET_DODGE_START',
     socket,
     roomId,
@@ -136,6 +136,26 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
     },
   })
 
+  // DEV: 소켓이 없으면 BE의 BULLET_DODGE_START 응답이 없으므로 mock matchInfo 주입.
+  const [devMatchInfo, setDevMatchInfo] = useState<BulletDodgeMatchInfo | null>(
+    null,
+  )
+  useEffect(() => {
+    if (!import.meta.env.DEV) return
+    if (socket?.connected) return
+    if (matchInfoFromSync || devMatchInfo) return
+    const now = Date.now()
+    setDevMatchInfo({
+      matchId: 'dev-bullet',
+      serverNow: now,
+      scheduledStartAt: now + 2000,
+      seed: 12345,
+      gameDurationSec: 60,
+      phaseDurationSec: 10,
+    })
+  }, [socket, matchInfoFromSync, devMatchInfo])
+
+  const matchInfo = matchInfoFromSync ?? devMatchInfo
   const seed = matchInfo?.seed ?? null
 
   // scheduledStartAt까지 대기 — 모든 클라이언트 동시 시퀀스 시작 보장.
@@ -184,22 +204,40 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
             payload: { survivalTimeSec: result.survivalTimeSec },
           })
       safePublish(destination, body)
+
+      // DEV: 소켓이 없으면 BE BULLET_DODGE_END가 안 오므로 mock endResult 1초 후 주입.
+      // FinalResultBoard 흐름 검증 가능. 운영에서는 socket.connected라 이 분기 미발화.
+      if (import.meta.env.DEV && !socket?.connected) {
+        const survivalSec = result.survivalTimeSec
+        window.setTimeout(() => {
+          setEndResult({
+            rankings: [
+              {
+                userId: 1,
+                nickname: myNickname,
+                survivalTimeSec: survivalSec,
+                rank: 1,
+                score: 1,
+                cleared: result.cleared,
+              },
+            ],
+            endedAt: Date.now(),
+          })
+        }, 1000)
+      }
     },
-    [isLocalEnded, safePublish, roomId],
+    [isLocalEnded, safePublish, roomId, socket, myNickname],
   )
 
-  // BE END 수신 → fe Shell에 onEnd 알림. finalRanking 전달 시 GamePage가
-  // minigame-result phase에서 MinigameResultRanking을 7초간 노출하고 다음 게임으로 전환.
-  useEffect(() => {
+  // BE END 수신 시 onEnd는 즉시 호출하지 않고 FinalResultBoard가 7초간 노출된 뒤 호출.
+  // FinalResultBoard의 onComplete 콜백이 발화시키므로 finalRanking은 GamePage에 안 넘긴다 —
+  // GamePage minigame-result phase 거치지 않고 곧장 loading phase로 진입해 BE의
+  // GAME_INTERMEDIATE_RANK / GAME_END 대기. (게임 자체 결과는 FinalResultBoard에서 표시 완료)
+  const handleFinalBoardComplete = useCallback(() => {
     if (!endResult || onEndSentRef.current) return
     onEndSentRef.current = true
     const myRow = endResult.rankings.find((r) => r.nickname === myNickname)
-    const finalRanking = endResult.rankings.map((r) => ({
-      nickname: r.nickname,
-      rank: r.rank,
-      score: r.score,
-    }))
-    onEnd(myRow?.score ?? 0, finalRanking)
+    onEnd(myRow?.score ?? 0)
   }, [endResult, myNickname, onEnd])
 
   // 안전망: BE END가 75초 내에 안 오면 강제로 onEnd.
@@ -231,6 +269,12 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
             '⬅ ➡ ⬆ ⬇ 화살표로 이동',
           ]}
           serverStartAt={introEndAt}
+        />
+      ) : endResult ? (
+        <FinalResultBoard
+          rankings={endResult.rankings}
+          myNickname={myNickname}
+          onComplete={handleFinalBoardComplete}
         />
       ) : isLocalEnded ? (
         <WaitingForOthersView lastEvent={lastEvent} />
@@ -307,6 +351,94 @@ function IntroOverlay({
         <div className="bd-intro-footer">
           <span className="bd-intro-count-num">{remainingSec}</span>
           <span className="bd-intro-count-unit">초 후 작전 개시</span>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * 게임 자체 최종 결과 보드 — IntroOverlay와 동일한 우주 작전 브리핑 톤(노란 #ffd166).
+ * BE BULLET_DODGE_END 도착 시 7초간 노출 후 onComplete → fe Shell의 onEnd 호출.
+ */
+function FinalResultBoard({
+  rankings,
+  myNickname,
+  onComplete,
+}: {
+  rankings: BulletDodgeEndPayload['rankings']
+  myNickname: string
+  onComplete: () => void
+}): ReactElement {
+  const HOLD_MS = 7000
+  const [secondsLeft, setSecondsLeft] = useState(Math.ceil(HOLD_MS / 1000))
+  const onCompleteRef = useRef(onComplete)
+  useEffect(() => {
+    onCompleteRef.current = onComplete
+  }, [onComplete])
+
+  useEffect(() => {
+    const completedAt = Date.now() + HOLD_MS
+    const tick = setInterval(() => {
+      const remain = Math.max(0, completedAt - Date.now())
+      setSecondsLeft(Math.ceil(remain / 1000))
+    }, 250)
+    const timer = setTimeout(() => onCompleteRef.current?.(), HOLD_MS)
+    return () => {
+      clearInterval(tick)
+      clearTimeout(timer)
+    }
+  }, [])
+
+  const myRow = rankings.find((r) => r.nickname === myNickname)
+  const myCleared = myRow?.cleared ?? false
+  const headerLabel = myCleared ? '✓ MISSION COMPLETE' : '✗ MISSION FAILED'
+  const headerColor = myCleared ? '#7be37b' : '#ff6b6b'
+  const titleText = myCleared ? '생존' : '탈락'
+
+  return (
+    <div className="bd-intro-stage">
+      <div className="bd-intro-bg" />
+      <div className="bd-result-panel">
+        <div className="bd-result-eyebrow" style={{ color: headerColor }}>
+          {headerLabel}
+        </div>
+        <h1 className="bd-intro-title">{titleText}</h1>
+        {myRow ? (
+          <div className="bd-result-self">
+            <span className="bd-result-self-rank">{myRow.rank}위</span>
+            <span className="bd-result-self-time">
+              {myRow.survivalTimeSec.toFixed(1)}초 생존
+            </span>
+          </div>
+        ) : null}
+        <div className="bd-intro-divider" />
+        <ol className="bd-result-list">
+          {rankings.map((r) => {
+            const isMe = r.nickname === myNickname
+            return (
+              <li
+                key={r.userId}
+                className={`bd-result-row ${isMe ? 'is-me' : ''}`}
+              >
+                <span className="bd-result-rank">{r.rank}</span>
+                <span className="bd-result-name">{r.nickname}</span>
+                <span className="bd-result-time">
+                  {r.survivalTimeSec.toFixed(1)}s
+                </span>
+                <span
+                  className="bd-result-status"
+                  style={{ color: r.cleared ? '#7be37b' : '#ff6b6b' }}
+                >
+                  {r.cleared ? '클리어' : '탈락'}
+                </span>
+              </li>
+            )
+          })}
+        </ol>
+        <div className="bd-intro-footer">
+          <span className="bd-intro-count-num">{secondsLeft}</span>
+          <span className="bd-intro-count-unit">초 후 다음 차원</span>
         </div>
       </div>
     </div>

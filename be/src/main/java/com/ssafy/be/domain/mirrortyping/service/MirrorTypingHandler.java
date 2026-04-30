@@ -13,11 +13,14 @@ import com.ssafy.be.domain.mirrortyping.model.MirrorTypingSession;
 import com.ssafy.be.domain.mirrortyping.repository.MirrorTypingScoreRepository;
 import com.ssafy.be.domain.mirrortyping.repository.MirrorTypingSessionRepository;
 import com.ssafy.be.domain.mirrortyping.repository.MirrorTypingSubmittedRepository;
+import com.ssafy.be.domain.room.exception.RoomErrorType;
 import com.ssafy.be.domain.room.model.Room;
 import com.ssafy.be.domain.room.model.TotalScore;
 import com.ssafy.be.domain.room.repository.RoomParticipantRepository;
+import com.ssafy.be.domain.room.repository.RoomRepository;
 import com.ssafy.be.domain.room.repository.RoomTotalScoreRepository;
 import com.ssafy.be.domain.room.scheduler.RoomScheduler;
+import com.ssafy.be.global.exception.BusinessException;
 import com.ssafy.be.domain.user.model.Guest;
 import com.ssafy.be.domain.user.repository.GuestRepository;
 import com.ssafy.be.global.websocket.dto.RoomPublishTask;
@@ -27,6 +30,7 @@ import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.messaging.simp.SimpAttributesContextHolder;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -63,7 +67,9 @@ public class MirrorTypingHandler implements GameHandler {
     private final MirrorTypingSessionRepository sessionRepository;
     private final MirrorTypingSubmittedRepository submittedRepository;
     private final MirrorTypingScoreRepository scoreRepository;
+    private final MirrorTypingSessionRegistry sessionRegistry;
     private final RoomParticipantRepository roomParticipantRepository;
+    private final RoomRepository roomRepository;
     private final RoomTotalScoreRepository roomTotalScoreRepository;
     private final GuestRepository guestRepository;
 
@@ -187,6 +193,9 @@ public class MirrorTypingHandler implements GameHandler {
         sessionRepository.findById(roomId)
                 .orElseThrow(() -> new WebSocketException(MirrorTypingErrorType.SESSION_NOT_FOUND));
 
+        // sessionId binding — disconnect 시 해당 사용자 식별을 위해 메시지마다 멱등 등록
+        bindCurrentSession(roomId, userId);
+
         // 자체 게임 점수만 증가 (브로드캐스트는 300ms 배치 태스크가 처리)
         scoreRepository.save(roomId, userId, delta);
     }
@@ -197,6 +206,9 @@ public class MirrorTypingHandler implements GameHandler {
         // 게임 진행 중인지 검증
         MirrorTypingSession session = sessionRepository.findById(roomId)
                 .orElseThrow(() -> new WebSocketException(MirrorTypingErrorType.SESSION_NOT_FOUND));
+
+        // sessionId binding — disconnect 처리 안전망
+        bindCurrentSession(roomId, userId);
 
         // 중복 제출 검증
         if (submittedRepository.existsBy(roomId, userId)) {
@@ -219,6 +231,55 @@ public class MirrorTypingHandler implements GameHandler {
         if (submittedRepository.count(roomId) >= session.participantCount()) {
             roomScheduler.cancelScheduledTask(roomId);
             end(room);
+        }
+    }
+
+    /**
+     * WebSocket 세션 disconnect 처리. CARROT/PLUM 패턴.
+     *
+     * 마지막 게임이 MIRROR_TYPING일 때 사용자가 disconnect하면 GAME_END가 안 와서
+     * "다음 차원으로 이동중" loading에서 ~155초 갇히던 버그 방어.
+     * disconnect한 사용자를 "제출 완료"로 카운트하여 즉시 종료 판정 트리거.
+     */
+    public void handleDisconnect(String sessionId) {
+        MirrorTypingSessionRegistry.SessionBinding binding = sessionRegistry.remove(sessionId);
+        if (binding == null) return;
+
+        // 멀티 탭: 같은 user의 다른 active 세션이 남아있으면 무시
+        if (sessionRegistry.hasActiveSession(binding.roomId(), binding.userId())) {
+            return;
+        }
+
+        String roomId = binding.roomId();
+        Long userId = binding.userId();
+
+        MirrorTypingSession session = sessionRepository.findById(roomId).orElse(null);
+        if (session == null) return;  // 이미 종료
+
+        // 이미 제출했으면 추가 카운트 없이 종료
+        if (submittedRepository.existsBy(roomId, userId)) return;
+
+        // disconnect한 사용자를 submitted로 등록 — count 증가시켜 all-submitted 판정 도움
+        submittedRepository.save(roomId, userId);
+
+        // 모두 끝났으면 즉시 종료 (안전망 타임아웃 대기 X)
+        if (submittedRepository.count(roomId) >= session.participantCount()) {
+            roomScheduler.cancelScheduledTask(roomId);
+            Room room = roomRepository.findById(roomId)
+                    .orElseThrow(() -> new BusinessException(RoomErrorType.ROOM_NOT_FOUND));
+            end(room);
+        }
+    }
+
+    /**
+     * 메시지 진입 시 현재 STOMP 세션의 sessionId를 추출해 registry에 멱등 등록.
+     */
+    private void bindCurrentSession(String roomId, Long userId) {
+        try {
+            String sessionId = SimpAttributesContextHolder.currentAttributes().getSessionId();
+            sessionRegistry.bind(sessionId, roomId, userId);
+        } catch (IllegalStateException ignored) {
+            // STOMP context 외부에서 호출된 경우 — 무시 (테스트/내부 호출)
         }
     }
 

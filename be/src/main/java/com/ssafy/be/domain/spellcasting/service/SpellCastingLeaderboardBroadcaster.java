@@ -56,6 +56,16 @@ public class SpellCastingLeaderboardBroadcaster {
         log.info("SpellCasting Leaderboard 세션 해제: {}", sessionId);
     }
 
+    /**
+     * disconnect 시점에 참가자 제거. 등록된 참가자 0명이면 true 반환 (handler가 즉시 end 트리거).
+     */
+    public boolean removeParticipantAndCheckEmpty(String sessionId, String userId) {
+        SessionEntry entry = activeSessions.get(sessionId);
+        if (entry == null) return false;
+        entry.participants().remove(userId);
+        return entry.participants().isEmpty();
+    }
+
     @SuppressWarnings("unchecked")
     @Scheduled(fixedRate = 500)
     public void broadcastTick() {

@@ -13,11 +13,14 @@ import com.ssafy.be.domain.bubbleboom.repository.BubbleBoomSubmittedRepository;
 import com.ssafy.be.domain.game.entity.type.GameType;
 import com.ssafy.be.domain.game.event.GameEndedEvent;
 import com.ssafy.be.domain.game.service.GameHandler;
+import com.ssafy.be.domain.room.exception.RoomErrorType;
 import com.ssafy.be.domain.room.model.Room;
 import com.ssafy.be.domain.room.model.TotalScore;
 import com.ssafy.be.domain.room.repository.RoomParticipantRepository;
+import com.ssafy.be.domain.room.repository.RoomRepository;
 import com.ssafy.be.domain.room.repository.RoomTotalScoreRepository;
 import com.ssafy.be.domain.room.scheduler.RoomScheduler;
+import com.ssafy.be.global.exception.BusinessException;
 import com.ssafy.be.domain.user.model.Guest;
 import com.ssafy.be.domain.user.repository.GuestRepository;
 import com.ssafy.be.global.websocket.dto.RoomPublishTask;
@@ -27,6 +30,7 @@ import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.messaging.simp.SimpAttributesContextHolder;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -63,7 +67,9 @@ public class BubbleBoomHandler implements GameHandler {
     private final BubbleBoomSessionRepository sessionRepository;
     private final BubbleBoomSubmittedRepository submittedRepository;
     private final BubbleBoomScoreRepository scoreRepository;
+    private final BubbleBoomSessionRegistry sessionRegistry;
     private final RoomParticipantRepository roomParticipantRepository;
+    private final RoomRepository roomRepository;
     private final RoomTotalScoreRepository roomTotalScoreRepository;
     private final GuestRepository guestRepository;
 
@@ -187,6 +193,9 @@ public class BubbleBoomHandler implements GameHandler {
         sessionRepository.findById(roomId)
                 .orElseThrow(() -> new WebSocketException(BubbleBoomErrorType.SESSION_NOT_FOUND));
 
+        // sessionId binding — disconnect 시 해당 사용자 식별을 위해 메시지마다 멱등 등록
+        bindCurrentSession(roomId, userId);
+
         // 자체 게임 점수만 증가 (브로드캐스트는 300ms 배치 태스크가 처리)
         scoreRepository.save(roomId, userId, delta);
     }
@@ -197,6 +206,9 @@ public class BubbleBoomHandler implements GameHandler {
         // 게임 진행 중인지 검증
         BubbleBoomSession session = sessionRepository.findById(roomId)
                 .orElseThrow(() -> new WebSocketException(BubbleBoomErrorType.SESSION_NOT_FOUND));
+
+        // sessionId binding — disconnect 처리 안전망
+        bindCurrentSession(roomId, userId);
 
         // 중복 제출 검증
         if (submittedRepository.existsBy(roomId, userId)) {
@@ -214,6 +226,44 @@ public class BubbleBoomHandler implements GameHandler {
         if (submittedRepository.count(roomId) >= session.participantCount()) {
             roomScheduler.cancelScheduledTask(roomId);
             end(room);
+        }
+    }
+
+    /**
+     * WebSocket 세션 disconnect 처리. CARROT/PLUM/MIRROR 패턴.
+     * disconnect한 사용자를 "제출 완료"로 카운트하여 GAME_END 누락 방어.
+     */
+    public void handleDisconnect(String sessionId) {
+        BubbleBoomSessionRegistry.SessionBinding binding = sessionRegistry.remove(sessionId);
+        if (binding == null) return;
+
+        if (sessionRegistry.hasActiveSession(binding.roomId(), binding.userId())) {
+            return;  // 멀티 탭: 다른 active 세션 남아있음
+        }
+
+        String roomId = binding.roomId();
+        Long userId = binding.userId();
+
+        BubbleBoomSession session = sessionRepository.findById(roomId).orElse(null);
+        if (session == null) return;
+
+        if (submittedRepository.existsBy(roomId, userId)) return;
+        submittedRepository.save(roomId, userId);
+
+        if (submittedRepository.count(roomId) >= session.participantCount()) {
+            roomScheduler.cancelScheduledTask(roomId);
+            Room room = roomRepository.findById(roomId)
+                    .orElseThrow(() -> new BusinessException(RoomErrorType.ROOM_NOT_FOUND));
+            end(room);
+        }
+    }
+
+    private void bindCurrentSession(String roomId, Long userId) {
+        try {
+            String sessionId = SimpAttributesContextHolder.currentAttributes().getSessionId();
+            sessionRegistry.bind(sessionId, roomId, userId);
+        } catch (IllegalStateException ignored) {
+            // STOMP context 외부에서 호출된 경우 — 무시
         }
     }
 

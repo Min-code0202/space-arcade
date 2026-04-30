@@ -499,7 +499,7 @@ export default function GamePage() {
                 serverNow: new Date().toISOString(),
                 serverStartedAt: new Date().toISOString(),
               };
-              const targetGameType = "BUBBLE_BOOM";
+              const targetGameType = "IN_THE_HEXAGON";
               const GameComponent =
                 GAME_REGISTRY[targetGameType] ?? PlaceholderGame;
               // 진행 바 UI 확인용 mock: 총 10게임 중 5번째 라운드

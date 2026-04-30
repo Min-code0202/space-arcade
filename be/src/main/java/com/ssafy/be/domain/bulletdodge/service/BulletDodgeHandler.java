@@ -20,6 +20,7 @@ import com.ssafy.be.global.websocket.publisher.RoomPublisher;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.messaging.simp.SimpAttributesContextHolder;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -58,6 +59,7 @@ public class BulletDodgeHandler implements GameHandler {
     private static final int FINAL_RESULT_HOLD_SECONDS = 7;
 
     private final BulletDodgeSessionManager sessionManager;
+    private final BulletDodgeSessionRegistry sessionRegistry;
     private final RoomScheduler roomScheduler;
     private final RoomPublisher roomPublisher;
     private final RoomTotalScoreRepository totalScoreRepository;
@@ -124,6 +126,7 @@ public class BulletDodgeHandler implements GameHandler {
     // ============================================================
 
     public void onDeath(String roomId, Long userId, double survivalTimeSec) {
+        bindCurrentSession(roomId, userId);
         sessionManager.find(roomId).ifPresent(session -> {
             String nickname = lookupNickname(userId);
             double clamped = clampSurvivalTime(session, survivalTimeSec);
@@ -148,6 +151,7 @@ public class BulletDodgeHandler implements GameHandler {
      * 놓친 늦깎이 마운트(예: between-games 5초 후 마운트되는 2번째+ 게임) 보장용.
      */
     public void handleReady(String roomId, Long userId) {
+        bindCurrentSession(roomId, userId);
         sessionManager.find(roomId).ifPresentOrElse(
                 session -> {
                     BulletDodgeStartResponse payload = new BulletDodgeStartResponse(
@@ -168,6 +172,7 @@ public class BulletDodgeHandler implements GameHandler {
     }
 
     public void onClear(String roomId, Long userId) {
+        bindCurrentSession(roomId, userId);
         sessionManager.find(roomId).ifPresent(session -> {
             String nickname = lookupNickname(userId);
 
@@ -184,6 +189,47 @@ public class BulletDodgeHandler implements GameHandler {
                 terminate(roomId);
             }
         });
+    }
+
+    /**
+     * WebSocket 세션 disconnect 처리. CARROT/PLUM/MIRROR 패턴.
+     * disconnect한 사용자를 markDead(0초)로 등록하여 isAllFinished 조건 트리거 → GAME_END 누락 방어.
+     */
+    public void handleDisconnect(String sessionId) {
+        BulletDodgeSessionRegistry.SessionBinding binding = sessionRegistry.remove(sessionId);
+        if (binding == null) return;
+
+        if (sessionRegistry.hasActiveSession(binding.roomId(), binding.userId())) {
+            return;  // 멀티 탭: 다른 active 세션 남아있음
+        }
+
+        String roomId = binding.roomId();
+        Long userId = binding.userId();
+
+        sessionManager.find(roomId).ifPresent(session -> {
+            String nickname = lookupNickname(userId);
+            // 이미 finish된 사용자면 markDead가 false 반환 → 추가 처리 없음 (멱등)
+            boolean applied = session.markDead(userId, nickname, 0.0);
+            if (!applied) {
+                log.debug("disconnect 무시(이미 종료) room={} user={}", roomId, userId);
+                return;
+            }
+
+            broadcastUpdate(session, userId, nickname, 0.0, false);
+
+            if (session.isAllFinished()) {
+                terminate(roomId);
+            }
+        });
+    }
+
+    private void bindCurrentSession(String roomId, Long userId) {
+        try {
+            String sessionId = SimpAttributesContextHolder.currentAttributes().getSessionId();
+            sessionRegistry.bind(sessionId, roomId, userId);
+        } catch (IllegalStateException ignored) {
+            // STOMP context 외부 호출 — 무시
+        }
     }
 
     // ============================================================

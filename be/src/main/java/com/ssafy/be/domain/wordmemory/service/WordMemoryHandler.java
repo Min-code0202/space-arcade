@@ -4,10 +4,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ssafy.be.domain.game.entity.type.GameType;
 import com.ssafy.be.domain.game.event.GameEndedEvent;
 import com.ssafy.be.domain.game.service.GameHandler;
+import com.ssafy.be.domain.room.exception.RoomErrorType;
 import com.ssafy.be.domain.room.model.Room;
 import com.ssafy.be.domain.room.repository.RoomParticipantRepository;
+import com.ssafy.be.domain.room.repository.RoomRepository;
 import com.ssafy.be.domain.room.repository.RoomTotalScoreRepository;
 import com.ssafy.be.domain.room.scheduler.RoomScheduler;
+import com.ssafy.be.global.exception.BusinessException;
 import com.ssafy.be.domain.user.model.Guest;
 import com.ssafy.be.domain.user.repository.GuestRepository;
 import com.ssafy.be.domain.wordmemory.WordBankProvider;
@@ -25,6 +28,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ZSetOperations.TypedTuple;
+import org.springframework.messaging.simp.SimpAttributesContextHolder;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
@@ -81,9 +85,11 @@ public class WordMemoryHandler implements GameHandler {
     private final WordMemoryScoreService scoreService;
     private final LeaderboardBroadcaster broadcaster;
     private final WordMemoryValidator validator;
+    private final WordMemorySessionRegistry sessionRegistry;
     private final RoomScheduler roomScheduler;
     private final RoomPublisher roomPublisher;
     private final RoomParticipantRepository roomParticipantRepository;
+    private final RoomRepository roomRepository;
     private final RoomTotalScoreRepository totalScoreRepository;
     private final GuestRepository guestRepository;
     private final StringRedisTemplate redis;
@@ -148,6 +154,8 @@ public class WordMemoryHandler implements GameHandler {
      *  scheduledStartAt이 동일하므로 모든 클라이언트가 같은 시각에 게임 시작 — 동기화는 동일하게 보장됨.)
      */
     public void onJoin(String roomId, Long userId) {
+        bindCurrentSession(roomId, userId);
+
         SessionContext ctx = sessions.get(roomId);
         if (ctx == null) {
             log.debug("JOIN 무시(세션 없음) room={} user={}", roomId, userId);
@@ -186,6 +194,7 @@ public class WordMemoryHandler implements GameHandler {
      * 진행도 보고. 클라 신뢰 — @Valid로 범위만 차단되어 들어옴.
      */
     public void onProgress(String roomId, Long userId, int score) {
+        bindCurrentSession(roomId, userId);
         if (sessions.get(roomId) == null) return;
         scoreService.updateScore(roomId, userId.toString(), score);
     }
@@ -194,10 +203,44 @@ public class WordMemoryHandler implements GameHandler {
      * 최종 제출. 서버가 (할당 단어 ∩ 클라 제출) 교집합으로 진짜 점수 재계산.
      */
     public void onSubmit(String roomId, Long userId, FinalSubmitMessage submit) {
+        bindCurrentSession(roomId, userId);
         if (sessions.get(roomId) == null) return;
         int finalScore = validator.validateAndScore(roomId, userId.toString(), submit);
         scoreService.updateScore(roomId, userId.toString(), finalScore);
         log.info("WordMemory 제출 room={} user={} score={}", roomId, userId, finalScore);
+    }
+
+    /**
+     * WebSocket 세션 disconnect 처리.
+     * broadcaster의 participants에서 제거하여 0명이면 즉시 end 트리거 → 마지막 게임 timeout 대기 회피.
+     */
+    public void handleDisconnect(String sessionId) {
+        WordMemorySessionRegistry.SessionBinding binding = sessionRegistry.remove(sessionId);
+        if (binding == null) return;
+
+        if (sessionRegistry.hasActiveSession(binding.roomId(), binding.userId())) {
+            return;  // 멀티 탭
+        }
+
+        String roomId = binding.roomId();
+        if (sessions.get(roomId) == null) return;  // 이미 종료
+
+        boolean nowEmpty = broadcaster.removeParticipantAndCheckEmpty(roomId, binding.userId().toString());
+        if (nowEmpty) {
+            // 마지막 1명까지 disconnect → 즉시 종료
+            Room room = roomRepository.findById(roomId)
+                    .orElseThrow(() -> new BusinessException(RoomErrorType.ROOM_NOT_FOUND));
+            end(room);
+        }
+    }
+
+    private void bindCurrentSession(String roomId, Long userId) {
+        try {
+            String sessionId = SimpAttributesContextHolder.currentAttributes().getSessionId();
+            sessionRegistry.bind(sessionId, roomId, userId);
+        } catch (IllegalStateException ignored) {
+            // STOMP context 외부 호출 — 무시
+        }
     }
 
     // ============================================================

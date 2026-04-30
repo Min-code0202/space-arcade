@@ -459,6 +459,108 @@
   letter-spacing: 0.25cqw;
 }
 
+/* ---------- 최종 결과 보드 (FinalResultBoard) ---------- */
+/* IntroOverlay의 양피지/고대비석 톤 공유 */
+.wm-result-panel {
+  position: relative;
+  z-index: 1;
+  max-width: 60cqw;
+  min-width: 44cqw;
+  padding: 3cqw 5cqw 2.4cqw;
+  background:
+    linear-gradient(135deg, #f4e4bc 0%, #e8d19a 100%),
+    repeating-linear-gradient(
+      45deg,
+      transparent 0,
+      transparent 2px,
+      rgba(139, 111, 58, 0.04) 2px,
+      rgba(139, 111, 58, 0.04) 4px
+    );
+  background-blend-mode: multiply;
+  border: 2px solid #8b6f3a;
+  border-radius: 4px;
+  box-shadow:
+    0 14px 36px rgba(0, 0, 0, 0.65),
+    inset 0 0 60px rgba(139, 111, 58, 0.18),
+    inset 0 0 0 1px rgba(60, 40, 15, 0.15);
+  text-align: center;
+  font-family: 'Noto Serif KR', 'Cinzel', serif;
+  color: #3d2a14;
+  animation: wm-intro-rise 0.5s ease-out;
+}
+
+.wm-result-self {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4cqw;
+  margin: 0 0 1.6cqw;
+}
+.wm-result-self-rank {
+  font-size: 3.4cqw;
+  font-weight: bold;
+  color: #2a1f10;
+  letter-spacing: 0.2cqw;
+  text-shadow:
+    1px 1px 0 rgba(255, 220, 150, 0.6),
+    -1px -1px 0 rgba(0, 0, 0, 0.25);
+}
+.wm-result-self-detail {
+  font-size: 1.3cqw;
+  color: #5a3f20;
+  letter-spacing: 0.1cqw;
+}
+
+.wm-result-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 1.8cqw;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5cqw;
+  max-height: 26cqh;
+  overflow-y: auto;
+}
+
+.wm-result-row {
+  display: grid;
+  grid-template-columns: 3cqw 1fr auto;
+  align-items: center;
+  gap: 1.2cqw;
+  padding: 0.7cqw 1.2cqw;
+  border: 1px solid rgba(139, 111, 58, 0.4);
+  border-radius: 4px;
+  background: rgba(255, 240, 200, 0.55);
+  font-size: 1.4cqw;
+  color: #3d2a14;
+  font-variant-numeric: tabular-nums;
+}
+
+.wm-result-row.is-me {
+  border-color: #8b6f3a;
+  background: rgba(139, 111, 58, 0.18);
+  box-shadow: 0 0 12px rgba(139, 111, 58, 0.2) inset;
+}
+
+.wm-result-rank {
+  text-align: right;
+  font-weight: bold;
+  color: #2a1f10;
+}
+
+.wm-result-name {
+  text-align: left;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wm-result-detail {
+  color: #5a3f20;
+  font-size: 1.2cqw;
+}
+
 /* ---------- 비석 붕괴 연출 ---------- */
 .wm-collapse-overlay {
   position: absolute;
