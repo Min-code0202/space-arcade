@@ -19,6 +19,8 @@ import { useRaveAudio } from "../hooks/useRaveAudio";
 interface GameScreenProps {
   roundData: TypingStartPayload;
   onSubmit: (payload: TypingSubmitPayload) => void;
+  /** true면 설명(7초) 생략 — 2라운드부터 플레이만 바로 진행 */
+  skipIntro?: boolean;
 }
 
 function wordAccuracyPercent(original: string, typed: string): number {
@@ -84,37 +86,21 @@ function isAsciiPrintableOnly(s: string): boolean {
   return /^[\x20-\x7E]+$/.test(s);
 }
 
-/** 라운드별 단어 산개 좌표(결정론) */
-function scatterWordStyle(
-  index: number,
-  roundNumber: number,
-): CSSProperties {
-  let seed = roundNumber * 10007 + index * 30011 + 17;
-  const rnd = () => {
-    seed = (seed * 48271) % 2147483647;
-    return (seed & 0xffff) / 0xffff;
-  };
-  const xPct = 10 + rnd() * 78;
-  const yPct = 10 + rnd() * 68;
-  const rot = -10 + rnd() * 20;
-  return {
-    position: "absolute",
-    left: `${xPct}%`,
-    top: `${yPct}%`,
-    transform: `translate(-50%, -50%) rotate(${rot.toFixed(1)}deg)`,
-  };
+/** 게임 규칙 안내(카운트다운 전) */
+const INTRO_HOLD_MS = 7000;
+
+/** 단어 스테이지 살짝 흔들기(한 단어씩 중앙 표시) */
+function wordStageNudgeStyle(wordIndex: number): CSSProperties {
+  const ox = (Math.sin(wordIndex * 1.7) * 10).toFixed(1);
+  const oy = (Math.cos(wordIndex * 2.1) * 8).toFixed(1);
+  return { transform: `translate(${ox}%, ${oy}%)` };
 }
 
-const SCATTER_SIZE_CLASSES = [
-  "text-xs md:text-sm leading-tight",
-  "text-sm md:text-base leading-tight",
-  "text-xs md:text-base leading-snug",
-  "text-sm md:text-lg leading-tight",
-  "text-[0.7rem] md:text-sm leading-tight",
-  "text-sm md:text-base leading-snug",
-] as const;
-
-export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
+export function GameScreen({
+  roundData,
+  onSubmit,
+  skipIntro = false,
+}: GameScreenProps) {
   const {
     roundNumber,
     words,
@@ -130,6 +116,7 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
     [],
   );
 
+  const [introDone, setIntroDone] = useState(() => skipIntro);
   const [countdownLabel, setCountdownLabel] = useState<
     null | "3" | "2" | "1" | "GO"
   >(null);
@@ -172,7 +159,19 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
   }, [serverNow, roundNumber]);
 
   useEffect(() => {
+    if (skipIntro) {
+      setIntroDone(true);
+      return;
+    }
+    setIntroDone(false);
+    const id = window.setTimeout(() => setIntroDone(true), INTRO_HOLD_MS);
+    return () => window.clearTimeout(id);
+  }, [roundNumber, skipIntro]);
+
+  useEffect(() => {
+    if (!introDone) return;
     let cancelled = false;
+    setCountdownLabel(null);
     const seq: Array<"3" | "2" | "1" | "GO"> = ["3", "2", "1", "GO"];
     (async () => {
       for (const label of seq) {
@@ -193,7 +192,7 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
     return () => {
       cancelled = true;
     };
-  }, [roundNumber, durationMs, serverNowMs]);
+  }, [roundNumber, durationMs, serverNowMs, introDone]);
 
   const handleFinalSubmit = useCallback(
     (timeLeftOnSubmit: number) => {
@@ -275,11 +274,12 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
 
   useEffect(() => {
     if (!playActive || submitted) return;
+    if (words.length > 0 && wordIndex >= words.length) return;
     const id = window.setInterval(() => {
       inputElRef.current?.focus({ preventScroll: true });
     }, 400);
     return () => window.clearInterval(id);
-  }, [playActive, submitted]);
+  }, [playActive, submitted, wordIndex, words.length]);
 
   const pushWordResult = useCallback(
     (typed: string) => {
@@ -310,7 +310,6 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
       wordIndex,
       words.length,
       pushWordResult,
-      handleFinalSubmit,
       serverNowMs,
       comboWords,
       playWordComplete,
@@ -407,10 +406,19 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
       : 0;
 
   const dangerTime = playActive && timeLeft <= 10;
+  const timeDisplaySec =
+    playActive && !submitted
+      ? Math.max(0, Math.floor(timeLeft))
+      : null;
+  const waitingRoundEnd =
+    playActive &&
+    !submitted &&
+    words.length > 0 &&
+    wordIndex >= words.length;
 
-  const scatterStyles = useMemo(
-    () => words.map((_, i) => scatterWordStyle(i, roundNumber)),
-    [words, roundNumber],
+  const wordStageStyle = useMemo(
+    () => wordStageNudgeStyle(wordIndex),
+    [wordIndex],
   );
 
   const pulseScale =
@@ -433,18 +441,20 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
                 ? "mz-word-fx-shrink"
                 : "";
 
-  const renderScatterWordInner = (text: string, i: number, active: boolean) => {
-    const wm = pickMotion(i);
-    if (active && wm === "LETTER_DANCE") {
+  const wordMotionClass =
+    wordMotion === "PULSE_BEAT" ? "" : motionClassFor(wordMotion);
+
+  const renderWordInner = () => {
+    if (wordMotion === "LETTER_DANCE") {
       return (
         <span className="mz-letter-dance mz-ko-word">
-          {text.split("").map((ch, j) => (
-            <span key={`${j}-${ch}`}>{ch}</span>
+          {currentWord.split("").map((ch, i) => (
+            <span key={`${i}-${ch}`}>{ch}</span>
           ))}
         </span>
       );
     }
-    return <span className="mz-ko-word">{text}</span>;
+    return <span className="mz-ko-word">{currentWord}</span>;
   };
 
   return (
@@ -499,30 +509,20 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
         )}
       </AnimatePresence>
 
-      <header className="absolute top-0 left-0 right-0 z-20 px-3 pt-2 pb-1 flex flex-col gap-2">
-        <div className="flex justify-between items-end mz-hud-pill text-[11px] text-white/70 uppercase">
-          <div>
-            <span className="text-[#1AFFFF]/90">KPM</span>
-            <span className="ml-2 text-white tabular-nums text-sm">
-              {kpm}
+      <header className="absolute top-0 left-0 right-0 z-20 px-3 pt-3 pb-1 flex flex-col gap-2">
+        <div className="flex justify-center items-baseline gap-1 mz-font-mono">
+          <span
+            className={`tabular-nums text-4xl md:text-5xl font-black tracking-tight ${
+              dangerTime ? "text-red-400 [text-shadow:0_0_14px_rgba(255,60,60,0.55)]" : "text-white"
+            }`}
+          >
+            {timeDisplaySec !== null ? timeDisplaySec : "—"}
+          </span>
+          {timeDisplaySec !== null && (
+            <span className="text-sm md:text-base text-white/50 font-bold pb-1">
+              초
             </span>
-          </div>
-          <div className="text-center">
-            <span className="text-[#1AFFFF]/90">Time</span>
-            <span
-              className={`ml-2 text-sm tabular-nums ${
-                dangerTime ? "text-red-400 [text-shadow:0_0_12px_red]" : "text-white"
-              }`}
-            >
-              {playActive ? timeLeft.toFixed(1) : "—"}
-            </span>
-          </div>
-          <div className="text-right">
-            <span className="text-[#1AFFFF]/90">Words</span>
-            <span className="ml-2 text-white tabular-nums text-sm">
-              {wordIndex + 1}/{words.length}
-            </span>
-          </div>
+          )}
         </div>
 
         <div
@@ -565,51 +565,54 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
       </header>
 
       <div
-        className="pointer-events-none absolute inset-x-0 top-[4.5rem] bottom-44 z-10 overflow-hidden"
+        className="pointer-events-none absolute inset-x-0 top-20 bottom-44 z-10 flex items-center justify-center px-4"
         style={{ containerType: "size" }}
       >
-        {words.map((word, i) => {
-          const active = i === wordIndex && wordIndex < words.length;
-          const past = i < wordIndex;
-          const wm = pickMotion(i);
-          const motionCls =
-            active && wm !== "PULSE_BEAT" ? motionClassFor(wm) : "";
-          const sizeClass =
-            SCATTER_SIZE_CLASSES[i % SCATTER_SIZE_CLASSES.length]!;
-          const pos = scatterStyles[i]!;
-          return (
+        {introDone && (
+          <div style={wordStageStyle} className="text-center max-w-[min(100%,28rem)]">
             <motion.div
-              key={`${roundNumber}-${i}-${word}`}
-              style={pos}
-              initial={false}
-              animate={{
-                opacity: active ? 1 : past ? 0.22 : 0.38,
-                scale: active ? 1.06 : 1,
-              }}
-              transition={{ type: "spring", stiffness: 380, damping: 28 }}
+              key={`${wordIndex}-${wordMotion}`}
+              className="inline-block"
+              initial={{ opacity: 0, scale: 0.92 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ type: "spring", stiffness: 420, damping: 22 }}
             >
               <div
-                className={`inline-block max-w-[min(88vw,12rem)] text-balance ${sizeClass} ${motionCls}`}
+                className={`inline-block text-2xl md:text-3xl leading-tight px-2 py-1 ${wordMotionClass}`}
                 style={{
-                  textDecoration: past ? "line-through" : undefined,
-                  filter: active ? undefined : "saturate(0.55)",
                   transform:
-                    active && wm === "PULSE_BEAT"
+                    wordMotion === "PULSE_BEAT"
                       ? `scale(${pulseScale})`
                       : undefined,
-                  boxShadow: active
-                    ? "0 0 20px color-mix(in srgb, #FF1F8F 35%, transparent)"
-                    : "none",
                 }}
               >
-                {renderScatterWordInner(word, i, active)}
+                {currentWord ? renderWordInner() : null}
               </div>
             </motion.div>
-          );
-        })}
+          </div>
+        )}
       </div>
 
       <footer className="absolute bottom-0 left-0 right-0 z-30 px-4 pb-4 pt-2 bg-gradient-to-t from-black/80 to-transparent">
+        {waitingRoundEnd && (
+          <p className="text-center text-[11px] mz-font-mono text-[#1AFFFF]/85 mb-2 tracking-wide">
+            모든 단어 입력 완료 · 라운드 종료까지 대기 중입니다
+          </p>
+        )}
+        <div className="flex justify-between items-end mz-hud-pill text-[11px] text-white/70 uppercase mb-2 px-0.5">
+          <div>
+            <span className="text-[#1AFFFF]/90">KPM</span>
+            <span className="ml-2 text-white tabular-nums text-sm">
+              {kpm}
+            </span>
+          </div>
+          <div className="text-right">
+            <span className="text-[#1AFFFF]/90">Words</span>
+            <span className="ml-2 text-white tabular-nums text-sm">
+              {wordIndex + 1}/{words.length}
+            </span>
+          </div>
+        </div>
         <motion.div
           className={badInput ? "mz-shake" : ""}
           animate={badInput ? { x: [0, -6, 6, 0] } : {}}
@@ -630,11 +633,17 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
               void resume();
               flushCommittedInput(e.currentTarget.value);
             }}
-            disabled={submitted || !playActive}
+            disabled={submitted || !playActive || waitingRoundEnd}
             className={`w-full rounded-xl px-4 py-4 text-center text-2xl mz-font-mono bg-[#0F081A]/90 text-white placeholder:text-white/25 ${
               badInput ? "mz-input-neon--bad" : "mz-input-neon"
             } disabled:opacity-50`}
-            placeholder={playActive ? "타이핑…" : "대기"}
+            placeholder={
+              waitingRoundEnd
+                ? "라운드 종료 대기…"
+                : playActive
+                  ? "타이핑…"
+                  : "대기"
+            }
             autoComplete="off"
             autoCorrect="off"
             autoCapitalize="off"
@@ -642,6 +651,34 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
           />
         </motion.div>
       </footer>
+
+      <AnimatePresence>
+        {!introDone && (
+          <motion.div
+            key="mz-intro"
+            className="absolute inset-0 z-[38] flex flex-col items-center justify-center gap-5 bg-black/70 px-6 text-center backdrop-blur-[3px]"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.25 }}
+          >
+            <p className="text-[#1AFFFF] text-xs mz-font-mono uppercase tracking-[0.35em]">
+              MZ Typing
+            </p>
+            <h2 className="text-xl md:text-2xl font-black text-white leading-snug">
+              리듬에 맞춰 단어를 정확히 입력하세요
+            </h2>
+            <p className="text-sm md:text-base text-white/65 max-w-md leading-relaxed">
+              화면에 보이는 단어를 순서대로 타이핑합니다. 틀리면 콤보가 끊기고, 남은
+              시간이 끝나면 라운드가 종료됩니다. 최대한 많이, 정확하게 치는 것이
+              목표입니다.
+            </p>
+            <p className="text-[11px] mz-font-mono text-[#FF1F8F]/90">
+              {Math.ceil(INTRO_HOLD_MS / 1000)}초 후 3 · 2 · 1 · GO
+            </p>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
         {countdownLabel && (

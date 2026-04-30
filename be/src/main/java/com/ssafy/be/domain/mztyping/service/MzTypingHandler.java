@@ -49,9 +49,10 @@ public class MzTypingHandler implements GameHandler {
     private static final int FIRST_SYNC_SECONDS = 4;
     /** GameScreen 3·2·1·GO 카운트다운 */
     private static final int GO_SEQUENCE_SECONDS = 4;
-    private static final int ROUND_INTERVAL_SECONDS = 3;
+    /** TYPING_END 이후 다음 라운드 TYPING_START까지(랭킹 노출·짧은 대기). FE MZ_ROUND_GAP_SECONDS와 동기.*/
+    private static final int ROUND_INTERVAL_SECONDS = 7;
     /** 라운드 시작 시 한 번에 내려주는 단어(문장) 개수 */
-    private static final int WORDS_PER_ROUND = 48;
+    private static final int WORDS_PER_ROUND = 50;
     /** 클라이언트 제출 점수 상한(비정상 값 완화) */
     private static final int MAX_SUBMISSION_SCORE = 1_000_000;
 
