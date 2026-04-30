@@ -125,6 +125,36 @@ export class SpellCastingGame {
     }
   }
 
+  /**
+   * 외부(컴포넌트)에서 절대 wall-clock 기준으로 phase를 catch-up.
+   * 늦게 mount된 클라이언트가 이 함수로 카운트다운/PLAYING phase 진행도를 점프시켜
+   * 모든 클라이언트가 동일 시각에 라운드 종료하도록 정렬.
+   */
+  catchUpToScheduledStart(scheduledStartAtMs: number): void {
+    if (this.phase === 'ENDED') return;
+    const elapsedSec = (Date.now() - scheduledStartAtMs) / 1000;
+    if (elapsedSec <= 0) return;
+    if (elapsedSec < COUNTDOWN_START) {
+      // 아직 카운트다운 중. 남은 카운트다운 = COUNTDOWN_START - elapsed
+      this.phase = 'COUNTDOWN';
+      this.countdownRemainingSec = Math.max(0, COUNTDOWN_START - elapsedSec);
+      return;
+    }
+    if (elapsedSec < COUNTDOWN_START + ROUND_DURATION_SEC) {
+      // PLAYING 중간 진입
+      this.phase = 'PLAYING';
+      this.countdownRemainingSec = 0;
+      this.elapsedPlayingSec = Math.max(
+        this.elapsedPlayingSec,
+        elapsedSec - COUNTDOWN_START,
+      );
+      return;
+    }
+    // 이미 종료 시각 지남 — 즉시 종료
+    this.elapsedPlayingSec = ROUND_DURATION_SEC;
+    this.endRound();
+  }
+
   getSnapshot(): GameSnapshot {
     const remainingSec =
       this.phase === 'PLAYING'

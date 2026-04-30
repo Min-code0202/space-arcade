@@ -188,6 +188,7 @@ export default function App({ roomId, myNickname, socket, onEnd }: AppProps): Re
       seed={Number(matchInfo.seed)}
       onProgress={handleProgress}
       leaderboard={leaderboard}
+      scheduledStartAtMs={matchInfo.scheduledStartAt}
     />
   );
 }

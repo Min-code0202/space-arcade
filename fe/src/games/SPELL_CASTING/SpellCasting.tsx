@@ -31,6 +31,12 @@ export interface SpellCastingProps {
   leaderboard?: SpellCastingLeaderboardPayload | null;
   /** false로 두면 마운트 후 시작하지 않고 대기. 기본 true. */
   autoStart?: boolean;
+  /**
+   * 카운트다운 시작 절대 epoch ms (BE의 scheduledStartAt).
+   * 늦게 mount된 클라이언트는 이 값 기준으로 phase 진행도를 catch-up하여
+   * 모든 클라이언트가 동일 wall-clock에 라운드 종료.
+   */
+  scheduledStartAtMs?: number;
 }
 
 /**
@@ -47,6 +53,7 @@ export function SpellCasting({
   onProgress,
   leaderboard,
   autoStart = true,
+  scheduledStartAtMs,
 }: SpellCastingProps): ReactElement {
   const gameRef = useRef<SpellCastingGame | null>(null);
   const [snapshot, setSnapshot] = useState<GameSnapshot | null>(null);
@@ -59,6 +66,9 @@ export function SpellCasting({
   onResultRef.current = onResult;
   onEventRef.current = onEvent;
   onProgressRef.current = onProgress;
+  // catch-up용 절대시각도 ref로 (deps 안 늘리려고)
+  const scheduledStartAtMsRef = useRef(scheduledStartAtMs);
+  scheduledStartAtMsRef.current = scheduledStartAtMs;
   // 직전에 보고한 점수 — 변화 시에만 onProgress 호출 (불필요 호출 방지)
   const lastReportedScoreRef = useRef<number>(0);
   // 캐스터 spec — 룬마다 다른 cast row, 시퀀스 완성 시 castFinal.
@@ -126,6 +136,11 @@ export function SpellCasting({
 
     if (autoStart) {
       game.startCountdown();
+      // 늦게 mount된 경우 wall-clock 기준으로 phase 진행도 catch-up.
+      const scheduledMs = scheduledStartAtMsRef.current;
+      if (scheduledMs) {
+        game.catchUpToScheduledStart(scheduledMs);
+      }
     }
 
     return () => {

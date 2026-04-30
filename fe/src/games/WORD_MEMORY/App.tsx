@@ -251,7 +251,10 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
         <WordMemoryGame
           key={matchInfo.scheduledStartAt}
           config={{
-            serverStartAt: matchInfo.scheduledStartAt,
+            // serverStartAt = MEMORIZE phase 시작 절대시각 = 인트로 끝 = scheduledStartAt + INTRO_DURATION_MS.
+            // 늦게 mount돼도 useServerSyncedTimer가 wall-clock 기준으로 elapsed 계산해서
+            // 모든 클라이언트가 동일 시점에 phase 전환됨.
+            serverStartAt: introEndAt ?? matchInfo.scheduledStartAt,
             payload: { words: matchInfo.words },
           }}
           onReady={() => { /* no-op */ }}

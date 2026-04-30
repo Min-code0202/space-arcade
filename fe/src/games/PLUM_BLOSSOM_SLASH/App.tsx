@@ -235,10 +235,13 @@ export default function PlumBlossomSlashApp({
     [sendEnd],
   );
 
-  // TODO(BE BLOSSOM_START 추가 후): 아래 gate 다시 활성화.
-  //   if (!matchInfo || !flowStarted) return <WaitingForOthers />;
-  // 현재는 BE가 BLOSSOM_START 안 보내서 matchInfo가 항상 null. wiring은 유지.
-  void flowStarted;
+  if (!matchInfo || !flowStarted) {
+    return (
+      <div className="relative w-full h-full">
+        <WaitingForOthers />
+      </div>
+    );
+  }
 
   return (
     <div style={{ width: "100%", height: "100%" }}>

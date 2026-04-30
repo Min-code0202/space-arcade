@@ -156,6 +156,7 @@ export default function App({
           onStateChange={onStateChange}
           onFinish={handleFinish}
           onEngineReady={setEngine}
+          scheduledStartAtMs={matchInfo?.scheduledStartAt}
         />
         <HUD
           elapsedMs={state.elapsedMs}

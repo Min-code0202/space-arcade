@@ -24,6 +24,12 @@ export interface BulletDodgeProps {
   autoStart?: boolean;
   /** 히트박스 디버그 오버레이 초기 표시 여부. 개발 중 기본 true 권장. */
   initialShowHitbox?: boolean;
+  /**
+   * 게임 시작 절대 epoch ms (BE의 scheduledStartAt + 인트로 길이).
+   * PLAYING 진입 시점이 이 값보다 늦으면 그 차이만큼 engine elapsedSec을 catch-up하여
+   * 모든 클라이언트가 동일 wall-clock에 게임 종료. 미지정 시 catch-up 없음 (싱글 플레이).
+   */
+  gameStartsAtAbsolute?: number;
 }
 
 /**
@@ -45,6 +51,7 @@ export function BulletDodge({
   onEvent,
   autoStart = true,
   initialShowHitbox = false,
+  gameStartsAtAbsolute,
 }: BulletDodgeProps): ReactElement {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const gameRef = useRef<BulletDodgeGame | null>(null);
@@ -70,6 +77,10 @@ export function BulletDodge({
   const onEventRef = useRef(onEvent);
   onResultRef.current = onResult;
   onEventRef.current = onEvent;
+
+  // catch-up 비교용 절대시각도 ref로 (useCallback deps 안 늘리기 위함)
+  const gameStartsAtAbsoluteRef = useRef(gameStartsAtAbsolute);
+  gameStartsAtAbsoluteRef.current = gameStartsAtAbsolute;
 
   // 에셋 로더를 ref에 보관 (effect 간 공유)
   const assetsRef = useRef<AssetLoader<GameAssetKey> | null>(null);
@@ -200,6 +211,15 @@ export function BulletDodge({
     if (playStartTimeRef.current === null && snapshot.phase === 'PLAYING') {
       playStartTimeRef.current = performance.now();
       audioRef.current?.playBgm();
+      // 늦게 mount된 경우, 이 시점은 이미 절대 시작 시각보다 뒤. 지연된 만큼
+      // engine elapsedSec를 미리 더해 모든 클라이언트가 동일 wall-clock에 종료하도록 catch-up.
+      const startsAt = gameStartsAtAbsoluteRef.current;
+      if (startsAt) {
+        const lateBySec = (Date.now() - startsAt) / 1000;
+        if (lateBySec > 0) {
+          gameRef.current?.catchUpElapsed(lateBySec);
+        }
+      }
     }
     let displayRemainingSec: number;
     if (playStartTimeRef.current !== null) {

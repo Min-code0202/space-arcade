@@ -159,6 +159,18 @@ export class BulletDodgeGame {
     }
   }
 
+  /**
+   * 외부(컴포넌트)에서 PLAYING 진입 시 절대시각 기준으로 elapsed를 보정.
+   * 예: 게임 시작 절대시각보다 mount/PLAYING 진입이 늦었다면 그만큼 elapsed를 미리 더해
+   * 모든 클라이언트가 동일 wall-clock에 게임이 종료되도록 정렬.
+   */
+  catchUpElapsed(elapsedSec: number): void {
+    if (this.phase !== 'PLAYING' || elapsedSec <= 0) return;
+    this.elapsedSec = Math.max(this.elapsedSec, elapsedSec);
+    // phase system도 elapsed 기준이므로 재호출해서 점프
+    this.phaseSystem.update(this.elapsedSec);
+  }
+
   /** 렌더러용 스냅샷. 매 프레임 생성되므로 가볍게 유지. */
   getSnapshot(): GameSnapshot {
     return {

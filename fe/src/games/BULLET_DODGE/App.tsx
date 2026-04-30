@@ -228,7 +228,12 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
         <WaitingForOthersView lastEvent={lastEvent} />
       ) : (
         <>
-          <BulletDodge key={seed} seed={seed} onResult={handleResult} />
+          <BulletDodge
+            key={seed}
+            seed={seed}
+            onResult={handleResult}
+            gameStartsAtAbsolute={introEndAt ?? undefined}
+          />
           {lastEvent && <FinishedToast event={lastEvent} />}
         </>
       )}
