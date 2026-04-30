@@ -237,6 +237,12 @@ public class CarrotRaidSocketService {
             roomPublisher.publish(RoomPublishTask.of(PRIVATE, CARROT_FINAL_RANKING, roomId, rankedPlayer.player().userId(), payload));
         }
 
+        // 점수 변동 없는 솔로/빠른 종료 케이스에서 publishRankingUpdate의 skip-equals 가드 때문에
+        // FE가 CARROT_RANKING_UPDATE를 한 번도 못 받는 버그 방어.
+        // ranking 스케줄러 종료 전에 dedup snapshot 비우고 마지막 1회 강제 broadcast.
+        lastBroadcastSnapshots.remove(roomId);
+        publishRankingUpdate(roomId);
+
         // broadcast 스케줄러 종료
         ScheduledFuture<?> rankingTask = rankingTasks.remove(roomId);
         if (rankingTask != null) {

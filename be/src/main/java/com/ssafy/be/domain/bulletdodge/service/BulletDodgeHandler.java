@@ -54,6 +54,9 @@ import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.BULLET_
 @SuppressWarnings("unchecked") // RoomPublishTask.of()가 raw type 반환 (framework)
 public class BulletDodgeHandler implements GameHandler {
 
+    /** 게임 종료 후 minigame-result 화면(자체 최종 랭킹) 노출 시간(초). PLUM/CARROT 패턴 통일. */
+    private static final int FINAL_RESULT_HOLD_SECONDS = 7;
+
     private final BulletDodgeSessionManager sessionManager;
     private final RoomScheduler roomScheduler;
     private final RoomPublisher roomPublisher;
@@ -220,8 +223,13 @@ public class BulletDodgeHandler implements GameHandler {
                 entries.isEmpty() ? "없음"
                         : entries.get(0).nickname() + "(" + entries.get(0).score() + "점)");
 
-        // 다음 게임 트리거
-        eventPublisher.publishEvent(new GameEndedEvent(roomId));
+        // 게임 자체 최종 결과(minigame-result) 카드를 7초 보여준 뒤 누적 점수 화면(GAME_INTERMEDIATE_RANK)으로 진행.
+        // 위 cancelScheduledTask로 안전망 task가 비워진 뒤 새 hold task가 등록됨.
+        roomScheduler.scheduleTask(
+                roomId,
+                FINAL_RESULT_HOLD_SECONDS,
+                () -> eventPublisher.publishEvent(new GameEndedEvent(roomId))
+        );
     }
 
     /**

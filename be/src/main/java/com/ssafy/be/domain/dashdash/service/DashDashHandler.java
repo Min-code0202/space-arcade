@@ -114,6 +114,10 @@ public class DashDashHandler implements GameHandler {
 
         RankingSnapshot snapshot = buildRankingSnapshot(roomId);
         persistTotalScores(roomId, snapshot);
+        // 점수 변동 없는 솔로/빠른 종료 케이스에서 publishRankingUpdate의 skip-equals 가드 때문에
+        // FE가 ranking을 한 번도 못 받는 버그 방어. dedup snapshot을 비우고 마지막 1회 강제 broadcast.
+        lastBroadcastSnapshots.remove(roomId);
+        publishRankingUpdate(roomId);
         stopRankingTicker(roomId);
         roomScheduler.cancelScheduledTask(roomId);  // 안전망 타임아웃 task 정리
 

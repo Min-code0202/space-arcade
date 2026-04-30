@@ -233,7 +233,8 @@ export default function PlumBlossomSlashApp({
     (result: PlumBlossomSlashResult) => {
       sendEnd({ score: result.score });
       // GamePage 'minigame-result' 단계 표시용 — 게임 내 최종 ranking 그대로 전달.
-      // (HEXAGON/DASH/MZ와 동일 패턴 — 누적 순위 화면 전에 게임 자체 최종 순위 노출.)
+      // BE finalizeMatch에서 skip-equals 가드 해제 후 publishRankingUpdate 호출하므로
+      // 게임 종료 시점에는 항상 serverRanking이 채워져 있다 (단일 소스, fallback 불필요).
       const finalParticipants = serverRankingRef.current?.participants?.map(
         (entry) => ({
           nickname: entry.nickname,
