@@ -61,6 +61,8 @@ export interface UseMzTypingSocketResult {
   currentRound: TypingStartPayload | null;
   roundLeaderboard: TypingEndPayload | null;
   personalResult: TypingResultPayload | null;
+  /** TYPING_END 직전 라운드의 단어 총 길이(타 속도 표시용). 다음 START 전까지 유지. */
+  endedRoundSentenceLength: number;
   totalScore: number;
   isGameOver: boolean;
   lastError: SocketErrorPayload | null;
@@ -80,8 +82,10 @@ export function useMzTypingSocket({
   const [totalScore, setTotalScore] = useState(0);
   const [isGameOver, setIsGameOver] = useState(false);
   const [lastError, setLastError] = useState<SocketErrorPayload | null>(null);
+  const [endedRoundSentenceLength, setEndedRoundSentenceLength] = useState(0);
 
   const submittedRef = useRef(false);
+  const currentRoundRef = useRef<TypingStartPayload | null>(null);
   const totalScoreRef = useRef(0);
   const onEndRef = useRef(onEnd);
   useEffect(() => {
@@ -96,8 +100,11 @@ export function useMzTypingSocket({
       roomId,
       normalize: normalizeMzTypingStart,
       extraEvents: {
-        TYPING_END: (payload) =>
-          setRoundLeaderboard(payload as TypingEndPayload),
+        TYPING_END: (payload) => {
+          const words = currentRoundRef.current?.words ?? [];
+          setEndedRoundSentenceLength(words.join(" ").length);
+          setRoundLeaderboard(payload as TypingEndPayload);
+        },
         TYPING_RESULT: (payload) => {
           const result = payload as TypingResultPayload;
           totalScoreRef.current += result.score;
@@ -112,11 +119,12 @@ export function useMzTypingSocket({
     },
   );
 
-  // 새 라운드 START마다 라운드 결과 버퍼·제출 플래그 초기화
+  currentRoundRef.current = currentRound;
+
+  // 새 라운드 START마다 제출 플래그만 초기화 (리더보드/RESULT는 TYPING_END/RESULT로 덮어쓰며,
+  // 여기서 null 처리하면 다음 라운드 START가 RESULT보다 먼저 올 때 결과 화면이 깨짐)
   useEffect(() => {
     if (!currentRound) return;
-    setRoundLeaderboard(null);
-    setPersonalResult(null);
     submittedRef.current = false;
   }, [currentRound?.matchId, currentRound?.roundNumber]);
 
@@ -170,6 +178,7 @@ export function useMzTypingSocket({
     currentRound,
     roundLeaderboard,
     personalResult,
+    endedRoundSentenceLength,
     totalScore,
     isGameOver,
     lastError,

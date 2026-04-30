@@ -39,6 +39,7 @@ public final class MzTypingWordBank {
             "저쩔티비",
             "드가자",
             "가보자고",
+            "분좋카",
             "국룰",
             "근본",
             "슬세권",
@@ -46,7 +47,7 @@ public final class MzTypingWordBank {
             "갬성",
             "힙하다",
             "킹정",
-            "씹가능",
+            "쌉가능",
             "찐텐",
             "느좋카",
             "사바사",
@@ -60,6 +61,7 @@ public final class MzTypingWordBank {
             "영크크",
             "난리자베스",
             "윤정아 윤정아 왜요 쌤",
+            "장원영 주파수",
             "두쫀쿠",
             "귀하게자란내가",
             "할래말래",
@@ -67,7 +69,7 @@ public final class MzTypingWordBank {
             "낋여오거라",
             "허거덩거덩스",
             "넘어갈게요",
-            "하또뭐있지"
+            "버터떡"
     );
 
     private MzTypingWordBank() {

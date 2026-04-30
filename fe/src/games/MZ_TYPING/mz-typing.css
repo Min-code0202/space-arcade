@@ -6,6 +6,31 @@
 
 @import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;600;900&family=Space+Mono:wght@400;700&display=swap");
 
+/* MZ 타이핑 전용(이 파일은 ShellAdapter에서만 import) — @font-face 등록은 브라우저 단위이나 사용처는 .mz-typing-game 로만 한정 */
+@font-face {
+  font-family: "TtangsBudaeJjigae";
+  src: url("https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2212@1.0/TTTtangsbudaejjigaeL.woff2")
+    format("woff2");
+  font-weight: 300;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "TtangsBudaeJjigae";
+  src: url("https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2212@1.0/TTTtangsbudaejjigaeM.woff2")
+    format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "TtangsBudaeJjigae";
+  src: url("https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2212@1.0/TTTtangsbudaejjigaeB.woff2")
+    format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+
 /* Tailwind 시맨틱 컬러 유틸리티 매핑 (bg-background, text-primary 등 활성화) */
 @theme inline {
   --color-background: hsl(var(--background));
@@ -62,7 +87,7 @@
   color: hsl(0 0% 98%);
 
   color-scheme: dark;
-  font-family: "Inter", system-ui, sans-serif;
+  font-family: "TtangsBudaeJjigae", "Inter", system-ui, sans-serif;
 }
 
 .mz-typing-game .font-mono,
@@ -448,6 +473,104 @@
 @keyframes mz-strobe-fade {
   to {
     opacity: 0;
+  }
+}
+
+/* 양옆 스피커 — 저음 둥둥둥 느낌(미세 스케일 + 킥 시 한 박자 강조) */
+.mz-club-speaker-tower {
+  position: absolute;
+  top: 42%;
+  z-index: 6;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translateY(-50%);
+  animation: mz-speaker-dungdung 0.52s ease-in-out infinite;
+  will-change: transform;
+}
+
+.mz-club-speaker-tower--l {
+  left: clamp(0.35rem, 2.5vw, 1.1rem);
+}
+
+.mz-club-speaker-tower--r {
+  right: clamp(0.35rem, 2.5vw, 1.1rem);
+}
+
+.mz-club-speaker-tower--kick {
+  animation-duration: 0.32s;
+}
+
+.mz-club-speaker-housing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 5px 8px;
+  border-radius: 10px;
+  background: linear-gradient(
+    180deg,
+    hsl(270 25% 14% / 0.92),
+    hsl(270 40% 5% / 0.96)
+  );
+  box-shadow:
+    inset 0 1px 0 hsl(0 0% 100% / 0.08),
+    0 4px 14px hsl(0 0% 0% / 0.45),
+    0 0 18px color-mix(in srgb, var(--mz-magenta) 22%, transparent);
+  border: 1px solid hsl(270 30% 22% / 0.9);
+}
+
+.mz-club-speaker-grille {
+  width: 34px;
+  height: 10px;
+  border-radius: 3px;
+  background: repeating-linear-gradient(
+    90deg,
+    hsl(270 15% 18%) 0 2px,
+    hsl(270 10% 8%) 2px 4px
+  );
+  opacity: 0.85;
+}
+
+.mz-club-speaker-cone {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 35% 30%,
+    hsl(270 20% 28%),
+    hsl(270 45% 6%) 72%
+  );
+  box-shadow:
+    inset 0 -3px 6px hsl(0 0% 0% / 0.55),
+    inset 0 2px 0 hsl(0 0% 100% / 0.06),
+    0 0 12px color-mix(in srgb, var(--mz-cyan) 25%, transparent);
+  border: 1px solid hsl(270 25% 14% / 0.95);
+}
+
+.mz-club-speaker-cone--sm {
+  width: 26px;
+  height: 26px;
+  opacity: 0.92;
+}
+
+@keyframes mz-speaker-dungdung {
+  0%,
+  100% {
+    transform: translateY(-50%) scale(1);
+  }
+  22% {
+    transform: translateY(-50%) scale(1.045);
+  }
+  44% {
+    transform: translateY(-50%) scale(0.985);
+  }
+  66% {
+    transform: translateY(-50%) scale(1.06);
+  }
+  88% {
+    transform: translateY(-50%) scale(1.01);
   }
 }
 
