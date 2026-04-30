@@ -11,9 +11,9 @@ import java.util.concurrent.ThreadLocalRandom;
 public final class MzTypingWordBank {
 
     /**
-     * 짧은 MZ/일상형 한글 단어 (라운드당 15개 중복 없이 뽑음).
+     * 짧은 MZ/일상형 한글 단어 (라운드당 WORDS_PER_ROUND개 중복 없이 뽑음).
      * 풀 크기는 {@link com.ssafy.be.domain.mztyping.service.MzTypingHandler}의
-     * WORDS_PER_ROUND(15)보다 충분히 커야 한다.
+     * WORDS_PER_ROUND보다 충분히 커야 한다.
      */
 
     private static final List<String> POOL = List.of(
