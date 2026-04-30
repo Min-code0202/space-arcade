@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactElement } from 'rea
 import type { Client } from '@stomp/stompjs'
 import { BulletDodge } from './BulletDodge'
 import WaitingForOthers from '../../components/WaitingForOthers'
+import MinigameResultRanking from '../../components/MinigameResultRanking'
 import {
   useMinigameSync,
   useScheduledFlowStart,
@@ -186,17 +187,19 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
     [isLocalEnded, safePublish, roomId],
   )
 
-  // BE END 수신 → fe Shell에 onEnd 알림
-  useEffect(() => {
-    if (!endResult || onEndSentRef.current) return
+  // BE END 수신 → MinigameResultRanking 7초 노출 후 onEnd (다른 게임과 동일한 패턴).
+  // onEnd 자체는 overlay onComplete에서 호출하므로 여기선 트리거만.
+  const handleResultOverlayComplete = useCallback(() => {
+    if (onEndSentRef.current || !endResult) return
     onEndSentRef.current = true
     const myRow = endResult.rankings.find((r) => r.nickname === myNickname)
     onEnd(myRow?.score ?? 0)
   }, [endResult, myNickname, onEnd])
 
-  // 안전망: BE END가 75초 내에 안 오면 강제로 onEnd
+  // 안전망: BE END가 75초 내에 안 오면 강제로 onEnd.
+  // endResult가 도착하면 overlay가 종료를 처리하므로 안전망은 정지.
   useEffect(() => {
-    if (seed === null) return
+    if (seed === null || endResult) return
     const timeout = setTimeout(() => {
       if (onEndSentRef.current) return
       console.warn('[BulletDodgeApp] BE END not received within safety window, forcing onEnd')
@@ -204,7 +207,7 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
       onEnd(0)
     }, SAFETY_TIMEOUT_MS)
     return () => clearTimeout(timeout)
-  }, [seed, onEnd])
+  }, [seed, endResult, onEnd])
 
   return (
     <div style={containerStyle}>
@@ -222,6 +225,17 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
             '⬅ ➡ ⬆ ⬇ 화살표로 이동',
           ]}
           serverStartAt={introEndAt}
+        />
+      ) : endResult ? (
+        <MinigameResultRanking
+          participants={endResult.rankings.map((r) => ({
+            userId: r.userId,
+            nickname: r.nickname,
+            score: r.score,
+            rank: r.rank,
+          }))}
+          myNickname={myNickname}
+          onComplete={handleResultOverlayComplete}
         />
       ) : isLocalEnded ? (
         <WaitingForOthersView lastEvent={lastEvent} />
