@@ -118,6 +118,7 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
   const submitRef = useRef(false);
   const resultsRef = useRef<WordResult[]>([]);
   const inputValueRef = useRef(input);
+  const composingRef = useRef(false);
   useEffect(() => {
     inputValueRef.current = input;
   }, [input]);
@@ -147,6 +148,7 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
       playStartMsRef.current = t;
       roundEndMsRef.current = t + durationMs;
       setPlayActive(true);
+      setTimeLeft(durationMs / 1000);
       wordStartRef.current = Date.now();
     })();
     return () => {
@@ -288,41 +290,64 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
     window.setTimeout(() => setBadInput(false), 320);
   }, [playBuzzer, resume]);
 
+  const flushCommittedInput = useCallback(
+    (val: string) => {
+      if (!playActive || submitted) return;
+      const w = currentWord;
+      const prevLen = inputValueRef.current.length;
+
+      if (val === w) {
+        advanceWord(val);
+        return;
+      }
+
+      if (val.length > 0 && !w.startsWith(val)) {
+        onTypo();
+        return;
+      }
+
+      if (val.length > prevLen) {
+        const idx = val.length - 1;
+        if (val[idx] === w[idx]) {
+          setKeysTyped((k) => k + 1);
+          playHiHatClick();
+        }
+      }
+
+      setInput(val);
+    },
+    [
+      playActive,
+      submitted,
+      currentWord,
+      advanceWord,
+      onTypo,
+      playHiHatClick,
+    ],
+  );
+
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!playActive || submitted) return;
     void resume();
     const val = e.target.value;
-    const w = currentWord;
-
-    if (val === w) {
-      advanceWord(val);
+    const ne = e.nativeEvent as InputEvent;
+    if (composingRef.current || ne.isComposing) {
+      setInput(val);
       return;
     }
-
-    if (val.length > 0 && !w.startsWith(val)) {
-      onTypo();
-      return;
-    }
-
-    if (val.length > input.length) {
-      const idx = val.length - 1;
-      if (val[idx] === w[idx]) {
-        setKeysTyped((k) => k + 1);
-        playHiHatClick();
-      }
-    }
-
-    setInput(val);
+    flushCommittedInput(val);
   };
 
   const playElapsedMs =
     playActive && playStartMsRef.current > 0
       ? Math.max(0, serverNowMs() - playStartMsRef.current)
       : 0;
-  const progress =
-    playActive && durationMs > 0
-      ? Math.min(1, playElapsedMs / durationMs)
-      : 0;
+  /** 남은 시간 비율 — 오른쪽 고정·왼쪽으로 줄어드는 타이머 바용 */
+  const remainingProgress = submitted
+    ? 0
+    : playActive && durationMs > 0
+      ? Math.max(0, Math.min(1, (timeLeft * 1000) / durationMs))
+      : 1;
   const kpm =
     playElapsedMs > 2000
       ? Math.round((keysTyped * 60000) / playElapsedMs)
@@ -338,8 +363,8 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
   const dangerTime = playActive && timeLeft <= 10;
 
   const wordStageStyle = useMemo(() => {
-    const ox = (Math.sin(wordIndex * 1.7) * 12).toFixed(1);
-    const oy = (Math.cos(wordIndex * 2.1) * 10).toFixed(1);
+    const ox = (Math.sin(wordIndex * 1.7) * 18).toFixed(1);
+    const oy = (Math.cos(wordIndex * 2.1) * 15).toFixed(1);
     return {
       transform: `translate(${ox}%, ${oy}%)`,
     } as React.CSSProperties;
@@ -347,7 +372,7 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
 
   const pulseScale =
     wordMotion === "PULSE_BEAT"
-      ? 1 + 0.12 * Math.sin(beatPhase * Math.PI * 2)
+      ? 1 + 0.22 * Math.sin(beatPhase * Math.PI * 2)
       : 1;
 
   const renderWordInner = () => {
@@ -462,16 +487,27 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
           </div>
         </div>
 
-        <div className="h-1 rounded-full bg-white/10 overflow-hidden">
+        <div
+          className="relative h-1.5 rounded-full bg-white/10 overflow-hidden"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(remainingProgress * 100)}
+          aria-label="남은 라운드 시간"
+        >
           <motion.div
-            className="h-full rounded-full"
+            className="absolute inset-y-0 right-0 rounded-full"
             style={{
-              width: `${progress * 100}%`,
+              width: `${remainingProgress * 100}%`,
               background: dangerTime
-                ? "linear-gradient(90deg,#FF1F8F,#ff2b2b)"
-                : "#FF1F8F",
+                ? "linear-gradient(270deg,#ff2b2b 0%,#FF1F8F 100%)"
+                : "linear-gradient(270deg,#1AFFFF 0%,#FF1F8F 55%,#c4006e 100%)",
+              boxShadow:
+                remainingProgress > 0.08
+                  ? "0 0 14px color-mix(in srgb, #FF1F8F 55%, transparent)"
+                  : "none",
             }}
-            transition={{ duration: 0.08 }}
+            transition={{ duration: 0.06, ease: "linear" }}
           />
         </div>
 
@@ -491,7 +527,7 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
       </header>
 
       <div
-        className="absolute inset-x-0 top-20 bottom-44 flex items-center justify-center z-10 px-6"
+        className="pointer-events-none absolute inset-x-0 top-20 bottom-44 flex items-center justify-center z-10 px-6"
         style={{ containerType: "size" }}
       >
         <div className="relative w-full max-w-3xl flex items-center justify-center min-h-[8rem]">
@@ -504,7 +540,7 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
               transition={{ type: "spring", stiffness: 420, damping: 22 }}
             >
               <div
-                className={`inline-block text-4xl md:text-5xl leading-tight px-4 py-3 rounded-2xl border border-white/10 bg-black/25 backdrop-blur-sm ${wordMotion === "PULSE_BEAT" ? "" : wordMotionClass}`}
+                className={`inline-block text-4xl md:text-5xl leading-tight px-4 py-3 rounded-2xl bg-black/25 backdrop-blur-sm ${wordMotion === "PULSE_BEAT" ? "" : wordMotionClass}`}
                 style={{
                   boxShadow: `0 0 40px color-mix(in srgb, #FF1F8F 25%, transparent)`,
                   transform:
@@ -536,6 +572,15 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
             type="text"
             value={input}
             onChange={handleInputChange}
+            onCompositionStart={() => {
+              composingRef.current = true;
+            }}
+            onCompositionEnd={(e) => {
+              composingRef.current = false;
+              if (!playActive || submitted) return;
+              void resume();
+              flushCommittedInput(e.currentTarget.value);
+            }}
             disabled={submitted || !playActive}
             className={`w-full rounded-xl px-4 py-4 text-center text-2xl mz-font-mono bg-[#0F081A]/90 text-white placeholder:text-white/25 ${
               badInput ? "mz-input-neon--bad" : "mz-input-neon"
@@ -551,7 +596,7 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
         {countdownLabel && (
           <motion.div
             key={countdownLabel}
-            className="absolute inset-0 z-40 flex items-center justify-center bg-black/55 backdrop-blur-[2px]"
+            className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center bg-black/55 backdrop-blur-[2px]"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
