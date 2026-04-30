@@ -15,7 +15,6 @@ import com.ssafy.be.domain.mztyping.repository.MZTypingSubmissionRepository;
 import com.ssafy.be.domain.mztyping.repository.MZTypingSubmittedRepository;
 import com.ssafy.be.domain.mztyping.support.MzTypingWordBank;
 import com.ssafy.be.domain.room.model.Room;
-import com.ssafy.be.domain.room.repository.RoomParticipantRepository;
 import com.ssafy.be.domain.room.repository.RoomTotalScoreRepository;
 import com.ssafy.be.domain.room.scheduler.RoomScheduler;
 import com.ssafy.be.domain.room.util.RankBasedScoreCalculator;
@@ -38,7 +37,9 @@ import java.util.stream.IntStream;
 
 import static com.ssafy.be.global.websocket.publisher.type.DestType.BROADCAST;
 import static com.ssafy.be.global.websocket.publisher.type.DestType.PRIVATE;
-import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.*;
+import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.TYPING_END;
+import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.TYPING_RESULT;
+import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.TYPING_START;
 
 @Slf4j
 @Service
@@ -46,27 +47,17 @@ import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.*;
 public class MzTypingHandler implements GameHandler {
     private static final int TOTAL_ROUNDS = 2;
     private static final int TOP_N = 5;
-    /** 실제 타이핑 가능 시간(초). 클라이언트 HUD·제출과 동일해야 한다. */
     private static final int ROUND_TIME_LIMIT_SECONDS = 30;
-    /**
-     * 2번째+ 라운드의 TYPING_START 직후 클라 동기(WaitingForSync) 구간.
-     * 1번째 라운드는 GameService에서 단일 소스로 전달된 scheduledStartAt을 그대로 사용.
-     */
     private static final int ROUND_PRE_SYNC_SECONDS = 7;
-    /** GameScreen 3·2·1·GO 카운트다운 */
     private static final int GO_SEQUENCE_SECONDS = 4;
-    /** TYPING_END 이후 다음 라운드 TYPING_START까지(랭킹 노출·짧은 대기). FE MZ_ROUND_GAP_SECONDS와 동기.*/
     private static final int ROUND_INTERVAL_SECONDS = 7;
-    /** 라운드 시작 시 한 번에 내려주는 단어(문장) 개수 */
     private static final int WORDS_PER_ROUND = 50;
-    /** 클라이언트 제출 점수 상한(비정상 값 완화) */
     private static final int MAX_SUBMISSION_SCORE = 1_000_000;
 
     private final MZTypingRoundRepository roundRepository;
     private final MZTypingSubmittedRepository submittedRepository;
     private final MZTypingSubmissionRepository submissionRepository;
     private final GuestRepository guestRepository;
-    private final RoomParticipantRepository roomParticipantRepository;
     private final RoomTotalScoreRepository roomTotalScoreRepository;
     private final RoomScheduler roomScheduler;
     private final RoomPublisher roomPublisher;
@@ -103,12 +94,10 @@ public class MzTypingHandler implements GameHandler {
 
     private void runRound(Room room, int roundNumber, long scheduledStartAt) {
         String roomId = room.roomId();
-
         List<String> words = pickRandomWordContents();
 
         LocalDateTime now = LocalDateTime.now();
         long nowEpochMs = now.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
-        // playableAt = scheduledStartAt + GO_SEQUENCE_SECONDS — GO 카운트다운 끝나는 시점.
         LocalDateTime playableAt = Instant.ofEpochMilli(scheduledStartAt + GO_SEQUENCE_SECONDS * 1000L)
                 .atZone(ZoneId.systemDefault())
                 .toLocalDateTime();
@@ -126,7 +115,6 @@ public class MzTypingHandler implements GameHandler {
         );
         roomPublisher.publish(RoomPublishTask.of(BROADCAST, TYPING_START, roomId, null, response));
 
-        // endRound 예약: scheduledStartAt 도달까지의 잔여 시간 + GO 시퀀스 + 라운드 시간.
         long remainingUntilStartMs = Math.max(0L, scheduledStartAt - nowEpochMs);
         int secondsUntilEnd = (int) Math.ceil(remainingUntilStartMs / 1000.0)
                 + GO_SEQUENCE_SECONDS
@@ -141,12 +129,8 @@ public class MzTypingHandler implements GameHandler {
     private void endRound(Room room, int roundNumber) {
         String roomId = room.roomId();
 
-        // 상위 N명 제출 조회 (zRevRange로 score 내림차순 정렬됨)
         List<Submission> topN = submissionRepository.findTopN(roomId, roundNumber, TOP_N);
 
-        // 해당 라운드 결과 broadcast.
-        // 동점자는 같은 rank로 표시되도록 1224 competition ranking 적용
-        // (rankBasedScore는 여기선 미사용 — 누적 점수는 increaseTotalScore에서 별도 처리).
         List<TypingEndResponse> response = RankBasedScoreCalculator
                 .compute(topN, Submission::score, topN.size())
                 .stream()
@@ -161,12 +145,9 @@ public class MzTypingHandler implements GameHandler {
 
         roomPublisher.publish(RoomPublishTask.of(BROADCAST, TYPING_END, roomId, null, response));
 
-        // 라운드 전체 제출 기준으로 총점 누적 (순위 역산)
         List<Submission> allSubmissions = submissionRepository.findAll(roomId, roundNumber);
-        increaseTotalScore(room, allSubmissions, roomId);
+        increaseTotalScore(allSubmissions, roomId);
 
-        // 라운드 남았을 경우 다음 라운드 시작 예약.
-        // 다음 라운드의 scheduledStartAt = 예약 시각(ROUND_INTERVAL_SECONDS 후) + ROUND_PRE_SYNC_SECONDS.
         if (roundNumber < TOTAL_ROUNDS) {
             long nextScheduledStartAt = System.currentTimeMillis()
                     + (ROUND_INTERVAL_SECONDS + ROUND_PRE_SYNC_SECONDS) * 1000L;
@@ -178,16 +159,13 @@ public class MzTypingHandler implements GameHandler {
             return;
         }
 
-        // 게임 종료
         end(room);
     }
 
-    private void increaseTotalScore(Room room, List<Submission> allSubmissions, String roomId) {
-        // room.participantCount()는 호스트 중복 카운트 버그 → 실제 등록된 참가자 수로 직접 계산.
-        // allSubmissions는 zRevRange로 score 내림차순 정렬되어 있음.
-        // 1224 ranking + N - rank + 1 변환은 RankBasedScoreCalculator가 담당
-        // (기존엔 i+1을 rank로 써서 동점자에게 다른 점수가 나가던 버그를 함께 수정).
-        int n = roomParticipantRepository.findAll(roomId).size();
+    private void increaseTotalScore(List<Submission> allSubmissions, String roomId) {
+        if (allSubmissions.isEmpty()) return;
+        // 제출자 수 기준으로 역순 환산: 1등도 제출자 1명일 땐 1점.
+        int n = allSubmissions.size();
         RankBasedScoreCalculator.compute(allSubmissions, Submission::score, n)
                 .forEach(r -> roomTotalScoreRepository.save(roomId, r.entry().userId(), r.rankBasedScore()));
     }
@@ -196,10 +174,8 @@ public class MzTypingHandler implements GameHandler {
         Round round = roundRepository.findById(roomId)
                 .orElseThrow(() -> new BusinessException(MZTypingErrorType.ROUND_NOT_FOUND));
 
-        // 이미 제출했는지 검증
         validateAlreadySubmitted(roomId, userId, round);
 
-        // 클라이언트 채점 결과 수신 (라운드 시간 초과 시 점수 무효)
         LocalDateTime submittedAt = LocalDateTime.now();
         boolean withinLimit = round.isWithinTimeLimit(submittedAt);
 
@@ -212,7 +188,6 @@ public class MzTypingHandler implements GameHandler {
         submittedRepository.save(roomId, round.roundNumber(), userId);
         submissionRepository.save(roomId, round.roundNumber(), submission);
 
-        // 개인 점수 private 전달
         TypingSubmitResponse response = TypingSubmitResponse.of(round.roundNumber(), submission);
         roomPublisher.publish(RoomPublishTask.of(PRIVATE, TYPING_RESULT, roomId, userId, response));
     }
