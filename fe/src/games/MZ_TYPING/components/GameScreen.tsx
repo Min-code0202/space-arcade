@@ -307,10 +307,10 @@ export function GameScreen({
       if (drift > 0) await sleep(drift);
       if (cancelled) return;
 
-      const t = serverNowMs();
+      const t = Date.now();
       setMusicAnchor(t);
       playStartMsRef.current = t;
-      roundEndMsRef.current = t + durationMs;
+      roundEndMsRef.current = playAnchorMs + durationMs;
       setPlayActive(true);
       setTimeLeft(durationMs / 1000);
       wordStartRef.current = Date.now();
@@ -334,7 +334,7 @@ export function GameScreen({
       if (submitRef.current) return;
       submitRef.current = true;
       setSubmitted(true);
-      const serverElapsed = serverNowMs() - playStartMsRef.current;
+      const serverElapsed = Date.now() - playStartMsRef.current;
       const payload = buildPayload(
         resultsRef.current,
         timeLeftOnSubmit,
@@ -346,35 +346,57 @@ export function GameScreen({
     [durationMs, serverNowMs],
   );
 
+  const finalizeAtTimeout = useCallback(() => {
+    if (submitRef.current) return;
+    const w = words;
+    const out: WordResult[] = [...resultsRef.current];
+    if (out.length < w.length) {
+      const already = out.length;
+      out.push({
+        original: w[already]!,
+        typed: inputValueRef.current,
+        elapsedMs: Math.max(0, Date.now() - wordStartRef.current),
+      });
+      for (let i = already + 1; i < w.length; i++) {
+        out.push({ original: w[i]!, typed: "", elapsedMs: 0 });
+      }
+      resultsRef.current = out;
+    }
+    handleFinalSubmit(0);
+  }, [handleFinalSubmit, words]);
+
   useEffect(() => {
     if (!playActive || submitted) return;
     const id = window.setInterval(() => {
       const end = roundEndMsRef.current;
       if (!end) return;
-      const sec = Math.max(0, (end - serverNowMs()) / 1000);
+      const sec = Math.max(0, (end - Date.now()) / 1000);
       setTimeLeft(sec);
       if (sec <= 0) {
         window.clearInterval(id);
-        if (submitRef.current) return;
-        const w = words;
-        const out: WordResult[] = [...resultsRef.current];
-        if (out.length < w.length) {
-          const already = out.length;
-          out.push({
-            original: w[already]!,
-            typed: inputValueRef.current,
-            elapsedMs: Math.max(0, Date.now() - wordStartRef.current),
-          });
-          for (let i = already + 1; i < w.length; i++) {
-            out.push({ original: w[i]!, typed: "", elapsedMs: 0 });
-          }
-          resultsRef.current = out;
-        }
-        handleFinalSubmit(0);
+        finalizeAtTimeout();
       }
     }, 50);
     return () => window.clearInterval(id);
-  }, [playActive, submitted, handleFinalSubmit, words, serverNowMs]);
+  }, [playActive, submitted, finalizeAtTimeout, serverNowMs]);
+
+  // 서버 절대시각 기반 하드 fallback: interval/상태 전이가 꼬여도 제출은 1회 보장.
+  useEffect(() => {
+    if (submitted) return;
+    const hardEndAt = scheduledStartAt + BE_PLAY_START_AFTER_SCHEDULED_MS + durationMs;
+    const remainMs = Math.max(0, hardEndAt - Date.now() + 120);
+    const t = window.setTimeout(() => {
+      finalizeAtTimeout();
+    }, remainMs);
+    return () => window.clearTimeout(t);
+  }, [
+    submitted,
+    scheduledStartAt,
+    durationMs,
+    serverNowMs,
+    finalizeAtTimeout,
+    roundNumber,
+  ]);
 
   const beatPhase = useBeatPhase(
     serverNowMs,
@@ -520,7 +542,7 @@ export function GameScreen({
 
   const playElapsedMs =
     playActive && playStartMsRef.current > 0
-      ? Math.max(0, serverNowMs() - playStartMsRef.current)
+      ? Math.max(0, Date.now() - playStartMsRef.current)
       : 0;
   /** 남은 시간 비율 — 오른쪽 고정·왼쪽으로 줄어드는 타이머 바용 */
   const remainingProgress = submitted

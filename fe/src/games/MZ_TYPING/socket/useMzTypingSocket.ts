@@ -202,15 +202,19 @@ export function useMzTypingSocket({
   const submitTyping = useCallback(
     (payload: TypingSubmitPayload) => {
       if (submittedRef.current) return;
-      if (!socket.connected) return;
       submittedRef.current = true;
-      socket.publish({
-        destination: `/app/room/${roomId}`,
-        body: JSON.stringify({
-          eventType: "TYPING_SUBMIT",
-          payload,
-        }),
-      });
+      try {
+        socket.publish({
+          destination: `/app/room/${roomId}`,
+          body: JSON.stringify({
+            eventType: "TYPING_SUBMIT",
+            payload,
+          }),
+        });
+      } catch {
+        // publish 실패 시 재시도 가능하도록 플래그 원복
+        submittedRef.current = false;
+      }
     },
     [socket, roomId],
   );
