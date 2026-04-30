@@ -1,5 +1,6 @@
 ﻿import { useCallback, useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
+import { useVisibilitySync } from "../../../hooks/useVisibilitySync";
 import { PLUM_BLOSSOM_SOUNDS } from "../assets";
 import {
   GAME_SESSION,
@@ -802,16 +803,27 @@ export function usePlumBlossomSlashGame({
     refreshSnapshot(nowMs());
   }, [refreshSnapshot]);
 
+  // 백그라운드 탭 → 복귀 시 직전 프레임 시각을 reset해서 dt 폭탄 방지.
+  // stepRuntime 자체는 wall-clock(performance.now()) 기반(time >= sessionEndsAt)으로
+  // 종료 판정이 자동 catch-up되므로 추가 처리 불필요.
+  const previousFrameTimeRef = useRef<number | null>(null);
+  const handleVisibilityResume = useCallback(() => {
+    previousFrameTimeRef.current = nowMs();
+    refreshSnapshot(nowMs());
+  }, [refreshSnapshot]);
+  useVisibilitySync(handleVisibilityResume);
+
   useEffect(() => {
     let animationFrame = 0;
-    let previousTime = nowMs();
+    previousFrameTimeRef.current = nowMs();
     let lastSnapshotAt = 0;
     const SNAPSHOT_INTERVAL = 1000 / 30;
 
     const frame = (time: number) => {
       const runtime = runtimeRef.current;
+      const previousTime = previousFrameTimeRef.current ?? time;
       const deltaSeconds = Math.min((time - previousTime) / 1000, 1 / 24);
-      previousTime = time;
+      previousFrameTimeRef.current = time;
       stepRuntime(runtime, time, deltaSeconds);
       activePlatformMotionRef.current = getActivePlatformMotionState(runtime);
       discipleMotionRef.current = getDiscipleMotionState(runtime);

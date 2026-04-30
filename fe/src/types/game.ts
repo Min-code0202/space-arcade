@@ -66,6 +66,12 @@ export interface GameLoadPayload {
   config: string;
   author: string;
   gameHistories: string[];
+  /**
+   * 다음 게임이 시작되는 절대 epoch ms. BE의 handler.start 시점 기준 계산값.
+   * GamePage가 슬롯/포탈 deadline으로 사용 — scheduledStartAt 도달 시 슬롯/포탈을 즉시 컷하고 게임 모듈 mount.
+   * BE가 아직 이 필드를 안 보내면 undefined — FE는 *_START 이벤트 fallback으로 처리.
+   */
+  scheduledStartAt?: number;
 }
 
 export interface RankPayload {

@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import {
   unlock as unlockSlotSfx,
   tick as slotTick,
@@ -113,6 +113,12 @@ interface SlotRevealProps {
   onComplete?: () => void; // 애니 종료 콜백 (선택)
   durationMs?: number; // 회전 시간 (기본 2800)
   iconVariant?: SlotIconVariant; // 'default' (원본 bg) | 'nuki' (투명)
+  /**
+   * 게임 시작 절대 epoch ms (BE의 scheduledStartAt). 도달 시점이 자체 duration보다
+   * 빠르면 그 시점에 즉시 onComplete 발화 (슬롯 회전 중이어도 컷). 카운트다운/intro가
+   * 잘리지 않게 하기 위함. null/undefined면 deadline 미적용.
+   */
+  deadlineMs?: number | null;
 }
 
 export default function SlotReveal({
@@ -121,6 +127,7 @@ export default function SlotReveal({
   onComplete,
   durationMs = 2800,
   iconVariant = "default",
+  deadlineMs = null,
 }: SlotRevealProps) {
   const meta = GAME_META[gameType] ?? {
     color: "#ffffff",
@@ -170,7 +177,43 @@ export default function SlotReveal({
 
   // 마지막 릴 착지 = durationMs + 900ms. 그 후 3s 동안 결정된 게임 노출 (anticipation hold).
   // 탭 백그라운드 throttling 회피: wall-clock 기반 + visibilitychange catch-up.
-  useVisibilityAwareTimeout(onComplete, durationMs + 900 + 3000);
+  // deadlineMs가 자체 duration보다 빠르면 두 timer 중 먼저 발화하는 쪽이 onComplete 트리거.
+  const onCompleteRef = useRef(onComplete);
+  useEffect(() => {
+    onCompleteRef.current = onComplete;
+  }, [onComplete]);
+  const firedRef = useRef(false);
+  const fireOnce = useCallback(() => {
+    if (firedRef.current) return;
+    firedRef.current = true;
+    onCompleteRef.current?.();
+  }, []);
+  useVisibilityAwareTimeout(fireOnce, durationMs + 900 + 3000);
+  // deadline 별도 timer — scheduledStartAt 도달 시 슬롯 컷오프.
+  // 백그라운드 탭이어도 visibilitychange 복귀 시점에 즉시 발화.
+  useEffect(() => {
+    if (deadlineMs == null) return;
+    const compute = () => Math.max(0, deadlineMs - Date.now());
+    let timeoutId = window.setTimeout(tryFire, compute());
+    function tryFire() {
+      if (firedRef.current) return;
+      const remaining = compute();
+      if (remaining <= 0) {
+        fireOnce();
+        return;
+      }
+      window.clearTimeout(timeoutId);
+      timeoutId = window.setTimeout(tryFire, remaining);
+    }
+    const onVisible = () => {
+      if (document.visibilityState === "visible") tryFire();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearTimeout(timeoutId);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [deadlineMs, fireOnce]);
 
   return (
     // viewport 전체에서 정중앙 — GamePage가 absolute로 띄우는 selecting motion.div와 협력.

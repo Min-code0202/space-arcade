@@ -4,9 +4,10 @@ type WordLayerProps = {
   visible: boolean;
   mirrorOffset: number;
   side: "top" | "bottom";
+  dimmed?: boolean;
 };
 
-export function WordLayer({ text, wordPosition, visible, mirrorOffset, side }: WordLayerProps) {
+export function WordLayer({ text, wordPosition, visible, mirrorOffset, side, dimmed = false }: WordLayerProps) {
   if (!visible) return null;
 
   const anchorClass = side === "top" ? "mirror-word-anchor-top" : "mirror-word-anchor-bottom";
@@ -14,7 +15,15 @@ export function WordLayer({ text, wordPosition, visible, mirrorOffset, side }: W
   const topStyle = side === "top" ? `calc(50% - ${mirrorOffset}px)` : `calc(50% + ${mirrorOffset}px)`;
 
   return (
-    <div className={anchorClass} style={{ left: `${wordPosition}%`, top: topStyle }}>
+    <div
+      className={anchorClass}
+      style={{
+        left: `${wordPosition}%`,
+        top: topStyle,
+        opacity: dimmed ? 0.32 : undefined,
+        transition: "opacity 220ms ease-out"
+      }}
+    >
       <span key={`${side}-${text}`} className={realClass}>
         {text}
       </span>

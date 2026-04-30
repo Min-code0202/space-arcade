@@ -66,7 +66,8 @@ public class BlossomSlashSocketService {
     private static final String ERROR_TYPE = "BLOSSOM_ERROR";
     private static final String ERROR_DESTINATION = "/queue/errors";
     private static final long RANK_BROADCAST_INTERVAL_MS = 1000L;
-    private static final int MATCH_START_DELAY_SECONDS = 8;
+    // scheduledStartAt 자체는 GameService.MATCH_START_DELAY_SECONDS로 단일 소스 관리되어
+    // handler.start(room, scheduledStartAt) 인자로 전달된다. 자체 MATCH_START_DELAY_SECONDS 상수는 제거.
 
     private final JsonConverter jsonConverter;
     private final BlossomSlashMatchRepository blossomSlashMatchRepository;
@@ -102,11 +103,9 @@ public class BlossomSlashSocketService {
         }
         sessionRegistry.bind(sessionId, roomId, userId);
 
-        Room room = roomRepository.findById(roomId).orElse(null);
-        if (room != null) {
-            initializeMatch(room);
-            startMatch(room);
-        }
+        // match 생성/스케줄러 시작은 handler.init/start에서만 — FE 메시지가 일찍 와도 여기서 안 만듦.
+        // 이래야 scheduledStartAt이 항상 handler.init 시점(=GAME_LOAD + 3s) 기준으로 계산되어
+        // GAME_LOAD + 8s로 일관되게 보장됨.
 
         switch (request.type()) {
             case BLOSSOM_JOIN -> handleJoin(roomId, userId, request);
@@ -186,14 +185,23 @@ public class BlossomSlashSocketService {
         tryAutoComplete(roomId);
     }
 
-    public void initializeMatch(Room room) {
-        String roomId = room.roomId();
-        ensurePlayersInitialized(roomId);
-        blossomSlashMatchRepository.findByRoomId(roomId)
+    /**
+     * 플레이어 entity만 초기화. Match는 startMatch(scheduledStartAt) 호출 시 생성된다 (단일 소스 원칙).
+     */
+    public void initializePlayers(Room room) {
+        ensurePlayersInitialized(room.roomId());
+    }
+
+    /**
+     * scheduledStartAt(GameService 단일 소스, epoch ms)을 사용해 Match 생성. 멱등.
+     */
+    private BlossomSlashMatch ensureMatch(String roomId, long scheduledStartAt) {
+        return blossomSlashMatchRepository.findByRoomId(roomId)
                 .orElseGet(() -> {
                     Instant now = Instant.now();
-                    Instant scheduledStartAt = now.plusSeconds(MATCH_START_DELAY_SECONDS);
-                    BlossomSlashMatch match = BlossomSlashMatch.create(roomId, now, scheduledStartAt);
+                    BlossomSlashMatch match = BlossomSlashMatch.create(
+                            roomId, now, Instant.ofEpochMilli(scheduledStartAt)
+                    );
                     blossomSlashMatchRepository.save(match);
                     return match;
                 });
@@ -207,8 +215,9 @@ public class BlossomSlashSocketService {
                 });
     }
 
-    public void startMatch(Room room) {
+    public void startMatch(Room room, long scheduledStartAt) {
         String roomId = room.roomId();
+        ensureMatch(roomId, scheduledStartAt);
         // BROADCAST + 절대시간 패턴: 첫 호출 시 BLOSSOM_START broadcast (computeIfAbsent로 1회만)
         boolean[] firstCall = {false};
         rankingTasks.computeIfAbsent(roomId, ignored -> {
@@ -257,6 +266,12 @@ public class BlossomSlashSocketService {
                     .build();
             roomPublisher.publish(RoomPublishTask.of(PRIVATE, BLOSSOM_FINAL_RANKING, roomId, rankedPlayer.player().userId(), payload));
         }
+
+        // 점수 변동 없는 솔로/빠른 종료 케이스에서 publishRankingUpdate의 skip-equals 가드 때문에
+        // FE가 BLOSSOM_RANKING_UPDATE를 한 번도 못 받는 버그 방어.
+        // ranking 스케줄러 종료 전에 dedup snapshot 비우고 마지막 1회 강제 broadcast.
+        lastBroadcastSnapshots.remove(roomId);
+        publishRankingUpdate(roomId);
 
         // 1초 주기 broadcast 스케줄러 종료
         ScheduledFuture<?> rankingTask = rankingTasks.remove(roomId);
@@ -311,7 +326,8 @@ public class BlossomSlashSocketService {
                 .sorted(Comparator.comparingInt(BlossomSlashPlayer::score).reversed())
                 .toList();
 
-        int n = room.participantCount();
+        // room.participantCount()는 호스트 중복 카운트 버그 → 실제 등록된 참가자 수로 직접 계산
+        int n = roomParticipantRepository.findAll(roomId).size();
         int rank = 1;
         Integer prevScore = null;
         for (int i = 0; i < sorted.size(); i++) {

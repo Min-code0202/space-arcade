@@ -1341,7 +1341,7 @@
 }
 
 .game-stage {
-  margin-top: 12px;
+  margin-top: 4px;
   position: relative;
   border-radius: 16px;
   border: 1px solid rgba(160, 187, 205, 0.28);
@@ -1353,7 +1353,7 @@
 }
 
 .mirror-board {
-  min-height: 580px;
+  min-height: 480px;
   border-radius: 16px 16px 0 0;
   border: 0;
   box-shadow: none;
@@ -2244,10 +2244,11 @@
 
 .game-layout {
   position: relative;
-  margin-top: 12px;
+  margin-top: 4px;
 }
 
 .top-command-row {
+  position: relative;
   display: flex;
   align-items: flex-start;
   gap: 18px;
@@ -2264,9 +2265,16 @@
   min-width: 0;
 }
 
+/* GameHud는 절대 배치로 띄워 top-command-row의 height에 영향 주지 않음.
+   butler-wing 폭(500px) + gap(18px) = 518px 지점부터 우측 끝까지 차지.
+   결과적으로 top-command-row 높이는 butler-wing의 118px로 결정됨. */
 .hud-wing .game-hud {
+  position: absolute;
+  top: 0;
+  left: 518px;
+  right: 0;
   margin: 0;
-  min-height: 142px;
+  z-index: 10;
 }
 
 .butler-wing .npc-hint-layer {

@@ -55,6 +55,12 @@ public class SpellCastingHandler implements GameHandler {
     /** 라운드 길이(초) — FE constants.ts의 ROUND_DURATION_SEC와 맞춤. */
     private static final int DURATION_SEC = 60;
 
+    /**
+     * FE 카운트다운(3-2-1) 시간(초). scheduledStartAt 도달 후 본 라운드 시작 전 카운트다운.
+     * scheduledStartAt 자체는 GameService.MATCH_START_DELAY_SECONDS로 단일 소스 관리.
+     */
+    private static final int COUNTDOWN_SEC = 3;
+
     /** 콤보 배율 캡 — FE의 COMBO_CAP과 맞춤. */
     private static final int COMBO_CAP = 5;
 
@@ -88,16 +94,21 @@ public class SpellCastingHandler implements GameHandler {
     }
 
     @Override
-    public void start(Room room) {
+    public void start(Room room, long scheduledStartAt) {
         long seed = ThreadLocalRandom.current().nextLong();
         long serverNowMs = System.currentTimeMillis();
-        // scheduledStartAt = serverNow + 5s (handler.start = GAME_LOAD + 3s 시점이므로 ≈ GAME_LOAD + 8s)
-        long scheduledStartAt = serverNowMs + 5000L;
+        // scheduledStartAt: GameService에서 단일 소스로 전달된 카운트다운 시작 시각.
 
         sessions.put(room.roomId(), new SessionContext(seed, scheduledStartAt));
         broadcaster.registerSession(room.roomId());
 
-        roomScheduler.scheduleTask(room.roomId(), DURATION_SEC, () -> end(room));
+        // 강제 종료 스케줄: scheduledStartAt 도달까지의 잔여 시간 + FE 카운트다운(3s) + 라운드(60s).
+        // FE 카운트다운 시간을 빼먹으면 게임이 ~10초 일찍 종료되는 버그가 발생한다.
+        long remainingUntilStartMs = Math.max(0L, scheduledStartAt - serverNowMs);
+        int forceEndDelaySec = (int) Math.ceil(remainingUntilStartMs / 1000.0)
+                + COUNTDOWN_SEC
+                + DURATION_SEC;
+        roomScheduler.scheduleTask(room.roomId(), forceEndDelaySec, () -> end(room));
 
         // BROADCAST + 절대시간 패턴: handler.start 시점에 1회 broadcast.
         // 늦은 클라이언트는 FE에서 catch-up.
@@ -126,7 +137,7 @@ public class SpellCastingHandler implements GameHandler {
 
     @Override
     public void end(Room room) {
-        terminate(room.roomId());
+        terminate(room);
     }
 
     // ============================================================
@@ -166,7 +177,8 @@ public class SpellCastingHandler implements GameHandler {
     /**
      * 라운드 종료 처리. 정상 타임아웃과 명시 호출 모두 멱등 보장.
      */
-    private void terminate(String roomId) {
+    private void terminate(Room room) {
+        String roomId = room.roomId();
         SessionContext ctx = sessions.remove(roomId);
         if (ctx == null) {
             log.debug("SpellCasting terminate 중복 호출 room={}", roomId);
@@ -184,10 +196,13 @@ public class SpellCastingHandler implements GameHandler {
 
         List<SpellCastingEndResponse.RankEntry> entries = computeRankings(raw, nicknames);
 
+        // 누적 점수: raw score 무시 — "N - rank + 1" (competition ranking 1224)
+        int n = room.participantCount();
         for (SpellCastingEndResponse.RankEntry e : entries) {
             try {
                 Long userId = Long.parseLong(e.userId());
-                totalScoreRepository.save(roomId, userId, (double) e.score());
+                double totalScore = n - e.rank() + 1;
+                totalScoreRepository.save(roomId, userId, totalScore);
             } catch (NumberFormatException ignored) {
                 // 방어적
             }

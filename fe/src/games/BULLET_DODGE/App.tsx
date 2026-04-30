@@ -2,13 +2,13 @@ import { useCallback, useEffect, useRef, useState, type ReactElement } from 'rea
 import type { Client } from '@stomp/stompjs'
 import { BulletDodge } from './BulletDodge'
 import WaitingForOthers from '../../components/WaitingForOthers'
-import MinigameResultRanking from '../../components/MinigameResultRanking'
 import {
   useMinigameSync,
   useScheduledFlowStart,
   type MinigameStartCommon,
 } from '../../lib/minigameSync'
 import type { BulletDodgeResult } from './core/types'
+import type { RankEntry } from '../../types/game'
 import './BulletDodgeApp.css'
 
 /**
@@ -41,7 +41,8 @@ interface AppProps {
   roomId: string
   myNickname: string
   socket: Client
-  onEnd: (score: number) => void
+  // GameModuleProps와 일치 — finalRanking 전달 시 GamePage minigame-result phase에서 게임 자체 ranking 노출.
+  onEnd: (score: number, finalRanking?: RankEntry[]) => void
 }
 
 interface BulletDodgeMatchInfo extends MinigameStartCommon {
@@ -187,13 +188,18 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
     [isLocalEnded, safePublish, roomId],
   )
 
-  // BE END 수신 → MinigameResultRanking 7초 노출 후 onEnd (다른 게임과 동일한 패턴).
-  // onEnd 자체는 overlay onComplete에서 호출하므로 여기선 트리거만.
-  const handleResultOverlayComplete = useCallback(() => {
-    if (onEndSentRef.current || !endResult) return
+  // BE END 수신 → fe Shell에 onEnd 알림. finalRanking 전달 시 GamePage가
+  // minigame-result phase에서 MinigameResultRanking을 7초간 노출하고 다음 게임으로 전환.
+  useEffect(() => {
+    if (!endResult || onEndSentRef.current) return
     onEndSentRef.current = true
     const myRow = endResult.rankings.find((r) => r.nickname === myNickname)
-    onEnd(myRow?.score ?? 0)
+    const finalRanking = endResult.rankings.map((r) => ({
+      nickname: r.nickname,
+      rank: r.rank,
+      score: r.score,
+    }))
+    onEnd(myRow?.score ?? 0, finalRanking)
   }, [endResult, myNickname, onEnd])
 
   // 안전망: BE END가 75초 내에 안 오면 강제로 onEnd.
@@ -225,17 +231,6 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
             '⬅ ➡ ⬆ ⬇ 화살표로 이동',
           ]}
           serverStartAt={introEndAt}
-        />
-      ) : endResult ? (
-        <MinigameResultRanking
-          participants={endResult.rankings.map((r) => ({
-            userId: r.userId,
-            nickname: r.nickname,
-            score: r.score,
-            rank: r.rank,
-          }))}
-          myNickname={myNickname}
-          onComplete={handleResultOverlayComplete}
         />
       ) : isLocalEnded ? (
         <WaitingForOthersView lastEvent={lastEvent} />

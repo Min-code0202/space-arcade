@@ -323,6 +323,9 @@ export default function RoomListPage() {
                 </div>
                 <div className="flex flex-col gap-2">
                   <label className="text-sm text-white/60">차원 수</label>
+                  <p className="text-xs text-white/40 -mt-1">
+                    플레이할 차원 개수를 선택하세요
+                  </p>
                   {totalGameCount > 0 ? (
                     <GameCountStepper
                       value={createGameCount}
