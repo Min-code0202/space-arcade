@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence } from "framer-motion";
 import type { Client } from "@stomp/stompjs";
 import { useScheduledFlowStart } from "../../lib/minigameSync";
@@ -7,7 +7,6 @@ import { WaitingScreen } from "./components/WaitingScreen";
 import { GameScreen } from "./components/GameScreen";
 import { RoundResultScreen } from "./components/RoundResultScreen";
 import { FinalScreen } from "./components/FinalScreen";
-import { WaitingForSync } from "./components/WaitingForSync";
 import type {
   TypingEndEntry,
   TypingResultPayload,
@@ -34,6 +33,7 @@ export function TypingBattleGame({
     currentRound,
     roundLeaderboard,
     personalResult,
+    endedRoundSentenceLength,
     totalScore,
     isGameOver,
     submitTyping,
@@ -46,27 +46,42 @@ export function TypingBattleGame({
   const [snapshotTotalRounds, setSnapshotTotalRounds] = useState(0);
   const [snapshotSentenceLength, setSnapshotSentenceLength] = useState(0);
 
+  /** 결과 화면에 대응하는 라운드 번호(다음 START가 먼저 와도 personalResult.roundNumber 사용). */
+  const lastShownResultRoundRef = useRef(0);
+
   // DASH_DASH와 동일: scheduledStartAt까지 대기 후 입력 화면 (동시 시작).
   const flowStarted = useScheduledFlowStart(currentRound);
 
   useEffect(() => {
-    if (currentRound) {
-      setPhase("playing");
-    }
-  }, [currentRound]);
+    if (!currentRound) return;
+    if (phase === "roundResult") return;
+    setPhase("playing");
+  }, [currentRound, phase]);
 
   useEffect(() => {
     if (roundLeaderboard && personalResult) {
       setSnapshotLeaderboard(roundLeaderboard);
       setSnapshotResult(personalResult);
-      setSnapshotRound(currentRound?.roundNumber ?? 0);
+      setSnapshotRound(personalResult.roundNumber);
       setSnapshotTotalRounds(currentRound?.totalRounds ?? 0);
-      setSnapshotSentenceLength(
-        (currentRound?.words ?? []).join(" ").length,
-      );
+      setSnapshotSentenceLength(endedRoundSentenceLength);
+      lastShownResultRoundRef.current = personalResult.roundNumber;
       setPhase("roundResult");
     }
-  }, [roundLeaderboard, personalResult, currentRound]);
+  }, [
+    roundLeaderboard,
+    personalResult,
+    currentRound?.totalRounds,
+    endedRoundSentenceLength,
+  ]);
+
+  /** 라운드 결과 확인 후, 다음 라운드 scheduledStartAt 이후에만 플레이 화면으로 전환 */
+  useEffect(() => {
+    if (phase !== "roundResult") return;
+    if (!flowStarted || !currentRound) return;
+    if (currentRound.roundNumber <= lastShownResultRoundRef.current) return;
+    setPhase("playing");
+  }, [phase, flowStarted, currentRound]);
 
   useEffect(() => {
     if (isGameOver) {
@@ -93,11 +108,7 @@ export function TypingBattleGame({
           />
         )}
 
-        {phase === "playing" && currentRound && !flowStarted && (
-          <WaitingForSync key={`waiting-${currentRound.roundNumber}`} />
-        )}
-
-        {phase === "playing" && currentRound && flowStarted && (
+        {phase === "playing" && currentRound && (
           <GameScreen
             key={`playing-${currentRound.roundNumber}`}
             roundData={currentRound}

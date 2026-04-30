@@ -126,9 +126,12 @@ export function RoundResultScreen({
       )}
 
       <div className="w-full flex flex-col items-center gap-2">
-        <span className="mz-typing-on-air-badge">라이브 순위</span>
+        <span className="mz-typing-on-air-badge">MZ 타이핑 · 이 판 라이브</span>
         <p className="text-lg font-black text-primary tracking-tight">
-          라운드 {roundNumber} / {totalRounds} · 리더보드
+          라운드 {roundNumber} / {totalRounds} · 동시 접속 기준 순위
+        </p>
+        <p className="text-xs text-muted-foreground text-center max-w-sm leading-relaxed">
+          다른 미니게임 점수와 합산되지 않습니다. 이번 MZ 타이핑 세션만의 순위예요.
         </p>
       </div>
 
