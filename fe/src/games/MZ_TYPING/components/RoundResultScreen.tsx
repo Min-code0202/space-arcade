@@ -67,12 +67,6 @@ export function RoundResultScreen({
       exit={{ opacity: 0, scale: 1.2 }}
       className="flex flex-col items-center h-full w-full max-w-2xl mx-auto px-6 pt-8 pb-12 gap-8 overflow-y-auto"
     >
-      {!personalResult && leaderboard.length > 0 && (
-        <p className="text-sm text-muted-foreground text-center -mt-2 max-w-md leading-relaxed">
-          이 라운드에 제출하지 않았거나 결과 수신 전이면 개인 점수 카드는 숨겨집니다. 아래는
-          방 전체 순위예요.
-        </p>
-      )}
       {personalResult && (
         <motion.div
           initial={{ y: -50, opacity: 0 }}
@@ -132,19 +126,15 @@ export function RoundResultScreen({
       )}
 
       <div className="w-full flex flex-col items-center gap-2">
-        <span className="mz-typing-on-air-badge">MZ 타이핑 · 이 판 라이브</span>
-        <p className="text-lg font-black text-primary tracking-tight">
-          라운드 {roundNumber} / {totalRounds} · 동시 접속 기준 순위
-        </p>
-        <p className="text-xs text-muted-foreground text-center max-w-sm leading-relaxed">
-          다른 미니게임 점수와 합산되지 않습니다. 이번 MZ 타이핑 세션만의 순위예요.
+        <p className="text-2xl md:text-3xl font-black text-primary tracking-tight">
+          라운드 {roundNumber} / {totalRounds} 순위
         </p>
       </div>
 
       <div className="w-full flex flex-col gap-3">
         {leaderboard.length === 0 ? (
           <p className="text-center text-muted-foreground text-sm py-6">
-            멀티플 순위를 불러오는 중…
+            아직 집계된 순위가 없습니다.
           </p>
         ) : (
           leaderboard.map((entry, idx) => {
