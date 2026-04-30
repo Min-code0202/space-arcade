@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
+import { useVisibilitySync } from '../../hooks/useVisibilitySync';
 import { type SpriteAnimSpec, WIZARD_ANIM } from './assetRegistry';
 import { CountdownOverlay } from './components/CountdownOverlay';
 import { HUD } from './components/HUD';
@@ -168,6 +169,16 @@ export function SpellCasting({
   }, []);
 
   useGameLoop(tick, gameRef.current !== null);
+
+  // 백그라운드 탭 → 복귀 시 wall-clock 기준으로 phase 진행도 catch-up.
+  // (rAF가 백그라운드에서 정지되어 phase 전환 시점이 어긋나는 것을 보정)
+  const handleVisibilityResume = useCallback(() => {
+    const game = gameRef.current;
+    const scheduledMs = scheduledStartAtMsRef.current;
+    if (!game || !scheduledMs) return;
+    game.catchUpToScheduledStart(scheduledMs);
+  }, []);
+  useVisibilitySync(handleVisibilityResume);
 
   // ─── 박스 크기 적응 ────────────────────────────────────────────────
   // 미니게임 모듈 작성 규칙: 셸이 16:9 박스를 100%/100%로 넘겨준다.

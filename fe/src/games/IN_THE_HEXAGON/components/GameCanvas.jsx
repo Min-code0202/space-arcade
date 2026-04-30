@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { GameEngine } from '../game/GameEngine.js';
 import { loadSprites } from '../game/SpriteLoader.js';
 import { Tutorial } from './hud/Tutorial.jsx';
+import { useVisibilitySync } from '../../../hooks/useVisibilitySync.ts';
 
 // HEX 에셋 로딩이 다소 걸려도 Tutorial 최소 노출 시간 보장. 빠른 로드일 때도 동일.
 const MIN_TUTORIAL_MS = 3500;
@@ -9,12 +10,24 @@ const MIN_TUTORIAL_MS = 3500;
 export function GameCanvas({ seed, roomId, userId, onStateChange, onFinish, onEngineReady, scheduledStartAtMs }) {
   const canvasRef = useRef(null);
   const engineRef = useRef(null);
+  const gameStartedAtAbsoluteRef = useRef(null);
   const [loading, setLoading] = useState(true);
   // 콜백/식별자 refs — prop 변경 시 엔진 재생성 없이 최신값 사용
   const propsRef = useRef({ roomId, userId, onStateChange, onFinish });
   useEffect(() => {
     propsRef.current = { roomId, userId, onStateChange, onFinish };
   });
+
+  // 백그라운드 탭 → 복귀 시 wall-clock 기준으로 engine 시간 catch-up.
+  // (rAF가 백그라운드에서 정지되어 게임 시간이 손실되는 것을 보정)
+  const handleVisibilityResume = useCallback(() => {
+    const engine = engineRef.current;
+    const startedAt = gameStartedAtAbsoluteRef.current;
+    if (!engine || startedAt == null) return;
+    const expectedElapsedMs = Date.now() - startedAt;
+    if (expectedElapsedMs > 0) engine.catchUpElapsed(expectedElapsedMs);
+  }, []);
+  useVisibilitySync(handleVisibilityResume);
 
   useEffect(() => {
     if (!canvasRef.current) return;
@@ -41,10 +54,15 @@ export function GameCanvas({ seed, roomId, userId, onStateChange, onFinish, onEn
         engine.start();
         engineRef.current = engine;
         // 늦게 mount된 클라이언트는 wall-clock 기준으로 engine 시간 catch-up.
+        // gameStartedAtAbsoluteRef도 함께 저장 — 이후 visibilitychange 핸들러가 동일 기준 사용.
         if (scheduledStartAtMs) {
           const gameStartedAtAbsolute = scheduledStartAtMs + MIN_TUTORIAL_MS;
+          gameStartedAtAbsoluteRef.current = gameStartedAtAbsolute;
           const lateMs = Date.now() - gameStartedAtAbsolute;
           if (lateMs > 0) engine.catchUpElapsed(lateMs);
+        } else {
+          // scheduledStartAtMs 없으면 mount 시점을 기준으로 (안전망)
+          gameStartedAtAbsoluteRef.current = Date.now();
         }
         setLoading(false);
         onEngineReady?.(engine);
@@ -55,6 +73,7 @@ export function GameCanvas({ seed, roomId, userId, onStateChange, onFinish, onEn
       cancelled = true;
       engineRef.current?.destroy();
       engineRef.current = null;
+      gameStartedAtAbsoluteRef.current = null;
       onEngineReady?.(null);
     };
   }, [seed]);

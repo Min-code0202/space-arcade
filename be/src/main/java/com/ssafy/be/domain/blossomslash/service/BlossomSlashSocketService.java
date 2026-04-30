@@ -66,12 +66,8 @@ public class BlossomSlashSocketService {
     private static final String ERROR_TYPE = "BLOSSOM_ERROR";
     private static final String ERROR_DESTINATION = "/queue/errors";
     private static final long RANK_BROADCAST_INTERVAL_MS = 1000L;
-    /**
-     * scheduledStartAt = match.serverNow + 5s.
-     * match는 handler.init 시점(GAME_LOAD + 3s)에만 생성되므로 → scheduledStartAt = GAME_LOAD + 8s.
-     * (슬롯+포탈 5.5s + 여유 2.5s 덮음)
-     */
-    private static final int MATCH_START_DELAY_SECONDS = 5;
+    // scheduledStartAt 자체는 GameService.MATCH_START_DELAY_SECONDS로 단일 소스 관리되어
+    // handler.start(room, scheduledStartAt) 인자로 전달된다. 자체 MATCH_START_DELAY_SECONDS 상수는 제거.
 
     private final JsonConverter jsonConverter;
     private final BlossomSlashMatchRepository blossomSlashMatchRepository;
@@ -189,14 +185,23 @@ public class BlossomSlashSocketService {
         tryAutoComplete(roomId);
     }
 
-    public void initializeMatch(Room room) {
-        String roomId = room.roomId();
-        ensurePlayersInitialized(roomId);
-        blossomSlashMatchRepository.findByRoomId(roomId)
+    /**
+     * 플레이어 entity만 초기화. Match는 startMatch(scheduledStartAt) 호출 시 생성된다 (단일 소스 원칙).
+     */
+    public void initializePlayers(Room room) {
+        ensurePlayersInitialized(room.roomId());
+    }
+
+    /**
+     * scheduledStartAt(GameService 단일 소스, epoch ms)을 사용해 Match 생성. 멱등.
+     */
+    private BlossomSlashMatch ensureMatch(String roomId, long scheduledStartAt) {
+        return blossomSlashMatchRepository.findByRoomId(roomId)
                 .orElseGet(() -> {
                     Instant now = Instant.now();
-                    Instant scheduledStartAt = now.plusSeconds(MATCH_START_DELAY_SECONDS);
-                    BlossomSlashMatch match = BlossomSlashMatch.create(roomId, now, scheduledStartAt);
+                    BlossomSlashMatch match = BlossomSlashMatch.create(
+                            roomId, now, Instant.ofEpochMilli(scheduledStartAt)
+                    );
                     blossomSlashMatchRepository.save(match);
                     return match;
                 });
@@ -210,8 +215,9 @@ public class BlossomSlashSocketService {
                 });
     }
 
-    public void startMatch(Room room) {
+    public void startMatch(Room room, long scheduledStartAt) {
         String roomId = room.roomId();
+        ensureMatch(roomId, scheduledStartAt);
         // BROADCAST + 절대시간 패턴: 첫 호출 시 BLOSSOM_START broadcast (computeIfAbsent로 1회만)
         boolean[] firstCall = {false};
         rankingTasks.computeIfAbsent(roomId, ignored -> {
@@ -314,7 +320,8 @@ public class BlossomSlashSocketService {
                 .sorted(Comparator.comparingInt(BlossomSlashPlayer::score).reversed())
                 .toList();
 
-        int n = room.participantCount();
+        // room.participantCount()는 호스트 중복 카운트 버그 → 실제 등록된 참가자 수로 직접 계산
+        int n = roomParticipantRepository.findAll(roomId).size();
         int rank = 1;
         Integer prevScore = null;
         for (int i = 0; i < sorted.size(); i++) {

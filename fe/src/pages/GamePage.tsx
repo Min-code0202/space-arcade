@@ -31,21 +31,36 @@ import type {
   SocketEvent,
 } from "../types/game";
 
-// ─── Game module registry (자동 매핑 + lazy) ──────────────────────────────────
+// ─── Game module registry (자동 매핑 + lazy + preload) ────────────────────────
 // fe/src/games/<GAME_TYPE>/ShellAdapter.tsx 패턴을 자동 수집 → React.lazy로 감싸 코드 분할.
 // 폴더명이 곧 백엔드 gameType (UPPER_SNAKE_CASE).
+//
+// MODULE_IMPORTERS: gameType → 원본 importer 함수. GAME_LOAD 도착 즉시 호출하면
+// chunk가 백그라운드 다운로드 시작 → 슬롯+포탈(9.4s) 동안 적재 완료 → 게임 모듈 mount 시
+// Suspense fallback 거의 안 뜸. 같은 importer는 번들러가 캐싱하므로 여러 번 호출해도 안전.
 const modules = import.meta.glob<{ default: React.FC<GameModuleProps> }>(
   "../games/*/ShellAdapter.tsx",
 );
+const MODULE_IMPORTERS: Record<string, () => Promise<unknown>> =
+  Object.fromEntries(
+    Object.entries(modules).flatMap(([path, importer]) => {
+      const gameType = path.match(/\/games\/([^/]+)\//)?.[1];
+      return gameType ? [[gameType, importer] as const] : [];
+    }),
+  );
 const GAME_REGISTRY: Record<
   string,
   React.FC<GameModuleProps>
 > = Object.fromEntries(
-  Object.entries(modules).flatMap(([path, importer]) => {
-    const gameType = path.match(/\/games\/([^/]+)\//)?.[1];
-    return gameType ? [[gameType, lazy(importer)] as const] : [];
-  }),
+  Object.entries(MODULE_IMPORTERS).map(([gameType, importer]) => [
+    gameType,
+    lazy(importer as () => Promise<{ default: React.FC<GameModuleProps> }>),
+  ]),
 );
+
+function preloadGameModule(gameType: string): void {
+  MODULE_IMPORTERS[gameType]?.();
+}
 
 function getGameLogo(gameType: string): string {
   return `${import.meta.env.BASE_URL}slot_asset/${gameType.toLowerCase()}.png`;
@@ -110,7 +125,6 @@ type Phase =
   | { kind: "between-games"; leaderboard: RankPayload };
 
 const PORTAL_DURATION_MS = 3000;
-const MINIGAME_RESULT_DURATION_MS = 5000; // 게임 내부 랭킹 노출 시간 (다음 GAME_INTERMEDIATE_RANK 도착 전 채움)
 
 export default function GamePage() {
   const { roomId } = useParams<{ roomId: string }>();
@@ -130,12 +144,11 @@ export default function GamePage() {
 
   // store에 보관된 GAME_LOAD를 phase 'selecting'(슬롯 reveal)으로 띄움.
   // SlotReveal onComplete → 'warping' → Portal onComplete → 'playing'.
-  // 결과 화면(between-games) 중이면 phase를 유지해 setTimeout 종료 후 force=true로 다시 호출됨.
   const advanceToNextGame = useCallback((force = false) => {
     const next = useRoomStore.getState().currentGameLoad;
     if (!next) return;
     setPhase((prev) => {
-      // 결과 phase(게임 내부 랭킹 / 누적) 중이면 setTimeout 종료까지 대기.
+      // force=false에서만 결과 phase 중 advance 보류 (마운트 직후 force=false로 들어오는 케이스 보호).
       if (
         !force &&
         (prev.kind === "minigame-result" || prev.kind === "between-games")
@@ -190,31 +203,27 @@ export default function GamePage() {
 
   // store의 currentGameLoad가 채워질 때마다 진입 시도 (마운트 시 + GAME_LOAD 도착 시 모두 커버).
   // useSocketLifecycle 전역 구독이 store에 보관해도 GamePage가 자동 반응.
+
   const currentGameLoad = useRoomStore((s) => s.currentGameLoad);
   // currentGameLoad는 advanceToNextGame에서 즉시 null로 비워지므로 마지막 게임 판정용으로 ref에 보존.
   const lastGameOrderRef = useRef<{ order: number; total: number } | null>(
     null,
   );
+  // 다음 게임이 실제 시작되는 절대 epoch ms — 슬롯/포탈 deadline + 게임 모듈 mount 시점 결정.
+  // 1차 소스: GAME_LOAD payload (BE Option C 적용 시). 2차 fallback: *_START 이벤트 listener.
+  const [scheduledStartAt, setScheduledStartAt] = useState<number | null>(null);
   useEffect(() => {
-    if (currentGameLoad) {
-      lastGameOrderRef.current = {
-        order: currentGameLoad.currentGameOrder,
-        total: currentGameLoad.totalGameCount,
-      };
-      advanceToNextGame();
-    }
+    if (!currentGameLoad) return;
+    lastGameOrderRef.current = {
+      order: currentGameLoad.currentGameOrder,
+      total: currentGameLoad.totalGameCount,
+    };
+    // 다음 게임 chunk 미리 다운로드 — 슬롯+포탈(9.4s) 동안 백그라운드 적재. mount 시 Suspense fallback 회피.
+    preloadGameModule(currentGameLoad.gameType);
+    // BE가 GAME_LOAD payload에 scheduledStartAt 포함 — 단일 소스. 슬롯/포탈 deadline으로 사용.
+    setScheduledStartAt(currentGameLoad.scheduledStartAt ?? null);
+    advanceToNextGame(true);
   }, [currentGameLoad, advanceToNextGame]);
-
-  // minigame-result phase 진입 시 5초 후 loading으로 — GAME_INTERMEDIATE_RANK / GAME_END 대기.
-  useEffect(() => {
-    if (phase.kind !== "minigame-result") return;
-    const t = window.setTimeout(() => {
-      setPhase((prev) =>
-        prev.kind === "minigame-result" ? { kind: "loading" } : prev,
-      );
-    }, MINIGAME_RESULT_DURATION_MS);
-    return () => clearTimeout(t);
-  }, [phase.kind]);
 
   // 방 브로드캐스트 이벤트 listener 등록.
   // GAME_LOAD는 useSocketLifecycle이 store에 저장 → useEffect[currentGameLoad]에서 advanceToNextGame이 처리하므로 여기선 다루지 않음.
@@ -235,7 +244,7 @@ export default function GamePage() {
         participants: ranks,
       };
       setPhase({ kind: "between-games", leaderboard });
-      setTimeout(() => advanceToNextGame(true), 5000);
+      // between-games 종료는 GAME_LOAD 도착(useEffect[currentGameLoad])이 트리거 — fixed timer 사용 안 함.
     }
 
     if (event.eventType === "GAME_END") {
@@ -266,8 +275,6 @@ export default function GamePage() {
       body: JSON.stringify({ eventType: "END_MINIGAME", payload: { score } }),
     });
 
-    // finalRanking을 보낸 게임은 "게임 내부 랭킹" 단계 5초 노출 후 누적 랭킹/다음 게임 대기.
-    // 안 보낸 게임은 곧장 loading으로 가서 GAME_INTERMEDIATE_RANK 또는 GAME_END가 도착할 때까지 기다림.
     setPhase((prev) => {
       if (prev.kind !== "playing") return prev;
       if (finalRanking && finalRanking.length > 0) {
@@ -291,7 +298,13 @@ export default function GamePage() {
       <GameHistoryBar histories={gameHistories} total={gameCount} />
 
       <main className="relative z-10 flex-1 flex items-center justify-center px-6 pt-2 pb-6 min-h-0">
-        <AnimatePresence mode="wait">
+        {/*
+          mode="wait"는 백그라운드 탭에서 exit 애니메이션이 RAF 정지로 멈추면
+          새 phase mount까지 막아서 모든 후속 phase 타이밍이 밀린다.
+          기본 모드(동시 exit/enter)로 두면 setPhase 즉시 새 phase가 mount되고,
+          exit는 시각적으로만 잠시 겹치는 정도라 타이밍에 영향 없음.
+        */}
+        <AnimatePresence>
           {/* ── 게임 로딩 중 ── */}
           {phase.kind === "loading" && (
             <motion.div
@@ -321,6 +334,7 @@ export default function GamePage() {
                 gameType={phase.gameType}
                 gameTitle={phase.gameTitle}
                 durationMs={2500}
+                deadlineMs={scheduledStartAt}
                 onComplete={enterWarping}
               />
             </motion.div>
@@ -337,6 +351,7 @@ export default function GamePage() {
             >
               <PortalTransition
                 durationMs={PORTAL_DURATION_MS}
+                deadlineMs={scheduledStartAt}
                 onComplete={enterPlaying}
               />
             </motion.div>
@@ -390,8 +405,8 @@ export default function GamePage() {
           )}
 
           {/* ── 게임 내부 랭킹 (per-game) ── */}
-          {/* 게임이 onEnd에 finalRanking을 보낸 경우에만 노출. 5초 후 자동으로
-              loading으로 돌아가 GAME_INTERMEDIATE_RANK 또는 GAME_END 대기 → between-games. */}
+          {/* 게임이 onEnd에 finalRanking을 보낸 경우에만 노출.
+              다음 BE 이벤트(GAME_INTERMEDIATE_RANK / GAME_END) 도착 즉시 다음 화면으로 전환. */}
           {phase.kind === "minigame-result" && (
             <motion.div
               key="minigame-result"
@@ -415,7 +430,7 @@ export default function GamePage() {
                 entries={phase.result.participants}
                 myNickname={nickname ?? ""}
               />
-              <p className="text-white/30 text-sm">5초 후 누적 순위...</p>
+              <p className="text-white/30 text-sm">다음 차원 대기 중...</p>
             </motion.div>
           )}
 
@@ -471,7 +486,7 @@ export default function GamePage() {
               />
 
               <p className="text-purple-300/40 text-[0.8rem] tracking-[0.35em] uppercase text-center">
-                5초 후 다음 차원으로 이동...
+                다음 차원 대기 중...
               </p>
             </motion.div>
           )}
@@ -498,7 +513,7 @@ export default function GamePage() {
               setGameHistorys([
                 "BUBBLE_BOOM",
                 "MZ_TYPING",
-                "DASH_DASH",
+                "SPELL_CASTING",
                 "CARROT_RAID",
                 targetGameType,
               ]);

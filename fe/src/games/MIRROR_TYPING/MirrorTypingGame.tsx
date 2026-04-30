@@ -49,7 +49,8 @@ type MirrorTypingGameProps = {
 export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTypingGameProps) {
   // 공용 START/READY 라이프사이클: buffer consume + 구독 + READY publish.
   const matchInfoFromSync = useMinigameSync<MirrorTypingMatchInfo>({
-    startEvent: "MIRROR_TYPING_START",
+    // BE의 RoomEventType은 MIRROR_START (MIRROR_TYPING_START 아님 — 이름 불일치 주의).
+    startEvent: "MIRROR_START",
     socket,
     roomId,
     normalize: normalizeMirrorStart,
@@ -298,7 +299,7 @@ export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTy
   const chapterTitle = chapterIntroFor !== null ? ROUND_TITLES[chapterIntroFor] : "";
 
   return (
-    <main className="mx-auto h-full w-full px-4 py-5">
+    <main className="mx-auto h-full w-full px-4 py-1">
       <section className="game-layout mx-auto flex w-full max-w-295 flex-col gap-3">
         <div className="top-command-row">
           <aside className="butler-wing">

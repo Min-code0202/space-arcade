@@ -5,12 +5,40 @@ import { useMinigameSync } from "../../../lib/minigameSync";
 import type {
   SocketErrorPayload,
   TypingEndPayload,
+  TypingEndEntry,
   TypingResultPayload,
   TypingStartPayload,
   TypingSubmitPayload,
 } from "./types";
 
 const ERROR_QUEUE = "/user/queue/errors";
+
+function isTypingEndEntry(raw: unknown): raw is TypingEndEntry {
+  if (!raw || typeof raw !== "object") return false;
+  const o = raw as Record<string, unknown>;
+  return (
+    typeof o.nickname === "string" &&
+    typeof o.rank === "number" &&
+    typeof o.score === "number" &&
+    typeof o.elapsedMs === "number" &&
+    typeof o.accuracy === "number"
+  );
+}
+
+function normalizeTypingEndPayload(raw: unknown): TypingEndPayload {
+  if (Array.isArray(raw)) {
+    return raw.filter(isTypingEndEntry);
+  }
+  if (!raw || typeof raw !== "object") return [];
+  const o = raw as Record<string, unknown>;
+  const candidates = [o.leaderboard, o.rankings, o.entries, o.data];
+  for (const candidate of candidates) {
+    if (Array.isArray(candidate)) {
+      return candidate.filter(isTypingEndEntry);
+    }
+  }
+  return [];
+}
 
 /** BE TypingStartResponse → 클라이언트 페이로드 (필수 필드 누락 시 null). */
 function normalizeMzTypingStart(raw: unknown): TypingStartPayload | null {
@@ -61,6 +89,13 @@ export interface UseMzTypingSocketResult {
   currentRound: TypingStartPayload | null;
   roundLeaderboard: TypingEndPayload | null;
   personalResult: TypingResultPayload | null;
+  /** TYPING_END 직전 라운드의 단어 총 길이(타 속도 표시용). 다음 START 전까지 유지. */
+  endedRoundSentenceLength: number;
+  /**
+   * TYPING_END가 올 때마다 갱신( tick 증가 + 해당 라운드 번호 ).
+   * RESULT는 제출 시에만 오므로, 결과 화면 전환은 이 신호 + 리더보드로만 해도 된다.
+   */
+  typingEndStamp: { tick: number; roundNumber: number } | null;
   totalScore: number;
   isGameOver: boolean;
   lastError: SocketErrorPayload | null;
@@ -80,8 +115,14 @@ export function useMzTypingSocket({
   const [totalScore, setTotalScore] = useState(0);
   const [isGameOver, setIsGameOver] = useState(false);
   const [lastError, setLastError] = useState<SocketErrorPayload | null>(null);
+  const [endedRoundSentenceLength, setEndedRoundSentenceLength] = useState(0);
+  const [typingEndStamp, setTypingEndStamp] = useState<{
+    tick: number;
+    roundNumber: number;
+  } | null>(null);
 
   const submittedRef = useRef(false);
+  const currentRoundRef = useRef<TypingStartPayload | null>(null);
   const totalScoreRef = useRef(0);
   const onEndRef = useRef(onEnd);
   useEffect(() => {
@@ -96,8 +137,16 @@ export function useMzTypingSocket({
       roomId,
       normalize: normalizeMzTypingStart,
       extraEvents: {
-        TYPING_END: (payload) =>
-          setRoundLeaderboard(payload as TypingEndPayload),
+        TYPING_END: (payload) => {
+          const words = currentRoundRef.current?.words ?? [];
+          setEndedRoundSentenceLength(words.join(" ").length);
+          setRoundLeaderboard(normalizeTypingEndPayload(payload));
+          const rn = currentRoundRef.current?.roundNumber ?? 0;
+          setTypingEndStamp((s) => ({
+            tick: (s?.tick ?? 0) + 1,
+            roundNumber: rn,
+          }));
+        },
         TYPING_RESULT: (payload) => {
           const result = payload as TypingResultPayload;
           totalScoreRef.current += result.score;
@@ -112,11 +161,12 @@ export function useMzTypingSocket({
     },
   );
 
-  // 새 라운드 START마다 라운드 결과 버퍼·제출 플래그 초기화
+  currentRoundRef.current = currentRound;
+
+  // 새 라운드 START마다 제출 플래그만 초기화 (리더보드/RESULT는 TYPING_END/RESULT로 덮어쓰며,
+  // 여기서 null 처리하면 다음 라운드 START가 RESULT보다 먼저 올 때 결과 화면이 깨짐)
   useEffect(() => {
     if (!currentRound) return;
-    setRoundLeaderboard(null);
-    setPersonalResult(null);
     submittedRef.current = false;
   }, [currentRound?.matchId, currentRound?.roundNumber]);
 
@@ -152,15 +202,19 @@ export function useMzTypingSocket({
   const submitTyping = useCallback(
     (payload: TypingSubmitPayload) => {
       if (submittedRef.current) return;
-      if (!socket.connected) return;
       submittedRef.current = true;
-      socket.publish({
-        destination: `/app/room/${roomId}`,
-        body: JSON.stringify({
-          eventType: "TYPING_SUBMIT",
-          payload,
-        }),
-      });
+      try {
+        socket.publish({
+          destination: `/app/room/${roomId}`,
+          body: JSON.stringify({
+            eventType: "TYPING_SUBMIT",
+            payload,
+          }),
+        });
+      } catch {
+        // publish 실패 시 재시도 가능하도록 플래그 원복
+        submittedRef.current = false;
+      }
     },
     [socket, roomId],
   );
@@ -170,6 +224,8 @@ export function useMzTypingSocket({
     currentRound,
     roundLeaderboard,
     personalResult,
+    endedRoundSentenceLength,
+    typingEndStamp,
     totalScore,
     isGameOver,
     lastError,

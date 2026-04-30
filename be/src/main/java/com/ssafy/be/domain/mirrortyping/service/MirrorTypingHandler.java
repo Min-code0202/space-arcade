@@ -15,6 +15,7 @@ import com.ssafy.be.domain.mirrortyping.repository.MirrorTypingSessionRepository
 import com.ssafy.be.domain.mirrortyping.repository.MirrorTypingSubmittedRepository;
 import com.ssafy.be.domain.room.model.Room;
 import com.ssafy.be.domain.room.model.TotalScore;
+import com.ssafy.be.domain.room.repository.RoomParticipantRepository;
 import com.ssafy.be.domain.room.repository.RoomTotalScoreRepository;
 import com.ssafy.be.domain.room.scheduler.RoomScheduler;
 import com.ssafy.be.domain.user.model.Guest;
@@ -50,11 +51,10 @@ import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.MIRROR_
 public class MirrorTypingHandler implements GameHandler {
     private static final int GAME_TIME_LIMIT_SECONDS = 150;
     /**
-     * 안전망 타임아웃 = (scheduledStartAt buffer 5s) + 게임 시간 + (마지막 제출 grace 5s).
-     * scheduledStartAt = serverNow + 5s 이므로 game 자체가 끝나는 시각은 handler.start + 5 + 150 = +155s.
-     * +5s 더 기다려서 늦은 *_END_MINIGAME까지 수집한 후 broadcast.
+     * scheduledStartAt 도달 후 게임 시간(150s) + 마지막 제출 grace(5s).
+     * scheduledStartAt 기준이므로 handler.start 시점부터의 잔여 offset은 계산 시점에 별도 가산.
      */
-    private static final int SAFETY_TIMEOUT_SECONDS = GAME_TIME_LIMIT_SECONDS + 10;
+    private static final int POST_SCHEDULED_START_TIMEOUT_SEC = GAME_TIME_LIMIT_SECONDS + 5;
     private static final long RANK_BROADCAST_INTERVAL_MS = 500L;
 
     private final RoomScheduler roomScheduler;
@@ -63,6 +63,7 @@ public class MirrorTypingHandler implements GameHandler {
     private final MirrorTypingSessionRepository sessionRepository;
     private final MirrorTypingSubmittedRepository submittedRepository;
     private final MirrorTypingScoreRepository scoreRepository;
+    private final RoomParticipantRepository roomParticipantRepository;
     private final RoomTotalScoreRepository roomTotalScoreRepository;
     private final GuestRepository guestRepository;
 
@@ -94,38 +95,42 @@ public class MirrorTypingHandler implements GameHandler {
     }
 
     @Override
-    public void start(Room room) {
+    public void start(Room room, long scheduledStartAt) {
         String roomId = room.roomId();
         LocalDateTime now = LocalDateTime.now();
 
-        // 세션 메타정보 저장
+        // 세션 메타정보 저장.
+        // room.participantCount()는 호스트 중복 카운트 버그 → 실제 등록된 참가자 수로 직접 계산.
+        // 솔로 플레이 시 1명 제출 즉시 종료 판정(1 >= 1 true)되도록 보장 (BulletDodge와 동일 패턴).
+        int actualParticipantCount = roomParticipantRepository.findAll(roomId).size();
         MirrorTypingSession session = MirrorTypingSession.of(
-                room.participantCount(),
+                actualParticipantCount,
                 GAME_TIME_LIMIT_SECONDS,
                 now
         );
         sessionRepository.save(roomId, session);
 
-        // 게임 시작 브로드캐스트 (표준 START 페이로드)
-        // scheduledStartAt = serverNow + 5s ≈ GAME_LOAD + 8s (handler.start은 GAME_LOAD + 3s 시점)
-        // → FE 슬롯+포탈(5.5s) 끝난 후 게임 시작
+        // 게임 시작 브로드캐스트 (표준 START 페이로드).
+        // scheduledStartAt: GameService에서 단일 소스로 전달된 게임 시작 시각.
         long nowEpochMs = now.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
-        long scheduledStartAtEpochMs = nowEpochMs + 5000L;
         MirrorStartResponse response = MirrorStartResponse.of(
                 roomId,
                 nowEpochMs,
-                scheduledStartAtEpochMs,
+                scheduledStartAt,
                 GAME_TIME_LIMIT_SECONDS,
-                room.participantCount()
+                actualParticipantCount
         );
         roomPublisher.publish(RoomPublishTask.of(BROADCAST, MIRROR_START, roomId, null, response));
 
         // 300ms 주기 랭킹 배치 태스크 시작
         ensureRankingTask(roomId);
 
-        // 타임아웃 안전망: 모든 클라가 *_END_MINIGAME 보내면 즉시 종료, 아니면 fallback
-        // scheduledStartAt(handler.start + 5s) + 게임 시간 + 마지막 제출 grace 5s
-        roomScheduler.scheduleTask(roomId, SAFETY_TIMEOUT_SECONDS, () -> end(room));
+        // 타임아웃 안전망: 모든 클라가 *_END_MINIGAME 보내면 즉시 종료, 아니면 fallback.
+        // scheduledStartAt 도달까지의 잔여 시간 + 게임 시간 + 마지막 제출 grace.
+        long remainingUntilStartMs = Math.max(0L, scheduledStartAt - nowEpochMs);
+        int safetyTimeoutSec = (int) Math.ceil(remainingUntilStartMs / 1000.0)
+                + POST_SCHEDULED_START_TIMEOUT_SEC;
+        roomScheduler.scheduleTask(roomId, safetyTimeoutSec, () -> end(room));
     }
 
     @Override
@@ -141,11 +146,25 @@ public class MirrorTypingHandler implements GameHandler {
         cancelRankingTask(roomId);
         lastBroadcastSnapshots.remove(roomId);
 
-        // 자체 게임 점수를 누적 점수(RoomTotalScoreRepository)에 일괄 누적
-        // 미제출자도 자체 zset에 점수가 있으면 누적되어 데이터 손실 방지
+        // 자체 게임 점수를 누적 점수(RoomTotalScoreRepository)에 rank-inverse 패턴(n - rank + 1)으로 누적.
+        // 솔로 플레이 시 무조건 1점(n=1, rank=1). 동점자는 1224 ranking(같은 raw score → 같은 rank).
+        // 미제출자도 자체 zset에 점수가 있으면 포함되어 데이터 손실 방지.
         List<TotalScore> gameScores = scoreRepository.findAllRanked(roomId);
+        int n = roomParticipantRepository.findAll(roomId).size();
+        int currentRank = 1;
+        int sameScoreCount = 0;
+        Double prevScore = null;
         for (TotalScore entry : gameScores) {
-            roomTotalScoreRepository.save(roomId, entry.userId(), entry.score());
+            double score = entry.score();
+            if (prevScore != null && Double.compare(prevScore, score) == 0) {
+                sameScoreCount++;
+            } else {
+                currentRank += sameScoreCount;
+                sameScoreCount = 1;
+            }
+            double rankBasedScore = n - currentRank + 1;
+            roomTotalScoreRepository.save(roomId, entry.userId(), rankBasedScore);
+            prevScore = score;
         }
 
         // Redis 정리
