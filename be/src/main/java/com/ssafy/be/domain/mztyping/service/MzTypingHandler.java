@@ -141,20 +141,23 @@ public class MzTypingHandler implements GameHandler {
     private void endRound(Room room, int roundNumber) {
         String roomId = room.roomId();
 
-        // 상위 N명 제출 조회
+        // 상위 N명 제출 조회 (zRevRange로 score 내림차순 정렬됨)
         List<Submission> topN = submissionRepository.findTopN(roomId, roundNumber, TOP_N);
 
-        // 해당 라운드 결과 broadcast
-        List<TypingEndResponse> response = IntStream.range(0, topN.size())
-                .mapToObj(i -> {
-                    Submission submission = topN.get(i);
-
+        // 해당 라운드 결과 broadcast.
+        // 동점자는 같은 rank로 표시되도록 1224 competition ranking 적용
+        // (rankBasedScore는 여기선 미사용 — 누적 점수는 increaseTotalScore에서 별도 처리).
+        List<TypingEndResponse> response = RankBasedScoreCalculator
+                .compute(topN, Submission::score, topN.size())
+                .stream()
+                .map(r -> {
+                    Submission submission = r.entry();
                     String nickname = guestRepository.findById(submission.userId())
                             .map(Guest::nickname)
                             .orElse(null);
-
-                    return TypingEndResponse.of(nickname, i + 1, submission);
-                }).toList();
+                    return TypingEndResponse.of(nickname, r.rank(), submission);
+                })
+                .toList();
 
         roomPublisher.publish(RoomPublishTask.of(BROADCAST, TYPING_END, roomId, null, response));
 
