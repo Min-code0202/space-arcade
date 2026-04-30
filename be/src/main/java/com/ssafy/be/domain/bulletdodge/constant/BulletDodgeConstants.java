@@ -21,12 +21,14 @@ public final class BulletDodgeConstants {
     public static final int COUNTDOWN_DURATION_SEC = 3;
 
     /**
-     * 게임 시작 전 대기 시간(초). serverStartAt = now + INTRO_DURATION_SEC.
+     * FE IntroOverlay 노출 시간(초).
+     * scheduledStartAt 도달 후 게임 본 진행 시작 전 사용자에게 안내 화면을 보여주는 시간.
+     * BE 강제 종료 스케줄에 더해, FE PLAYING 60초 + IntroOverlay 5초 = 총 65초가 게임 진행 시간.
      *
-     * FE 슬롯+포탈 9.4s를 덮기 위해 모든 게임 timing을 7초로 통일.
-     * → GAME_LOAD + 3s(DELAY_SECONDS) + 7s = GAME_LOAD + 10s에 게임 시작
+     * 참고: scheduledStartAt 자체는 GameService.MATCH_START_DELAY_SECONDS(7s)로 단일 소스 관리되어
+     *       handler.start(room, scheduledStartAt) 인자로 전달된다. 자체 INTRO_DURATION_SEC 상수는 제거.
      */
-    public static final int INTRO_DURATION_SEC = 7;
+    public static final int FE_INTRO_OVERLAY_SEC = 5;
 
     /** 페이즈 전환 주기(초). 60초 / 10초 = 총 6페이즈. */
     public static final int PHASE_DURATION_SEC = 10;

@@ -19,9 +19,22 @@ public record GameLoadResponse(
         TimerDto timer,
         String config,
         String author,
-        List<GameType> gameHistories
+        List<GameType> gameHistories,
+        /**
+         * 미니게임의 playable phase가 시작되는 절대 시각(epoch ms).
+         * GAME_LOAD 시점 + GAME_START_DELAY_SECONDS(3s) + MATCH_START_DELAY_SECONDS(7s) = +10s.
+         * FE는 이 값을 deadline으로 사용하여 슬롯/포탈을 컷오프하고, 모든 클라이언트가
+         * 동일 wall-clock에 카운트다운을 시작하도록 동기화한다 (단일 소스 원칙).
+         */
+        long scheduledStartAt
 ) {
-    public static GameLoadResponse of(Game game, long currentGameIndex, int totalGameCount, List<GameType> gameHistories) {
+    public static GameLoadResponse of(
+            Game game,
+            long currentGameIndex,
+            int totalGameCount,
+            List<GameType> gameHistories,
+            long scheduledStartAt
+    ) {
         LocalDateTime serverNow = LocalDateTime.now();
 
         return GameLoadResponse.builder()
@@ -38,6 +51,7 @@ public record GameLoadResponse(
                 .config(game.getConfig())
                 .author(game.getAuthor())
                 .gameHistories(gameHistories)
+                .scheduledStartAt(scheduledStartAt)
                 .build();
     }
 }

@@ -31,7 +31,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -57,9 +56,9 @@ import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.IN_THE_
 @RequiredArgsConstructor
 public class InTheHexagonHandler implements GameHandler {
     private static final long RANK_BROADCAST_INTERVAL_MS = 300L;
-    private static final Duration MATCH_START_DELAY = Duration.ofSeconds(7);
     // 안전망 — 한 명이 영원히 미완료 시 강제 종료.
     // 슬롯 reveal(2.5s) + slot 호흡(3s) + 포탈(3s) + mount(~1s) + 게임(72s) + 결과 연출(7s) + 여유(7.5s) = 96s → 100s 라운드 업.
+    // scheduledStartAt 자체는 GameService.MATCH_START_DELAY_SECONDS로 단일 소스 관리.
     private static final int FORCE_END_DELAY_SECONDS = 100;
 
     private final HexagonMatchRepository matchRepository;
@@ -86,19 +85,18 @@ public class InTheHexagonHandler implements GameHandler {
     @Override
     public void init(Room room) {
         String roomId = room.roomId();
-        ensureMatch(roomId);
         ensurePlayersInitialized(roomId);
     }
 
     @Override
-    public void start(Room room) {
+    public void start(Room room, long scheduledStartAt) {
         String roomId = room.roomId();
-        HexagonMatch match = matchRepository.findByRoomId(roomId)
-                .orElseGet(() -> ensureMatch(roomId));
+        // GameService에서 단일 소스로 전달된 scheduledStartAt을 Match 생성 시 사용.
+        HexagonMatch match = ensureMatch(roomId, scheduledStartAt);
 
         roomPublisher.publish(RoomPublishTask.of(BROADCAST, IN_THE_HEXAGON_START, roomId, null, HexagonStartPayload.from(match)));
         startRankingTicker(roomId);
-        // 안전망: 누군가 끝까지 END_MINIGAME 안 보내도 70초 후 강제 종료 → 다음 게임으로 진행
+        // 안전망: 누군가 끝까지 END_MINIGAME 안 보내도 강제 종료 → 다음 게임으로 진행
         roomScheduler.scheduleTask(roomId, FORCE_END_DELAY_SECONDS, () -> end(room));
     }
 
@@ -116,10 +114,33 @@ public class InTheHexagonHandler implements GameHandler {
 
         RankingSnapshot snapshot = buildRankingSnapshot(roomId);
         persistTotalScores(roomId, snapshot);
+        // 마지막 게임에서도 minigame-result 화면이 빈 채로 안 나오도록 final ranking 1회 강제 broadcast.
+        // 정상 흐름에선 publishRankingUpdate의 dedup 로직이 동일 snapshot이라 skip하지만,
+        // ticker가 stop되기 직전에 마지막 업데이트가 누락될 수 있는 race를 방어.
+        publishFinalRankingSnapshot(roomId, snapshot);
         stopRankingTicker(roomId);
         roomScheduler.cancelScheduledTask(roomId);  // 안전망 타임아웃 task 정리
 
         eventPublisher.publishEvent(new GameEndedEvent(roomId));
+    }
+
+    /**
+     * 게임 종료 직전 final ranking snapshot을 강제로 1회 broadcast.
+     * publishRankingUpdate의 dedup 로직과 무관하게 무조건 발화하여,
+     * FE의 minigame-result 화면이 빈 liveRanking으로 렌더되는 것을 방지한다.
+     */
+    private void publishFinalRankingSnapshot(String roomId, RankingSnapshot snapshot) {
+        if (snapshot.rankedPlayers().isEmpty()) return;
+
+        for (RankedPlayer rp : snapshot.rankedPlayers()) {
+            HexagonRankingUpdatePayload payload = HexagonRankingUpdatePayload.builder()
+                    .rank(String.valueOf(rp.rank()))
+                    .score(String.valueOf(rp.player().score()))
+                    .participants(snapshot.topParticipants())
+                    .updatedAt(snapshot.updatedAt().toString())
+                    .build();
+            roomPublisher.publish(RoomPublishTask.of(PRIVATE, IN_THE_HEXAGON_RANKING_UPDATE, roomId, rp.player().userId(), payload));
+        }
     }
 
     public void handleReady(String roomId, Long userId, String sessionId) {
@@ -127,9 +148,12 @@ public class InTheHexagonHandler implements GameHandler {
         sessionRegistry.bind(sessionId, roomId, userId);
         ensurePlayer(roomId, userId, Instant.now());
 
-        HexagonMatch match = matchRepository.findByRoomId(roomId)
-                .orElseGet(() -> ensureMatch(roomId));
-        roomPublisher.publish(RoomPublishTask.of(PRIVATE, IN_THE_HEXAGON_START, roomId, userId, HexagonStartPayload.from(match)));
+        // start()가 먼저 호출되어 Match가 이미 생성된 정상 흐름. 비정상 race로 Match가 없는 경우는
+        // 잠시 후 start()가 호출될 것이므로 START 재전송을 생략 (placeholder Match 생성 회피).
+        matchRepository.findByRoomId(roomId)
+                .ifPresent(match -> roomPublisher.publish(
+                        RoomPublishTask.of(PRIVATE, IN_THE_HEXAGON_START, roomId, userId, HexagonStartPayload.from(match))
+                ));
     }
 
     public void handleScoreUpdate(String roomId, Long userId, HexagonScoreUpdatePayload payload) {
@@ -184,14 +208,18 @@ public class InTheHexagonHandler implements GameHandler {
         broadcastExecutor.shutdownNow();
     }
 
-    private HexagonMatch ensureMatch(String roomId) {
+    /**
+     * scheduledStartAt(GameService에서 단일 소스로 전달된 절대 시각, epoch ms)을 사용해 Match 생성.
+     * 이미 존재하면 그대로 반환 (멱등).
+     */
+    private HexagonMatch ensureMatch(String roomId, long scheduledStartAt) {
         return matchRepository.findByRoomId(roomId)
                 .orElseGet(() -> {
                     Instant now = Instant.now();
                     HexagonMatch match = HexagonMatch.create(
                             roomId,
                             now,
-                            now.plus(MATCH_START_DELAY),
+                            Instant.ofEpochMilli(scheduledStartAt),
                             ThreadLocalRandom.current().nextInt(1, Integer.MAX_VALUE)
                     );
                     matchRepository.save(match);

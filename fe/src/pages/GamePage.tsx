@@ -31,21 +31,36 @@ import type {
   SocketEvent,
 } from "../types/game";
 
-// ─── Game module registry (자동 매핑 + lazy) ──────────────────────────────────
+// ─── Game module registry (자동 매핑 + lazy + preload) ────────────────────────
 // fe/src/games/<GAME_TYPE>/ShellAdapter.tsx 패턴을 자동 수집 → React.lazy로 감싸 코드 분할.
 // 폴더명이 곧 백엔드 gameType (UPPER_SNAKE_CASE).
+//
+// MODULE_IMPORTERS: gameType → 원본 importer 함수. GAME_LOAD 도착 즉시 호출하면
+// chunk가 백그라운드 다운로드 시작 → 슬롯+포탈(9.4s) 동안 적재 완료 → 게임 모듈 mount 시
+// Suspense fallback 거의 안 뜸. 같은 importer는 번들러가 캐싱하므로 여러 번 호출해도 안전.
 const modules = import.meta.glob<{ default: React.FC<GameModuleProps> }>(
   "../games/*/ShellAdapter.tsx",
 );
+const MODULE_IMPORTERS: Record<string, () => Promise<unknown>> =
+  Object.fromEntries(
+    Object.entries(modules).flatMap(([path, importer]) => {
+      const gameType = path.match(/\/games\/([^/]+)\//)?.[1];
+      return gameType ? [[gameType, importer] as const] : [];
+    }),
+  );
 const GAME_REGISTRY: Record<
   string,
   React.FC<GameModuleProps>
 > = Object.fromEntries(
-  Object.entries(modules).flatMap(([path, importer]) => {
-    const gameType = path.match(/\/games\/([^/]+)\//)?.[1];
-    return gameType ? [[gameType, lazy(importer)] as const] : [];
-  }),
+  Object.entries(MODULE_IMPORTERS).map(([gameType, importer]) => [
+    gameType,
+    lazy(importer as () => Promise<{ default: React.FC<GameModuleProps> }>),
+  ]),
 );
+
+function preloadGameModule(gameType: string): void {
+  MODULE_IMPORTERS[gameType]?.();
+}
 
 function getGameLogo(gameType: string): string {
   return `${import.meta.env.BASE_URL}slot_asset/${gameType.toLowerCase()}.png`;
@@ -194,12 +209,19 @@ export default function GamePage() {
   const lastGameOrderRef = useRef<{ order: number; total: number } | null>(
     null,
   );
+  // 다음 게임이 실제 시작되는 절대 epoch ms — 슬롯/포탈 deadline + 게임 모듈 mount 시점 결정.
+  // 1차 소스: GAME_LOAD payload (BE Option C 적용 시). 2차 fallback: *_START 이벤트 listener.
+  const [scheduledStartAt, setScheduledStartAt] = useState<number | null>(null);
   useEffect(() => {
     if (!currentGameLoad) return;
     lastGameOrderRef.current = {
       order: currentGameLoad.currentGameOrder,
       total: currentGameLoad.totalGameCount,
     };
+    // 다음 게임 chunk 미리 다운로드 — 슬롯+포탈(9.4s) 동안 백그라운드 적재. mount 시 Suspense fallback 회피.
+    preloadGameModule(currentGameLoad.gameType);
+    // BE가 GAME_LOAD payload에 scheduledStartAt 포함 — 단일 소스. 슬롯/포탈 deadline으로 사용.
+    setScheduledStartAt(currentGameLoad.scheduledStartAt ?? null);
     advanceToNextGame(true);
   }, [currentGameLoad, advanceToNextGame]);
 
@@ -276,7 +298,13 @@ export default function GamePage() {
       <GameHistoryBar histories={gameHistories} total={gameCount} />
 
       <main className="relative z-10 flex-1 flex items-center justify-center px-6 pt-2 pb-6 min-h-0">
-        <AnimatePresence mode="wait">
+        {/*
+          mode="wait"는 백그라운드 탭에서 exit 애니메이션이 RAF 정지로 멈추면
+          새 phase mount까지 막아서 모든 후속 phase 타이밍이 밀린다.
+          기본 모드(동시 exit/enter)로 두면 setPhase 즉시 새 phase가 mount되고,
+          exit는 시각적으로만 잠시 겹치는 정도라 타이밍에 영향 없음.
+        */}
+        <AnimatePresence>
           {/* ── 게임 로딩 중 ── */}
           {phase.kind === "loading" && (
             <motion.div
@@ -306,6 +334,7 @@ export default function GamePage() {
                 gameType={phase.gameType}
                 gameTitle={phase.gameTitle}
                 durationMs={2500}
+                deadlineMs={scheduledStartAt}
                 onComplete={enterWarping}
               />
             </motion.div>
@@ -322,6 +351,7 @@ export default function GamePage() {
             >
               <PortalTransition
                 durationMs={PORTAL_DURATION_MS}
+                deadlineMs={scheduledStartAt}
                 onComplete={enterPlaying}
               />
             </motion.div>
@@ -456,7 +486,7 @@ export default function GamePage() {
               />
 
               <p className="text-purple-300/40 text-[0.8rem] tracking-[0.35em] uppercase text-center">
-                다음 차원 이동동기 중...
+                다음 차원 대기 중...
               </p>
             </motion.div>
           )}

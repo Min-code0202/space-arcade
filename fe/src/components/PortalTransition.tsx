@@ -9,13 +9,18 @@
 //   3) 둘 다 없음 → CSS fallback
 //
 // 영상 추가/제거: VIDEO_POOL 배열에 파일명 등록만. 자동으로 풀에 합류.
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Lottie, { type LottieRefCurrentProps } from 'lottie-react'
 import { useVisibilityAwareTimeout } from '../lib/useVisibilityAwareTimeout'
 
 interface PortalTransitionProps {
   durationMs?: number
   onComplete?: () => void
+  /**
+   * 게임 시작 절대 epoch ms (BE의 scheduledStartAt). 도달 시점이 자체 duration보다
+   * 빠르면 그 시점에 즉시 onComplete 발화 (포탈 진행 중이어도 컷). null/undefined면 미적용.
+   */
+  deadlineMs?: number | null
 }
 
 // public/portal_assets/wormhole_{N}.mp4 풀 — 추가 시 여기 등록
@@ -29,6 +34,7 @@ type Mode = 'pending' | 'video' | 'lottie' | 'css'
 export default function PortalTransition({
   durationMs = 3000,
   onComplete,
+  deadlineMs = null,
 }: PortalTransitionProps) {
   const [mode, setMode] = useState<Mode>('pending')
   const [animData, setAnimData] = useState<unknown>(null)
@@ -43,8 +49,41 @@ export default function PortalTransition({
   )
   const lottieUrl = ASSET(LOTTIE_FILE)
 
-  // 탭 백그라운드 throttling 회피
-  useVisibilityAwareTimeout(onComplete, durationMs)
+  // 탭 백그라운드 throttling 회피 + deadline 컷오프 — 두 timer 중 먼저 발화하는 쪽이 onComplete 트리거.
+  const onCompleteRef = useRef(onComplete)
+  useEffect(() => {
+    onCompleteRef.current = onComplete
+  }, [onComplete])
+  const firedRef = useRef(false)
+  const fireOnce = useCallback(() => {
+    if (firedRef.current) return
+    firedRef.current = true
+    onCompleteRef.current?.()
+  }, [])
+  useVisibilityAwareTimeout(fireOnce, durationMs)
+  useEffect(() => {
+    if (deadlineMs == null) return
+    const compute = () => Math.max(0, deadlineMs - Date.now())
+    let timeoutId = window.setTimeout(tryFire, compute())
+    function tryFire() {
+      if (firedRef.current) return
+      const remaining = compute()
+      if (remaining <= 0) {
+        fireOnce()
+        return
+      }
+      window.clearTimeout(timeoutId)
+      timeoutId = window.setTimeout(tryFire, remaining)
+    }
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') tryFire()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      window.clearTimeout(timeoutId)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [deadlineMs, fireOnce])
 
   // 자산 가용성 체크: 비디오 우선, 다음 Lottie, 다음 CSS
   useEffect(() => {
