@@ -7,6 +7,7 @@ import {
   useScheduledFlowStart,
   type MinigameStartCommon,
 } from '../../lib/minigameSync'
+import type { RankEntry } from '../../types/game'
 import ruinBackground from './assets/ruin-background.png'
 import './WordMemoryGame.css'
 
@@ -41,7 +42,8 @@ interface AppProps {
   roomId: string
   myNickname: string
   socket: Client
-  onEnd: (score: number) => void
+  // GameModuleProps와 일치 — finalRanking 전달 시 GamePage minigame-result phase에서 게임 자체 ranking 노출.
+  onEnd: (score: number, finalRanking?: RankEntry[]) => void
 }
 
 interface WordMemoryMatchInfo extends MinigameStartCommon {
@@ -218,17 +220,25 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
     return () => clearTimeout(t)
   }, [flowStarted, introEndAt, introDone])
 
-  // BE END 수신 → fe Shell에 onEnd 알림
+  // BE END 수신 → fe Shell에 onEnd 알림. finalRanking 전달 시 GamePage가
+  // minigame-result phase에서 MinigameResultRanking을 7초간 노출하고 다음 게임으로 전환.
+  // (BulletDodge / PLUM_BLOSSOM_SLASH 등과 동일한 패턴.)
   useEffect(() => {
     if (!endResult || onEndSentRef.current) return
     onEndSentRef.current = true
     const myRow = endResult.rankings.find((r) => r.nickname === myNickname)
-    onEnd(myRow?.score ?? lastScoreRef.current)
+    const finalRanking = endResult.rankings.map((r) => ({
+      nickname: r.nickname,
+      rank: r.rank,
+      score: r.score,
+    }))
+    onEnd(myRow?.score ?? lastScoreRef.current, finalRanking)
   }, [endResult, myNickname, onEnd])
 
-  // 안전망: BE END가 100초 내에 안 오면 강제로 onEnd
+  // 안전망: BE END가 110초 내에 안 오면 강제로 onEnd.
+  // endResult가 도착하면 overlay가 종료를 처리하므로 안전망은 정지.
   useEffect(() => {
-    if (!matchInfo) return
+    if (!matchInfo || endResult) return
     const timeout = setTimeout(() => {
       if (onEndSentRef.current) return
       console.warn('[WordMemoryApp] BE END not received within safety window, forcing onEnd')
@@ -236,7 +246,7 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
       onEnd(lastScoreRef.current)
     }, SAFETY_TIMEOUT_MS)
     return () => clearTimeout(timeout)
-  }, [matchInfo, onEnd])
+  }, [matchInfo, endResult, onEnd])
 
   return (
     <div style={containerStyle}>
