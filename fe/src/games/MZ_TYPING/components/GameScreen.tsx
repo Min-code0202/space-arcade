@@ -74,6 +74,39 @@ function pickMotion(wordIndex: number): WordMotion {
   return WORD_MOTIONS[wordIndex % WORD_MOTIONS.length]!;
 }
 
+/** 목표 단어에 한글이 있으면(한국어 라운드) IME 영문 조합 등으로 접두가 안 맞아도 입력창은 비우지 않음 */
+function wordHasHangul(s: string): boolean {
+  return /[\uAC00-\uD7A3\u3131-\u3163]/.test(s);
+}
+
+function isAsciiPrintableOnly(s: string): boolean {
+  return /^[\x20-\x7E]+$/.test(s);
+}
+
+/** 단어마다 스테이지 9칸(모서리·변·중앙) + 정렬 */
+const WORD_LAYOUTS = [
+  { flex: "justify-start items-start", text: "text-left" },
+  { flex: "justify-center items-start", text: "text-center" },
+  { flex: "justify-end items-start", text: "text-right" },
+  { flex: "justify-start items-center", text: "text-left" },
+  { flex: "justify-center items-center", text: "text-center" },
+  { flex: "justify-end items-center", text: "text-right" },
+  { flex: "justify-start items-end", text: "text-left" },
+  { flex: "justify-center items-end", text: "text-center" },
+  { flex: "justify-end items-end", text: "text-right" },
+] as const;
+
+const WORD_SIZE_CLASSES = [
+  "text-3xl md:text-5xl leading-tight",
+  "text-4xl md:text-6xl leading-tight",
+  "text-[clamp(1.6rem,5.5cqw,2.75rem)] md:text-[clamp(2.2rem,7cqw,3.75rem)] leading-tight",
+  "text-5xl md:text-7xl leading-none",
+  "text-3xl md:text-4xl leading-snug",
+  "text-4xl md:text-5xl leading-tight",
+  "text-[clamp(2rem,6cqw,3.25rem)] md:text-[clamp(2.75rem,8cqw,4.5rem)] leading-tight",
+  "text-5xl md:text-6xl leading-tight",
+] as const;
+
 export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
   const {
     roundNumber,
@@ -199,7 +232,7 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
         }
         handleFinalSubmit(0);
       }
-    }, 100);
+    }, 50);
     return () => window.clearInterval(id);
   }, [playActive, submitted, handleFinalSubmit, words, serverNowMs]);
 
@@ -302,6 +335,10 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
       }
 
       if (val.length > 0 && !w.startsWith(val)) {
+        if (wordHasHangul(w) && isAsciiPrintableOnly(val)) {
+          setInput(val);
+          return;
+        }
         onTypo();
         return;
       }
@@ -362,13 +399,11 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
 
   const dangerTime = playActive && timeLeft <= 10;
 
-  const wordStageStyle = useMemo(() => {
-    const ox = (Math.sin(wordIndex * 1.7) * 18).toFixed(1);
-    const oy = (Math.cos(wordIndex * 2.1) * 15).toFixed(1);
-    return {
-      transform: `translate(${ox}%, ${oy}%)`,
-    } as React.CSSProperties;
-  }, [wordIndex]);
+  const wordLayout =
+    WORD_LAYOUTS[wordIndex % WORD_LAYOUTS.length] ?? WORD_LAYOUTS[0]!;
+  const wordSizeClass =
+    WORD_SIZE_CLASSES[wordIndex % WORD_SIZE_CLASSES.length] ??
+    WORD_SIZE_CLASSES[0]!;
 
   const pulseScale =
     wordMotion === "PULSE_BEAT"
@@ -488,26 +523,31 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
         </div>
 
         <div
-          className="relative h-1.5 rounded-full bg-white/10 overflow-hidden"
+          className="relative h-3.5 md:h-4 rounded-full overflow-hidden bg-black/50 ring-1 ring-white/15 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
           role="progressbar"
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={Math.round(remainingProgress * 100)}
-          aria-label="남은 라운드 시간"
+          aria-label="남은 라운드 시간(오른쪽이 전체, 왼쪽으로 줄어듦)"
         >
+          <div
+            className="absolute inset-y-0 left-0 rounded-full bg-white/[0.07]"
+            style={{ width: `${Math.max(0, 100 - remainingProgress * 100)}%` }}
+            aria-hidden
+          />
           <motion.div
-            className="absolute inset-y-0 right-0 rounded-full"
+            className="absolute inset-y-0 right-0 z-[1] rounded-full"
             style={{
               width: `${remainingProgress * 100}%`,
               background: dangerTime
                 ? "linear-gradient(270deg,#ff2b2b 0%,#FF1F8F 100%)"
-                : "linear-gradient(270deg,#1AFFFF 0%,#FF1F8F 55%,#c4006e 100%)",
+                : "linear-gradient(270deg,#1AFFFF 0%,#FF1F8F 50%,#c4006e 100%)",
               boxShadow:
-                remainingProgress > 0.08
-                  ? "0 0 14px color-mix(in srgb, #FF1F8F 55%, transparent)"
+                remainingProgress > 0.05
+                  ? "0 0 18px color-mix(in srgb, #FF1F8F 60%, transparent), inset 0 0 0 1px rgba(255,255,255,0.12)"
                   : "none",
             }}
-            transition={{ duration: 0.06, ease: "linear" }}
+            transition={{ duration: 0.04, ease: "linear" }}
           />
         </div>
 
@@ -527,32 +567,30 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
       </header>
 
       <div
-        className="pointer-events-none absolute inset-x-0 top-20 bottom-44 flex items-center justify-center z-10 px-6"
+        className={`pointer-events-none absolute inset-x-0 top-20 bottom-44 z-10 flex px-3 sm:px-5 min-h-[9rem] ${wordLayout.flex}`}
         style={{ containerType: "size" }}
       >
-        <div className="relative w-full max-w-3xl flex items-center justify-center min-h-[8rem]">
-          <div style={wordStageStyle} className="text-center">
-            <motion.div
-              key={`${wordIndex}-${wordMotion}`}
-              className="inline-block"
-              initial={{ opacity: 0, scale: 0.92 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ type: "spring", stiffness: 420, damping: 22 }}
+        <div className={`relative max-w-[min(100%,34rem)] px-2 py-2 ${wordLayout.text}`}>
+          <motion.div
+            key={`${wordIndex}-${wordMotion}`}
+            className="inline-block"
+            initial={{ opacity: 0, scale: 0.88 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ type: "spring", stiffness: 420, damping: 22 }}
+          >
+            <div
+              className={`inline-block ${wordSizeClass} px-3 py-2 sm:px-4 sm:py-3 rounded-2xl border border-transparent bg-black/20 backdrop-blur-sm ${wordMotion === "PULSE_BEAT" ? "" : wordMotionClass}`}
+              style={{
+                boxShadow: `0 0 36px color-mix(in srgb, #FF1F8F 22%, transparent)`,
+                transform:
+                  wordMotion === "PULSE_BEAT"
+                    ? `scale(${pulseScale})`
+                    : undefined,
+              }}
             >
-              <div
-                className={`inline-block text-4xl md:text-5xl leading-tight px-4 py-3 rounded-2xl bg-black/25 backdrop-blur-sm ${wordMotion === "PULSE_BEAT" ? "" : wordMotionClass}`}
-                style={{
-                  boxShadow: `0 0 40px color-mix(in srgb, #FF1F8F 25%, transparent)`,
-                  transform:
-                    wordMotion === "PULSE_BEAT"
-                      ? `scale(${pulseScale})`
-                      : undefined,
-                }}
-              >
-                {renderWordInner()}
-              </div>
-            </motion.div>
-          </div>
+              {renderWordInner()}
+            </div>
+          </motion.div>
         </div>
       </div>
 
@@ -570,6 +608,8 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
           <input
             ref={inputElRef}
             type="text"
+            inputMode="text"
+            enterKeyHint="done"
             value={input}
             onChange={handleInputChange}
             onCompositionStart={() => {
@@ -587,6 +627,8 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
             } disabled:opacity-50`}
             placeholder={playActive ? "타이핑…" : "대기"}
             autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="off"
             spellCheck={false}
           />
         </motion.div>
