@@ -136,14 +136,13 @@ public class BlossomSlashSocketService {
     }
 
     private void handleJoin(String roomId, Long userId, BlossomSlashSocketRequest request) {
-        // Keep BLOSSOM_JOIN idempotent for the current FE contract, but ignore nickname payload.
+        // BLOSSOM_JOIN은 BE에서 무시 (BROADCAST + 절대시간 패턴으로 통일됨).
+        // BLOSSOM_START는 handler.start()에서 BROADCAST로 발행.
         if (request.payload() != null) {
             convertPayload(request, BlossomJoinPayload.class, userId);
         }
         blossomSlashPlayerRepository.findByRoomIdAndUserId(roomId, userId)
                 .orElseGet(() -> createPlayer(roomId, userId, Instant.now()));
-        // 표준화된 START 이벤트: JOIN 응답으로 PRIVATE BLOSSOM_START 전송 (race-free)
-        publishStart(roomId, userId);
         publishRankingUpdate(roomId);
     }
 
@@ -200,17 +199,21 @@ public class BlossomSlashSocketService {
                 });
     }
 
-    private void publishStart(String roomId, Long userId) {
+    private void publishStart(String roomId) {
         blossomSlashMatchRepository.findByRoomId(roomId)
                 .ifPresent(match -> {
                     BlossomStartPayload payload = BlossomStartPayload.from(match);
-                    roomPublisher.publish(RoomPublishTask.of(PRIVATE, BLOSSOM_START, roomId, userId, payload));
+                    roomPublisher.publish(RoomPublishTask.of(BROADCAST, BLOSSOM_START, roomId, null, payload));
                 });
     }
 
     public void startMatch(Room room) {
         String roomId = room.roomId();
-        rankingTasks.computeIfAbsent(roomId, ignored -> rankingExecutor.scheduleAtFixedRate(
+        // BROADCAST + 절대시간 패턴: 첫 호출 시 BLOSSOM_START broadcast (computeIfAbsent로 1회만)
+        boolean[] firstCall = {false};
+        rankingTasks.computeIfAbsent(roomId, ignored -> {
+            firstCall[0] = true;
+            return rankingExecutor.scheduleAtFixedRate(
                 () -> {
                     try {
                         publishRankingUpdate(roomId);
@@ -222,7 +225,11 @@ public class BlossomSlashSocketService {
                 RANK_BROADCAST_INTERVAL_MS,
                 RANK_BROADCAST_INTERVAL_MS,
                 TimeUnit.MILLISECONDS
-        ));
+            );
+        });
+        if (firstCall[0]) {
+            publishStart(roomId);  // BROADCAST BLOSSOM_START (handler.start 첫 호출 1회)
+        }
         publishRankingUpdate(roomId);
     }
 

@@ -53,7 +53,6 @@ export default function App({
   // RANKING_UPDATE는 같은 채널을 타고 오므로 extraEvents에서 분기.
   const matchInfo = useMinigameSync({
     startEvent: 'DASH_DASH_START',
-    readyEvent: 'DASH_DASH_READY',
     socket,
     roomId,
     normalize: normalizeDashStart,
@@ -156,6 +155,7 @@ export default function App({
           onStateChange={onStateChange}
           onFinish={handleFinish}
           onEngineReady={setEngine}
+          scheduledStartAtMs={matchInfo?.scheduledStartAt}
         />
         <HUD
           elapsedMs={state.elapsedMs}

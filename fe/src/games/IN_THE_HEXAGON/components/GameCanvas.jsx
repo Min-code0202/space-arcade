@@ -6,7 +6,7 @@ import { Tutorial } from './hud/Tutorial.jsx';
 // HEX 에셋 로딩이 다소 걸려도 Tutorial 최소 노출 시간 보장. 빠른 로드일 때도 동일.
 const MIN_TUTORIAL_MS = 3500;
 
-export function GameCanvas({ seed, roomId, userId, onStateChange, onFinish, onEngineReady }) {
+export function GameCanvas({ seed, roomId, userId, onStateChange, onFinish, onEngineReady, scheduledStartAtMs }) {
   const canvasRef = useRef(null);
   const engineRef = useRef(null);
   const [loading, setLoading] = useState(true);
@@ -40,6 +40,12 @@ export function GameCanvas({ seed, roomId, userId, onStateChange, onFinish, onEn
         engine.init();
         engine.start();
         engineRef.current = engine;
+        // 늦게 mount된 클라이언트는 wall-clock 기준으로 engine 시간 catch-up.
+        if (scheduledStartAtMs) {
+          const gameStartedAtAbsolute = scheduledStartAtMs + MIN_TUTORIAL_MS;
+          const lateMs = Date.now() - gameStartedAtAbsolute;
+          if (lateMs > 0) engine.catchUpElapsed(lateMs);
+        }
         setLoading(false);
         onEngineReady?.(engine);
       }, wait);

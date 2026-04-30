@@ -24,7 +24,7 @@ import WaitingForOthers from "../../components/WaitingForOthers";
 import type { SocketEvent } from "../../types/game";
 import MinigameResultRanking from "../../components/MinigameResultRanking";
 
-interface MirrorTypingMatchInfo extends MinigameStartCommon {}
+type MirrorTypingMatchInfo = MinigameStartCommon;
 
 function normalizeMirrorStart(raw: unknown): MirrorTypingMatchInfo | null {
   if (!raw || typeof raw !== "object") return null;
@@ -50,7 +50,6 @@ export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTy
   // 공용 START/READY 라이프사이클: buffer consume + 구독 + READY publish.
   const matchInfo = useMinigameSync<MirrorTypingMatchInfo>({
     startEvent: "MIRROR_TYPING_START",
-    readyEvent: "MIRROR_TYPING_READY",
     socket,
     roomId,
     normalize: normalizeMirrorStart,
@@ -266,7 +265,6 @@ export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTy
   const chapterNarration = chapterIntroFor !== null ? BUTLER_DIALOG.chapters[chapterIntroFor] : "";
   const chapterTitle = chapterIntroFor !== null ? ROUND_TITLES[chapterIntroFor] : "";
 
-  // scheduledStartAt 도달 전엔 대기 화면.
   if (!matchInfo || !flowStarted) {
     return (
       <div className="relative w-full h-full">
@@ -277,7 +275,7 @@ export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTy
 
   return (
     <main className="mx-auto h-full w-full px-4 py-5">
-      <section className="game-layout mx-auto flex w-full max-w-[1180px] flex-col gap-3">
+      <section className="game-layout mx-auto flex w-full max-w-295 flex-col gap-3">
         <div className="top-command-row">
           <aside className="butler-wing">
             <NPCContainer

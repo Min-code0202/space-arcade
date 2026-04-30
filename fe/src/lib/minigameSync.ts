@@ -54,23 +54,21 @@ export function useScheduledFlowStart(
 //   1. mount 시 useSocketLifecycle이 buffer해둔 START 페이로드를 consume → 즉시 matchInfo 세팅.
 //      (BROADCAST 시점에 게임 모듈이 아직 mount 전이어서 유실되는 race 차단)
 //   2. /topic/room/{roomId} + /user/queue/private 구독 → 후속 START 갱신을 받음.
-//   3. mount 즉시 READY 이벤트를 publish (지연 없음). BE는 READY 수신을 진행 트리거나
-//      집계용으로 사용 가능.
-//   4. cleanup 시 두 구독 모두 해제.
+//   3. cleanup 시 두 구독 모두 해제.
+//
+// READY/JOIN publish는 하지 않음. BE는 자체 schedule(scheduledStartAt 절대시각)로 broadcast하고
+// 클라이언트는 그 시각까지 대기 후 시작. 늦은 클라이언트는 catch-up.
 //
 // 게임별 BE payload 필드명이 다르므로 normalize 함수를 받아 MinigameStartCommon으로 변환.
 // extraEvents에 추가 이벤트 타입 핸들러를 넘기면 같은 구독 채널에서 일괄 처리.
 // ────────────────────────────────────────────────────────────────────────────
 
 const ROOM_TOPIC = (roomId: string) => `/topic/room/${roomId}`;
-const ROOM_DEST = (roomId: string) => `/app/room/${roomId}`;
 const PRIVATE_QUEUE = "/user/queue/private";
 
 interface UseMinigameSyncOpts<T extends MinigameStartCommon> {
   /** START 이벤트 타입 (예: "CARROT_START") */
   startEvent: string;
-  /** READY 이벤트 타입 (예: "CARROT_READY") */
-  readyEvent: string;
   socket: Client | null;
   roomId: string;
   /**
@@ -80,17 +78,12 @@ interface UseMinigameSyncOpts<T extends MinigameStartCommon> {
   normalize: (rawPayload: unknown) => T | null;
   /** START 외 추가로 처리할 이벤트들. */
   extraEvents?: Record<string, (payload: unknown) => void>;
-  /**
-   * READY publish를 hook이 자동으로 안 함. 게임이 BE에 다른 타이밍으로
-   * (예: SPELL_CASTING 3.5s 지연 JOIN) 직접 publish하는 경우 true.
-   */
-  skipReadyPublish?: boolean;
 }
 
 export function useMinigameSync<T extends MinigameStartCommon>(
   opts: UseMinigameSyncOpts<T>,
 ): T | null {
-  const { startEvent, readyEvent, socket, roomId, skipReadyPublish } = opts;
+  const { startEvent, socket, roomId } = opts;
   const [matchInfo, setMatchInfo] = useState<T | null>(null);
 
   // normalize / extraEvents는 매 렌더마다 새 함수일 수 있어 ref로 안정화.
@@ -132,19 +125,11 @@ export function useMinigameSync<T extends MinigameStartCommon>(
     const subRoom = socket.subscribe(ROOM_TOPIC(roomId), onMsg);
     const subPriv = socket.subscribe(PRIVATE_QUEUE, onMsg);
 
-    // 3. READY publish (skipReadyPublish=true면 게임이 직접 publish 시점 결정)
-    if (!skipReadyPublish) {
-      socket.publish({
-        destination: ROOM_DEST(roomId),
-        body: JSON.stringify({ eventType: readyEvent, payload: {} }),
-      });
-    }
-
     return () => {
       subRoom.unsubscribe();
       subPriv.unsubscribe();
     };
-  }, [socket, roomId, startEvent, readyEvent, skipReadyPublish]);
+  }, [socket, roomId, startEvent]);
 
   return matchInfo;
 }

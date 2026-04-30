@@ -32,13 +32,6 @@ import type {
  *   - 모든 플레이어 동일 seed (개인 셔플 X)
  */
 
-/**
- * BE GameService.DELAY_SECONDS = 3 (loadNextGame 후 3초 뒤 GameHandler.start() 호출).
- * start() 전에 JOIN 보내면 BE의 sessions가 비어 무시됨 → 3.5초 후 송신.
- * (slot+portal로 mount가 GAME_LOAD+5.5s가 되면서 redundant해진 측면 있지만, 기존 안전장치 유지)
- */
-const JOIN_DELAY_MS = 3500;
-
 interface AppProps {
   roomId: string;
   myNickname: string;
@@ -107,15 +100,13 @@ export default function App({ roomId, myNickname, socket, onEnd }: AppProps): Re
   // 가장 최근 score 보관 — END 신호가 와도 onEnd에 점수 넘겨주기 위함
   const lastScoreRef = useRef(0);
 
-  // 공용 START/READY 라이프사이클: buffer consume + ROOM/PRIVATE 구독.
-  // SPELL은 JOIN을 3.5s 지연 publish하므로 hook의 자동 publish 비활성화.
+  // 공용 START 라이프사이클: buffer consume + ROOM/PRIVATE 구독.
+  // BE가 scheduledStartAt 절대시각에 broadcast하므로 FE가 READY/JOIN 보낼 필요 없음.
   const matchInfo = useMinigameSync<SpellCastingMatchInfo>({
     startEvent: 'SPELL_CASTING_START',
-    readyEvent: 'SPELL_CASTING_JOIN',
     socket,
     roomId,
     normalize: normalizeSpellStart,
-    skipReadyPublish: true,
     extraEvents: {
       SPELL_CASTING_LEADERBOARD: (p) =>
         setLeaderboard(p as SpellCastingLeaderboardPayload),
@@ -123,24 +114,12 @@ export default function App({ roomId, myNickname, socket, onEnd }: AppProps): Re
     },
   });
 
-  // 새 매치 도착 시 endResult 리셋 (기존 START 핸들러의 setEndResult(null)와 동일 효과)
+  // 새 매치 도착 시 endResult 리셋
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!matchInfo) return;
     setEndResult(null);
   }, [matchInfo?.matchId]);
-
-  // SPELL 전용 3.5s 지연 JOIN publish (BE 시작 시점 보장 안전장치)
-  useEffect(() => {
-    if (!socket || !roomId) return;
-    const joinTimer = setTimeout(() => {
-      socket.publish({
-        destination: `/app/room/${roomId}`,
-        body: JSON.stringify({ eventType: 'SPELL_CASTING_JOIN', payload: null }),
-      });
-    }, JOIN_DELAY_MS);
-    return () => clearTimeout(joinTimer);
-  }, [socket, roomId]);
 
   const handleProgress = useCallback(
     (progress: { score: number }) => {
@@ -188,6 +167,7 @@ export default function App({ roomId, myNickname, socket, onEnd }: AppProps): Re
       seed={Number(matchInfo.seed)}
       onProgress={handleProgress}
       leaderboard={leaderboard}
+      scheduledStartAtMs={matchInfo.scheduledStartAt}
     />
   );
 }
