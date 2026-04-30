@@ -294,8 +294,11 @@ export default function GamePage() {
     <div className="relative flex flex-col min-h-screen text-white">
       <SpaceBackground />
 
-      {/* 상단 게임 진행 바: normal flow로 두어 main이 헤더 바로 아래에 자연스럽게 이어지게 한다. */}
-      <GameHistoryBar histories={gameHistories} total={gameCount} />
+      {/* 상단 게임 진행 바: normal flow로 두어 main이 헤더 바로 아래에 자연스럽게 이어지게 한다.
+          차원이동(warping) 중에는 포탈 애니메이션이 화면 상단까지 꽉 채워야 몰입감이 살기 때문에 진행 바를 잠깐 빼낸다. */}
+      {phase.kind !== "warping" && (
+        <GameHistoryBar histories={gameHistories} total={gameCount} />
+      )}
 
       <main className="relative z-10 flex-1 flex items-center justify-center px-6 pt-2 pb-6 min-h-0">
         {/*
@@ -499,7 +502,7 @@ export default function GamePage() {
                 serverNow: new Date().toISOString(),
                 serverStartedAt: new Date().toISOString(),
               };
-              const targetGameType = "IN_THE_HEXAGON";
+              const targetGameType = "DASH_DASH";
               const GameComponent =
                 GAME_REGISTRY[targetGameType] ?? PlaceholderGame;
               // 진행 바 UI 확인용 mock: 총 10게임 중 5번째 라운드

@@ -1,15 +1,21 @@
-import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
-import type { Client } from '@stomp/stompjs'
-import { BulletDodge } from './BulletDodge'
-import WaitingForOthers from '../../components/WaitingForOthers'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactElement,
+} from "react";
+import type { Client } from "@stomp/stompjs";
+import { BulletDodge } from "./BulletDodge";
+import WaitingForOthers from "../../components/WaitingForOthers";
 import {
   useMinigameSync,
   useScheduledFlowStart,
   type MinigameStartCommon,
-} from '../../lib/minigameSync'
-import type { BulletDodgeResult } from './core/types'
-import type { RankEntry } from '../../types/game'
-import './BulletDodgeApp.css'
+} from "../../lib/minigameSync";
+import type { BulletDodgeResult } from "./core/types";
+import type { RankEntry } from "../../types/game";
+import "./BulletDodgeApp.css";
 
 /**
  * BulletDodge 통합 셸 어댑터.
@@ -32,38 +38,38 @@ import './BulletDodgeApp.css'
  */
 
 /** BE 종료 스케줄(대기 12 + 카운트다운 3 + 게임 60 = 75초)에 여유 */
-const SAFETY_TIMEOUT_MS = 85_000
+const SAFETY_TIMEOUT_MS = 85_000;
 
 /** scheduledStartAt 도달 후 IntroOverlay 노출 시간 (게임 설명 읽고 카운트다운). */
-const INTRO_DURATION_MS = 5_000
+const INTRO_DURATION_MS = 5_000;
 
 interface AppProps {
-  roomId: string
-  myNickname: string
-  socket: Client
+  roomId: string;
+  myNickname: string;
+  socket: Client;
   // GameModuleProps와 일치 — finalRanking 전달 시 GamePage minigame-result phase에서 게임 자체 ranking 노출.
-  onEnd: (score: number, finalRanking?: RankEntry[]) => void
+  onEnd: (score: number, finalRanking?: RankEntry[]) => void;
 }
 
 interface BulletDodgeMatchInfo extends MinigameStartCommon {
-  seed: number
-  gameDurationSec: number
-  phaseDurationSec: number
+  seed: number;
+  gameDurationSec: number;
+  phaseDurationSec: number;
 }
 
 // 필수 필드 누락 시 null 반환 — BE가 표준 스키마로 보냄을 전제.
 function normalizeBulletStart(raw: unknown): BulletDodgeMatchInfo | null {
-  if (!raw || typeof raw !== 'object') return null
-  const r = raw as Record<string, unknown>
-  const matchId = typeof r.matchId === 'string' ? r.matchId : null
-  const serverNow = typeof r.serverNow === 'number' ? r.serverNow : null
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const matchId = typeof r.matchId === "string" ? r.matchId : null;
+  const serverNow = typeof r.serverNow === "number" ? r.serverNow : null;
   const scheduledStartAt =
-    typeof r.scheduledStartAt === 'number' ? r.scheduledStartAt : null
-  const seed = typeof r.seed === 'number' ? r.seed : null
+    typeof r.scheduledStartAt === "number" ? r.scheduledStartAt : null;
+  const seed = typeof r.seed === "number" ? r.seed : null;
   const gameDurationSec =
-    typeof r.gameDurationSec === 'number' ? r.gameDurationSec : null
+    typeof r.gameDurationSec === "number" ? r.gameDurationSec : null;
   const phaseDurationSec =
-    typeof r.phaseDurationSec === 'number' ? r.phaseDurationSec : null
+    typeof r.phaseDurationSec === "number" ? r.phaseDurationSec : null;
   if (
     matchId == null ||
     serverNow == null ||
@@ -72,143 +78,163 @@ function normalizeBulletStart(raw: unknown): BulletDodgeMatchInfo | null {
     gameDurationSec == null ||
     phaseDurationSec == null
   ) {
-    return null
+    return null;
   }
-  return { matchId, serverNow, scheduledStartAt, seed, gameDurationSec, phaseDurationSec }
+  return {
+    matchId,
+    serverNow,
+    scheduledStartAt,
+    seed,
+    gameDurationSec,
+    phaseDurationSec,
+  };
 }
 
-export default function App({ roomId, socket, myNickname, onEnd }: AppProps): ReactElement {
-  const [introDone, setIntroDone] = useState(false)
-  const [endResult, setEndResult] = useState<BulletDodgeEndPayload | null>(null)
-  const [lastEvent, setLastEvent] = useState<BulletDodgeUpdatePayload | null>(null)
-  const [isLocalEnded, setIsLocalEnded] = useState(false)
+export default function App({
+  roomId,
+  socket,
+  myNickname,
+  onEnd,
+}: AppProps): ReactElement {
+  const [introDone, setIntroDone] = useState(false);
+  const [endResult, setEndResult] = useState<BulletDodgeEndPayload | null>(
+    null,
+  );
+  const [lastEvent, setLastEvent] = useState<BulletDodgeUpdatePayload | null>(
+    null,
+  );
+  const [isLocalEnded, setIsLocalEnded] = useState(false);
 
-  const onEndSentRef = useRef(false)
-  const pendingPublishRef = useRef<Array<{ destination: string; body: string }>>([])
+  const onEndSentRef = useRef(false);
+  const pendingPublishRef = useRef<
+    Array<{ destination: string; body: string }>
+  >([]);
 
   // 큐에 쌓인 publish를 socket.connected일 때 일괄 flush
   useEffect(() => {
-    if (!socket) return
+    if (!socket) return;
     const flushInterval = setInterval(() => {
-      if (!socket.connected || pendingPublishRef.current.length === 0) return
-      const drain = pendingPublishRef.current
-      pendingPublishRef.current = []
+      if (!socket.connected || pendingPublishRef.current.length === 0) return;
+      const drain = pendingPublishRef.current;
+      pendingPublishRef.current = [];
       drain.forEach((msg) => {
         try {
-          socket.publish(msg)
+          socket.publish(msg);
         } catch (err) {
-          console.warn('[BulletDodgeApp] retry publish failed, re-queue:', err)
-          pendingPublishRef.current.push(msg)
+          console.warn("[BulletDodgeApp] retry publish failed, re-queue:", err);
+          pendingPublishRef.current.push(msg);
         }
-      })
-    }, 500)
-    return () => clearInterval(flushInterval)
-  }, [socket])
+      });
+    }, 500);
+    return () => clearInterval(flushInterval);
+  }, [socket]);
 
   const safePublish = useCallback(
     (destination: string, body: string) => {
       if (socket?.connected) {
         try {
-          socket.publish({ destination, body })
-          return
+          socket.publish({ destination, body });
+          return;
         } catch (err) {
-          console.warn('[BulletDodgeApp] publish failed, queueing:', err)
+          console.warn("[BulletDodgeApp] publish failed, queueing:", err);
         }
       } else {
-        console.warn('[BulletDodgeApp] socket disconnected, queueing:', destination)
+        console.warn(
+          "[BulletDodgeApp] socket disconnected, queueing:",
+          destination,
+        );
       }
-      pendingPublishRef.current.push({ destination, body })
+      pendingPublishRef.current.push({ destination, body });
     },
     [socket],
-  )
+  );
 
   // 공용 START/READY 라이프사이클: buffer consume + ROOM/PRIVATE 구독 + READY publish.
   // UPDATE/END는 같은 채널을 타고 오므로 extraEvents에서 분기 처리.
   const matchInfoFromSync = useMinigameSync<BulletDodgeMatchInfo>({
-    startEvent: 'BULLET_DODGE_START',
+    startEvent: "BULLET_DODGE_START",
     socket,
     roomId,
     normalize: normalizeBulletStart,
     extraEvents: {
-      BULLET_DODGE_UPDATE: (p) =>
-        setLastEvent(p as BulletDodgeUpdatePayload),
+      BULLET_DODGE_UPDATE: (p) => setLastEvent(p as BulletDodgeUpdatePayload),
       BULLET_DODGE_END: (p) => setEndResult(p as BulletDodgeEndPayload),
     },
-  })
+  });
 
   // DEV: 소켓이 없으면 BE의 BULLET_DODGE_START 응답이 없으므로 mock matchInfo 주입.
   const [devMatchInfo, setDevMatchInfo] = useState<BulletDodgeMatchInfo | null>(
     null,
-  )
+  );
   useEffect(() => {
-    if (!import.meta.env.DEV) return
-    if (socket?.connected) return
-    if (matchInfoFromSync || devMatchInfo) return
-    const now = Date.now()
+    if (!import.meta.env.DEV) return;
+    if (socket?.connected) return;
+    if (matchInfoFromSync || devMatchInfo) return;
+    const now = Date.now();
     setDevMatchInfo({
-      matchId: 'dev-bullet',
+      matchId: "dev-bullet",
       serverNow: now,
       scheduledStartAt: now + 2000,
       seed: 12345,
       gameDurationSec: 60,
       phaseDurationSec: 10,
-    })
-  }, [socket, matchInfoFromSync, devMatchInfo])
+    });
+  }, [socket, matchInfoFromSync, devMatchInfo]);
 
-  const matchInfo = matchInfoFromSync ?? devMatchInfo
-  const seed = matchInfo?.seed ?? null
+  const matchInfo = matchInfoFromSync ?? devMatchInfo;
+  const seed = matchInfo?.seed ?? null;
 
   // scheduledStartAt까지 대기 — 모든 클라이언트 동시 시퀀스 시작 보장.
-  const flowStarted = useScheduledFlowStart(matchInfo)
+  const flowStarted = useScheduledFlowStart(matchInfo);
 
   // 인트로 끝 시각: scheduledStartAt + INTRO_DURATION_MS (모든 클라이언트 동일).
   const introEndAt = matchInfo
     ? matchInfo.scheduledStartAt + INTRO_DURATION_MS
-    : null
+    : null;
 
   // 새 매치 도착 시 per-round 상태 리셋
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+
   useEffect(() => {
-    if (!matchInfo) return
-    setIntroDone(false)
-    setEndResult(null)
-    setLastEvent(null)
-    setIsLocalEnded(false)
-    onEndSentRef.current = false
-  }, [matchInfo?.matchId])
+    if (!matchInfo) return;
+    setIntroDone(false);
+    setEndResult(null);
+    setLastEvent(null);
+    setIsLocalEnded(false);
+    onEndSentRef.current = false;
+  }, [matchInfo?.matchId]);
 
   // 인트로 타이머: scheduledStartAt + INTRO_DURATION 도달 시 introDone=true.
   // flowStarted=false면 아직 대기 중이라 setup 안 함.
   useEffect(() => {
-    if (!flowStarted || introEndAt === null || introDone) return
-    const remaining = introEndAt - Date.now()
+    if (!flowStarted || introEndAt === null || introDone) return;
+    const remaining = introEndAt - Date.now();
     if (remaining <= 0) {
-      setIntroDone(true)
-      return
+      setIntroDone(true);
+      return;
     }
-    const t = setTimeout(() => setIntroDone(true), remaining)
-    return () => clearTimeout(t)
-  }, [flowStarted, introEndAt, introDone])
+    const t = setTimeout(() => setIntroDone(true), remaining);
+    return () => clearTimeout(t);
+  }, [flowStarted, introEndAt, introDone]);
 
   // 로컬 게임 종료(사망/클리어) — DEATH/CLEAR 송신 + WaitingForOthersView 노출
   const handleResult = useCallback(
     (result: BulletDodgeResult) => {
-      if (isLocalEnded) return
-      setIsLocalEnded(true)
+      if (isLocalEnded) return;
+      setIsLocalEnded(true);
 
-      const destination = `/app/room/${roomId}`
+      const destination = `/app/room/${roomId}`;
       const body = result.cleared
-        ? JSON.stringify({ eventType: 'BULLET_DODGE_CLEAR', payload: {} })
+        ? JSON.stringify({ eventType: "BULLET_DODGE_CLEAR", payload: {} })
         : JSON.stringify({
-            eventType: 'BULLET_DODGE_DEATH',
+            eventType: "BULLET_DODGE_DEATH",
             payload: { survivalTimeSec: result.survivalTimeSec },
-          })
-      safePublish(destination, body)
+          });
+      safePublish(destination, body);
 
       // DEV: 소켓이 없으면 BE BULLET_DODGE_END가 안 오므로 mock endResult 1초 후 주입.
       // FinalResultBoard 흐름 검증 가능. 운영에서는 socket.connected라 이 분기 미발화.
       if (import.meta.env.DEV && !socket?.connected) {
-        const survivalSec = result.survivalTimeSec
+        const survivalSec = result.survivalTimeSec;
         window.setTimeout(() => {
           setEndResult({
             rankings: [
@@ -222,36 +248,38 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
               },
             ],
             endedAt: Date.now(),
-          })
-        }, 1000)
+          });
+        }, 1000);
       }
     },
     [isLocalEnded, safePublish, roomId, socket, myNickname],
-  )
+  );
 
   // BE END 수신 시 onEnd는 즉시 호출하지 않고 FinalResultBoard가 7초간 노출된 뒤 호출.
   // FinalResultBoard의 onComplete 콜백이 발화시키므로 finalRanking은 GamePage에 안 넘긴다 —
   // GamePage minigame-result phase 거치지 않고 곧장 loading phase로 진입해 BE의
   // GAME_INTERMEDIATE_RANK / GAME_END 대기. (게임 자체 결과는 FinalResultBoard에서 표시 완료)
   const handleFinalBoardComplete = useCallback(() => {
-    if (!endResult || onEndSentRef.current) return
-    onEndSentRef.current = true
-    const myRow = endResult.rankings.find((r) => r.nickname === myNickname)
-    onEnd(myRow?.score ?? 0)
-  }, [endResult, myNickname, onEnd])
+    if (!endResult || onEndSentRef.current) return;
+    onEndSentRef.current = true;
+    const myRow = endResult.rankings.find((r) => r.nickname === myNickname);
+    onEnd(myRow?.score ?? 0);
+  }, [endResult, myNickname, onEnd]);
 
   // 안전망: BE END가 75초 내에 안 오면 강제로 onEnd.
   // endResult가 도착하면 overlay가 종료를 처리하므로 안전망은 정지.
   useEffect(() => {
-    if (seed === null || endResult) return
+    if (seed === null || endResult) return;
     const timeout = setTimeout(() => {
-      if (onEndSentRef.current) return
-      console.warn('[BulletDodgeApp] BE END not received within safety window, forcing onEnd')
-      onEndSentRef.current = true
-      onEnd(0)
-    }, SAFETY_TIMEOUT_MS)
-    return () => clearTimeout(timeout)
-  }, [seed, endResult, onEnd])
+      if (onEndSentRef.current) return;
+      console.warn(
+        "[BulletDodgeApp] BE END not received within safety window, forcing onEnd",
+      );
+      onEndSentRef.current = true;
+      onEnd(0);
+    }, SAFETY_TIMEOUT_MS);
+    return () => clearTimeout(timeout);
+  }, [seed, endResult, onEnd]);
 
   return (
     <div style={containerStyle}>
@@ -263,10 +291,10 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
         <IntroOverlay
           title="탄막 피하기"
           lines={[
-            '사방에서 날아오는 총알을 피해',
-            '60초간 살아남으면 클리어!',
-            '10초마다 탄막이 거세집니다.',
-            '⬅ ➡ ⬆ ⬇ 화살표로 이동',
+            "사방에서 날아오는 총알을 피해",
+            "60초간 살아남으면 클리어!",
+            "10초마다 탄막이 거세집니다.",
+            "⬅ ➡ ⬆ ⬇ 화살표로 이동",
           ]}
           serverStartAt={introEndAt}
         />
@@ -290,7 +318,7 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
         </>
       )}
     </div>
-  )
+  );
 }
 
 // ============================================================
@@ -298,13 +326,13 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
 // ============================================================
 
 const containerStyle: React.CSSProperties = {
-  position: 'relative',
-  width: '100%',
-  height: '100%',
-  background: '#0c0905',
-  overflow: 'hidden',
-  containerType: 'size',
-}
+  position: "relative",
+  width: "100%",
+  height: "100%",
+  background: "#0c0905",
+  overflow: "hidden",
+  containerType: "size",
+};
 
 // ============================================================
 //  서브 뷰
@@ -315,7 +343,7 @@ function WaitingView(): ReactElement {
     <div style={overlayStyle}>
       <div style={{ fontSize: 18, opacity: 0.85 }}>게임 시작 신호 대기 중…</div>
     </div>
-  )
+  );
 }
 
 function IntroOverlay({
@@ -323,20 +351,20 @@ function IntroOverlay({
   lines,
   serverStartAt,
 }: {
-  title: string
-  lines: string[]
-  serverStartAt: number
+  title: string;
+  lines: string[];
+  serverStartAt: number;
 }): ReactElement {
   const [remainingSec, setRemainingSec] = useState(() =>
     Math.max(0, Math.ceil((serverStartAt - Date.now()) / 1000)),
-  )
+  );
   useEffect(() => {
     const interval = setInterval(() => {
-      const r = Math.max(0, Math.ceil((serverStartAt - Date.now()) / 1000))
-      setRemainingSec(r)
-    }, 100)
-    return () => clearInterval(interval)
-  }, [serverStartAt])
+      const r = Math.max(0, Math.ceil((serverStartAt - Date.now()) / 1000));
+      setRemainingSec(r);
+    }, 100);
+    return () => clearInterval(interval);
+  }, [serverStartAt]);
 
   return (
     <div className="bd-intro-stage">
@@ -346,7 +374,9 @@ function IntroOverlay({
         <h1 className="bd-intro-title">{title}</h1>
         <div className="bd-intro-divider" />
         <ul className="bd-intro-lines">
-          {lines.map((line, i) => <li key={i}>{line}</li>)}
+          {lines.map((line, i) => (
+            <li key={i}>{line}</li>
+          ))}
         </ul>
         <div className="bd-intro-footer">
           <span className="bd-intro-count-num">{remainingSec}</span>
@@ -354,7 +384,7 @@ function IntroOverlay({
         </div>
       </div>
     </div>
-  )
+  );
 }
 
 /**
@@ -366,35 +396,35 @@ function FinalResultBoard({
   myNickname,
   onComplete,
 }: {
-  rankings: BulletDodgeEndPayload['rankings']
-  myNickname: string
-  onComplete: () => void
+  rankings: BulletDodgeEndPayload["rankings"];
+  myNickname: string;
+  onComplete: () => void;
 }): ReactElement {
-  const HOLD_MS = 7000
-  const [secondsLeft, setSecondsLeft] = useState(Math.ceil(HOLD_MS / 1000))
-  const onCompleteRef = useRef(onComplete)
+  const HOLD_MS = 7000;
+  const [secondsLeft, setSecondsLeft] = useState(Math.ceil(HOLD_MS / 1000));
+  const onCompleteRef = useRef(onComplete);
   useEffect(() => {
-    onCompleteRef.current = onComplete
-  }, [onComplete])
+    onCompleteRef.current = onComplete;
+  }, [onComplete]);
 
   useEffect(() => {
-    const completedAt = Date.now() + HOLD_MS
+    const completedAt = Date.now() + HOLD_MS;
     const tick = setInterval(() => {
-      const remain = Math.max(0, completedAt - Date.now())
-      setSecondsLeft(Math.ceil(remain / 1000))
-    }, 250)
-    const timer = setTimeout(() => onCompleteRef.current?.(), HOLD_MS)
+      const remain = Math.max(0, completedAt - Date.now());
+      setSecondsLeft(Math.ceil(remain / 1000));
+    }, 250);
+    const timer = setTimeout(() => onCompleteRef.current?.(), HOLD_MS);
     return () => {
-      clearInterval(tick)
-      clearTimeout(timer)
-    }
-  }, [])
+      clearInterval(tick);
+      clearTimeout(timer);
+    };
+  }, []);
 
-  const myRow = rankings.find((r) => r.nickname === myNickname)
-  const myCleared = myRow?.cleared ?? false
-  const headerLabel = myCleared ? '✓ MISSION COMPLETE' : '✗ MISSION FAILED'
-  const headerColor = myCleared ? '#7be37b' : '#ff6b6b'
-  const titleText = myCleared ? '생존' : '탈락'
+  const myRow = rankings.find((r) => r.nickname === myNickname);
+  const myCleared = myRow?.cleared ?? false;
+  const headerLabel = myCleared ? "✓ 미션 성공" : "✗ 미션 실패";
+  const headerColor = myCleared ? "#7be37b" : "#ff6b6b";
+  const titleText = myCleared ? "생존" : "탈락";
 
   return (
     <div className="bd-intro-stage">
@@ -415,40 +445,44 @@ function FinalResultBoard({
         <div className="bd-intro-divider" />
         <ol className="bd-result-list">
           {rankings.map((r) => {
-            const isMe = r.nickname === myNickname
+            const isMe = r.nickname === myNickname;
             return (
               <li
                 key={r.userId}
-                className={`bd-result-row ${isMe ? 'is-me' : ''}`}
+                className={`bd-result-row ${isMe ? "is-me" : ""}`}
               >
                 <span className="bd-result-rank">{r.rank}</span>
                 <span className="bd-result-name">{r.nickname}</span>
                 <span className="bd-result-time">
-                  {r.survivalTimeSec.toFixed(1)}s
+                  {r.survivalTimeSec.toFixed(1)}초
                 </span>
                 <span
                   className="bd-result-status"
-                  style={{ color: r.cleared ? '#7be37b' : '#ff6b6b' }}
+                  style={{ color: r.cleared ? "#7be37b" : "#ff6b6b" }}
                 >
-                  {r.cleared ? '클리어' : '탈락'}
+                  {r.cleared ? "클리어" : "탈락"}
                 </span>
               </li>
-            )
+            );
           })}
         </ol>
         <div className="bd-intro-footer">
           <span className="bd-intro-count-num">{secondsLeft}</span>
-          <span className="bd-intro-count-unit">초 후 다음 차원</span>
+          <span className="bd-intro-count-unit">누적 점수 산출 중...</span>
         </div>
       </div>
     </div>
-  )
+  );
 }
 
-function WaitingForOthersView({ lastEvent }: { lastEvent: BulletDodgeUpdatePayload | null }): ReactElement {
+function WaitingForOthersView({
+  lastEvent,
+}: {
+  lastEvent: BulletDodgeUpdatePayload | null;
+}): ReactElement {
   const finishedText = lastEvent
     ? `${lastEvent.finishedCount} / ${lastEvent.totalCount}명 종료`
-    : null
+    : null;
   return (
     <div style={overlayStyle}>
       <div style={{ fontSize: 22, marginBottom: 12, fontWeight: 600 }}>
@@ -458,46 +492,50 @@ function WaitingForOthersView({ lastEvent }: { lastEvent: BulletDodgeUpdatePaylo
         <div style={{ fontSize: 14, opacity: 0.7 }}>{finishedText}</div>
       )}
     </div>
-  )
+  );
 }
 
-function FinishedToast({ event }: { event: BulletDodgeUpdatePayload }): ReactElement {
+function FinishedToast({
+  event,
+}: {
+  event: BulletDodgeUpdatePayload;
+}): ReactElement {
   const text = event.cleared
     ? `${event.nickname} 클리어!`
-    : `${event.nickname} 탈락 (${event.survivalTimeSec.toFixed(1)}s)`
+    : `${event.nickname} 탈락 (${event.survivalTimeSec.toFixed(1)}s)`;
   return (
     <div
       style={{
-        position: 'absolute',
+        position: "absolute",
         top: 60,
-        left: '50%',
-        transform: 'translateX(-50%)',
-        background: 'rgba(0, 0, 0, 0.6)',
-        padding: '6px 16px',
+        left: "50%",
+        transform: "translateX(-50%)",
+        background: "rgba(0, 0, 0, 0.6)",
+        padding: "6px 16px",
         borderRadius: 6,
         fontSize: 14,
-        color: event.cleared ? '#00ffcc' : '#ff6b6b',
+        color: event.cleared ? "#00ffcc" : "#ff6b6b",
         zIndex: 30,
       }}
     >
       {text}
     </div>
-  )
+  );
 }
 
 const overlayStyle: React.CSSProperties = {
-  width: '100%',
-  height: '100%',
-  display: 'flex',
-  flexDirection: 'column',
-  alignItems: 'center',
-  justifyContent: 'center',
-  color: '#ffffff',
-  fontFamily: 'Pretendard, sans-serif',
-  background: '#0a0a0a',
-  padding: '4cqw',
-  boxSizing: 'border-box',
-}
+  width: "100%",
+  height: "100%",
+  display: "flex",
+  flexDirection: "column",
+  alignItems: "center",
+  justifyContent: "center",
+  color: "#ffffff",
+  fontFamily: "Pretendard, sans-serif",
+  background: "#0a0a0a",
+  padding: "4cqw",
+  boxSizing: "border-box",
+};
 
 // ============================================================
 //  Payload 타입 (BE PROTOCOL.md와 1:1 매칭)
@@ -506,22 +544,22 @@ const overlayStyle: React.CSSProperties = {
 // BulletDodgeStartPayload는 normalizeBulletStart로 흡수됨 (BulletDodgeMatchInfo 참고).
 
 interface BulletDodgeUpdatePayload {
-  finishedCount: number
-  totalCount: number
-  userId: number
-  nickname: string
-  survivalTimeSec: number
-  cleared: boolean
+  finishedCount: number;
+  totalCount: number;
+  userId: number;
+  nickname: string;
+  survivalTimeSec: number;
+  cleared: boolean;
 }
 
 interface BulletDodgeEndPayload {
   rankings: Array<{
-    userId: number
-    nickname: string
-    survivalTimeSec: number
-    rank: number
-    score: number
-    cleared: boolean
-  }>
-  endedAt: number
+    userId: number;
+    nickname: string;
+    survivalTimeSec: number;
+    rank: number;
+    score: number;
+    cleared: boolean;
+  }>;
+  endedAt: number;
 }
