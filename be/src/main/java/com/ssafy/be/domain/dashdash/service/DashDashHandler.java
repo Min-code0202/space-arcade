@@ -264,8 +264,13 @@ public class DashDashHandler implements GameHandler {
     }
 
     private void persistTotalScores(String roomId, RankingSnapshot snapshot) {
+        // 누적 점수는 raw score가 아닌 "순위 기반 환산 점수" — 1등=N점, N등=1점.
+        // 게임마다 raw score scale이 달라도(DASH 수천 점 vs MZ 수백 점)
+        // 플랫폼 zIncrBy 합산이 왜곡되지 않도록 통일.
+        int n = snapshot.rankedPlayers().size();
         for (RankedPlayer rp : snapshot.rankedPlayers()) {
-            roomTotalScoreRepository.save(roomId, rp.player().userId(), rp.player().score());
+            int rankBasedScore = Math.max(1, n - rp.rank() + 1);
+            roomTotalScoreRepository.save(roomId, rp.player().userId(), rankBasedScore);
         }
     }
 

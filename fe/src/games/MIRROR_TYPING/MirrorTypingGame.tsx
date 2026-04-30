@@ -216,7 +216,9 @@ export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTy
   }, [audio, comboBreakFlash]);
 
   const introCountdown = usePhaseCountdown({
-    enabled: isIntro,
+    // gate(matchInfo + flowStarted) 열리기 전엔 countdown 정지 — intro가 백그라운드에서
+    // 끝나버려 gate 열렸을 땐 이미 게임 진행 상태인 race 방지.
+    enabled: isIntro && Boolean(matchInfo) && flowStarted,
     seconds: 5,
     onComplete: () => {
       startGame();

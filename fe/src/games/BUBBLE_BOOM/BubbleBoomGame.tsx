@@ -711,13 +711,16 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
     }, 1000);
   }, [clearTutorialTimers, npcSay, showOverlay, startGame]);
 
-  // fe 통합 환경: 마운트 즉시 튜토리얼 자동 진입 (시작 버튼 우회)
+  // fe 통합 환경: gate (matchInfo + flowStarted) 열린 뒤에야 튜토리얼 시작.
+  // gate가 닫혀있을 때(WaitingForOthers 표시) 튜토리얼이 백그라운드에서 진행돼
+  // canvas mount 전에 라운드가 시작되는 race를 방지.
   const autoStartedRef = useRef(false);
   useEffect(() => {
     if (autoStartedRef.current) return;
+    if (!matchInfo || !flowStarted) return;
     autoStartedRef.current = true;
     startTutorial();
-  }, [startTutorial]);
+  }, [matchInfo, flowStarted, startTutorial]);
 
   const endGame = useCallback(
     (success: boolean, reason = "") => {
@@ -1055,6 +1058,9 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
   }, []);
 
   useEffect(() => {
+    // gate 닫힌 동안은 canvas가 DOM에 없어 첫 실행이 early return.
+    // gate 열려 canvas가 mount되면 deps의 flowStarted 변화로 effect 재실행 → RAF 루프 시작.
+    if (!flowStarted) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
@@ -1126,7 +1132,7 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
       clearTutorialTimers();
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
     };
-  }, [applyRound2Modifiers, assets, clearTutorialTimers, endGame, handleCanvasClick, handleCanvasHover, handleCanvasLeave, npcSay, npcSayMaybe, separateOverlapping, syncHud]);
+  }, [flowStarted, applyRound2Modifiers, assets, clearTutorialTimers, endGame, handleCanvasClick, handleCanvasHover, handleCanvasLeave, npcSay, npcSayMaybe, separateOverlapping, syncHud]);
 
   const onMainButtonClick = useCallback(() => {
     if (isTutorialPlaying) return;

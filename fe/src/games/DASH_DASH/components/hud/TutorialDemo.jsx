@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
+import playerRunUrl  from '../../assets/player_run.webp?url';
+import playerJumpUrl from '../../assets/player_jump.webp?url';
+import spikeUrl      from '../../assets/spike.webp?url';
+import coinUrl       from '../../assets/coin.webp?url';
 
 /**
  * DASH 미니 데모 — 실제 게임 스프라이트로 점프 시나리오 반복 재생.
@@ -7,7 +11,7 @@ import { motion } from 'framer-motion';
  * 안정화 포인트:
  *   - run / jump 두 sprite를 동시 mount + opacity로 토글 → src 동적 변경 시 깜빡 0
  *   - sprite preload된 상태로 framer-motion 애니메이션 진행
- *   - public/* 정적 자산 → import.meta.env.BASE_URL prefix로 sub-path 배포 호환
+ *   - Vite ?url import — 빌드 시 hash URL, src/games/DASH_DASH/assets/ 위치
  */
 const LOOP_MS = 3000;
 const PLAYER_SIZE = 56;
@@ -19,7 +23,13 @@ const GROUND_Y = 6;
 const PLAYER_X = 70;
 const JUMP_HEIGHT = 56;
 
-const A = (n) => `${import.meta.env.BASE_URL}assets/dash-dash/${n}.webp`;
+// 정적 import URL 매핑 (run/jump/spike/coin)
+const SPRITE = {
+  player_run:  playerRunUrl,
+  player_jump: playerJumpUrl,
+  spike:       spikeUrl,
+  coin:        coinUrl,
+};
 
 export function DashTutorialDemo() {
   const [loopKey, setLoopKey] = useState(0);
@@ -78,7 +88,7 @@ export function DashTutorialDemo() {
       {/* spike — 우→좌 이동 */}
       <motion.img
         key={`spike-${loopKey}`}
-        src={A('spike')}
+        src={SPRITE.spike}
         alt=""
         draggable={false}
         initial={{ x: STAGE_W }}
@@ -95,7 +105,7 @@ export function DashTutorialDemo() {
       {/* coin — 점프 직후 등장 */}
       <motion.img
         key={`coin-${loopKey}`}
-        src={A('coin')}
+        src={SPRITE.coin}
         alt=""
         draggable={false}
         initial={{ opacity: 0, x: STAGE_W * 0.7, y: -JUMP_HEIGHT * 0.6 }}
@@ -135,7 +145,7 @@ export function DashTutorialDemo() {
         }}
       >
         <img
-          src={A('player_run')}
+          src={SPRITE.player_run}
           alt=""
           draggable={false}
           style={{
@@ -147,7 +157,7 @@ export function DashTutorialDemo() {
           }}
         />
         <img
-          src={A('player_jump')}
+          src={SPRITE.player_jump}
           alt=""
           draggable={false}
           style={{
