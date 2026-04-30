@@ -305,7 +305,8 @@ export function GameScreen({
       setCountdownLabel(null);
 
       const drift = playAnchorMs - serverNowMs();
-      if (drift > 0) await sleep(drift);
+      // 2라운드는 3-2-1-GO 직후 바로 입력 시작(추가 '대기' 체감 제거)
+      if (!skipIntro && drift > 0) await sleep(drift);
       if (cancelled) return;
 
       const t = Date.now();
@@ -487,7 +488,6 @@ export function GameScreen({
     void resume();
     playBuzzer();
     setComboWords(0);
-    setInput("");
     setBadInput(true);
     setRedPulse((n) => n + 1);
     window.setTimeout(() => setBadInput(false), 320);
@@ -513,7 +513,10 @@ export function GameScreen({
           setInput(val);
           return;
         }
-        onTypo();
+        // 오타가 나도 입력을 지우지 않고 유지 (백스페이스로 직접 수정)
+        const wasValidPrefix = w.startsWith(inputValueRef.current);
+        if (wasValidPrefix) onTypo();
+        setInput(val);
         return;
       }
 
@@ -897,8 +900,31 @@ export function GameScreen({
       )}
 
       {submitted && (
-        <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/50 text-sm mz-font-mono text-white/70">
-          전송 완료 — 결과 대기
+        <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-[2px]">
+          <div className="w-[min(92%,28rem)] rounded-2xl border border-[#1AFFFF]/35 bg-[#12081f]/92 px-6 py-6 text-center shadow-[0_0_30px_rgba(26,255,255,0.14)]">
+            <p className="mz-typing-on-air-badge inline-block mb-3">SYNC</p>
+            <h3 className="text-xl md:text-2xl font-black text-white tracking-tight">
+              전송 완료
+            </h3>
+            <p className="mt-2 text-sm text-[#1AFFFF]/85 mz-font-mono tracking-wide">
+              결과 집계 중...
+            </p>
+            <div className="mt-4 flex justify-center gap-2">
+              {[0, 1, 2].map((i) => (
+                <motion.span
+                  key={i}
+                  className="h-2.5 w-2.5 rounded-full bg-[#1AFFFF]"
+                  animate={{ opacity: [0.25, 1, 0.25], scale: [0.85, 1.12, 0.85] }}
+                  transition={{
+                    duration: 0.85,
+                    repeat: Infinity,
+                    ease: "easeInOut",
+                    delay: i * 0.14,
+                  }}
+                />
+              ))}
+            </div>
+          </div>
         </div>
       )}
     </div>
