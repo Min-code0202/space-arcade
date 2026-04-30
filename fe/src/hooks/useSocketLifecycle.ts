@@ -68,6 +68,15 @@ export function useSocketLifecycle() {
               .getState()
               .setCurrentGameLoad(event.payload as GameLoadPayload);
           }
+
+          if (
+            event.eventType !== "GAME_START" &&
+            event.eventType.endsWith("_START")
+          ) {
+            useRoomStore
+              .getState()
+              .bufferGameStart(event.eventType, event.payload);
+          }
           if (event.eventType === "ROOM_JOIN") {
             const { nickname } = event.payload as RoomJoinPayload;
             const current = useRoomStore.getState().participants;

@@ -15,8 +15,29 @@ import { usePhaseCountdown } from "./game/hooks/usePhaseCountdown";
 import { useRanking, type LiveParticipant } from "./game/hooks/useRanking";
 import type { RoundNumber } from "./game/types";
 import { registerRoomListener, unregisterRoomListener } from "../../lib/roomEvents";
+import {
+  useMinigameSync,
+  useScheduledFlowStart,
+  type MinigameStartCommon,
+} from "../../lib/minigameSync";
+import WaitingForOthers from "../../components/WaitingForOthers";
 import type { SocketEvent } from "../../types/game";
 import MinigameResultRanking from "../../components/MinigameResultRanking";
+
+interface MirrorTypingMatchInfo extends MinigameStartCommon {}
+
+function normalizeMirrorStart(raw: unknown): MirrorTypingMatchInfo | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const matchId = typeof r.matchId === "string" ? r.matchId : null;
+  const serverNow = typeof r.serverNow === "number" ? r.serverNow : null;
+  const scheduledStartAt =
+    typeof r.scheduledStartAt === "number" ? r.scheduledStartAt : null;
+  if (matchId == null || serverNow == null || scheduledStartAt == null) {
+    return null;
+  }
+  return { matchId, serverNow, scheduledStartAt };
+}
 
 type MirrorTypingGameProps = {
   roomId: string;
@@ -26,6 +47,17 @@ type MirrorTypingGameProps = {
 };
 
 export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTypingGameProps) {
+  // 공용 START/READY 라이프사이클: buffer consume + 구독 + READY publish.
+  const matchInfo = useMinigameSync<MirrorTypingMatchInfo>({
+    startEvent: "MIRROR_TYPING_START",
+    readyEvent: "MIRROR_TYPING_READY",
+    socket,
+    roomId,
+    normalize: normalizeMirrorStart,
+  });
+  const flowStarted = useScheduledFlowStart(matchInfo);
+
+
   const {
     gamePhase,
     currentRound,
@@ -233,6 +265,15 @@ export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTy
 
   const chapterNarration = chapterIntroFor !== null ? BUTLER_DIALOG.chapters[chapterIntroFor] : "";
   const chapterTitle = chapterIntroFor !== null ? ROUND_TITLES[chapterIntroFor] : "";
+
+  // scheduledStartAt 도달 전엔 대기 화면.
+  if (!matchInfo || !flowStarted) {
+    return (
+      <div className="relative w-full h-full">
+        <WaitingForOthers />
+      </div>
+    );
+  }
 
   return (
     <main className="mx-auto h-full w-full px-4 py-5">

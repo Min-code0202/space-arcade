@@ -89,8 +89,10 @@ public class BulletDodgeHandler implements GameHandler {
         ));
 
         BulletDodgeStartResponse payload = new BulletDodgeStartResponse(
-                seed,
+                room.roomId(),
+                Instant.now().toEpochMilli(),
                 gameStartsAt.toEpochMilli(),
+                seed,
                 BulletDodgeConstants.GAME_DURATION_SEC,
                 BulletDodgeConstants.PHASE_DURATION_SEC
         );
@@ -147,8 +149,10 @@ public class BulletDodgeHandler implements GameHandler {
         sessionManager.find(roomId).ifPresentOrElse(
                 session -> {
                     BulletDodgeStartResponse payload = new BulletDodgeStartResponse(
-                            session.seed(),
+                            roomId,
+                            Instant.now().toEpochMilli(),
                             session.startedAt().toEpochMilli(),
+                            session.seed(),
                             BulletDodgeConstants.GAME_DURATION_SEC,
                             BulletDodgeConstants.PHASE_DURATION_SEC
                     );

@@ -7,10 +7,29 @@ import { RankingBoard }       from './components/RankingBoard.jsx';
 import { MuteToggle }         from './components/hud/MuteToggle.jsx';
 import { useToastStore }      from '../../store/toastStore.ts';
 import { rankBasedScore }     from '../../lib/rankScore.ts';
+import { useMinigameSync, useScheduledFlowStart } from '../../lib/minigameSync.ts';
+import WaitingForOthers       from '../../components/WaitingForOthers';
 
-const PRIVATE_QUEUE = '/user/queue/private';
 const ERROR_QUEUE   = '/user/queue/errors';
-const ROOM_TOPIC    = (roomId) => `/topic/room/${roomId}`;
+
+// 필수 필드 누락 시 null 반환 — BE가 표준 스키마(matchId/serverNow/scheduledStartAt) 보냄을 전제.
+function normalizeDashStart(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const matchId = typeof raw.matchId === 'string' ? raw.matchId : null;
+  const serverNow = typeof raw.serverNow === 'number' ? raw.serverNow : null;
+  const scheduledStartAt =
+    typeof raw.scheduledStartAt === 'number' ? raw.scheduledStartAt : null;
+  const seed = typeof raw.seed === 'number' ? raw.seed : null;
+  if (
+    matchId === null ||
+    serverNow === null ||
+    scheduledStartAt === null ||
+    seed === null
+  ) {
+    return null;
+  }
+  return { matchId, serverNow, scheduledStartAt, seed };
+}
 
 // 통합 플랫폼 모드 전용 컴포넌트 — GameModuleProps 인터페이스 준수.
 export default function App({
@@ -21,7 +40,8 @@ export default function App({
 }) {
   const nickname = myNickname?.trim() || 'Me';
   const { state, onStateChange } = useGameState();
-  const [seed, setSeed]           = useState(() => Math.floor(Math.random() * 1_000_000) + 1);
+  // BE START가 안 올 가능성 대비 로컬 fallback seed
+  const [fallbackSeed] = useState(() => Math.floor(Math.random() * 1_000_000) + 1);
   const [liveRanking, setLiveRanking] = useState(null);
   // handleFinish에서 항상 최신 ranking을 참조하기 위한 ref (deps 안 늘림).
   const liveRankingRef = useRef(null);
@@ -29,36 +49,28 @@ export default function App({
   const [engine, setEngine]       = useState(null);
   const endSentRef = useRef(false);
 
-  // 게임별 서버 메시지 구독 + READY 전송
+  // 공용 START/READY 라이프사이클: buffer consume + 구독 + READY publish.
+  // RANKING_UPDATE는 같은 채널을 타고 오므로 extraEvents에서 분기.
+  const matchInfo = useMinigameSync({
+    startEvent: 'DASH_DASH_START',
+    readyEvent: 'DASH_DASH_READY',
+    socket,
+    roomId,
+    normalize: normalizeDashStart,
+    extraEvents: {
+      DASH_DASH_RANKING_UPDATE: (payload) => setLiveRanking(payload),
+    },
+  });
+
+  const seed = matchInfo?.seed ?? fallbackSeed;
+
+  // 에러 채널 — 게임별로 toast로 노출
   useEffect(() => {
     if (!socket || !roomId) return;
-
-    const dispatch = (message) => {
-      try {
-        const env = JSON.parse(message.body);
-        if (!env || typeof env.eventType !== 'string') return;
-        switch (env.eventType) {
-          case 'DASH_DASH_START':
-            if (env.payload?.seed && Number.isFinite(env.payload.seed)) {
-              setSeed(env.payload.seed);
-            }
-            break;
-          case 'DASH_DASH_RANKING_UPDATE':
-            setLiveRanking(env.payload);
-            break;
-          default:
-            break;
-        }
-      } catch {
-        // ignore malformed frames
-      }
-    };
-
     const pushToast = useToastStore.getState().push;
     const onError = (message) => {
       try {
         const env = JSON.parse(message.body);
-        // 서버 advice가 ErrorResponse 또는 SocketErrorPayload 형태로 보냄
         const code = env?.payload?.code ?? env?.code ?? 'UNKNOWN';
         const msg  = env?.payload?.message ?? env?.message ?? '알 수 없는 오류';
         pushToast('error', `[${code}] ${msg}`);
@@ -67,21 +79,8 @@ export default function App({
         // ignore
       }
     };
-
-    const subPrivate = socket.subscribe(PRIVATE_QUEUE, dispatch);
-    const subRoom    = socket.subscribe(ROOM_TOPIC(roomId), dispatch);
-    const subError   = socket.subscribe(ERROR_QUEUE, onError);
-
-    socket.publish({
-      destination: `/app/room/${roomId}`,
-      body: JSON.stringify({ eventType: 'DASH_DASH_READY', payload: {} }),
-    });
-
-    return () => {
-      subPrivate.unsubscribe();
-      subRoom.unsubscribe();
-      subError.unsubscribe();
-    };
+    const subError = socket.subscribe(ERROR_QUEUE, onError);
+    return () => subError.unsubscribe();
   }, [socket, roomId]);
 
   // 실시간 점수 브로드캐스트
@@ -128,12 +127,15 @@ export default function App({
     liveRanking,
   });
 
+  // scheduledStartAt까지 대기 — 도달 후 GameCanvas mount.
+  const flowStarted = useScheduledFlowStart(matchInfo);
+
   return (
     <div style={{
       width: '100%', height: '100%',
       background: '#0c0905', overflow: 'hidden',
       display: 'flex', alignItems: 'center', justifyContent: 'center',
-      containerType: 'size',  // 자식이 부모 크기 cqw/cqh로 참조 가능
+      containerType: 'size',
     }}>
       <div style={{
         position: 'relative',
@@ -143,6 +145,10 @@ export default function App({
         overflow: 'hidden',
         boxShadow: '0 0 40px rgba(0,0,0,0.7)',
       }}>
+        {!flowStarted ? (
+          <WaitingForOthers />
+        ) : (
+        <>
         <GameCanvas
           seed={seed}
           roomId={roomId ?? 'room_local'}
@@ -167,6 +173,8 @@ export default function App({
         />
         <RankingBoard ranking={ranking} />
         <MuteToggle soundManager={engine?.sound} bgmPlayer={engine?.bgm} />
+        </>
+        )}
       </div>
     </div>
   );

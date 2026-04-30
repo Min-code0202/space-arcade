@@ -27,6 +27,7 @@ import org.springframework.data.redis.core.ZSetOperations.TypedTuple;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -165,6 +166,8 @@ public class WordMemoryHandler implements GameHandler {
         broadcaster.addParticipant(roomId, userIdStr);
 
         WordMemoryStartResponse payload = new WordMemoryStartResponse(
+                roomId,
+                Instant.now().toEpochMilli(),
                 ctx.serverStartAt(),
                 MEMORIZE_DURATION_SEC,
                 INPUT_DURATION_SEC,

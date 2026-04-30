@@ -1,17 +1,28 @@
 package com.ssafy.be.domain.mirrortyping.dto.response;
 
-import com.ssafy.be.domain.game.dto.response.TimerDto;
 import lombok.Builder;
 
 @Builder
 public record MirrorStartResponse(
-        int participantCount,
-        TimerDto timer
+        String matchId,
+        long serverNow,
+        long scheduledStartAt,
+        int durationSeconds,
+        int participantCount
 ) {
-    public static MirrorStartResponse of(int participantCount, TimerDto timer) {
+    public static MirrorStartResponse of(
+            String matchId,
+            long serverNow,
+            long scheduledStartAt,
+            int durationSeconds,
+            int participantCount
+    ) {
         return MirrorStartResponse.builder()
+                .matchId(matchId)
+                .serverNow(serverNow)
+                .scheduledStartAt(scheduledStartAt)
+                .durationSeconds(durationSeconds)
                 .participantCount(participantCount)
-                .timer(timer)
                 .build();
     }
 }

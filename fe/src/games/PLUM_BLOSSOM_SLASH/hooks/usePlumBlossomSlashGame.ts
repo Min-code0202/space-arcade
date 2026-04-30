@@ -890,12 +890,28 @@ export function usePlumBlossomSlashGame({
       bgm.currentTime = 0;
       return;
     }
-    if (bgm.paused) {
-      try {
-        void bgm.play().catch(() => {});
-      } catch {
-        // ignore
-      }
+    if (!bgm.paused) {
+      return;
+    }
+
+    const tryPlay = () => {
+      void bgm.play().catch((err: unknown) => {
+        const e = err as { name?: string; message?: string };
+        console.warn(
+          `[PLUM bgm] play failed: ${e?.name ?? "?"}: ${e?.message ?? ""}`,
+        );
+        const retry = () => {
+          void bgm.play().catch(() => {});
+        };
+        bgm.addEventListener("canplaythrough", retry, { once: true });
+      });
+    };
+
+    if (bgm.readyState >= 3) {
+      tryPlay();
+    } else {
+      bgm.addEventListener("canplaythrough", tryPlay, { once: true });
+      return () => bgm.removeEventListener("canplaythrough", tryPlay);
     }
   }, [snapshot.status]);
 

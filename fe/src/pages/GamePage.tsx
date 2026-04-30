@@ -12,6 +12,7 @@ import SpaceBackground from "../components/SpaceBackground";
 import SlotReveal from "../components/SlotReveal";
 import PortalTransition from "../components/PortalTransition";
 import DimensionLoader from "../components/DimensionLoader";
+import WaitingForOthers from "../components/WaitingForOthers";
 import { useWipeNavigate } from "../components/PageTransition";
 import { useUserStore } from "../store/userStore";
 import { useRoomStore } from "../store/roomStore";
@@ -46,18 +47,9 @@ const GAME_REGISTRY: Record<
   }),
 );
 
-// ─── Game logo registry ──────────────────────────────────────────────────────
-// fe/src/assets/games/<GameType>.png 자동 수집 — GameHistoryBar의 portal 아이콘에서 사용.
-const logoModules = import.meta.glob("../assets/games/*.png", {
-  eager: true,
-  import: "default",
-}) as Record<string, string>;
-const GAME_LOGOS: Record<string, string> = Object.fromEntries(
-  Object.entries(logoModules).flatMap(([path, url]) => {
-    const m = path.match(/\/games\/([^.]+)\.png$/);
-    return m ? [[m[1], url] as [string, string]] : [];
-  }),
-);
+function getGameLogo(gameType: string): string {
+  return `${import.meta.env.BASE_URL}slot_asset/${gameType.toLowerCase()}.png`;
+}
 
 function PlaceholderGame({ timer, onEnd }: GameModuleProps) {
   const elapsed = Date.now() - new Date(timer.serverStartedAt).getTime();
@@ -382,14 +374,7 @@ export default function GamePage() {
                 className="absolute inset-0"
                 style={{ transform: "translateZ(0)", contain: "paint" }}
               >
-                <Suspense
-                  fallback={
-                    <DimensionLoader
-                      eyebrow="WAIT"
-                      label="게임 모듈 다운로드 중"
-                    />
-                  }
-                >
+                <Suspense fallback={<WaitingForOthers />}>
                   <phase.GameComponent
                     config={phase.config}
                     timer={phase.timer}
@@ -599,7 +584,7 @@ function GameHistoryBar({
         const isCurrent = idx === currentIdx;
         const isDone = idx < currentIdx;
         const gameType = isFuture ? null : histories[idx];
-        const logo = gameType ? GAME_LOGOS[gameType] : null;
+        const logo = gameType ? getGameLogo(gameType) : null;
         return (
           <div key={idx} className="flex items-center gap-3">
             {idx > 0 && (

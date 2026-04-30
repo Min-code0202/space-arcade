@@ -9,7 +9,9 @@ import java.util.List;
  * words[]는 플레이어마다 셔플 순서가 다름 (옆자리 컨닝 차단).
  */
 public record WordMemoryStartResponse(
-        long serverStartAt,
+        String matchId,
+        long serverNow,
+        long scheduledStartAt,
         int memorizeDurationSec,
         int inputDurationSec,
         List<String> words

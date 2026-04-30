@@ -8,8 +8,10 @@ package com.ssafy.be.domain.bulletdodge.dto.response;
  * FE는 serverStartAt 기준으로 카운트다운/타이머 동기화.
  */
 public record BulletDodgeStartResponse(
+        String matchId,
+        long serverNow,
+        long scheduledStartAt,
         long seed,
-        long serverStartAt,
         int gameDurationSec,
         int phaseDurationSec
 ) {

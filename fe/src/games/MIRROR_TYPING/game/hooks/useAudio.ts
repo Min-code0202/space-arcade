@@ -71,6 +71,22 @@ const safePlay = (audio: HTMLAudioElement): void => {
   }
 };
 
+/**
+ * HTMLAudioElement의 WebMediaPlayer 자원을 즉시 해제.
+ * pause()만 하면 브라우저가 즉시 해제하지 않아 탭당 한도(약 75개)에 걸려
+ * "Blocked attempt to create a WebMediaPlayer" 경고가 발생.
+ * removeAttribute('src') + load()로 명시 해제.
+ */
+const releaseAudio = (audio: HTMLAudioElement): void => {
+  try {
+    audio.pause();
+    audio.removeAttribute("src");
+    audio.load();
+  } catch {
+    /* noop */
+  }
+};
+
 export function useAudio() {
   const [settings, setSettings] = useState<AudioSettings>(() => readSettings());
   const bgmRef = useRef<HTMLAudioElement | null>(null);
@@ -109,7 +125,14 @@ export function useAudio() {
           /* noop */
         }
       }
-      safePlay(instance);
+      // 클론된 SFX는 일회성이므로 재생 종료/실패 시 즉시 해제하여 WebMediaPlayer 누적 방지
+      const release = () => releaseAudio(instance);
+      instance.addEventListener("ended", release, { once: true });
+      instance.addEventListener("error", release, { once: true });
+      const promise = instance.play();
+      if (promise && typeof promise.catch === "function") {
+        promise.catch(release);
+      }
     },
     [getSfx, settings.muted, settings.sfxVolume]
   );
@@ -119,8 +142,8 @@ export function useAudio() {
       if (typeof window === "undefined") return;
       if (currentBgmKey.current === key && bgmRef.current && !bgmRef.current.paused) return;
       if (bgmRef.current) {
-        bgmRef.current.pause();
-        bgmRef.current.currentTime = 0;
+        // 이전 BGM은 pause만 하면 WebMediaPlayer가 살아있으므로 명시 해제
+        releaseAudio(bgmRef.current);
       }
       const audio = new Audio(BGM_SRC[key]);
       audio.loop = true;
@@ -134,8 +157,7 @@ export function useAudio() {
 
   const stopBgm = useCallback(() => {
     if (bgmRef.current) {
-      bgmRef.current.pause();
-      bgmRef.current.currentTime = 0;
+      releaseAudio(bgmRef.current);
       bgmRef.current = null;
       currentBgmKey.current = null;
     }
@@ -154,10 +176,16 @@ export function useAudio() {
   }, []);
 
   useEffect(() => () => {
+    // 컴포넌트 언마운트 시 BGM과 SFX cache의 base 인스턴스까지 모두 해제하여
+    // 다음 게임 마운트 시 WebMediaPlayer 한도 초과로 인한 전환 지연 방지
     if (bgmRef.current) {
-      bgmRef.current.pause();
+      releaseAudio(bgmRef.current);
       bgmRef.current = null;
     }
+    for (const audio of sfxCache.current.values()) {
+      releaseAudio(audio);
+    }
+    sfxCache.current.clear();
   }, []);
 
   return {

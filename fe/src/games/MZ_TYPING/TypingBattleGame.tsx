@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence } from "framer-motion";
 import type { Client } from "@stomp/stompjs";
+import { useScheduledFlowStart } from "../../lib/minigameSync";
 import { useMzTypingSocket } from "./socket/useMzTypingSocket";
 import { WaitingScreen } from "./components/WaitingScreen";
 import { GameScreen } from "./components/GameScreen";
 import { RoundResultScreen } from "./components/RoundResultScreen";
 import { FinalScreen } from "./components/FinalScreen";
+import WaitingForOthers from "../../components/WaitingForOthers";
 import type { TypingEndEntry, TypingResultPayload } from "./socket/types";
 
 type GamePhase = "waiting" | "playing" | "roundResult" | "gameOver";
@@ -40,6 +42,9 @@ export function TypingBattleGame({
   const [snapshotTotalRounds, setSnapshotTotalRounds] = useState(0);
   const [snapshotSentenceLength, setSnapshotSentenceLength] = useState(0);
 
+  // DASH_DASH와 동일: scheduledStartAt까지 대기 후 입력 화면 (동시 시작).
+  const flowStarted = useScheduledFlowStart(currentRound);
+
   useEffect(() => {
     if (currentRound) {
       setPhase("playing");
@@ -52,7 +57,9 @@ export function TypingBattleGame({
       setSnapshotResult(personalResult);
       setSnapshotRound(currentRound?.roundNumber ?? 0);
       setSnapshotTotalRounds(currentRound?.totalRounds ?? 0);
-      setSnapshotSentenceLength(currentRound?.sentence.length ?? 0);
+      setSnapshotSentenceLength(
+        (currentRound?.words ?? []).join("").length,
+      );
       setPhase("roundResult");
     }
   }, [roundLeaderboard, personalResult, currentRound]);
@@ -74,7 +81,11 @@ export function TypingBattleGame({
           />
         )}
 
-        {phase === "playing" && currentRound && (
+        {phase === "playing" && currentRound && !flowStarted && (
+          <WaitingForOthers key={`waiting-${currentRound.roundNumber}`} />
+        )}
+
+        {phase === "playing" && currentRound && flowStarted && (
           <GameScreen
             key={`playing-${currentRound.roundNumber}`}
             roundData={currentRound}

@@ -1,28 +1,39 @@
 package com.ssafy.be.domain.mztyping.dto.response;
 
-import com.ssafy.be.domain.game.dto.response.TimerDto;
-import com.ssafy.be.domain.mztyping.entity.Sentence;
 import lombok.Builder;
 
-import java.util.concurrent.ThreadLocalRandom;
+import java.util.List;
 
+/**
+ * TYPING_START: 동기화용 epoch 필드(HEAD) + 라운드 단어 목록(배치 DTO).
+ */
 @Builder
 public record TypingStartResponse(
+        String matchId,
+        long serverNow,
+        long scheduledStartAt,
+        int durationSeconds,
         int roundNumber,
         int totalRounds,
-        long sentenceId,
-        String sentence,
-        boolean allowPaste,
-        TimerDto timer
+        List<String> words
 ) {
-    public static TypingStartResponse of(int roundNumber, int totalRounds, Sentence sentence, TimerDto timerDto) {
+    public static TypingStartResponse of(
+            String matchId,
+            long serverNow,
+            long scheduledStartAt,
+            int durationSeconds,
+            int roundNumber,
+            int totalRounds,
+            List<String> words
+    ) {
         return TypingStartResponse.builder()
+                .matchId(matchId)
+                .serverNow(serverNow)
+                .scheduledStartAt(scheduledStartAt)
+                .durationSeconds(durationSeconds)
                 .roundNumber(roundNumber)
                 .totalRounds(totalRounds)
-                .sentenceId(sentence.getId())
-                .sentence(sentence.getContent())
-                .allowPaste(ThreadLocalRandom.current().nextInt(5) == 0) // 5번 중 1번 랜덤
-                .timer(timerDto)
+                .words(List.copyOf(words))
                 .build();
     }
 }

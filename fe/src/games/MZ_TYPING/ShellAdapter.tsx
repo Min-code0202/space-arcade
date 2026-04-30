@@ -7,7 +7,7 @@ import './mz-typing.css'
  * fe 통합 셸이 GAME_REGISTRY를 통해 마운트하는 진입점.
  *
  * - GameModuleProps(socket, myNickname, onEnd)를 TypingBattleGame 인터페이스로 변환
- * - roomId는 react-router의 useParams로 추출
+ * - roomId는 DASH_DASH와 동일하게 라우트 `/rooms/:roomId/game`의 param만 사용 (STOMP topic과 일치)
  * - .mz-typing-game 클래스로 시맨틱 컬러 CSS 변수 스코프 격리
  */
 export default function MzTypingShellAdapter(props: GameModuleProps) {
@@ -15,9 +15,8 @@ export default function MzTypingShellAdapter(props: GameModuleProps) {
 
   return (
     <div
-      className="mz-typing-game"
+      className="mz-typing-game mz-typing-rave-shell"
       style={{
-        /* 16:9 비율 유지: 너비 기준으로 맞추되 높이가 넘치면 높이 기준으로 축소 */
         width: 'min(100%, calc(100vh * 16 / 9))',
         aspectRatio: '16 / 9',
         position: 'relative',
@@ -25,12 +24,17 @@ export default function MzTypingShellAdapter(props: GameModuleProps) {
         overflow: 'hidden',
       }}
     >
-      <TypingBattleGame
-        roomId={roomId ?? ''}
-        nickname={props.myNickname}
-        socket={props.socket}
-        onEnd={props.onEnd}
-      />
+      <div className="mz-typing-rave-bg" aria-hidden />
+      <div className="mz-typing-rave-grid" aria-hidden />
+      <div className="mz-typing-rave-scan" aria-hidden />
+      <div className="mz-typing-rave-content h-full w-full min-h-0">
+        <TypingBattleGame
+          roomId={roomId ?? ''}
+          nickname={props.myNickname}
+          socket={props.socket}
+          onEnd={props.onEnd}
+        />
+      </div>
     </div>
   )
 }

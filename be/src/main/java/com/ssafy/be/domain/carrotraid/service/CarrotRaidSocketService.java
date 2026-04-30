@@ -55,7 +55,6 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 
-import static com.ssafy.be.global.websocket.publisher.type.DestType.BROADCAST;
 import static com.ssafy.be.global.websocket.publisher.type.DestType.PRIVATE;
 import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.CARROT_FINAL_RANKING;
 import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.CARROT_RANKING_UPDATE;
@@ -71,7 +70,7 @@ public class CarrotRaidSocketService {
     private static final String ERROR_TYPE = "CARROT_ERROR";
     private static final String ERROR_DESTINATION = "/queue/errors";
     private static final long RANK_BROADCAST_INTERVAL_MS = 300L;
-    private static final Duration MATCH_START_DELAY = Duration.ofSeconds(6);
+    private static final Duration MATCH_START_DELAY = Duration.ofSeconds(8);
 
     private final CarrotRaidMatchRepository carrotRaidMatchRepository;
     private final CarrotRaidPlayerRepository carrotRaidPlayerRepository;
@@ -117,8 +116,7 @@ public class CarrotRaidSocketService {
             }
 
             switch (requestType) {
-                case CARROT_READY -> {
-                }
+                case CARROT_READY -> handleReady(roomId, userId);
                 case CARROT_SCORE_UPDATE -> handleScoreUpdate(roomId, userId, request);
                 case END_MINIGAME -> handleGameEnd(roomId, userId, request);
                 default -> throw new WebSocketException(CarrotRaidErrorType.INVALID_MESSAGE_TYPE);
@@ -163,9 +161,14 @@ public class CarrotRaidSocketService {
                             ThreadLocalRandom.current().nextInt(1, Integer.MAX_VALUE)
                     );
                     carrotRaidMatchRepository.save(match);
-                    publishStart(roomId, match);
+                    // CARROT_START는 broadcast하지 않고 CARROT_READY 응답으로 PRIVATE 전송 (race-free)
                     return match;
                 });
+    }
+
+    private void handleReady(String roomId, Long userId) {
+        carrotRaidMatchRepository.findByRoomId(roomId)
+                .ifPresent(match -> publishStart(roomId, userId, match));
     }
 
     public void startMatch(Room room) {
@@ -196,10 +199,8 @@ public class CarrotRaidSocketService {
 
         List<CarrotRaidPlayer> players = carrotRaidPlayerRepository.findAllByRoomId(roomId);
 
-        // 누적 점수 반영 (게임당 1회)
-        for (CarrotRaidPlayer player : players) {
-            roomTotalScoreRepository.save(roomId, player.userId(), player.score());
-        }
+        // 누적 점수 반영 (게임당 1회): 순위 기반 (참가자 수 - rank + 1), competition ranking
+        increaseTotalScore(room, players);
 
         // 최종 랭킹 private 전달
         RankingSnapshot snapshot = buildRankingSnapshot(roomId);
@@ -263,6 +264,30 @@ public class CarrotRaidSocketService {
         }
     }
 
+    /**
+     * 누적 점수 반영: 참가자 수 - rank + 1, competition ranking (1224 방식).
+     * 동점자는 같은 raw score를 갖고 같은 가산 점수를 받음.
+     */
+    private void increaseTotalScore(Room room, List<CarrotRaidPlayer> players) {
+        String roomId = room.roomId();
+        List<CarrotRaidPlayer> sorted = players.stream()
+                .sorted(Comparator.comparingInt(CarrotRaidPlayer::score).reversed())
+                .toList();
+
+        int n = room.participantCount();
+        int rank = 1;
+        Integer prevScore = null;
+        for (int i = 0; i < sorted.size(); i++) {
+            CarrotRaidPlayer p = sorted.get(i);
+            if (prevScore == null || p.score() != prevScore) {
+                rank = i + 1;
+            }
+            double totalScore = n - rank + 1;
+            roomTotalScoreRepository.save(roomId, p.userId(), totalScore);
+            prevScore = p.score();
+        }
+    }
+
     private void handleScoreUpdate(String roomId, Long userId, CarrotRaidSocketRequest request) {
         ScoreUpdateMinigamePayload payload = convertPayload(request, ScoreUpdateMinigamePayload.class);
         Instant now = Instant.now();
@@ -323,9 +348,9 @@ public class CarrotRaidSocketService {
         return player;
     }
 
-    private void publishStart(String roomId, CarrotRaidMatch match) {
+    private void publishStart(String roomId, Long userId, CarrotRaidMatch match) {
         StartMinigamePayload payload = StartMinigamePayload.from(match);
-        roomPublisher.publish(RoomPublishTask.of(BROADCAST, CARROT_START, roomId, null, payload));
+        roomPublisher.publish(RoomPublishTask.of(PRIVATE, CARROT_START, roomId, userId, payload));
     }
 
     private void publishRankingUpdate(String roomId) {

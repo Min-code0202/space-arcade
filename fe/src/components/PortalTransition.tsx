@@ -9,10 +9,11 @@
 //   - drei <Stars> 우주 별 배경 (검증된 컴포넌트)
 //   - onContextLost 핸들러로 fallback CSS overlay 표시 (사용자 경험 보장)
 //   - Canvas dispose 명시적 처리
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame } from '@react-three/fiber'
 import { Stars } from '@react-three/drei'
 import * as THREE from 'three'
+import { useVisibilityAwareTimeout } from '../lib/useVisibilityAwareTimeout'
 
 interface PortalTransitionProps {
   durationMs?: number
@@ -25,11 +26,8 @@ export default function PortalTransition({
 }: PortalTransitionProps) {
   const [contextLost, setContextLost] = useState(false)
 
-  useEffect(() => {
-    if (!onComplete) return
-    const t = setTimeout(onComplete, durationMs)
-    return () => clearTimeout(t)
-  }, [onComplete, durationMs])
+  // 탭 백그라운드 throttling 회피: wall-clock 기반 + visibilitychange catch-up.
+  useVisibilityAwareTimeout(onComplete, durationMs)
 
   return (
     <div

@@ -28,7 +28,28 @@ import { updateGameEngineTick } from "./game/engine/update";
 import { renderGameFrame } from "./game/renderer/canvasRenderer";
 import { GameOverlay } from "./game/ui/GameOverlay";
 import { registerRoomListener, unregisterRoomListener } from "../../lib/roomEvents";
+import {
+  useMinigameSync,
+  useScheduledFlowStart,
+  type MinigameStartCommon,
+} from "../../lib/minigameSync";
+import WaitingForOthers from "../../components/WaitingForOthers";
 import type { SocketEvent } from "../../types/game";
+
+interface BubbleBoomMatchInfo extends MinigameStartCommon {}
+
+function normalizeBubbleStart(raw: unknown): BubbleBoomMatchInfo | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const matchId = typeof r.matchId === "string" ? r.matchId : null;
+  const serverNow = typeof r.serverNow === "number" ? r.serverNow : null;
+  const scheduledStartAt =
+    typeof r.scheduledStartAt === "number" ? r.scheduledStartAt : null;
+  if (matchId == null || serverNow == null || scheduledStartAt == null) {
+    return null;
+  }
+  return { matchId, serverNow, scheduledStartAt };
+}
 import MinigameResultRanking, {
   type RankingParticipant
 } from "../../components/MinigameResultRanking";
@@ -43,6 +64,21 @@ const img = (src: string): HTMLImageElement => {
   const i = new Image();
   i.src = src;
   return i;
+};
+
+/**
+ * HTMLAudioElement의 WebMediaPlayer 자원 즉시 해제.
+ * pause만 하면 브라우저가 즉시 해제하지 않아 탭당 한도(약 75개)에 걸려
+ * "Blocked attempt to create a WebMediaPlayer" 경고와 게임 전환 지연 발생.
+ */
+const releaseAudio = (audio: HTMLAudioElement): void => {
+  try {
+    audio.pause();
+    audio.removeAttribute("src");
+    audio.load();
+  } catch {
+    /* noop */
+  }
 };
 
 const initialState = (): GameState => ({
@@ -133,6 +169,16 @@ type BubbleBoomGameProps = {
 };
 
 export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoomGameProps) {
+  // 공용 START/READY 라이프사이클: buffer consume + 구독 + READY publish.
+  const matchInfo = useMinigameSync<BubbleBoomMatchInfo>({
+    startEvent: "BUBBLE_START",
+    readyEvent: "BUBBLE_READY",
+    socket,
+    roomId,
+    normalize: normalizeBubbleStart,
+  });
+  const flowStarted = useScheduledFlowStart(matchInfo);
+
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rafRef = useRef<number | null>(null);
   // 캔버스: 1280×720 고정 디자인 박스. transform: scale로 부모에 맞춰 시각적 크기만 변동.
@@ -175,7 +221,12 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
     oceanAudioRef.current = ocean;
 
     return () => {
-      ocean.pause();
+      // 컴포넌트 언마운트 시 base 인스턴스까지 모두 해제하여
+      // 다음 게임 마운트 시 WebMediaPlayer 한도 초과로 인한 전환 지연 방지
+      releaseAudio(ocean);
+      releaseAudio(pop);
+      releaseAudio(err);
+      releaseAudio(wave);
     };
   }, []);
 
@@ -184,11 +235,13 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
     if (!base) return;
     const instance = base.cloneNode(true) as HTMLAudioElement;
     instance.volume = base.volume;
+    // 클론된 SFX는 일회성 — 종료/실패 시 즉시 해제하여 WebMediaPlayer 누적 방지
+    const release = () => releaseAudio(instance);
+    instance.addEventListener("ended", release, { once: true });
+    instance.addEventListener("error", release, { once: true });
     const promise = instance.play();
     if (promise && typeof promise.catch === "function") {
-      promise.catch(() => {
-        /* autoplay 차단 / 누락 무시 */
-      });
+      promise.catch(release);
     }
   }, []);
 
@@ -197,11 +250,12 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
     if (!base) return;
     const instance = base.cloneNode(true) as HTMLAudioElement;
     instance.volume = base.volume;
+    const release = () => releaseAudio(instance);
+    instance.addEventListener("ended", release, { once: true });
+    instance.addEventListener("error", release, { once: true });
     const promise = instance.play();
     if (promise && typeof promise.catch === "function") {
-      promise.catch(() => {
-        /* autoplay 차단 / 누락 무시 */
-      });
+      promise.catch(release);
     }
   }, []);
 
@@ -254,11 +308,12 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
     if (!base) return;
     const instance = base.cloneNode(true) as HTMLAudioElement;
     instance.volume = base.volume;
+    const release = () => releaseAudio(instance);
+    instance.addEventListener("ended", release, { once: true });
+    instance.addEventListener("error", release, { once: true });
     const promise = instance.play();
     if (promise && typeof promise.catch === "function") {
-      promise.catch(() => {
-        /* autoplay 차단 / 누락 무시 */
-      });
+      promise.catch(release);
     }
   }, []);
 
@@ -1137,6 +1192,15 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
   const npcRoleLine = isRound2Active
     ? "해일이 올지 몰라. 다음 숫자만 놓치지 마!"
     : "1부터 순서대로 눌러. 실수하면 내가 알려줄게!";
+
+  // scheduledStartAt 도달 전엔 대기 화면.
+  if (!matchInfo || !flowStarted) {
+    return (
+      <div className="relative w-full h-full">
+        <WaitingForOthers />
+      </div>
+    );
+  }
 
   return (
     <>
