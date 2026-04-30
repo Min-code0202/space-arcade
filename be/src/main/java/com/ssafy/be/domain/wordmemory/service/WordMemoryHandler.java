@@ -5,6 +5,7 @@ import com.ssafy.be.domain.game.entity.type.GameType;
 import com.ssafy.be.domain.game.event.GameEndedEvent;
 import com.ssafy.be.domain.game.service.GameHandler;
 import com.ssafy.be.domain.room.model.Room;
+import com.ssafy.be.domain.room.repository.RoomParticipantRepository;
 import com.ssafy.be.domain.room.repository.RoomTotalScoreRepository;
 import com.ssafy.be.domain.room.scheduler.RoomScheduler;
 import com.ssafy.be.domain.user.model.Guest;
@@ -63,13 +64,15 @@ public class WordMemoryHandler implements GameHandler {
     private static final int INPUT_DURATION_SEC = 60;
     private static final int WORD_COUNT = 30;
     private static final int TOTAL_DURATION_SEC = MEMORIZE_DURATION_SEC + INPUT_DURATION_SEC;
+
     /**
-     * 게임 시작 전 대기 시간(초). serverStartAt = now + INTRO_DURATION_SEC.
+     * FE IntroOverlay 노출 시간(초). scheduledStartAt 도달 후 MEMORIZE 페이즈 시작 전 안내 화면.
+     * 강제 종료 스케줄에 반드시 포함되어야 함 (없으면 게임이 5초 일찍 끝나는 버그).
      *
-     * FE 슬롯+포탈 9.4s를 덮기 위해 모든 게임 timing을 7초로 통일.
-     * → GAME_LOAD + 3s(DELAY_SECONDS) + 7s = GAME_LOAD + 10s에 MEMORIZE 시작
+     * 참고: scheduledStartAt 자체는 GameService.MATCH_START_DELAY_SECONDS(7s)로 단일 소스 관리되어
+     *       handler.start(room, scheduledStartAt) 인자로 전달된다. 자체 INTRO_DURATION_SEC 상수는 제거.
      */
-    private static final int INTRO_DURATION_SEC = 7;
+    private static final int FE_INTRO_OVERLAY_SEC = 5;
 
     private static final Duration PLAYER_STATE_TTL = Duration.ofMinutes(10);
     private static final String PLAYER_STATE_KEY_PREFIX = "wm:session:";
@@ -80,6 +83,7 @@ public class WordMemoryHandler implements GameHandler {
     private final WordMemoryValidator validator;
     private final RoomScheduler roomScheduler;
     private final RoomPublisher roomPublisher;
+    private final RoomParticipantRepository roomParticipantRepository;
     private final RoomTotalScoreRepository totalScoreRepository;
     private final GuestRepository guestRepository;
     private final StringRedisTemplate redis;
@@ -106,23 +110,23 @@ public class WordMemoryHandler implements GameHandler {
     }
 
     @Override
-    public void start(Room room) {
+    public void start(Room room, long scheduledStartAt) {
         long seed = ThreadLocalRandom.current().nextLong();
         WordBank bank = wordBankProvider.getBank();
         List<String> sharedSet = bank.pickSharedSet(seed, WORD_COUNT);
-        // scheduledStartAt: 인트로(5초) 후 MEMORIZE 페이즈가 시작되는 시각.
+        // scheduledStartAt: GameService에서 단일 소스로 전달된 MEMORIZE phase 시작 시각.
         // FE App.tsx는 이 시각까지 IntroOverlay를 노출하고, 그 후 WordMemoryGame을 마운트한다.
-        long scheduledStartAt = System.currentTimeMillis() + INTRO_DURATION_SEC * 1000L;
 
         sessions.put(room.roomId(), new SessionContext(seed, sharedSet, scheduledStartAt));
         broadcaster.registerSession(room.roomId());
 
-        // 인트로(5초) + 게임 진행(MEMORIZE 30 + INPUT 60 = 90초) = 95초 후 강제 종료.
-        roomScheduler.scheduleTask(
-                room.roomId(),
-                INTRO_DURATION_SEC + TOTAL_DURATION_SEC,
-                () -> end(room)
-        );
+        // 강제 종료 스케줄: scheduledStartAt 도달까지의 잔여 시간 + FE IntroOverlay(5s) + 게임(TOTAL_DURATION_SEC=90s).
+        // FE IntroOverlay 시간을 빼먹으면 게임이 5초 일찍 강제 종료되는 버그가 발생한다.
+        long remainingUntilStartMs = Math.max(0L, scheduledStartAt - System.currentTimeMillis());
+        int forceEndDelaySec = (int) Math.ceil(remainingUntilStartMs / 1000.0)
+                + FE_INTRO_OVERLAY_SEC
+                + TOTAL_DURATION_SEC;
+        roomScheduler.scheduleTask(room.roomId(), forceEndDelaySec, () -> end(room));
 
         log.info("WordMemory 시작 room={} seed={} (참가자는 JOIN 메시지로 동적 등록 — per-player shuffle anti-cheat)",
                 room.roomId(), seed);
@@ -222,11 +226,14 @@ public class WordMemoryHandler implements GameHandler {
 
         List<WordMemoryEndResponse.RankEntry> entries = computeRankings(raw, nicknames);
 
-        // 누적 점수 저장소(공통)에 기록
+        // 누적 점수 저장소(공통)에 기록 — rank-inverse 통일 패턴(n - rank + 1).
+        // 솔로 플레이 시 무조건 1점(n=1, rank=1). 동점자 1224 ranking은 computeRankings에서 처리.
+        int n = roomParticipantRepository.findAll(roomId).size();
         for (WordMemoryEndResponse.RankEntry e : entries) {
             try {
                 Long userId = Long.parseLong(e.userId());
-                totalScoreRepository.save(roomId, userId, (double) e.score());
+                double rankBasedScore = n - e.rank() + 1;
+                totalScoreRepository.save(roomId, userId, rankBasedScore);
             } catch (NumberFormatException ignored) {
                 // userId가 숫자가 아닌 경우 — 누적 스킵 (방어적)
             }

@@ -12,6 +12,7 @@ import type {
   PlumBlossomSlashResult,
   RankingParticipant,
 } from "./types";
+import type { RankEntry } from "../../types/game";
 
 const ERROR_QUEUE = "/user/queue/errors";
 const ROOM_DEST = (roomId: string) => `/app/room/${roomId}`;
@@ -70,7 +71,8 @@ export interface PlumBlossomSlashAppProps {
   roomId: string;
   myNickname: string;
   socket: Client;
-  onEnd: (score: number) => void;
+  // GameModuleProps와 일치 — finalRanking 전달 시 GamePage minigame-result phase에서 게임 자체 ranking 노출.
+  onEnd: (score: number, finalRanking?: RankEntry[]) => void;
 }
 
 function parseEnvelope(body: string): {
@@ -103,6 +105,11 @@ export default function PlumBlossomSlashApp({
   const playerName = myNickname?.trim() || "나";
   const [serverRanking, setServerRanking] =
     useState<BlossomRankingUpdatePayload | null>(null);
+  // handleFinish에서 onEnd로 최신 ranking을 넘기기 위한 ref (deps 안 늘림).
+  const serverRankingRef = useRef<BlossomRankingUpdatePayload | null>(null);
+  useEffect(() => {
+    serverRankingRef.current = serverRanking;
+  }, [serverRanking]);
 
   const pendingScoreRef = useRef<ScorePayload | null>(null);
   const lastSentScoreRef = useRef<ScorePayload | null>(null);
@@ -224,10 +231,19 @@ export default function PlumBlossomSlashApp({
 
   const handleFinish = useCallback(
     (result: PlumBlossomSlashResult) => {
-      // sendEnd가 publish + (DEV에선 7초 fallback onEnd)까지 처리하므로 여기서 직접 onEnd 호출 안 함.
       sendEnd({ score: result.score });
+      // GamePage 'minigame-result' 단계 표시용 — 게임 내 최종 ranking 그대로 전달.
+      // (HEXAGON/DASH/MZ와 동일 패턴 — 누적 순위 화면 전에 게임 자체 최종 순위 노출.)
+      const finalParticipants = serverRankingRef.current?.participants?.map(
+        (entry) => ({
+          nickname: entry.nickname,
+          rank: entry.rank,
+          score: entry.score,
+        }),
+      );
+      onEnd?.(result.score, finalParticipants);
     },
-    [sendEnd],
+    [sendEnd, onEnd],
   );
 
   if (!matchInfo || !flowStarted) {

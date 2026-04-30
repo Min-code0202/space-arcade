@@ -16,6 +16,8 @@ import org.springframework.stereotype.Service;
 public class CarrotRaidHandler implements GameHandler {
     // 6s ready + 25s phase1 + 6s transition + 25s phase2 = 62s
     private static final int GAME_DURATION_SECONDS = 62;
+    // scheduledStartAt 도달 후 게임 진행 + 여유 — anti-stall이 게임 종료 후 발화되도록 보장.
+    // scheduledStartAt 자체는 GameService.MATCH_START_DELAY_SECONDS로 단일 소스 관리.
     private static final int FORCE_END_BUFFER_SECONDS = 7;
     private static final int FINAL_RESULT_HOLD_SECONDS = 7;
 
@@ -30,17 +32,18 @@ public class CarrotRaidHandler implements GameHandler {
 
     @Override
     public void init(Room room) {
-        carrotRaidSocketService.initializeMatch(room);
+        carrotRaidSocketService.initializePlayers(room);
     }
 
     @Override
-    public void start(Room room) {
-        carrotRaidSocketService.startMatch(room);
-        roomScheduler.scheduleTask(
-                room.roomId(),
-                GAME_DURATION_SECONDS + FORCE_END_BUFFER_SECONDS,
-                () -> end(room)
-        );
+    public void start(Room room, long scheduledStartAt) {
+        carrotRaidSocketService.startMatch(room, scheduledStartAt);
+        // 강제 종료 스케줄: scheduledStartAt 도달까지의 잔여 시간 + 게임 진행 + 여유.
+        long remainingUntilStartMs = Math.max(0L, scheduledStartAt - System.currentTimeMillis());
+        int forceEndDelaySec = (int) Math.ceil(remainingUntilStartMs / 1000.0)
+                + GAME_DURATION_SECONDS
+                + FORCE_END_BUFFER_SECONDS;
+        roomScheduler.scheduleTask(room.roomId(), forceEndDelaySec, () -> end(room));
     }
 
     @Override

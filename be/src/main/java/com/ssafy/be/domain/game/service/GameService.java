@@ -42,6 +42,12 @@ import static java.util.stream.Collectors.*;
 public class GameService {
     public static final int GAME_START_DELAY_SECONDS = 3;
     public static final int LOAD_GAME_DELAY_SECONDS = 5;
+    /**
+     * scheduledStartAt offset(초). handler.start 호출 시점부터 미니게임 playable phase가 시작되는 시각까지의 간격.
+     * 모든 게임 통일 — FE는 이 시각을 deadline으로 사용해 슬롯/포탈 컷오프 + 카운트다운 풀 표시를 동기화한다.
+     * 즉 GAME_LOAD broadcast 시점 + GAME_START_DELAY_SECONDS(3s) + MATCH_START_DELAY_SECONDS(7s) = +10s가 scheduledStartAt.
+     */
+    public static final int MATCH_START_DELAY_SECONDS = 7;
     private final RoomRepository roomRepository;
     private final RoomListRepository roomListRepository;
     private final RoomGamesRepository roomGamesRepository;
@@ -102,12 +108,24 @@ public class GameService {
                 .map(gameTypeById::get)
                 .toList();
 
+        // 단일 소스 원칙: scheduledStartAt을 GameService에서 1회 계산해서 GAME_LOAD payload와
+        // gameExecutor → handler.start 양쪽에 동일한 값을 전달.
+        // 각 handler는 자체 offset 상수를 가지지 않고 받은 값을 그대로 사용한다.
+        long scheduledStartAt = System.currentTimeMillis()
+                + (GAME_START_DELAY_SECONDS + MATCH_START_DELAY_SECONDS) * 1000L;
+
         // 불러온 게임 정보 broadcast
-        GameLoadResponse response = GameLoadResponse.of(game, nextGameIndex, room.gameCount(), gameHistories);
+        GameLoadResponse response = GameLoadResponse.of(
+                game, nextGameIndex, room.gameCount(), gameHistories, scheduledStartAt
+        );
         roomPublisher.publish(RoomPublishTask.of(BROADCAST, GAME_LOAD, roomId, null, response));
 
-        // 게임 진행 예약
-        roomScheduler.scheduleTask(roomId, GAME_START_DELAY_SECONDS, () -> gameExecutor.execute(room, game));
+        // 게임 진행 예약 — gameExecutor에 동일 scheduledStartAt 전달
+        roomScheduler.scheduleTask(
+                roomId,
+                GAME_START_DELAY_SECONDS,
+                () -> gameExecutor.execute(room, game, scheduledStartAt)
+        );
     }
 
     @EventListener

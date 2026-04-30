@@ -1,18 +1,20 @@
 import { useMemo } from 'react';
 
-// 소켓 랭킹이 아직 안 붙었을 때 보여주는 더미 데이터 — "예시" 뱃지로 구분.
-const RANKING_PREVIEW = [
-  { id: 'rank-1',  name: '육각왕',     score: 980 },
-  { id: 'rank-2',  name: '회피장인',   score: 870 },
-  { id: 'rank-3',  name: '벽뚫기마스터', score: 760 },
-  { id: 'rank-4',  name: '콤보헌터',   score: 640 },
-  { id: 'rank-5',  name: '대시광',     score: 520 },
-  { id: 'rank-6',  name: '퍼펙트런',   score: 420 },
-  { id: 'rank-7',  name: '소용돌이',   score: 320 },
-  { id: 'rank-8',  name: '나선춤',     score: 240 },
-  { id: 'rank-9',  name: '은하방랑자', score: 160 },
-  { id: 'rank-10', name: '성운',       score:  80 },
-];
+// 더미 미리보기 — DEV 빌드에서만 사용. 운영에서는 BE의 RANKING_UPDATE 도착 전까지 빈 보드.
+const RANKING_PREVIEW = import.meta.env.DEV
+  ? [
+      { id: 'rank-1',  name: '육각왕',     score: 980 },
+      { id: 'rank-2',  name: '회피장인',   score: 870 },
+      { id: 'rank-3',  name: '벽뚫기마스터', score: 760 },
+      { id: 'rank-4',  name: '콤보헌터',   score: 640 },
+      { id: 'rank-5',  name: '대시광',     score: 520 },
+      { id: 'rank-6',  name: '퍼펙트런',   score: 420 },
+      { id: 'rank-7',  name: '소용돌이',   score: 320 },
+      { id: 'rank-8',  name: '나선춤',     score: 240 },
+      { id: 'rank-9',  name: '은하방랑자', score: 160 },
+      { id: 'rank-10', name: '성운',       score:  80 },
+    ]
+  : [];
 
 function buildPreviewRanking(currentScore, nickname) {
   const entries = [

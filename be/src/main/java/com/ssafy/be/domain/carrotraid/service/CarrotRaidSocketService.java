@@ -39,7 +39,6 @@ import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 
 import java.security.Principal;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -71,7 +70,8 @@ public class CarrotRaidSocketService {
     private static final String ERROR_TYPE = "CARROT_ERROR";
     private static final String ERROR_DESTINATION = "/queue/errors";
     private static final long RANK_BROADCAST_INTERVAL_MS = 300L;
-    private static final Duration MATCH_START_DELAY = Duration.ofSeconds(7);
+    // scheduledStartAt 자체는 GameService.MATCH_START_DELAY_SECONDS로 단일 소스 관리되어
+    // handler.start(room, scheduledStartAt) 인자로 전달된다. 자체 MATCH_START_DELAY 상수는 제거.
 
     private final CarrotRaidMatchRepository carrotRaidMatchRepository;
     private final CarrotRaidPlayerRepository carrotRaidPlayerRepository;
@@ -109,11 +109,11 @@ public class CarrotRaidSocketService {
             validateRoomContext(roomId, userId);
             carrotRaidSessionRegistry.bind(sessionId, roomId, userId);
 
-            // 핸들러 init/start가 정상 호출됐다면 이미 세팅되어 있지만 안전망으로 idempotent 호출
+            // 핸들러 init/start가 정상 호출되어 Match가 이미 생성된 상태를 가정.
+            // Match가 없는 비정상 race는 곧 startMatch가 호출될 것이므로 이번 메시지는 그냥 처리 진행.
             Room room = roomRepository.findById(roomId).orElse(null);
             if (room != null) {
-                initializeMatch(room);
-                startMatch(room);
+                initializePlayers(room);
             }
 
             switch (requestType) {
@@ -149,21 +149,11 @@ public class CarrotRaidSocketService {
         broadcastExecutor.shutdownNow();
     }
 
-    public void initializeMatch(Room room) {
-        String roomId = room.roomId();
-        ensurePlayersInitialized(roomId);
-        carrotRaidMatchRepository.findByRoomId(roomId)
-                .orElseGet(() -> {
-                    Instant now = Instant.now();
-                    CarrotRaidMatch match = CarrotRaidMatch.create(
-                            roomId,
-                            now,
-                            now.plus(MATCH_START_DELAY),
-                            ThreadLocalRandom.current().nextInt(1, Integer.MAX_VALUE)
-                    );
-                    carrotRaidMatchRepository.save(match);
-                    return match;
-                });
+    /**
+     * 플레이어 entity만 초기화. Match는 startMatch(scheduledStartAt) 호출 시 생성된다 (단일 소스 원칙).
+     */
+    public void initializePlayers(Room room) {
+        ensurePlayersInitialized(room.roomId());
     }
 
     private void handleReady(String roomId, Long userId) {
@@ -171,8 +161,14 @@ public class CarrotRaidSocketService {
         // CARROT_START는 startMatch()에서 BROADCAST로 발행.
     }
 
-    public void startMatch(Room room) {
+    /**
+     * Match를 생성(scheduledStartAt 사용)하고 CARROT_START를 BROADCAST로 발행.
+     * computeIfAbsent로 ranking 태스크 등록 1회 + START broadcast 1회만 발화 (멱등).
+     */
+    public void startMatch(Room room, long scheduledStartAt) {
         String roomId = room.roomId();
+        ensureMatch(roomId, scheduledStartAt);
+
         // BROADCAST + 절대시간 패턴: 첫 호출 시 CARROT_START broadcast (computeIfAbsent로 1회만)
         boolean[] firstCall = {false};
         rankingTasks.computeIfAbsent(roomId, ignored -> {
@@ -196,6 +192,24 @@ public class CarrotRaidSocketService {
             carrotRaidMatchRepository.findByRoomId(roomId)
                     .ifPresent(match -> publishStart(roomId, match));
         }
+    }
+
+    /**
+     * scheduledStartAt(GameService 단일 소스, epoch ms)을 사용해 Match 생성. 멱등.
+     */
+    private CarrotRaidMatch ensureMatch(String roomId, long scheduledStartAt) {
+        return carrotRaidMatchRepository.findByRoomId(roomId)
+                .orElseGet(() -> {
+                    Instant now = Instant.now();
+                    CarrotRaidMatch match = CarrotRaidMatch.create(
+                            roomId,
+                            now,
+                            Instant.ofEpochMilli(scheduledStartAt),
+                            ThreadLocalRandom.current().nextInt(1, Integer.MAX_VALUE)
+                    );
+                    carrotRaidMatchRepository.save(match);
+                    return match;
+                });
     }
 
     public boolean finalizeMatch(Room room) {

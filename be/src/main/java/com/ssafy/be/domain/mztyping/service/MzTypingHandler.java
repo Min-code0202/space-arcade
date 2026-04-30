@@ -28,6 +28,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
@@ -47,10 +48,10 @@ public class MzTypingHandler implements GameHandler {
     /** 실제 타이핑 가능 시간(초). 클라이언트 HUD·제출과 동일해야 한다. */
     private static final int ROUND_TIME_LIMIT_SECONDS = 30;
     /**
-     * TYPING_START 직후 클라 동기(WaitingForSync) 구간.
-     * FE 슬롯+포탈 9.4s를 덮기 위해 모든 게임 timing을 7초로 통일.
+     * 2번째+ 라운드의 TYPING_START 직후 클라 동기(WaitingForSync) 구간.
+     * 1번째 라운드는 GameService에서 단일 소스로 전달된 scheduledStartAt을 그대로 사용.
      */
-    private static final int FIRST_SYNC_SECONDS = 7;
+    private static final int ROUND_PRE_SYNC_SECONDS = 7;
     /** GameScreen 3·2·1·GO 카운트다운 */
     private static final int GO_SEQUENCE_SECONDS = 4;
     /** TYPING_END 이후 다음 라운드 TYPING_START까지(랭킹 노출·짧은 대기). FE MZ_ROUND_GAP_SECONDS와 동기.*/
@@ -81,8 +82,8 @@ public class MzTypingHandler implements GameHandler {
     }
 
     @Override
-    public void start(Room room) {
-        runRound(room, 1);
+    public void start(Room room, long scheduledStartAt) {
+        runRound(room, 1, scheduledStartAt);
     }
 
     @Override
@@ -99,25 +100,24 @@ public class MzTypingHandler implements GameHandler {
         eventPublisher.publishEvent(new GameEndedEvent(roomId));
     }
 
-    private void runRound(Room room, int roundNumber) {
+    private void runRound(Room room, int roundNumber, long scheduledStartAt) {
         String roomId = room.roomId();
 
         List<String> words = pickRandomWordContents();
 
         LocalDateTime now = LocalDateTime.now();
-        LocalDateTime playableAt = now.plusSeconds(FIRST_SYNC_SECONDS + GO_SEQUENCE_SECONDS);
+        long nowEpochMs = now.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+        // playableAt = scheduledStartAt + GO_SEQUENCE_SECONDS — GO 카운트다운 끝나는 시점.
+        LocalDateTime playableAt = Instant.ofEpochMilli(scheduledStartAt + GO_SEQUENCE_SECONDS * 1000L)
+                .atZone(ZoneId.systemDefault())
+                .toLocalDateTime();
         Round round = Round.of(roundNumber, TOTAL_ROUNDS, words, ROUND_TIME_LIMIT_SECONDS, playableAt);
         roundRepository.save(roomId, round);
 
-        long nowEpochMs = now.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
-        long scheduledEpochMs = now.plusSeconds(FIRST_SYNC_SECONDS)
-                .atZone(ZoneId.systemDefault())
-                .toInstant()
-                .toEpochMilli();
         TypingStartResponse response = TypingStartResponse.of(
                 roomId,
                 nowEpochMs,
-                scheduledEpochMs,
+                scheduledStartAt,
                 round.timeLimitSec(),
                 roundNumber,
                 TOTAL_ROUNDS,
@@ -125,7 +125,11 @@ public class MzTypingHandler implements GameHandler {
         );
         roomPublisher.publish(RoomPublishTask.of(BROADCAST, TYPING_START, roomId, null, response));
 
-        int secondsUntilEnd = FIRST_SYNC_SECONDS + GO_SEQUENCE_SECONDS + ROUND_TIME_LIMIT_SECONDS;
+        // endRound 예약: scheduledStartAt 도달까지의 잔여 시간 + GO 시퀀스 + 라운드 시간.
+        long remainingUntilStartMs = Math.max(0L, scheduledStartAt - nowEpochMs);
+        int secondsUntilEnd = (int) Math.ceil(remainingUntilStartMs / 1000.0)
+                + GO_SEQUENCE_SECONDS
+                + ROUND_TIME_LIMIT_SECONDS;
         roomScheduler.scheduleTask(roomId, secondsUntilEnd, () -> endRound(room, roundNumber));
     }
 
@@ -157,9 +161,16 @@ public class MzTypingHandler implements GameHandler {
         List<Submission> allSubmissions = submissionRepository.findAll(roomId, roundNumber);
         increaseTotalScore(room, allSubmissions, roomId);
 
-        // 라운드 남았을 경우 다음 라운드 시작 예약
+        // 라운드 남았을 경우 다음 라운드 시작 예약.
+        // 다음 라운드의 scheduledStartAt = 예약 시각(ROUND_INTERVAL_SECONDS 후) + ROUND_PRE_SYNC_SECONDS.
         if (roundNumber < TOTAL_ROUNDS) {
-            roomScheduler.scheduleTask(roomId, ROUND_INTERVAL_SECONDS, () -> runRound(room, roundNumber + 1));
+            long nextScheduledStartAt = System.currentTimeMillis()
+                    + (ROUND_INTERVAL_SECONDS + ROUND_PRE_SYNC_SECONDS) * 1000L;
+            roomScheduler.scheduleTask(
+                    roomId,
+                    ROUND_INTERVAL_SECONDS,
+                    () -> runRound(room, roundNumber + 1, nextScheduledStartAt)
+            );
             return;
         }
 

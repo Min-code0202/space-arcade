@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { MutableRefObject } from "react";
 
+import { useVisibilitySync } from "../../../hooks/useVisibilitySync";
 import { HAMMER_SWING_EVENT } from "../components/HammerCursor";
 import { SOUND_ASSET_PATHS } from "../config/gameAssets";
 import {
@@ -119,6 +120,10 @@ export function useCarrotDefenseGame({
   const onFinishRef = useRef(onFinish);
   const phaseTimeoutRef = useRef<number | null>(null);
   const countdownIntervalRef = useRef<number | null>(null);
+  // 백그라운드 탭 → 복귀 시 phase 만료를 즉시 판정하기 위한 wall-clock 기준 시각.
+  // 백그라운드에서 setTimeout이 throttle되어 뒤늦게 발화하는 것을 보정한다.
+  const phaseEndsAtRef = useRef<number | null>(null);
+  const phaseExpireCallbackRef = useRef<(() => void) | null>(null);
   const spawnLoopTimeoutRef = useRef<number | null>(null);
   const comboResetTimeoutRef = useRef<number | null>(null);
   const entityLifecycleFrameRef = useRef<number | null>(null);
@@ -391,19 +396,33 @@ export function useCarrotDefenseGame({
     const phaseStartedAt = Date.now();
     phaseStartedAtRef.current = phaseStartedAt;
     const phaseEndsAt = phaseStartedAt + durationMs;
+    phaseEndsAtRef.current = phaseEndsAt;
     setTimeRemainingMs(durationMs);
 
     clearIntervalTimer(countdownIntervalRef);
     clearTimer(phaseTimeoutRef);
+
+    // 만료 콜백을 ref로 — visibility resume 시 즉시 발화 가능하게.
+    // 1회 발화 보장(setTimeout 또는 visibility 둘 중 하나만 호출).
+    let fired = false;
+    const fire = () => {
+      if (fired) return;
+      fired = true;
+      phaseEndsAtRef.current = null;
+      phaseExpireCallbackRef.current = null;
+      setTimeRemainingMs(0);
+      clearIntervalTimer(countdownIntervalRef);
+      clearTimer(phaseTimeoutRef);
+      onExpire();
+    };
+    phaseExpireCallbackRef.current = fire;
 
     countdownIntervalRef.current = window.setInterval(() => {
       setTimeRemainingMs(Math.max(0, phaseEndsAt - Date.now()));
     }, 100);
 
     phaseTimeoutRef.current = window.setTimeout(() => {
-      setTimeRemainingMs(0);
-      clearIntervalTimer(countdownIntervalRef);
-      onExpire();
+      fire();
     }, durationMs);
   }
 
@@ -830,6 +849,22 @@ export function useCarrotDefenseGame({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
+
+  // 백그라운드 탭 → 복귀 시 phase 만료 즉시 판정 + 카운트다운 UI 갱신.
+  // 백그라운드에서 setTimeout이 1Hz로 throttle되어 phase 전환이 늦어지는 것을 보정.
+  const handleVisibilityResume = useCallback(() => {
+    const phaseEndsAt = phaseEndsAtRef.current;
+    if (phaseEndsAt == null) return;
+    const now = Date.now();
+    if (now >= phaseEndsAt) {
+      // 이미 만료 — setTimeout이 throttle된 채 발화 못 한 상태. 즉시 발화.
+      phaseExpireCallbackRef.current?.();
+    } else {
+      // 아직 진행 중 — UI만 즉시 정확한 값으로 갱신.
+      setTimeRemainingMs(Math.max(0, phaseEndsAt - now));
+    }
+  }, []);
+  useVisibilitySync(handleVisibilityResume);
 
   /* eslint-disable react-hooks/set-state-in-effect, react-hooks/exhaustive-deps */
   useEffect(() => {
