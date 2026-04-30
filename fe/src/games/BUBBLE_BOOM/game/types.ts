@@ -144,4 +144,6 @@ export type GameState = {
   missFlashUntil: number;
   missShakeUntil: number;
   floatingId: number;
+  /** 라운드의 모든 버블을 다 터뜨린 상태 — true여도 라운드 종료 안 하고 timer 만료까지 대기 (다른 참가자 동시 진행). */
+  cleared: boolean;
 };

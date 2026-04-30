@@ -66,7 +66,12 @@ public class BlossomSlashSocketService {
     private static final String ERROR_TYPE = "BLOSSOM_ERROR";
     private static final String ERROR_DESTINATION = "/queue/errors";
     private static final long RANK_BROADCAST_INTERVAL_MS = 1000L;
-    private static final int MATCH_START_DELAY_SECONDS = 8;
+    /**
+     * scheduledStartAt = match.serverNow + 5s.
+     * match는 handler.init 시점(GAME_LOAD + 3s)에만 생성되므로 → scheduledStartAt = GAME_LOAD + 8s.
+     * (슬롯+포탈 5.5s + 여유 2.5s 덮음)
+     */
+    private static final int MATCH_START_DELAY_SECONDS = 5;
 
     private final JsonConverter jsonConverter;
     private final BlossomSlashMatchRepository blossomSlashMatchRepository;
@@ -102,11 +107,9 @@ public class BlossomSlashSocketService {
         }
         sessionRegistry.bind(sessionId, roomId, userId);
 
-        Room room = roomRepository.findById(roomId).orElse(null);
-        if (room != null) {
-            initializeMatch(room);
-            startMatch(room);
-        }
+        // match 생성/스케줄러 시작은 handler.init/start에서만 — FE 메시지가 일찍 와도 여기서 안 만듦.
+        // 이래야 scheduledStartAt이 항상 handler.init 시점(=GAME_LOAD + 3s) 기준으로 계산되어
+        // GAME_LOAD + 8s로 일관되게 보장됨.
 
         switch (request.type()) {
             case BLOSSOM_JOIN -> handleJoin(roomId, userId, request);

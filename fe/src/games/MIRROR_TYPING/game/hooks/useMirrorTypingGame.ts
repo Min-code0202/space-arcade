@@ -36,6 +36,7 @@ export function useMirrorTypingGame() {
   const [feedbackState, setFeedbackState] = useState<FeedbackState>("idle");
   const [wordPosition, setWordPosition] = useState(100);
   const [timeLeftRatio, setTimeLeftRatio] = useState(1);
+  const [isWordSettled, setIsWordSettled] = useState(false);
   const [isIntro, setIsIntro] = useState(true);
   const [lastGain, setLastGain] = useState<LastGainRecord | null>(null);
   const [comboBreakFlash, setComboBreakFlash] = useState(0);
@@ -93,6 +94,7 @@ export function useMirrorTypingGame() {
     setFeedbackState("idle");
     setWordPosition(100);
     setTimeLeftRatio(1);
+    setIsWordSettled(false);
     setNpcReaction("idle");
     setScoreGainFlash(null);
     lockRef.current = false;
@@ -179,6 +181,8 @@ export function useMirrorTypingGame() {
     setGamePhase("playing");
   }, [clearTransientTimers, gamePhase, resetLiveRoundState, setIsNPCVisible, setNpcType]);
 
+  // 입력 시 점수 결정 + 단어를 settled 상태로 마킹(반투명 처리). 다음 단어 전환은 timer effect가 만료 시 처리.
+  // 모든 클라이언트가 단어 자연 만료(왼쪽 끝 도달) 시점에 동시에 다음 단어로 전환됨.
   const judgeAnswer = useCallback(
     (inputValue: string) => {
       if (!currentQuestion || gamePhase !== "playing" || lockRef.current) return;
@@ -189,16 +193,16 @@ export function useMirrorTypingGame() {
 
       setFeedbackState(isCorrect ? "correct" : "wrong");
       setUserInput("");
+      setIsWordSettled(true);
       if (isCorrect) handleCorrectAnswer();
       else handleFailedAnswer();
 
+      // 피드백 잠깐 표시 후 idle 로 복귀 — 단어는 settled 상태로 흐릿하게 계속 흘러감.
       window.setTimeout(() => {
         setFeedbackState("idle");
-        lockRef.current = false;
-        moveNext();
       }, GAME_CONFIG.feedbackMs);
     },
-    [currentQuestion, expectedInput, gamePhase, handleCorrectAnswer, handleFailedAnswer, moveNext]
+    [currentQuestion, expectedInput, gamePhase, handleCorrectAnswer, handleFailedAnswer]
   );
 
   const startGame = useCallback(() => {
@@ -258,22 +262,35 @@ export function useMirrorTypingGame() {
     setWordPosition(100);
     setTimeLeftRatio(1);
     startedAtRef.current = performance.now();
+    // 새 단어 시작 → 입력 lock 해제 + 피드백/settled 초기화 (이전 단어 점수 결정 후 잔여 상태 리셋)
+    lockRef.current = false;
+    setFeedbackState("idle");
+    setUserInput("");
+    setIsWordSettled(false);
   }, [currentQuestion, gamePhase]);
 
   useEffect(() => {
     if (gamePhase !== "playing" || !currentQuestion) return;
 
     const timer = window.setInterval(() => {
-      if (lockRef.current) return;
       const elapsed = performance.now() - startedAtRef.current;
       const progress = Math.min(1, elapsed / roundData.speedMs);
+      // lock(이미 입력)이어도 단어는 계속 이동 — 자연 만료까지 모든 클라가 같이 대기.
       setWordPosition(100 - progress * 132);
       setTimeLeftRatio(1 - progress);
-      if (progress >= 1) judgeAnswer("");
+      if (progress >= 1) {
+        // 단어가 왼쪽 끝 도달 → 모든 클라이언트 동시에 다음 단어로 전환.
+        if (!lockRef.current) {
+          // 입력 없이 시간 만료 → 미입력 fail (점수 0, 콤보 끊김)
+          lockRef.current = true;
+          handleFailedAnswer();
+        }
+        moveNext();
+      }
     }, GAME_CONFIG.tickMs);
 
     return () => window.clearInterval(timer);
-  }, [currentQuestion, gamePhase, judgeAnswer, roundData.speedMs]);
+  }, [currentQuestion, gamePhase, roundData.speedMs, handleFailedAnswer, moveNext]);
 
   const result: GameResult = useMemo(
     () => ({
@@ -306,6 +323,7 @@ export function useMirrorTypingGame() {
     feedbackState,
     wordPosition,
     timeLeftRatio,
+    isWordSettled,
     expectedInput,
     inputMatchState,
     totalQuestions,
