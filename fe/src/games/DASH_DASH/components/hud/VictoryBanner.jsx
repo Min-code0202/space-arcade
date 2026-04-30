@@ -4,14 +4,14 @@ import {
 } from './tokens.js';
 
 // VictoryBanner — _finish 직후 ~1.0s 전환 배너
-// geometry 는 cleared (골인 도달) vs timeout (60s 만료) 구분이 진짜 있음
-// 결과창 전 "무엇이 일어났는지" 명확히 전달
+// 두 종료 시나리오 모두 "성공"으로 표현 — 60초 살아남으면 클리어이므로 부정 느낌(시간 초과) 제거.
+// cleared (골인 도달): "완주!" / timeout (60s 만료까지 생존): "생존!"
 export function VictoryBanner({ victoryActive, victoryReason }) {
   if (!victoryActive) return null;
   const cleared = victoryReason === 'cleared';
-  const label   = cleared ? '완주!' : '시간 초과';
-  const color   = cleared ? '#ffe080' : '#ff6040';
-  const subtitle = cleared ? '✦ GOAL 도달 ✦' : '✦ 셋 종료 ✦';
+  const label    = cleared ? '완주!'        : '생존!';
+  const color    = cleared ? '#ffe080'      : '#80ffd0';
+  const subtitle = cleared ? '✦ GOAL 도달 ✦' : '✦ 60초 버텼다 ✦';
 
   return (
     <div style={{
