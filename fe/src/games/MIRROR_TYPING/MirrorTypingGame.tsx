@@ -49,7 +49,8 @@ type MirrorTypingGameProps = {
 export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTypingGameProps) {
   // 공용 START/READY 라이프사이클: buffer consume + 구독 + READY publish.
   const matchInfoFromSync = useMinigameSync<MirrorTypingMatchInfo>({
-    startEvent: "MIRROR_TYPING_START",
+    // BE의 RoomEventType은 MIRROR_START (MIRROR_TYPING_START 아님 — 이름 불일치 주의).
+    startEvent: "MIRROR_START",
     socket,
     roomId,
     normalize: normalizeMirrorStart,

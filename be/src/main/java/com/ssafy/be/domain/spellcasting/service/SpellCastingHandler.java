@@ -91,9 +91,9 @@ public class SpellCastingHandler implements GameHandler {
     public void start(Room room) {
         long seed = ThreadLocalRandom.current().nextLong();
         long serverNowMs = System.currentTimeMillis();
-        // scheduledStartAt = serverNow + 3s — GAME_LOAD 5초 지연 변경에 맞춰 모든 게임 timing 통일.
-        // → INTERMEDIATE_RANK + 5s + 3s + 3s = INTERMEDIATE_RANK + 11s에 게임 시작 (slot+portal 끝난 직후)
-        long scheduledStartAt = serverNowMs + 3000L;
+        // scheduledStartAt = serverNow + 7s — FE 슬롯+포탈 9.4s를 덮기 위해 모든 게임 timing 통일.
+        // → GAME_LOAD + 3s(DELAY_SECONDS) + 7s = GAME_LOAD + 10s에 게임 시작
+        long scheduledStartAt = serverNowMs + 7000L;
 
         sessions.put(room.roomId(), new SessionContext(seed, scheduledStartAt));
         broadcaster.registerSession(room.roomId());

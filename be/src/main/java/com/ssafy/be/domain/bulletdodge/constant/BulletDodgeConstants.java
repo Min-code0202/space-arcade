@@ -23,11 +23,10 @@ public final class BulletDodgeConstants {
     /**
      * 게임 시작 전 대기 시간(초). serverStartAt = now + INTRO_DURATION_SEC.
      *
-     * GAME_LOAD 5초 지연 변경에 맞춰 모든 게임 timing을 3초로 통일.
-     * → INTERMEDIATE_RANK + 5s + 3s(GameService.DELAY_SECONDS) + 3s = INTERMEDIATE_RANK + 11s에 게임 시작
-     *   (FE between-games 5s + slot+portal 5.5s = 10.5s에 모듈 mount → 0.5s 정렬)
+     * FE 슬롯+포탈 9.4s를 덮기 위해 모든 게임 timing을 7초로 통일.
+     * → GAME_LOAD + 3s(DELAY_SECONDS) + 7s = GAME_LOAD + 10s에 게임 시작
      */
-    public static final int INTRO_DURATION_SEC = 3;
+    public static final int INTRO_DURATION_SEC = 7;
 
     /** 페이즈 전환 주기(초). 60초 / 10초 = 총 6페이즈. */
     public static final int PHASE_DURATION_SEC = 10;

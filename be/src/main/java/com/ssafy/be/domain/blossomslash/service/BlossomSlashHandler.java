@@ -15,7 +15,8 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class BlossomSlashHandler implements GameHandler {
     private static final int GAME_DURATION_SECONDS = 60;
-    private static final int FORCE_END_BUFFER_SECONDS = 5;
+    // MATCH_START_DELAY_SECONDS(7s) 짝 — anti-stall이 게임 종료 후 발화되도록 보장
+    private static final int FORCE_END_BUFFER_SECONDS = 7;
     private static final int FINAL_RESULT_HOLD_SECONDS = 7;
 
     private final RoomScheduler roomScheduler;

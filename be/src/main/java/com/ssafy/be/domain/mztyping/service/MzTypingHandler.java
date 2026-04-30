@@ -15,6 +15,7 @@ import com.ssafy.be.domain.mztyping.repository.MZTypingSubmissionRepository;
 import com.ssafy.be.domain.mztyping.repository.MZTypingSubmittedRepository;
 import com.ssafy.be.domain.mztyping.support.MzTypingWordBank;
 import com.ssafy.be.domain.room.model.Room;
+import com.ssafy.be.domain.room.repository.RoomParticipantRepository;
 import com.ssafy.be.domain.room.repository.RoomTotalScoreRepository;
 import com.ssafy.be.domain.room.scheduler.RoomScheduler;
 import com.ssafy.be.domain.user.model.Guest;
@@ -47,9 +48,9 @@ public class MzTypingHandler implements GameHandler {
     private static final int ROUND_TIME_LIMIT_SECONDS = 30;
     /**
      * TYPING_START 직후 클라 동기(WaitingForSync) 구간.
-     * GAME_LOAD 5초 지연 변경에 맞춰 모든 게임 timing을 3초로 통일.
+     * FE 슬롯+포탈 9.4s를 덮기 위해 모든 게임 timing을 7초로 통일.
      */
-    private static final int FIRST_SYNC_SECONDS = 3;
+    private static final int FIRST_SYNC_SECONDS = 7;
     /** GameScreen 3·2·1·GO 카운트다운 */
     private static final int GO_SEQUENCE_SECONDS = 4;
     /** TYPING_END 이후 다음 라운드 TYPING_START까지(랭킹 노출·짧은 대기). FE MZ_ROUND_GAP_SECONDS와 동기.*/
@@ -63,6 +64,7 @@ public class MzTypingHandler implements GameHandler {
     private final MZTypingSubmittedRepository submittedRepository;
     private final MZTypingSubmissionRepository submissionRepository;
     private final GuestRepository guestRepository;
+    private final RoomParticipantRepository roomParticipantRepository;
     private final RoomTotalScoreRepository roomTotalScoreRepository;
     private final RoomScheduler roomScheduler;
     private final RoomPublisher roomPublisher;
@@ -166,11 +168,13 @@ public class MzTypingHandler implements GameHandler {
     }
 
     private void increaseTotalScore(Room room, List<Submission> allSubmissions, String roomId) {
+        // room.participantCount()는 호스트 중복 카운트 버그 → 실제 등록된 참가자 수로 직접 계산
+        int n = roomParticipantRepository.findAll(roomId).size();
         IntStream.range(0, allSubmissions.size())
                 .forEach(i -> {
                     int rank = i + 1;
 
-                    double totalScore = room.participantCount() - rank + 1;
+                    double totalScore = n - rank + 1;
 
                     roomTotalScoreRepository.save(roomId, allSubmissions.get(i).userId(), totalScore);
                 });

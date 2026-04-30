@@ -57,7 +57,7 @@ import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.DASH_DA
 @RequiredArgsConstructor
 public class DashDashHandler implements GameHandler {
     private static final long RANK_BROADCAST_INTERVAL_MS = 300L;
-    private static final Duration MATCH_START_DELAY = Duration.ofSeconds(3);
+    private static final Duration MATCH_START_DELAY = Duration.ofSeconds(7);
     // 안전망 — 한 명이 영원히 미완료 시 강제 종료.
     // 슬롯 reveal(2.5s) + slot 호흡(3s) + 포탈(3s) + mount(~1s) + 게임(60s) + 결과 연출(7s) + 여유(8.5s) = 95s.
     private static final int FORCE_END_DELAY_SECONDS = 95;
@@ -267,7 +267,9 @@ public class DashDashHandler implements GameHandler {
         // 누적 점수는 raw score가 아닌 "순위 기반 환산 점수" — 1등=N점, N등=1점.
         // 게임마다 raw score scale이 달라도(DASH 수천 점 vs MZ 수백 점)
         // 플랫폼 zIncrBy 합산이 왜곡되지 않도록 통일.
-        int n = snapshot.rankedPlayers().size();
+        // snapshot.rankedPlayers().size()는 이전 매치 player repo 잔여물이 섞일 수 있어
+        // 현재 방의 참가자 수를 직접 조회 (BulletDodge와 동일 패턴).
+        int n = roomParticipantRepository.findAll(roomId).size();
         for (RankedPlayer rp : snapshot.rankedPlayers()) {
             int rankBasedScore = Math.max(1, n - rp.rank() + 1);
             roomTotalScoreRepository.save(roomId, rp.player().userId(), rankBasedScore);
