@@ -63,6 +63,11 @@ export interface UseMzTypingSocketResult {
   personalResult: TypingResultPayload | null;
   /** TYPING_END 직전 라운드의 단어 총 길이(타 속도 표시용). 다음 START 전까지 유지. */
   endedRoundSentenceLength: number;
+  /**
+   * TYPING_END가 올 때마다 갱신( tick 증가 + 해당 라운드 번호 ).
+   * RESULT는 제출 시에만 오므로, 결과 화면 전환은 이 신호 + 리더보드로만 해도 된다.
+   */
+  typingEndStamp: { tick: number; roundNumber: number } | null;
   totalScore: number;
   isGameOver: boolean;
   lastError: SocketErrorPayload | null;
@@ -83,6 +88,10 @@ export function useMzTypingSocket({
   const [isGameOver, setIsGameOver] = useState(false);
   const [lastError, setLastError] = useState<SocketErrorPayload | null>(null);
   const [endedRoundSentenceLength, setEndedRoundSentenceLength] = useState(0);
+  const [typingEndStamp, setTypingEndStamp] = useState<{
+    tick: number;
+    roundNumber: number;
+  } | null>(null);
 
   const submittedRef = useRef(false);
   const currentRoundRef = useRef<TypingStartPayload | null>(null);
@@ -104,6 +113,11 @@ export function useMzTypingSocket({
           const words = currentRoundRef.current?.words ?? [];
           setEndedRoundSentenceLength(words.join(" ").length);
           setRoundLeaderboard(payload as TypingEndPayload);
+          const rn = currentRoundRef.current?.roundNumber ?? 0;
+          setTypingEndStamp((s) => ({
+            tick: (s?.tick ?? 0) + 1,
+            roundNumber: rn,
+          }));
         },
         TYPING_RESULT: (payload) => {
           const result = payload as TypingResultPayload;
@@ -179,6 +193,7 @@ export function useMzTypingSocket({
     roundLeaderboard,
     personalResult,
     endedRoundSentenceLength,
+    typingEndStamp,
     totalScore,
     isGameOver,
     lastError,

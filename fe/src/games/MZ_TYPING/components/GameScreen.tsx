@@ -93,6 +93,9 @@ const BE_PLAY_START_AFTER_SCHEDULED_MS = 4000;
 const COUNTDOWN_STEP_MS = 850;
 const COUNTDOWN_LABELS = ["3", "2", "1", "GO"] as const;
 
+/** 스피커 리그 한쪽에 세우는 EQ 막대 개수 */
+const SPEAKER_EQ_BAR_COUNT = 9;
+
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
@@ -115,22 +118,45 @@ function seeded01(seed: number, salt: number): number {
   return t / 0xffffffff;
 }
 
-/** 한 단어씩 표시 — matchId·라운드·인덱스로 고정된 넓은 영역 내 랜덤 앵커 */
+/**
+ * 단어 스테이지(타이머 아래~입력창 위) 안에서만 앵커.
+ * 상단 중앙(타이머·프로그레스와 겹침)과 좁은 중앙 띠는 피하고, 좌/우·상/중/하로 흩뿌림.
+ * 각 원소: [leftMin%, leftMax%, topMin%, topMax%] (스테이지 박스 기준)
+ */
+const WORD_SAFE_ZONES: ReadonlyArray<
+  readonly [number, number, number, number]
+> = [
+  [6, 30, 38, 54],
+  [70, 94, 38, 54],
+  [4, 26, 56, 74],
+  [74, 96, 56, 74],
+  [10, 34, 72, 88],
+  [66, 90, 72, 88],
+  [2, 16, 44, 70],
+  [84, 98, 44, 70],
+  [38, 62, 66, 86],
+];
+
+/** 한 단어씩 표시 — matchId·라운드·인덱스로 구역+난수 고정 */
 function wordStageAnchorStyle(
   wordIndex: number,
   roundNumber: number,
   matchId: string,
 ): CSSProperties {
   const seed = hashSeed([matchId, roundNumber, wordIndex]);
-  const leftPct = 10 + seeded01(seed, 1) * 78;
-  const topPct = 12 + seeded01(seed, 2) * 72;
+  const z = WORD_SAFE_ZONES[seed % WORD_SAFE_ZONES.length]!;
+  const [l0, l1, t0, t1] = z;
+  const u = seeded01(seed, 17);
+  const v = seeded01(seed, 19);
+  const leftPct = l0 + u * (l1 - l0);
+  const topPct = t0 + v * (t1 - t0);
   return {
     position: "absolute",
     left: `${leftPct.toFixed(2)}%`,
     top: `${topPct.toFixed(2)}%`,
     transform: "translate(-50%, -50%)",
     textAlign: "center",
-    maxWidth: "min(92%, 28rem)",
+    maxWidth: "min(88%, 22rem)",
   };
 }
 
@@ -226,58 +252,35 @@ export function GameScreen({
     };
   }, [roundNumber, skipIntro, scheduledStartAt, serverNowMs]);
 
-  /** 3·2·1·GO 끝나는 시각 = scheduledStartAt + BE_PLAY_START_AFTER_SCHEDULED_MS (전원 동일) */
+  /**
+   * 설명(intro)이 끝난 뒤에만 3·2·1·GO를 고정 박자로 진행하고, 그 다음에 플레이 시작.
+   * 서버 전원 동기: BE의 실제 시작 시각(playAnchor) 이전이면 GO 직후까지 대기.
+   */
   useEffect(() => {
     if (!introDone) return;
     let cancelled = false;
     setCountdownLabel(null);
 
     const run = async () => {
+      if (!skipIntro) {
+        await sleep(260);
+        if (cancelled) return;
+      }
+
       const playAnchorMs = scheduledStartAt + BE_PLAY_START_AFTER_SCHEDULED_MS;
-      const countSteps = COUNTDOWN_LABELS.length;
 
-      if (serverNowMs() >= playAnchorMs) {
-        if (cancelled) return;
-        const t = serverNowMs();
-        setMusicAnchor(t);
-        playStartMsRef.current = t;
-        roundEndMsRef.current = t + durationMs;
-        setPlayActive(true);
-        setTimeLeft(durationMs / 1000);
-        wordStartRef.current = Date.now();
-        return;
-      }
-
-      const countdownTotalMs = COUNTDOWN_STEP_MS * countSteps;
-      const countdownStartIdeal = playAnchorMs - countdownTotalMs;
-      let wait = countdownStartIdeal - serverNowMs();
-      if (wait > 0) await sleep(wait);
-      if (cancelled) return;
-
-      let remainingToAnchor = playAnchorMs - serverNowMs();
-      if (remainingToAnchor <= 0) {
-        if (cancelled) return;
-        const t = serverNowMs();
-        setMusicAnchor(t);
-        playStartMsRef.current = t;
-        roundEndMsRef.current = t + durationMs;
-        setPlayActive(true);
-        setTimeLeft(durationMs / 1000);
-        wordStartRef.current = Date.now();
-        return;
-      }
-
-      const perStep = remainingToAnchor / countSteps;
       for (const label of COUNTDOWN_LABELS) {
         if (cancelled) return;
         setCountdownLabel(label);
-        await sleep(perStep);
+        await sleep(COUNTDOWN_STEP_MS);
       }
       if (cancelled) return;
       setCountdownLabel(null);
+
       const drift = playAnchorMs - serverNowMs();
       if (drift > 0) await sleep(drift);
       if (cancelled) return;
+
       const t = serverNowMs();
       setMusicAnchor(t);
       playStartMsRef.current = t;
@@ -291,7 +294,14 @@ export function GameScreen({
     return () => {
       cancelled = true;
     };
-  }, [introDone, roundNumber, durationMs, scheduledStartAt, serverNowMs]);
+  }, [
+    introDone,
+    roundNumber,
+    durationMs,
+    scheduledStartAt,
+    serverNowMs,
+    skipIntro,
+  ]);
 
   const handleFinalSubmit = useCallback(
     (timeLeftOnSubmit: number) => {
@@ -556,6 +566,27 @@ export function GameScreen({
     return <span className="mz-ko-word">{currentWord}</span>;
   };
 
+  const renderSpeakerEqStrip = (side: "L" | "R", strip: "in" | "out") =>
+    Array.from({ length: SPEAKER_EQ_BAR_COUNT }, (_, i) => {
+      const phase = strip === "out" ? i : SPEAKER_EQ_BAR_COUNT - 1 - i;
+      const baseDur = 0.34 + (phase % 6) * 0.052;
+      const dur = beatBurst ? Math.max(0.2, baseDur * 0.55) : baseDur;
+      const delayMs =
+        side === "L"
+          ? (strip === "out" ? i * 42 : phase * 55) + (strip === "in" ? 80 : 0)
+          : (strip === "out" ? phase * 48 : i * 51) + (strip === "in" ? 60 : 0);
+      return (
+        <div
+          key={`${side}-${strip}-${i}`}
+          className="mz-speaker-eq-bar"
+          style={{
+            animationDuration: `${dur}s`,
+            animationDelay: `${delayMs}ms`,
+          }}
+        />
+      );
+    });
+
   return (
     <div className="relative h-full w-full overflow-hidden text-white">
       <div className="mz-club-bg">
@@ -565,27 +596,39 @@ export function GameScreen({
       <div className="mz-club-crt" />
       <div className="mz-club-vignette" />
       <div
-        className={`mz-club-speaker-tower mz-club-speaker-tower--l ${
-          beatBurst ? "mz-club-speaker-tower--kick" : ""
+        className={`mz-club-speaker-rig mz-club-speaker-rig--l ${
+          beatBurst ? "mz-club-speaker-rig--kick" : ""
         }`}
         aria-hidden
       >
+        <div className="mz-speaker-eq mz-speaker-eq--out">
+          {renderSpeakerEqStrip("L", "out")}
+        </div>
         <div className="mz-club-speaker-housing">
           <div className="mz-club-speaker-grille" />
           <div className="mz-club-speaker-cone" />
           <div className="mz-club-speaker-cone mz-club-speaker-cone--sm" />
         </div>
+        <div className="mz-speaker-eq mz-speaker-eq--in">
+          {renderSpeakerEqStrip("L", "in")}
+        </div>
       </div>
       <div
-        className={`mz-club-speaker-tower mz-club-speaker-tower--r ${
-          beatBurst ? "mz-club-speaker-tower--kick" : ""
+        className={`mz-club-speaker-rig mz-club-speaker-rig--r ${
+          beatBurst ? "mz-club-speaker-rig--kick" : ""
         }`}
         aria-hidden
       >
+        <div className="mz-speaker-eq mz-speaker-eq--in">
+          {renderSpeakerEqStrip("R", "in")}
+        </div>
         <div className="mz-club-speaker-housing">
           <div className="mz-club-speaker-grille" />
           <div className="mz-club-speaker-cone" />
           <div className="mz-club-speaker-cone mz-club-speaker-cone--sm" />
+        </div>
+        <div className="mz-speaker-eq mz-speaker-eq--out">
+          {renderSpeakerEqStrip("R", "out")}
         </div>
       </div>
       <div className={`mz-beat-burst ${beatBurst ? "mz-beat-burst--on" : ""}`} />
@@ -600,25 +643,6 @@ export function GameScreen({
           />
         )}
       </AnimatePresence>
-
-      <div className="mz-eq-col mz-eq-col--l" aria-hidden>
-        {Array.from({ length: 6 }, (_, i) => (
-          <div
-            key={i}
-            className={`mz-eq-bar ${beatBurst ? "mz-eq-bar--pop" : ""}`}
-            style={{ animationDelay: `${i * 40}ms` }}
-          />
-        ))}
-      </div>
-      <div className="mz-eq-col mz-eq-col--r" aria-hidden>
-        {Array.from({ length: 6 }, (_, i) => (
-          <div
-            key={i}
-            className={`mz-eq-bar ${beatBurst ? "mz-eq-bar--pop" : ""}`}
-            style={{ animationDelay: `${(5 - i) * 40}ms` }}
-          />
-        ))}
-      </div>
 
       <AnimatePresence>
         {redPulse > 0 && (
