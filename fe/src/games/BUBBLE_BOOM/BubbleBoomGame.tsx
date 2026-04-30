@@ -36,7 +36,7 @@ import {
 import WaitingForOthers from "../../components/WaitingForOthers";
 import type { SocketEvent } from "../../types/game";
 
-interface BubbleBoomMatchInfo extends MinigameStartCommon {}
+type BubbleBoomMatchInfo = MinigameStartCommon;
 
 function normalizeBubbleStart(raw: unknown): BubbleBoomMatchInfo | null {
   if (!raw || typeof raw !== "object") return null;
@@ -172,7 +172,6 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
   // 공용 START/READY 라이프사이클: buffer consume + 구독 + READY publish.
   const matchInfo = useMinigameSync<BubbleBoomMatchInfo>({
     startEvent: "BUBBLE_START",
-    readyEvent: "BUBBLE_READY",
     socket,
     roomId,
     normalize: normalizeBubbleStart,
@@ -712,13 +711,16 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
     }, 1000);
   }, [clearTutorialTimers, npcSay, showOverlay, startGame]);
 
-  // fe 통합 환경: 마운트 즉시 튜토리얼 자동 진입 (시작 버튼 우회)
+  // fe 통합 환경: gate (matchInfo + flowStarted) 열린 뒤에야 튜토리얼 시작.
+  // gate가 닫혀있을 때(WaitingForOthers 표시) 튜토리얼이 백그라운드에서 진행돼
+  // canvas mount 전에 라운드가 시작되는 race를 방지.
   const autoStartedRef = useRef(false);
   useEffect(() => {
     if (autoStartedRef.current) return;
+    if (!matchInfo || !flowStarted) return;
     autoStartedRef.current = true;
     startTutorial();
-  }, [startTutorial]);
+  }, [matchInfo, flowStarted, startTutorial]);
 
   const endGame = useCallback(
     (success: boolean, reason = "") => {
@@ -1193,7 +1195,6 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
     ? "해일이 올지 몰라. 다음 숫자만 놓치지 마!"
     : "1부터 순서대로 눌러. 실수하면 내가 알려줄게!";
 
-  // scheduledStartAt 도달 전엔 대기 화면.
   if (!matchInfo || !flowStarted) {
     return (
       <div className="relative w-full h-full">

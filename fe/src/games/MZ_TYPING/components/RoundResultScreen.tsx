@@ -39,6 +39,7 @@ function rowStyle(isMe: boolean) {
   };
 }
 
+/** Typing-Battle.zip `RoundResultScreen` 점수 카드 + 멀티플레이 리더보드. */
 export function RoundResultScreen({
   nickname,
   personalResult,
@@ -52,58 +53,80 @@ export function RoundResultScreen({
   const roundScore = personalResult?.score ?? 0;
   const combo = personalResult?.combo ?? 0;
 
+  const baseScore = Math.round(acc * 100);
+  const comboBonus = combo >= 2 ? (combo - 1) * 20 : 0;
+  const timeBonus = Math.max(
+    0,
+    Math.round(roundScore - baseScore - comboBonus),
+  );
+
   return (
     <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="flex flex-col items-center h-full w-full max-w-2xl mx-auto px-8 pt-8 pb-12 gap-6 overflow-y-auto"
+      initial={{ opacity: 0, scale: 0.8 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: 1.2 }}
+      className="flex flex-col items-center h-full w-full max-w-2xl mx-auto px-6 pt-8 pb-12 gap-8 overflow-y-auto"
     >
       {personalResult && (
         <motion.div
-          initial={{ opacity: 0, scale: 0.92 }}
-          animate={{ opacity: 1, scale: 1 }}
+          initial={{ y: -50, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
           className="w-full max-w-md"
         >
           <motion.h2
-            initial={{ y: -20, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            className={`text-5xl md:text-6xl font-black text-center mb-6 ${
+            className={`text-6xl font-bold mb-8 text-center ${
               isSuccess ? "text-accent" : "text-destructive"
             }`}
           >
             {isSuccess ? "성공!" : "실패..."}
           </motion.h2>
 
-          <div className="bg-card p-8 rounded-2xl border border-border shadow-2xl space-y-6">
-            <div className="text-center mb-2">
-              <p className="text-muted-foreground mb-1 text-sm">정확도</p>
+          <div className="bg-card p-8 rounded-2xl border border-border shadow-2xl w-full space-y-6">
+            <div className="text-center mb-6">
+              <p className="text-muted-foreground mb-1">정확도</p>
               <p className="text-5xl font-mono font-bold text-primary">
                 {Math.round(acc)}%
               </p>
             </div>
 
-            <div className="space-y-2 text-base border-t border-border pt-4">
-              <div className="flex justify-between gap-4">
-                <span className="text-muted-foreground">라운드 점수</span>
-                <span className="font-mono font-bold text-accent tabular-nums">
-                  {roundScore}
-                </span>
+            <div className="space-y-3 text-lg">
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">기본 점수</span>
+                <span className="font-mono">{baseScore}</span>
               </div>
-              {combo > 0 && (
-                <div className="flex justify-between gap-4">
-                  <span className="text-muted-foreground">콤보 기록</span>
-                  <span className="font-mono text-secondary tabular-nums">
-                    {combo}
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">스피드 보너스</span>
+                <span className="font-mono text-secondary">+{timeBonus}</span>
+              </div>
+              {combo >= 2 && (
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">
+                    콤보 보너스 ({combo}연속)
                   </span>
+                  <span className="font-mono text-primary">+{comboBonus}</span>
                 </div>
               )}
+            </div>
+
+            <div className="pt-6 border-t border-border mt-6">
+              <div className="flex justify-between items-center">
+                <span className="text-xl font-bold">라운드 합계</span>
+                <motion.span
+                  initial={{ scale: 1 }}
+                  animate={{ scale: [1, 1.2, 1] }}
+                  transition={{ delay: 0.5 }}
+                  className="text-4xl font-mono font-bold text-accent"
+                >
+                  {roundScore}
+                </motion.span>
+              </div>
             </div>
           </div>
         </motion.div>
       )}
 
       <div className="w-full flex flex-col items-center gap-2">
+        <span className="mz-typing-on-air-badge">라이브 순위</span>
         <p className="text-lg font-black text-primary tracking-tight">
           라운드 {roundNumber} / {totalRounds} · 리더보드
         </p>

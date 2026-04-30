@@ -49,7 +49,6 @@ export default function App({
   // 공용 START/READY 라이프사이클: buffer consume + 구독 + READY publish.
   const matchInfo = useMinigameSync({
     startEvent: 'IN_THE_HEXAGON_START',
-    readyEvent: 'IN_THE_HEXAGON_READY',
     socket,
     roomId,
     normalize: normalizeHexagonStart,
@@ -151,6 +150,7 @@ export default function App({
           onStateChange={onStateChange}
           onFinish={handleFinish}
           onEngineReady={setEngine}
+          scheduledStartAtMs={matchInfo?.scheduledStartAt}
         />
         <HUD
           elapsedMs={state.elapsedMs}

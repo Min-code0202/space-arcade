@@ -116,11 +116,11 @@ public class WordMemoryHandler implements GameHandler {
         long seed = ThreadLocalRandom.current().nextLong();
         WordBank bank = wordBankProvider.getBank();
         List<String> sharedSet = bank.pickSharedSet(seed, WORD_COUNT);
-        // serverStartAt: 인트로(5초) 후 MEMORIZE 페이즈가 시작되는 시각.
+        // scheduledStartAt: 인트로(5초) 후 MEMORIZE 페이즈가 시작되는 시각.
         // FE App.tsx는 이 시각까지 IntroOverlay를 노출하고, 그 후 WordMemoryGame을 마운트한다.
-        long serverStartAt = System.currentTimeMillis() + INTRO_DURATION_SEC * 1000L;
+        long scheduledStartAt = System.currentTimeMillis() + INTRO_DURATION_SEC * 1000L;
 
-        sessions.put(room.roomId(), new SessionContext(seed, sharedSet, serverStartAt));
+        sessions.put(room.roomId(), new SessionContext(seed, sharedSet, scheduledStartAt));
         broadcaster.registerSession(room.roomId());
 
         // 인트로(5초) + 게임 진행(MEMORIZE 30 + INPUT 60 = 90초) = 95초 후 강제 종료.
@@ -130,7 +130,7 @@ public class WordMemoryHandler implements GameHandler {
                 () -> end(room)
         );
 
-        log.info("WordMemory 시작 room={} seed={} (참가자는 JOIN 메시지로 동적 등록)",
+        log.info("WordMemory 시작 room={} seed={} (참가자는 JOIN 메시지로 동적 등록 — per-player shuffle anti-cheat)",
                 room.roomId(), seed);
     }
 
@@ -146,6 +146,8 @@ public class WordMemoryHandler implements GameHandler {
     /**
      * 클라가 WORD_MEMORY_JOIN 송신 시 호출.
      * 플레이어별 셔플 단어 생성 + 등록 + PRIVATE 회신.
+     * (다른 게임은 BROADCAST + 절대시간 패턴이지만 WORD_MEMORY는 per-player shuffle anti-cheat가 의도된 동작이라 PRIVATE-on-JOIN 유지.
+     *  scheduledStartAt이 동일하므로 모든 클라이언트가 같은 시각에 게임 시작 — 동기화는 동일하게 보장됨.)
      */
     public void onJoin(String roomId, Long userId) {
         SessionContext ctx = sessions.get(roomId);

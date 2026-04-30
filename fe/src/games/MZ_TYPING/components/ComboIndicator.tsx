@@ -1,10 +1,7 @@
 import { motion, AnimatePresence } from "framer-motion";
 
-interface ComboIndicatorProps {
-  combo: number;
-}
-
-export function ComboIndicator({ combo }: ComboIndicatorProps) {
+/** Typing-Battle.zip과 동일 — 2콤보 미만이면 자리만 확보. */
+export function ComboIndicator({ combo }: { combo: number }) {
   if (combo < 2) return <div className="w-32" />;
 
   return (

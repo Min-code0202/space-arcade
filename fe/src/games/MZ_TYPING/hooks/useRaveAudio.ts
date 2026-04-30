@@ -2,12 +2,13 @@ import { useCallback, useEffect, useRef } from "react";
 import { MS_PER_BEAT } from "./useBeatClock";
 
 /**
- * Web Audio: 140 BPM 킥(정박) + 하이햇(반박) + 타격 피드백.
+ * 앵커 시각 이후 140 BPM 킥/하이햇 + 이펙트 샘플.
+ * `musicActive`가 true이고 현재 시각 ≥ anchorMs 일 때만 박자 루프.
  */
 export function useRaveAudio(
   serverNowMs: () => number,
-  scheduledStartAt: number,
-  active: boolean,
+  anchorMs: number,
+  musicActive: boolean,
 ) {
   const ctxRef = useRef<AudioContext | null>(null);
   const lastHalfIdxRef = useRef(-1);
@@ -70,49 +71,91 @@ export function useRaveAudio(
     [getCtx],
   );
 
-  const playHitCorrect = useCallback(() => {
+  /** 정타 한 글자 — 짧은 하이햇 클릭 */
+  const playHiHatClick = useCallback(() => {
     void resume();
     const ctx = getCtx();
     const t = ctx.currentTime;
-    const osc = ctx.createOscillator();
+    const buf = ctx.createBuffer(
+      1,
+      Math.ceil(ctx.sampleRate * 0.022),
+      ctx.sampleRate,
+    );
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) {
+      d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (d.length * 0.28));
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
     const gain = ctx.createGain();
-    osc.type = "triangle";
-    osc.frequency.setValueAtTime(880, t);
-    osc.frequency.exponentialRampToValueAtTime(1320, t + 0.03);
-    gain.gain.setValueAtTime(0.09, t);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
-    osc.connect(gain);
+    gain.gain.setValueAtTime(0.07, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.022);
+    src.connect(gain);
     gain.connect(ctx.destination);
-    osc.start(t);
-    osc.stop(t + 0.07);
+    src.start(t);
+    src.stop(t + 0.03);
   }, [getCtx, resume]);
 
-  const playHitWrong = useCallback(() => {
+  /** 단어 완성 — 스네어 + 신스 (콤보 높을수록 피치 업) */
+  const playWordComplete = useCallback(
+    (comboAfter: number) => {
+      void resume();
+      const ctx = getCtx();
+      const t = ctx.currentTime;
+      const f0 = 180 + Math.min(18, comboAfter) * 28;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "square";
+      osc.frequency.setValueAtTime(f0, t);
+      osc.frequency.exponentialRampToValueAtTime(f0 * 0.35, t + 0.09);
+      gain.gain.setValueAtTime(0.11, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.12);
+
+      const osc2 = ctx.createOscillator();
+      const g2 = ctx.createGain();
+      osc2.type = "triangle";
+      osc2.frequency.setValueAtTime(f0 * 2.2, t);
+      osc2.frequency.exponentialRampToValueAtTime(f0 * 0.5, t + 0.07);
+      g2.gain.setValueAtTime(0.06, t);
+      g2.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+      osc2.connect(g2);
+      g2.connect(ctx.destination);
+      osc2.start(t);
+      osc2.stop(t + 0.09);
+    },
+    [getCtx, resume],
+  );
+
+  /** 오타 — 저음 부저 */
+  const playBuzzer = useCallback(() => {
     void resume();
     const ctx = getCtx();
     const t = ctx.currentTime;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = "sawtooth";
-    osc.frequency.setValueAtTime(110, t);
-    osc.frequency.linearRampToValueAtTime(55, t + 0.08);
-    gain.gain.setValueAtTime(0.055, t);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+    osc.frequency.setValueAtTime(95, t);
+    osc.frequency.exponentialRampToValueAtTime(42, t + 0.14);
+    gain.gain.setValueAtTime(0.09, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
     osc.connect(gain);
     gain.connect(ctx.destination);
     osc.start(t);
-    osc.stop(t + 0.13);
+    osc.stop(t + 0.22);
   }, [getCtx, resume]);
 
   useEffect(() => {
     lastHalfIdxRef.current = -1;
     syncedRef.current = false;
-    if (!active) {
-      return;
-    }
+    if (!musicActive) return;
 
-    const id = setInterval(() => {
-      const elapsed = Math.max(0, serverNowMs() - scheduledStartAt);
+    const id = window.setInterval(() => {
+      if (serverNowMs() < anchorMs) return;
+      const elapsed = serverNowMs() - anchorMs;
       const halfIdx = Math.floor(elapsed / (MS_PER_BEAT / 2));
       if (!syncedRef.current) {
         syncedRef.current = true;
@@ -124,19 +167,20 @@ export function useRaveAudio(
 
       void resume().then(() => {
         const ctx = getCtx();
-        const t = ctx.currentTime + 0.015;
+        const t = ctx.currentTime + 0.012;
         if (halfIdx % 2 === 0) playKick(t);
         else playHat(t);
       });
-    }, 35);
+    }, 32);
 
-    return () => clearInterval(id);
-  }, [active, serverNowMs, scheduledStartAt, getCtx, playHat, playKick, resume]);
+    return () => window.clearInterval(id);
+  }, [musicActive, serverNowMs, anchorMs, getCtx, playHat, playKick, resume]);
 
   return {
     resume,
-    playHitCorrect,
-    playHitWrong,
+    playHiHatClick,
+    playWordComplete,
+    playBuzzer,
     msPerBeat: MS_PER_BEAT,
   };
 }

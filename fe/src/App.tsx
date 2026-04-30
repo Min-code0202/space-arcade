@@ -1,7 +1,9 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { useEffect } from 'react'
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { WipeTransitionProvider } from './components/PageTransition'
 import Toast from './components/Toast'
 import { useUserStore } from './store/userStore'
+import { useToastStore } from './store/toastStore'
 import { useSocketLifecycle } from './hooks/useSocketLifecycle'
 import LoginPage from './pages/LoginPage'
 import RoomListPage from './pages/RoomListPage'
@@ -9,12 +11,36 @@ import WaitingRoomPage from './pages/WaitingRoomPage'
 import GamePage from './pages/GamePage'
 import ResultPage from './pages/ResultPage'
 
+// 진행 중 게임/결과 URL — 비로그인자가 링크로 직접 들어오면 안내 토스트 후 로그인으로.
+// 로그인해도 그 URL로 복귀시키지 않음(이미 게임이 진행 중이라 의미 없음).
+const IN_GAME_URL_PATTERN = /^\/rooms\/[^/]+\/(game|result)$/
+
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const token = useUserStore((s) => s.token)
   const nickname = useUserStore((s) => s.nickname)
-  // 닉네임 미입력 상태로 /rooms 링크 직접 진입하는 경로 차단.
-  // token만 있고 nickname이 비어 있으면 LoginPage로 리다이렉트.
-  if (!token || !nickname) return <Navigate to="/" replace />
+  const location = useLocation()
+  const pushToast = useToastStore((s) => s.push)
+
+  const authed = !!token && !!nickname
+  const isInGameUrl = IN_GAME_URL_PATTERN.test(location.pathname)
+
+  useEffect(() => {
+    if (!authed && isInGameUrl) {
+      pushToast('info', '게임이 진행 중입니다')
+    }
+  }, [authed, isInGameUrl, pushToast])
+
+  if (!authed) {
+    // 게임 진행 중 URL은 state 보존 없이 → LoginPage가 /rooms로 fallback.
+    // 그 외(/rooms, /rooms/:roomId 대기실)는 from 보존 → 로그인 후 원래 링크로 복귀.
+    return (
+      <Navigate
+        to="/"
+        replace
+        state={isInGameUrl ? undefined : { from: location }}
+      />
+    )
+  }
   return <>{children}</>
 }
 

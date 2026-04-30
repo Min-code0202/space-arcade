@@ -101,6 +101,15 @@ export class GameEngine {
     this.audio?.stop();
   }
 
+  /**
+   * 외부에서 절대 wall-clock 기준으로 elapsedMs를 catch-up.
+   * 늦게 mount된 클라이언트가 호출 → 모든 클라이언트가 동일 시각에 게임 종료하도록 정렬.
+   */
+  catchUpElapsed(elapsedMs) {
+    if (this.finished || elapsedMs <= 0) return;
+    this.elapsedMs = Math.max(this.elapsedMs, elapsedMs);
+  }
+
   _emitInitial() {
     this.onStateChange({
       elapsedMs:    0,
