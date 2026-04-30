@@ -9,8 +9,7 @@
 .bubble-boom-game {
   /* UI 기본 폰트: 픽셀 */
   font-family:
-    "DungGeunMo", "Pixelify Sans", "Pretendard", "Noto Sans KR",
-    "Malgun Gothic", sans-serif;
+    "Pixelify Sans", "Pretendard", "Noto Sans KR", "Malgun Gothic", sans-serif;
   color: #eaf3ff;
 
   /* 픽셀 아트 컬러 팔레트 */
