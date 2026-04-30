@@ -2,12 +2,12 @@ import { useCallback, useEffect, useRef, useState, type ReactElement } from 'rea
 import type { Client } from '@stomp/stompjs'
 import { WordMemoryGame } from './WordMemoryGame'
 import WaitingForOthers from '../../components/WaitingForOthers'
-import MinigameResultRanking from '../../components/MinigameResultRanking'
 import {
   useMinigameSync,
   useScheduledFlowStart,
   type MinigameStartCommon,
 } from '../../lib/minigameSync'
+import type { RankEntry } from '../../types/game'
 import ruinBackground from './assets/ruin-background.png'
 import './WordMemoryGame.css'
 
@@ -42,7 +42,8 @@ interface AppProps {
   roomId: string
   myNickname: string
   socket: Client
-  onEnd: (score: number) => void
+  // GameModuleProps와 일치 — finalRanking 전달 시 GamePage minigame-result phase에서 게임 자체 ranking 노출.
+  onEnd: (score: number, finalRanking?: RankEntry[]) => void
 }
 
 interface WordMemoryMatchInfo extends MinigameStartCommon {
@@ -219,13 +220,19 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
     return () => clearTimeout(t)
   }, [flowStarted, introEndAt, introDone])
 
-  // BE END 수신 → MinigameResultRanking 7초 노출 후 onEnd (다른 게임과 동일한 패턴).
-  // onEnd 자체는 overlay onComplete에서 호출하므로 여기선 트리거만.
-  const handleResultOverlayComplete = useCallback(() => {
-    if (onEndSentRef.current || !endResult) return
+  // BE END 수신 → fe Shell에 onEnd 알림. finalRanking 전달 시 GamePage가
+  // minigame-result phase에서 MinigameResultRanking을 7초간 노출하고 다음 게임으로 전환.
+  // (BulletDodge / PLUM_BLOSSOM_SLASH 등과 동일한 패턴.)
+  useEffect(() => {
+    if (!endResult || onEndSentRef.current) return
     onEndSentRef.current = true
     const myRow = endResult.rankings.find((r) => r.nickname === myNickname)
-    onEnd(myRow?.score ?? lastScoreRef.current)
+    const finalRanking = endResult.rankings.map((r) => ({
+      nickname: r.nickname,
+      rank: r.rank,
+      score: r.score,
+    }))
+    onEnd(myRow?.score ?? lastScoreRef.current, finalRanking)
   }, [endResult, myNickname, onEnd])
 
   // 안전망: BE END가 110초 내에 안 오면 강제로 onEnd.
@@ -257,19 +264,6 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
             '기억나는 단어를 양피지에 적으면 됩니다.',
           ]}
           serverStartAt={introEndAt}
-        />
-      ) : endResult ? (
-        <MinigameResultRanking
-          participants={endResult.rankings.map((r) => ({
-            // BE WordMemory userId는 string이므로 number로 변환.
-            // parseInt 실패 시 NaN이 되지만 키는 nickname 기반이라 영향 없음.
-            userId: Number.parseInt(r.userId, 10),
-            nickname: r.nickname,
-            score: r.score,
-            rank: r.rank,
-          }))}
-          myNickname={myNickname}
-          onComplete={handleResultOverlayComplete}
         />
       ) : isLocalEnded ? (
         <WaitingForOthersView score={lastScoreRef.current} />
