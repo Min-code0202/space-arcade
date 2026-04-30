@@ -299,7 +299,7 @@ export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTy
   const chapterTitle = chapterIntroFor !== null ? ROUND_TITLES[chapterIntroFor] : "";
 
   return (
-    <main className="mx-auto h-full w-full px-4 py-5">
+    <main className="mx-auto h-full w-full px-4 py-1">
       <section className="game-layout mx-auto flex w-full max-w-295 flex-col gap-3">
         <div className="top-command-row">
           <aside className="butler-wing">
