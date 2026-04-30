@@ -176,9 +176,11 @@ export function RoundResultScreen({
         )}
       </div>
 
-      <p className="mt-2 text-muted-foreground text-sm animate-pulse text-center">
-        잠시 후 다음 라운드가 시작됩니다...
-      </p>
+      {roundNumber < totalRounds && (
+        <p className="mt-2 text-muted-foreground text-sm text-center leading-relaxed">
+          잠시 후 다음 라운드가 시작됩니다.
+        </p>
+      )}
     </motion.div>
   );
 }

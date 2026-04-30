@@ -8,11 +8,7 @@ import { GameScreen } from "./components/GameScreen";
 import { RoundResultScreen } from "./components/RoundResultScreen";
 import { FinalScreen } from "./components/FinalScreen";
 import { WaitingForSync } from "./components/WaitingForSync";
-import type {
-  TypingEndEntry,
-  TypingResultPayload,
-  TypingSubmitPayload,
-} from "./socket/types";
+import type { TypingEndEntry, TypingResultPayload } from "./socket/types";
 
 type GamePhase = "waiting" | "playing" | "roundResult" | "gameOver";
 
@@ -74,24 +70,12 @@ export function TypingBattleGame({
     }
   }, [isGameOver]);
 
+  /** 제출만 전송. 라운드 종료·결과 화면 전환은 서버 TYPING_END + TYPING_RESULT 수신 시점에 맞춘다(전원 동시). */
   const onGameSubmit = useCallback(
     (payload: TypingSubmitPayload) => {
-      if (!currentRound) return;
       submitTyping(payload);
-      setSnapshotResult({
-        roundNumber: currentRound.roundNumber,
-        accuracy: payload.accuracy,
-        elapsedMs: payload.elapsedMs,
-        score: payload.score,
-        combo: payload.combo,
-      });
-      setSnapshotLeaderboard([]);
-      setSnapshotRound(currentRound.roundNumber);
-      setSnapshotTotalRounds(currentRound.totalRounds);
-      setSnapshotSentenceLength(currentRound.words.join(" ").length);
-      setPhase("roundResult");
     },
-    [currentRound, submitTyping],
+    [submitTyping],
   );
 
   return (
@@ -114,6 +98,7 @@ export function TypingBattleGame({
             key={`playing-${currentRound.roundNumber}`}
             roundData={currentRound}
             onSubmit={onGameSubmit}
+            skipIntro={currentRound.roundNumber > 1}
           />
         )}
 
