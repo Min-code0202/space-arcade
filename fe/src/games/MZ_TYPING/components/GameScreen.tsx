@@ -117,7 +117,6 @@ const SCATTER_SIZE_CLASSES = [
 export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
   const {
     roundNumber,
-    totalRounds,
     words,
     serverNow,
     durationSeconds,

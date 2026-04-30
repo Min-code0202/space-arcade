@@ -40,7 +40,8 @@ import static java.util.stream.Collectors.*;
 @RequiredArgsConstructor
 @Service
 public class GameService {
-    public static final int DELAY_SECONDS = 3;
+    public static final int GAME_START_DELAY_SECONDS = 3;
+    public static final int LOAD_GAME_DELAY_SECONDS = 5;
     private final RoomRepository roomRepository;
     private final RoomListRepository roomListRepository;
     private final RoomGamesRepository roomGamesRepository;
@@ -106,7 +107,7 @@ public class GameService {
         roomPublisher.publish(RoomPublishTask.of(BROADCAST, GAME_LOAD, roomId, null, response));
 
         // 게임 진행 예약
-        roomScheduler.scheduleTask(roomId, DELAY_SECONDS, () -> gameExecutor.execute(room, game));
+        roomScheduler.scheduleTask(roomId, GAME_START_DELAY_SECONDS, () -> gameExecutor.execute(room, game));
     }
 
     @EventListener
@@ -119,7 +120,7 @@ public class GameService {
 
         // 다음 게임이 존재할 경우, 진행
         if (room.hasNextGame()) {
-            loadNextGame(room);
+            roomScheduler.scheduleTask(event.roomId(), LOAD_GAME_DELAY_SECONDS, () -> loadNextGame(room));
             return;
         }
 
