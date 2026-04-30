@@ -45,8 +45,11 @@ public class MzTypingHandler implements GameHandler {
     private static final int TOP_N = 5;
     /** 실제 타이핑 가능 시간(초). 클라이언트 HUD·제출과 동일해야 한다. */
     private static final int ROUND_TIME_LIMIT_SECONDS = 30;
-    /** TYPING_START 직후 클라 동기(WaitingForSync) 구간 */
-    private static final int FIRST_SYNC_SECONDS = 4;
+    /**
+     * TYPING_START 직후 클라 동기(WaitingForSync) 구간.
+     * GAME_LOAD 5초 지연 변경에 맞춰 모든 게임 timing을 3초로 통일.
+     */
+    private static final int FIRST_SYNC_SECONDS = 3;
     /** GameScreen 3·2·1·GO 카운트다운 */
     private static final int GO_SEQUENCE_SECONDS = 4;
     /** TYPING_END 이후 다음 라운드 TYPING_START까지(랭킹 노출·짧은 대기). FE MZ_ROUND_GAP_SECONDS와 동기.*/

@@ -57,7 +57,7 @@ import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.IN_THE_
 @RequiredArgsConstructor
 public class InTheHexagonHandler implements GameHandler {
     private static final long RANK_BROADCAST_INTERVAL_MS = 300L;
-    private static final Duration MATCH_START_DELAY = Duration.ofSeconds(5);
+    private static final Duration MATCH_START_DELAY = Duration.ofSeconds(3);
     // 안전망 — 한 명이 영원히 미완료 시 강제 종료.
     // 슬롯 reveal(2.5s) + slot 호흡(3s) + 포탈(3s) + mount(~1s) + 게임(72s) + 결과 연출(7s) + 여유(7.5s) = 96s → 100s 라운드 업.
     private static final int FORCE_END_DELAY_SECONDS = 100;

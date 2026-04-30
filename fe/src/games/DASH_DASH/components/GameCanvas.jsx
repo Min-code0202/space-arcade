@@ -19,6 +19,11 @@ export function GameCanvas({ seed, roomId, userId, onStateChange, onFinish, onEn
     let cancelled = false;
     setLoading(true);
 
+    // 백그라운드 탭 동안 RAF가 정지하면 elapsedMs가 멈춤 → wall-clock 기준 catch-up.
+    // visibilitychange 시점에 absolute 시각 기준으로 따라잡아 모든 클라이언트가
+    // 같은 wall-clock에 게임 종료하도록 정렬.
+    let detachVisibility = null;
+
     loadSprites().then(sprites => {
       if (cancelled || !canvasRef.current) return;
       const elapsed = performance.now() - start;
@@ -33,11 +38,25 @@ export function GameCanvas({ seed, roomId, userId, onStateChange, onFinish, onEn
         engineRef.current = engine;
         // 늦게 mount된 클라이언트는 wall-clock 기준으로 engine 시간 catch-up.
         // BE의 scheduledStartAt = 튜토리얼 시작 시각이라 가정 → 게임 시작 시각 = scheduledStartAt + MIN_TUTORIAL_MS.
+        const gameStartedAtAbsolute = scheduledStartAtMs
+          ? scheduledStartAtMs + MIN_TUTORIAL_MS
+          : Date.now();
         if (scheduledStartAtMs) {
-          const gameStartedAtAbsolute = scheduledStartAtMs + MIN_TUTORIAL_MS;
           const lateMs = Date.now() - gameStartedAtAbsolute;
           if (lateMs > 0) engine.catchUpElapsed(lateMs);
         }
+
+        // 탭 복귀 시 wall-clock 기준으로 elapsedMs 따라잡기 (백그라운드 RAF 스로틀 보정).
+        const handleVisibilityChange = () => {
+          if (document.visibilityState !== 'visible') return;
+          const expectedElapsedMs = Date.now() - gameStartedAtAbsolute;
+          if (expectedElapsedMs > 0) engine.catchUpElapsed(expectedElapsedMs);
+        };
+        document.addEventListener('visibilitychange', handleVisibilityChange);
+        detachVisibility = () => {
+          document.removeEventListener('visibilitychange', handleVisibilityChange);
+        };
+
         setLoading(false);
         onEngineReady?.(engine);
       }, wait);
@@ -45,6 +64,7 @@ export function GameCanvas({ seed, roomId, userId, onStateChange, onFinish, onEn
 
     return () => {
       cancelled = true;
+      detachVisibility?.();
       engineRef.current?.destroy();
       engineRef.current = null;
       onEngineReady?.(null);

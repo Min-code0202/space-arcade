@@ -16,7 +16,7 @@ import org.springframework.stereotype.Service;
 public class CarrotRaidHandler implements GameHandler {
     // 6s ready + 25s phase1 + 6s transition + 25s phase2 = 62s
     private static final int GAME_DURATION_SECONDS = 62;
-    private static final int FORCE_END_BUFFER_SECONDS = 8;
+    private static final int FORCE_END_BUFFER_SECONDS = 3;
     private static final int FINAL_RESULT_HOLD_SECONDS = 7;
 
     private final RoomScheduler roomScheduler;

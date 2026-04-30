@@ -21,18 +21,13 @@ public final class BulletDodgeConstants {
     public static final int COUNTDOWN_DURATION_SEC = 3;
 
     /**
-     * 게임 시작 전 대기 시간(초). FE 룰렛/포탈 + 라운드간 결과 화면 + 실제 인트로 노출 5초.
-     * BE는 serverStartAt을 (now + INTRO_DURATION_SEC)으로 보내고,
-     * 종료 스케줄에 이 시간을 추가해 대기 + 카운트다운 + 게임 = 80초로 잡는다.
+     * 게임 시작 전 대기 시간(초). serverStartAt = now + INTRO_DURATION_SEC.
      *
-     * 내역 (라운드 2+ 기준): GameService.DELAY_SECONDS=3 후 start() 실행 → 그 시점부터 17초 뒤 게임 시작.
-     *   - GAME_INTERMEDIATE_RANK 결과 화면 5.0s + 룰렛(SlotReveal) 6.4s + 포탈(PortalTransition) 3.0s ≈ 14.4초
-     *   - GAME_LOAD부터 start()까지 3초 → start 시점에 App 마운트까지 11.4초 남음
-     *   - 그 위로 5초 인트로 노출 → 17초 ≒ 11.4 + 5
-     * 라운드 1은 결과 화면이 없어 인트로가 약 10초로 길게 노출되지만, 첫 게임 룰 익히는 데 무리 없음.
-     * FE 룰렛/포탈/결과 화면 길이가 바뀌면 이 값도 조정 필요.
+     * GAME_LOAD 5초 지연 변경에 맞춰 모든 게임 timing을 3초로 통일.
+     * → INTERMEDIATE_RANK + 5s + 3s(GameService.DELAY_SECONDS) + 3s = INTERMEDIATE_RANK + 11s에 게임 시작
+     *   (FE between-games 5s + slot+portal 5.5s = 10.5s에 모듈 mount → 0.5s 정렬)
      */
-    public static final int INTRO_DURATION_SEC = 17;
+    public static final int INTRO_DURATION_SEC = 3;
 
     /** 페이즈 전환 주기(초). 60초 / 10초 = 총 6페이즈. */
     public static final int PHASE_DURATION_SEC = 10;
