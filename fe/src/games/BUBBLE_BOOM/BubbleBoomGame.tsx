@@ -36,7 +36,7 @@ import {
 import WaitingForOthers from "../../components/WaitingForOthers";
 import type { SocketEvent } from "../../types/game";
 
-interface BubbleBoomMatchInfo extends MinigameStartCommon {}
+type BubbleBoomMatchInfo = MinigameStartCommon;
 
 function normalizeBubbleStart(raw: unknown): BubbleBoomMatchInfo | null {
   if (!raw || typeof raw !== "object") return null;
@@ -172,7 +172,6 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
   // 공용 START/READY 라이프사이클: buffer consume + 구독 + READY publish.
   const matchInfo = useMinigameSync<BubbleBoomMatchInfo>({
     startEvent: "BUBBLE_START",
-    readyEvent: "BUBBLE_READY",
     socket,
     roomId,
     normalize: normalizeBubbleStart,

@@ -124,7 +124,6 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
   // UPDATE/END는 같은 채널을 타고 오므로 extraEvents에서 분기 처리.
   const matchInfo = useMinigameSync<BulletDodgeMatchInfo>({
     startEvent: 'BULLET_DODGE_START',
-    readyEvent: 'BULLET_DODGE_READY',
     socket,
     roomId,
     normalize: normalizeBulletStart,

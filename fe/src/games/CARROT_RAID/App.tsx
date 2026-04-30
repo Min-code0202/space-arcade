@@ -129,7 +129,6 @@ export default function CarrotRaidApp({
   // RANK_UPDATE / RANK_FINAL는 같은 채널을 타고 오므로 extraEvents에서 분기.
   const matchInfoFromSync = useMinigameSync<StartMinigamePayload>({
     startEvent: CARROT_EVENTS.START,
-    readyEvent: CARROT_EVENTS.READY,
     socket,
     roomId,
     normalize: normalizeCarrotStart,
