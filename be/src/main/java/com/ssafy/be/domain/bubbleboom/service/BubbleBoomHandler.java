@@ -107,10 +107,10 @@ public class BubbleBoomHandler implements GameHandler {
         sessionRepository.save(roomId, session);
 
         // 게임 시작 브로드캐스트 (표준 START 페이로드)
-        // scheduledStartAt = serverNow + 5s ≈ GAME_LOAD + 8s (handler.start은 GAME_LOAD + 3s 시점)
-        // → FE 슬롯+포탈(5.5s) 끝난 후 게임 시작
+        // scheduledStartAt = serverNow + 3s — GAME_LOAD 5초 지연 변경에 맞춰 모든 게임 timing 통일.
+        // → INTERMEDIATE_RANK + 5s + 3s + 3s = INTERMEDIATE_RANK + 11s에 게임 시작 (slot+portal 끝난 직후)
         long nowEpochMs = now.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
-        long scheduledStartAtEpochMs = nowEpochMs + 5000L;
+        long scheduledStartAtEpochMs = nowEpochMs + 3000L;
         BubbleStartResponse response = BubbleStartResponse.of(
                 roomId,
                 nowEpochMs,

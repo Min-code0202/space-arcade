@@ -71,7 +71,7 @@ public class CarrotRaidSocketService {
     private static final String ERROR_TYPE = "CARROT_ERROR";
     private static final String ERROR_DESTINATION = "/queue/errors";
     private static final long RANK_BROADCAST_INTERVAL_MS = 300L;
-    private static final Duration MATCH_START_DELAY = Duration.ofSeconds(8);
+    private static final Duration MATCH_START_DELAY = Duration.ofSeconds(3);
 
     private final CarrotRaidMatchRepository carrotRaidMatchRepository;
     private final CarrotRaidPlayerRepository carrotRaidPlayerRepository;
