@@ -228,11 +228,15 @@ public class WordMemoryHandler implements GameHandler {
 
         List<WordMemoryEndResponse.RankEntry> entries = computeRankings(raw, nicknames);
 
-        // 누적 점수 저장소(공통)에 기록
+        // 누적 점수는 다른 게임(BulletDodge / DashDash / MzTyping 등)과 통일된 공식으로 저장:
+        //   1등 = N점, 2등 = N-1점, ..., 꼴등 = 1점 (스포츠 랭킹 동점 처리)
+        // 응답 페이로드의 e.score()는 raw 정답 수(UX 표시용)이므로 그대로 두고, 여기서만 변환.
+        int n = entries.size();
         for (WordMemoryEndResponse.RankEntry e : entries) {
             try {
                 Long userId = Long.parseLong(e.userId());
-                totalScoreRepository.save(roomId, userId, (double) e.score());
+                int rankBasedScore = Math.max(1, n - e.rank() + 1);
+                totalScoreRepository.save(roomId, userId, (double) rankBasedScore);
             } catch (NumberFormatException ignored) {
                 // userId가 숫자가 아닌 경우 — 누적 스킵 (방어적)
             }
