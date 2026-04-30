@@ -26,6 +26,7 @@ import com.ssafy.be.global.websocket.publisher.RoomPublisher;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.messaging.simp.SimpAttributesContextHolder;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -57,6 +58,7 @@ public class MzTypingHandler implements GameHandler {
     private final MZTypingRoundRepository roundRepository;
     private final MZTypingSubmittedRepository submittedRepository;
     private final MZTypingSubmissionRepository submissionRepository;
+    private final MzTypingSessionRegistry sessionRegistry;
     private final GuestRepository guestRepository;
     private final RoomTotalScoreRepository roomTotalScoreRepository;
     private final RoomScheduler roomScheduler;
@@ -174,6 +176,10 @@ public class MzTypingHandler implements GameHandler {
         Round round = roundRepository.findById(roomId)
                 .orElseThrow(() -> new BusinessException(MZTypingErrorType.ROUND_NOT_FOUND));
 
+        // sessionId binding — disconnect 시 해당 사용자 식별을 위해 메시지마다 멱등 등록
+        bindCurrentSession(roomId, userId);
+
+        // 이미 제출했는지 검증
         validateAlreadySubmitted(roomId, userId, round);
 
         LocalDateTime submittedAt = LocalDateTime.now();
@@ -195,6 +201,37 @@ public class MzTypingHandler implements GameHandler {
     private void validateAlreadySubmitted(String roomId, Long userId, Round round) {
         if (submittedRepository.existsBy(roomId, round.roundNumber(), userId)) {
             throw new BusinessException(MZTypingErrorType.ALREADY_SUBMITTED);
+        }
+    }
+
+    /**
+     * WebSocket 세션 disconnect 처리. MZ는 라운드별 timeout 기반이라 즉시 종료는 없지만,
+     * 현재 라운드의 submitted에 disconnect한 사용자를 멱등 등록하여 ranking 계산 안정성 확보.
+     */
+    public void handleDisconnect(String sessionId) {
+        MzTypingSessionRegistry.SessionBinding binding = sessionRegistry.remove(sessionId);
+        if (binding == null) return;
+
+        if (sessionRegistry.hasActiveSession(binding.roomId(), binding.userId())) {
+            return;
+        }
+
+        String roomId = binding.roomId();
+        Long userId = binding.userId();
+
+        Round round = roundRepository.findById(roomId).orElse(null);
+        if (round == null) return;  // 이미 게임 종료
+
+        if (submittedRepository.existsBy(roomId, round.roundNumber(), userId)) return;
+        submittedRepository.save(roomId, round.roundNumber(), userId);
+    }
+
+    private void bindCurrentSession(String roomId, Long userId) {
+        try {
+            String sessionId = SimpAttributesContextHolder.currentAttributes().getSessionId();
+            sessionRegistry.bind(sessionId, roomId, userId);
+        } catch (IllegalStateException ignored) {
+            // STOMP context 외부 호출 — 무시
         }
     }
 

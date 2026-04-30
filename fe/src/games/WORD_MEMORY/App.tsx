@@ -144,7 +144,7 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
   // 공용 START 라이프사이클: buffer consume + ROOM/PRIVATE 구독.
   // WORD_MEMORY는 per-user 단어 셔플이 필요한 특수 케이스라 PRIVATE-on-JOIN 패턴을 유지함.
   // BE는 WORD_MEMORY_JOIN 받고 사용자별로 다른 단어 순서로 PRIVATE 응답.
-  const matchInfo = useMinigameSync<WordMemoryMatchInfo>({
+  const matchInfoFromSync = useMinigameSync<WordMemoryMatchInfo>({
     startEvent: 'WORD_MEMORY_START',
     socket,
     roomId,
@@ -153,6 +153,31 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
       WORD_MEMORY_END: (p) => setEndResult(p as WordMemoryEndPayload),
     },
   })
+
+  // DEV: 소켓이 없으면 BE의 WORD_MEMORY_START 응답이 없으므로 mock matchInfo 주입.
+  const [devMatchInfo, setDevMatchInfo] = useState<WordMemoryMatchInfo | null>(
+    null,
+  )
+  useEffect(() => {
+    if (!import.meta.env.DEV) return
+    if (socket?.connected) return
+    if (matchInfoFromSync || devMatchInfo) return
+    const now = Date.now()
+    setDevMatchInfo({
+      matchId: 'dev-word',
+      serverNow: now,
+      scheduledStartAt: now + 2000,
+      memorizeDurationSec: 30,
+      inputDurationSec: 60,
+      words: [
+        '우주', '별', '은하', '행성', '위성', '혜성', '소행성', '블랙홀', '성운', '태양',
+        '달', '지구', '화성', '목성', '토성', '천왕성', '해왕성', '명왕성', '유성', '운석',
+        '광년', '중력', '암흑물질', '빅뱅', '우주선', '로켓', '인공위성', '천문대', '망원경', '우주복',
+      ],
+    })
+  }, [socket, matchInfoFromSync, devMatchInfo])
+
+  const matchInfo = matchInfoFromSync ?? devMatchInfo
 
   // scheduledStartAt까지 대기 — 도달 후 IntroOverlay 시퀀스 시작.
   const flowStarted = useScheduledFlowStart(matchInfo)
@@ -203,8 +228,29 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
         eventType: 'WORD_MEMORY_SUBMIT',
         payload: { correctWords: result.correctWords },
       }))
+
+      // DEV: 소켓이 없으면 BE WORD_MEMORY_END가 안 오므로 mock endResult 1초 후 주입.
+      // FinalResultBoard 흐름 검증 가능. 운영에서는 socket.connected라 이 분기 미발화.
+      if (import.meta.env.DEV && !socket?.connected) {
+        const score = result.score
+        const detail = result.detail
+        window.setTimeout(() => {
+          setEndResult({
+            rankings: [
+              {
+                userId: '1',
+                nickname: myNickname,
+                score,
+                rank: 1,
+                detail,
+              },
+            ],
+            endedAt: Date.now(),
+          })
+        }, 1000)
+      }
     },
-    [isLocalEnded, safePublish, roomId],
+    [isLocalEnded, safePublish, roomId, socket, myNickname],
   )
 
   // 인트로 타이머: scheduledStartAt + INTRO_DURATION 도달 시 introDone=true.
@@ -220,19 +266,15 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
     return () => clearTimeout(t)
   }, [flowStarted, introEndAt, introDone])
 
-  // BE END 수신 → fe Shell에 onEnd 알림. finalRanking 전달 시 GamePage가
-  // minigame-result phase에서 MinigameResultRanking을 7초간 노출하고 다음 게임으로 전환.
-  // (BulletDodge / PLUM_BLOSSOM_SLASH 등과 동일한 패턴.)
-  useEffect(() => {
+  // BE END 수신 시 onEnd는 즉시 호출하지 않고 FinalResultBoard가 7초간 노출된 뒤 호출.
+  // FinalResultBoard의 onComplete 콜백이 발화시키므로 finalRanking은 GamePage에 안 넘긴다 —
+  // GamePage minigame-result phase 거치지 않고 곧장 loading phase로 진입해 BE의
+  // GAME_INTERMEDIATE_RANK / GAME_END 대기. (게임 자체 결과는 FinalResultBoard에서 표시 완료)
+  const handleFinalBoardComplete = useCallback(() => {
     if (!endResult || onEndSentRef.current) return
     onEndSentRef.current = true
     const myRow = endResult.rankings.find((r) => r.nickname === myNickname)
-    const finalRanking = endResult.rankings.map((r) => ({
-      nickname: r.nickname,
-      rank: r.rank,
-      score: r.score,
-    }))
-    onEnd(myRow?.score ?? lastScoreRef.current, finalRanking)
+    onEnd(myRow?.score ?? lastScoreRef.current)
   }, [endResult, myNickname, onEnd])
 
   // 안전망: BE END가 110초 내에 안 오면 강제로 onEnd.
@@ -264,6 +306,12 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
             '기억나는 단어를 양피지에 적으면 됩니다.',
           ]}
           serverStartAt={introEndAt}
+        />
+      ) : endResult ? (
+        <FinalResultBoard
+          rankings={endResult.rankings}
+          myNickname={myNickname}
+          onComplete={handleFinalBoardComplete}
         />
       ) : isLocalEnded ? (
         <WaitingForOthersView score={lastScoreRef.current} />
@@ -343,6 +391,80 @@ function IntroOverlay({
         <div className="wm-intro-footer">
           <span className="wm-intro-count-num">{remainingSec}</span>
           <span className="wm-intro-count-unit">초 후 시작</span>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * 게임 자체 최종 결과 보드 — IntroOverlay와 동일한 양피지 + 고대 비석 톤.
+ * BE WORD_MEMORY_END 도착 시 7초간 노출 후 onComplete → fe Shell의 onEnd 호출.
+ */
+function FinalResultBoard({
+  rankings,
+  myNickname,
+  onComplete,
+}: {
+  rankings: WordMemoryEndPayload['rankings']
+  myNickname: string
+  onComplete: () => void
+}): ReactElement {
+  const HOLD_MS = 7000
+  const [secondsLeft, setSecondsLeft] = useState(Math.ceil(HOLD_MS / 1000))
+  const onCompleteRef = useRef(onComplete)
+  useEffect(() => {
+    onCompleteRef.current = onComplete
+  }, [onComplete])
+
+  useEffect(() => {
+    const completedAt = Date.now() + HOLD_MS
+    const tick = setInterval(() => {
+      const remain = Math.max(0, completedAt - Date.now())
+      setSecondsLeft(Math.ceil(remain / 1000))
+    }, 250)
+    const timer = setTimeout(() => onCompleteRef.current?.(), HOLD_MS)
+    return () => {
+      clearInterval(tick)
+      clearTimeout(timer)
+    }
+  }, [])
+
+  const myRow = rankings.find((r) => r.nickname === myNickname)
+
+  return (
+    <div className="wm-intro-stage">
+      <div className="wm-intro-bg" style={{ backgroundImage: `url(${ruinBackground})` }} />
+      <div className="wm-result-panel">
+        <div className="wm-intro-eyebrow">고대 비석의 결과</div>
+        <h1 className="wm-intro-title">시험 종료</h1>
+        <div className="wm-intro-divider">
+          <span className="wm-intro-divider-mark">✦ ✦ ✦</span>
+        </div>
+        {myRow ? (
+          <div className="wm-result-self">
+            <span className="wm-result-self-rank">{myRow.rank}위</span>
+            <span className="wm-result-self-detail">{myRow.detail}</span>
+          </div>
+        ) : null}
+        <ol className="wm-result-list">
+          {rankings.map((r) => {
+            const isMe = r.nickname === myNickname
+            return (
+              <li
+                key={r.userId}
+                className={`wm-result-row ${isMe ? 'is-me' : ''}`}
+              >
+                <span className="wm-result-rank">{r.rank}</span>
+                <span className="wm-result-name">{r.nickname}</span>
+                <span className="wm-result-detail">{r.detail}</span>
+              </li>
+            )
+          })}
+        </ol>
+        <div className="wm-intro-footer">
+          <span className="wm-intro-count-num">{secondsLeft}</span>
+          <span className="wm-intro-count-unit">초 후 다음 차원</span>
         </div>
       </div>
     </div>
