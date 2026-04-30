@@ -67,6 +67,12 @@ export function RoundResultScreen({
       exit={{ opacity: 0, scale: 1.2 }}
       className="flex flex-col items-center h-full w-full max-w-2xl mx-auto px-6 pt-8 pb-12 gap-8 overflow-y-auto"
     >
+      {!personalResult && leaderboard.length > 0 && (
+        <p className="text-sm text-muted-foreground text-center -mt-2 max-w-md leading-relaxed">
+          이 라운드에 제출하지 않았거나 결과 수신 전이면 개인 점수 카드는 숨겨집니다. 아래는
+          방 전체 순위예요.
+        </p>
+      )}
       {personalResult && (
         <motion.div
           initial={{ y: -50, opacity: 0 }}

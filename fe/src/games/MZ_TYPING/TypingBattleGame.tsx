@@ -34,6 +34,7 @@ export function TypingBattleGame({
     roundLeaderboard,
     personalResult,
     endedRoundSentenceLength,
+    typingEndStamp,
     totalScore,
     isGameOver,
     submitTyping,
@@ -58,17 +59,32 @@ export function TypingBattleGame({
     setPhase("playing");
   }, [currentRound, phase]);
 
+  /**
+   * BE는 라운드 종료 시 TYPING_END(리더보드)만 브로드캐스트하고, TYPING_RESULT는 제출 시에만 온다.
+   * END만으로도 랭킹 화면으로 전환하고, 같은 라운드의 RESULT가 나중에 오면 개인 카드만 채운다.
+   */
   useEffect(() => {
-    if (roundLeaderboard && personalResult) {
-      setSnapshotLeaderboard(roundLeaderboard);
-      setSnapshotResult(personalResult);
-      setSnapshotRound(personalResult.roundNumber);
-      setSnapshotTotalRounds(currentRound?.totalRounds ?? 0);
-      setSnapshotSentenceLength(endedRoundSentenceLength);
-      lastShownResultRoundRef.current = personalResult.roundNumber;
-      setPhase("roundResult");
-    }
+    if (typingEndStamp === null || roundLeaderboard === null) return;
+    const list = Array.isArray(roundLeaderboard) ? roundLeaderboard : [];
+    const matchPersonal =
+      personalResult &&
+      personalResult.roundNumber === typingEndStamp.roundNumber
+        ? personalResult
+        : null;
+
+    setSnapshotLeaderboard(list);
+    setSnapshotResult(matchPersonal);
+    setSnapshotRound(typingEndStamp.roundNumber);
+    setSnapshotTotalRounds(currentRound?.totalRounds ?? 0);
+    setSnapshotSentenceLength(endedRoundSentenceLength);
+    lastShownResultRoundRef.current = typingEndStamp.roundNumber;
+
+    setPhase((p) => {
+      if (p === "playing" || p === "waiting") return "roundResult";
+      return p;
+    });
   }, [
+    typingEndStamp,
     roundLeaderboard,
     personalResult,
     currentRound?.totalRounds,
@@ -98,7 +114,7 @@ export function TypingBattleGame({
   );
 
   return (
-    <div className="h-full w-full bg-background text-foreground overflow-hidden font-sans">
+    <div className="h-full w-full bg-background text-foreground overflow-hidden">
       <AnimatePresence mode="wait">
         {phase === "waiting" && (
           <WaitingScreen
