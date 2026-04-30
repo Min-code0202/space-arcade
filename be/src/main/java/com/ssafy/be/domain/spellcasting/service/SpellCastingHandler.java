@@ -20,7 +20,6 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.redis.core.ZSetOperations.TypedTuple;
 import org.springframework.stereotype.Service;
 
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -91,15 +90,38 @@ public class SpellCastingHandler implements GameHandler {
     @Override
     public void start(Room room) {
         long seed = ThreadLocalRandom.current().nextLong();
-        long serverStartAt = System.currentTimeMillis();
+        long serverNowMs = System.currentTimeMillis();
+        // scheduledStartAt = serverNow + 5s (handler.start = GAME_LOAD + 3s 시점이므로 ≈ GAME_LOAD + 8s)
+        long scheduledStartAt = serverNowMs + 5000L;
 
-        sessions.put(room.roomId(), new SessionContext(seed, serverStartAt));
+        sessions.put(room.roomId(), new SessionContext(seed, scheduledStartAt));
         broadcaster.registerSession(room.roomId());
 
         roomScheduler.scheduleTask(room.roomId(), DURATION_SEC, () -> end(room));
 
-        log.info("SpellCasting 시작 room={} seed={} (참가자는 JOIN 메시지로 동적 등록)",
-                room.roomId(), seed);
+        // BROADCAST + 절대시간 패턴: handler.start 시점에 1회 broadcast.
+        // 늦은 클라이언트는 FE에서 catch-up.
+        SpellCastingStartResponse payload = new SpellCastingStartResponse(
+                room.roomId(),
+                serverNowMs,
+                scheduledStartAt,
+                DURATION_SEC,
+                seed,
+                COMBO_CAP,
+                SEQUENCE_LENGTH_BASE,
+                SEQUENCE_LENGTH_MAX,
+                SEQUENCE_LENGTH_STEP_DIVISOR
+        );
+        roomPublisher.publish(RoomPublishTask.of(
+                DestType.BROADCAST,
+                RoomEventType.SPELL_CASTING_START,
+                room.roomId(),
+                null,
+                payload
+        ));
+
+        log.info("SpellCasting 시작 room={} seed={} scheduledStartAt={}",
+                room.roomId(), seed, scheduledStartAt);
     }
 
     @Override
@@ -113,7 +135,7 @@ public class SpellCastingHandler implements GameHandler {
 
     /**
      * 클라가 SPELL_CASTING_JOIN 송신 시 호출.
-     * ZSET/HASH 등록 + PRIVATE으로 START 페이로드 회신.
+     * 점수 등록(ZSET/HASH)만 처리. START는 handler.start()에서 BROADCAST로 이미 발행.
      */
     public void onJoin(String roomId, Long userId) {
         SessionContext ctx = sessions.get(roomId);
@@ -127,25 +149,6 @@ public class SpellCastingHandler implements GameHandler {
 
         scoreService.registerPlayer(roomId, userIdStr, nickname);
         broadcaster.addParticipant(roomId, userIdStr);
-
-        SpellCastingStartResponse payload = new SpellCastingStartResponse(
-                roomId,
-                Instant.now().toEpochMilli(),
-                ctx.serverStartAt(),
-                DURATION_SEC,
-                ctx.seed(),
-                COMBO_CAP,
-                SEQUENCE_LENGTH_BASE,
-                SEQUENCE_LENGTH_MAX,
-                SEQUENCE_LENGTH_STEP_DIVISOR
-        );
-        roomPublisher.publish(RoomPublishTask.of(
-                DestType.PRIVATE,
-                RoomEventType.SPELL_CASTING_START,
-                roomId,
-                userId,
-                payload
-        ));
     }
 
     /**

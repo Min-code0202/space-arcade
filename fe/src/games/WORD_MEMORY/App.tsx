@@ -139,11 +139,11 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
     [socket],
   )
 
-  // 공용 START/READY 라이프사이클: buffer consume + ROOM/PRIVATE 구독 + JOIN publish.
-  // WORD_MEMORY는 mount 시점이 GAME_LOAD+5.5s로 BE.start() 지나 있어 즉시 JOIN 안전.
+  // 공용 START 라이프사이클: buffer consume + ROOM/PRIVATE 구독.
+  // WORD_MEMORY는 per-user 단어 셔플이 필요한 특수 케이스라 PRIVATE-on-JOIN 패턴을 유지함.
+  // BE는 WORD_MEMORY_JOIN 받고 사용자별로 다른 단어 순서로 PRIVATE 응답.
   const matchInfo = useMinigameSync<WordMemoryMatchInfo>({
     startEvent: 'WORD_MEMORY_START',
-    readyEvent: 'WORD_MEMORY_JOIN',
     socket,
     roomId,
     normalize: normalizeWordStart,
@@ -159,6 +159,16 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
   const introEndAt = matchInfo
     ? matchInfo.scheduledStartAt + INTRO_DURATION_MS
     : null
+
+  // WORD_MEMORY는 PRIVATE-on-JOIN 모델 (per-user 셔플된 단어를 받기 위해).
+  // mount 시 한 번 JOIN을 publish해야 BE가 해당 사용자의 단어를 PRIVATE으로 응답.
+  useEffect(() => {
+    if (!socket || !roomId) return
+    safePublish(
+      `/app/room/${roomId}`,
+      JSON.stringify({ eventType: 'WORD_MEMORY_JOIN', payload: null }),
+    )
+  }, [socket, roomId, safePublish])
 
   // 새 매치 도착 시 per-round 상태 리셋
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -251,7 +261,10 @@ export default function App({ roomId, socket, myNickname, onEnd }: AppProps): Re
         <WordMemoryGame
           key={matchInfo.scheduledStartAt}
           config={{
-            serverStartAt: matchInfo.scheduledStartAt,
+            // serverStartAt = MEMORIZE phase 시작 절대시각 = 인트로 끝 = scheduledStartAt + INTRO_DURATION_MS.
+            // 늦게 mount돼도 useServerSyncedTimer가 wall-clock 기준으로 elapsed 계산해서
+            // 모든 클라이언트가 동일 시점에 phase 전환됨.
+            serverStartAt: introEndAt ?? matchInfo.scheduledStartAt,
             payload: { words: matchInfo.words },
           }}
           onReady={() => { /* no-op */ }}

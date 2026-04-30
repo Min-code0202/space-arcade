@@ -16,7 +16,7 @@ import type {
 const ERROR_QUEUE = "/user/queue/errors";
 const ROOM_DEST = (roomId: string) => `/app/room/${roomId}`;
 
-interface BlossomMatchInfo extends MinigameStartCommon {}
+type BlossomMatchInfo = MinigameStartCommon;
 
 // BE가 BLOSSOM_START에 표준 필드 보냄을 전제 (strict).
 function normalizeBlossomStart(raw: unknown): BlossomMatchInfo | null {
@@ -34,7 +34,6 @@ function normalizeBlossomStart(raw: unknown): BlossomMatchInfo | null {
 
 const BLOSSOM_EVENTS = {
   START: "BLOSSOM_START",
-  JOIN: "BLOSSOM_JOIN",
   SCORE_UPDATE: "BLOSSOM_SCORE_UPDATE",
   END_MINIGAME: "BLOSSOM_END_MINIGAME",
   RANKING_UPDATE: "BLOSSOM_RANKING_UPDATE",
@@ -112,7 +111,6 @@ export default function PlumBlossomSlashApp({
   // 공용 START/JOIN 라이프사이클: buffer consume + 구독 + JOIN publish.
   const matchInfoFromSync = useMinigameSync<BlossomMatchInfo>({
     startEvent: BLOSSOM_EVENTS.START,
-    readyEvent: BLOSSOM_EVENTS.JOIN,
     socket,
     roomId,
     normalize: normalizeBlossomStart,
@@ -142,9 +140,6 @@ export default function PlumBlossomSlashApp({
 
   // scheduledStartAt까지 대기 — 도달 후 게임 모듈 시작.
   const flowStarted = useScheduledFlowStart(matchInfo);
-
-  // 게임 세션 anchor — scheduledStartAt 사용 (전 클라이언트 동기화).
-  const gameLoadAt = matchInfo?.scheduledStartAt ?? Date.now();
 
   // 에러 채널 (hook은 에러 큐 안 다룸)
   useEffect(() => {
@@ -247,7 +242,7 @@ export default function PlumBlossomSlashApp({
     <div style={{ width: "100%", height: "100%" }}>
       <PlumBlossomSlashModule
         playerName={playerName}
-        gameLoadAt={gameLoadAt}
+        gameLoadAt={matchInfo.scheduledStartAt}
         liveRanking={liveRanking}
         sendScore={sendScore}
         sendEnd={sendEnd}

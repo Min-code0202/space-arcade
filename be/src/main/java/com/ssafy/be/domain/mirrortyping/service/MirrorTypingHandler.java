@@ -49,6 +49,12 @@ import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.MIRROR_
 @RequiredArgsConstructor
 public class MirrorTypingHandler implements GameHandler {
     private static final int GAME_TIME_LIMIT_SECONDS = 150;
+    /**
+     * 안전망 타임아웃 = (scheduledStartAt buffer 5s) + 게임 시간 + (마지막 제출 grace 5s).
+     * scheduledStartAt = serverNow + 5s 이므로 game 자체가 끝나는 시각은 handler.start + 5 + 150 = +155s.
+     * +5s 더 기다려서 늦은 *_END_MINIGAME까지 수집한 후 broadcast.
+     */
+    private static final int SAFETY_TIMEOUT_SECONDS = GAME_TIME_LIMIT_SECONDS + 10;
     private static final long RANK_BROADCAST_INTERVAL_MS = 500L;
 
     private final RoomScheduler roomScheduler;
@@ -101,11 +107,14 @@ public class MirrorTypingHandler implements GameHandler {
         sessionRepository.save(roomId, session);
 
         // 게임 시작 브로드캐스트 (표준 START 페이로드)
+        // scheduledStartAt = serverNow + 5s ≈ GAME_LOAD + 8s (handler.start은 GAME_LOAD + 3s 시점)
+        // → FE 슬롯+포탈(5.5s) 끝난 후 게임 시작
         long nowEpochMs = now.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+        long scheduledStartAtEpochMs = nowEpochMs + 5000L;
         MirrorStartResponse response = MirrorStartResponse.of(
                 roomId,
                 nowEpochMs,
-                nowEpochMs,
+                scheduledStartAtEpochMs,
                 GAME_TIME_LIMIT_SECONDS,
                 room.participantCount()
         );
@@ -114,8 +123,9 @@ public class MirrorTypingHandler implements GameHandler {
         // 300ms 주기 랭킹 배치 태스크 시작
         ensureRankingTask(roomId);
 
-        // 타임아웃 안전망: 클라가 결과 미제출 시 자동 종료
-        roomScheduler.scheduleTask(roomId, GAME_TIME_LIMIT_SECONDS, () -> end(room));
+        // 타임아웃 안전망: 모든 클라가 *_END_MINIGAME 보내면 즉시 종료, 아니면 fallback
+        // scheduledStartAt(handler.start + 5s) + 게임 시간 + 마지막 제출 grace 5s
+        roomScheduler.scheduleTask(roomId, SAFETY_TIMEOUT_SECONDS, () -> end(room));
     }
 
     @Override

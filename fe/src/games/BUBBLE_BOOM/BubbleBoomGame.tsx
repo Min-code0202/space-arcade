@@ -36,7 +36,7 @@ import {
 import WaitingForOthers from "../../components/WaitingForOthers";
 import type { SocketEvent } from "../../types/game";
 
-interface BubbleBoomMatchInfo extends MinigameStartCommon {}
+type BubbleBoomMatchInfo = MinigameStartCommon;
 
 function normalizeBubbleStart(raw: unknown): BubbleBoomMatchInfo | null {
   if (!raw || typeof raw !== "object") return null;
@@ -172,7 +172,6 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
   // 공용 START/READY 라이프사이클: buffer consume + 구독 + READY publish.
   const matchInfo = useMinigameSync<BubbleBoomMatchInfo>({
     startEvent: "BUBBLE_START",
-    readyEvent: "BUBBLE_READY",
     socket,
     roomId,
     normalize: normalizeBubbleStart,
@@ -1193,7 +1192,6 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
     ? "해일이 올지 몰라. 다음 숫자만 놓치지 마!"
     : "1부터 순서대로 눌러. 실수하면 내가 알려줄게!";
 
-  // scheduledStartAt 도달 전엔 대기 화면.
   if (!matchInfo || !flowStarted) {
     return (
       <div className="relative w-full h-full">
