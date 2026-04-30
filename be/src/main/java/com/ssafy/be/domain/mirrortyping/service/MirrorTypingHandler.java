@@ -20,6 +20,7 @@ import com.ssafy.be.domain.room.repository.RoomParticipantRepository;
 import com.ssafy.be.domain.room.repository.RoomRepository;
 import com.ssafy.be.domain.room.repository.RoomTotalScoreRepository;
 import com.ssafy.be.domain.room.scheduler.RoomScheduler;
+import com.ssafy.be.domain.room.util.RankBasedScoreCalculator;
 import com.ssafy.be.global.exception.BusinessException;
 import com.ssafy.be.domain.user.model.Guest;
 import com.ssafy.be.domain.user.repository.GuestRepository;
@@ -158,26 +159,13 @@ public class MirrorTypingHandler implements GameHandler {
         cancelRankingTask(roomId);
         lastBroadcastSnapshots.remove(roomId);
 
-        // 자체 게임 점수를 누적 점수(RoomTotalScoreRepository)에 rank-inverse 패턴(n - rank + 1)으로 누적.
-        // 솔로 플레이 시 무조건 1점(n=1, rank=1). 동점자는 1224 ranking(같은 raw score → 같은 rank).
+        // 자체 게임 점수를 누적 점수(RoomTotalScoreRepository)에 rank-inverse 통일 패턴으로 변환 후 누적.
         // 미제출자도 자체 zset에 점수가 있으면 포함되어 데이터 손실 방지.
+        // 1224 ranking + N - rank + 1 변환은 RankBasedScoreCalculator가 담당.
         List<TotalScore> gameScores = scoreRepository.findAllRanked(roomId);
         int n = roomParticipantRepository.findAll(roomId).size();
-        int currentRank = 1;
-        int sameScoreCount = 0;
-        Double prevScore = null;
-        for (TotalScore entry : gameScores) {
-            double score = entry.score();
-            if (prevScore != null && Double.compare(prevScore, score) == 0) {
-                sameScoreCount++;
-            } else {
-                currentRank += sameScoreCount;
-                sameScoreCount = 1;
-            }
-            double rankBasedScore = n - currentRank + 1;
-            roomTotalScoreRepository.save(roomId, entry.userId(), rankBasedScore);
-            prevScore = score;
-        }
+        RankBasedScoreCalculator.compute(gameScores, TotalScore::score, n)
+                .forEach(r -> roomTotalScoreRepository.save(roomId, r.entry().userId(), r.rankBasedScore()));
 
         // Redis 정리
         sessionRepository.delete(roomId);

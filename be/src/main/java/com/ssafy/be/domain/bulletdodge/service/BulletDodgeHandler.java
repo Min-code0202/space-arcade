@@ -13,6 +13,7 @@ import com.ssafy.be.domain.room.model.Room;
 import com.ssafy.be.domain.room.repository.RoomParticipantRepository;
 import com.ssafy.be.domain.room.repository.RoomTotalScoreRepository;
 import com.ssafy.be.domain.room.scheduler.RoomScheduler;
+import com.ssafy.be.domain.room.util.RankBasedScoreCalculator;
 import com.ssafy.be.domain.user.model.Guest;
 import com.ssafy.be.domain.user.repository.GuestRepository;
 import com.ssafy.be.global.websocket.dto.RoomPublishTask;
@@ -253,12 +254,11 @@ public class BulletDodgeHandler implements GameHandler {
         // 점수 계산 + 응답 조립
         List<BulletDodgeEndResponse.RankEntry> entries = computeRankings(session);
 
-        // 누적 점수 저장소(공통)에 기록 — rank-inverse 통일 패턴(n - rank + 1).
-        // 솔로 플레이 시 무조건 1점(n=1, rank=1). 동점자 1224 ranking은 computeRankings에서 처리.
+        // 누적 점수 저장소(공통)에 rank-inverse 통일 변환 후 기록.
+        // 동점자 1224 ranking은 computeRankings에서 처리 — entries.rank()가 이미 1224 적용 상태.
         int n = roomParticipantRepository.findAll(roomId).size();
         for (BulletDodgeEndResponse.RankEntry e : entries) {
-            double rankBasedScore = n - e.rank() + 1;
-            totalScoreRepository.save(roomId, e.userId(), rankBasedScore);
+            totalScoreRepository.save(roomId, e.userId(), RankBasedScoreCalculator.convert(e.rank(), n));
         }
 
         BulletDodgeEndResponse payload = new BulletDodgeEndResponse(entries, System.currentTimeMillis());
