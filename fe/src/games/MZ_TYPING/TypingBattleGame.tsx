@@ -8,7 +8,11 @@ import { GameScreen } from "./components/GameScreen";
 import { RoundResultScreen } from "./components/RoundResultScreen";
 import { FinalScreen } from "./components/FinalScreen";
 import { WaitingForSync } from "./components/WaitingForSync";
-import type { TypingEndEntry, TypingResultPayload } from "./socket/types";
+import type {
+  TypingEndEntry,
+  TypingResultPayload,
+  TypingSubmitPayload,
+} from "./socket/types";
 
 type GamePhase = "waiting" | "playing" | "roundResult" | "gameOver";
 
