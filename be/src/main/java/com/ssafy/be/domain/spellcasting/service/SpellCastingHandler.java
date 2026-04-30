@@ -126,7 +126,7 @@ public class SpellCastingHandler implements GameHandler {
 
     @Override
     public void end(Room room) {
-        terminate(room.roomId());
+        terminate(room);
     }
 
     // ============================================================
@@ -166,7 +166,8 @@ public class SpellCastingHandler implements GameHandler {
     /**
      * 라운드 종료 처리. 정상 타임아웃과 명시 호출 모두 멱등 보장.
      */
-    private void terminate(String roomId) {
+    private void terminate(Room room) {
+        String roomId = room.roomId();
         SessionContext ctx = sessions.remove(roomId);
         if (ctx == null) {
             log.debug("SpellCasting terminate 중복 호출 room={}", roomId);
@@ -184,10 +185,13 @@ public class SpellCastingHandler implements GameHandler {
 
         List<SpellCastingEndResponse.RankEntry> entries = computeRankings(raw, nicknames);
 
+        // 누적 점수: raw score 무시 — "N - rank + 1" (competition ranking 1224)
+        int n = room.participantCount();
         for (SpellCastingEndResponse.RankEntry e : entries) {
             try {
                 Long userId = Long.parseLong(e.userId());
-                totalScoreRepository.save(roomId, userId, (double) e.score());
+                double totalScore = n - e.rank() + 1;
+                totalScoreRepository.save(roomId, userId, totalScore);
             } catch (NumberFormatException ignored) {
                 // 방어적
             }
