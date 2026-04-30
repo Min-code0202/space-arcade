@@ -95,6 +95,19 @@
   font-family: "TtangsBudaeJjigae", "Inter", system-ui, sans-serif;
 }
 
+/*
+ * index.css @layer base 의 * { font-family: Galmuri11 } 가 모든 요소에 직접 부여되어
+ * 부모(.mz-typing-game) 상속만으로는 게임 폰트가 적용되지 않음 — 후손을 명시적으로 덮음.
+ * (아래 .font-mono / 파일 하단의 Space Mono 전용 블록이 더 높은 구체성으로 예외 처리)
+ */
+.mz-typing-game * {
+  font-family: "TtangsBudaeJjigae", "Inter", system-ui, sans-serif;
+}
+
+.mz-typing-game .font-sans {
+  font-family: "TtangsBudaeJjigae", "Inter", system-ui, sans-serif;
+}
+
 .mz-typing-game .font-mono,
 .mz-typing-game .mz-font-mono {
   font-family: "Space Mono", ui-monospace, monospace;
@@ -481,8 +494,8 @@
   }
 }
 
-/* 스피커 + 주변 EQ — 큰 하우징, 막대는 아래 기준으로 위아래로 튐 */
-.mz-club-speaker-rig {
+/* 양옆 EQ만 — 막대 직각, 아래 기준으로 위아래로 튐 */
+.mz-club-eq-rig {
   position: absolute;
   top: 42%;
   z-index: 7;
@@ -490,70 +503,70 @@
   display: flex;
   flex-direction: row;
   align-items: flex-end;
-  gap: clamp(7px, 1.6cqw, 16px);
+  gap: clamp(5px, 1.1cqw, 10px);
   transform: translateY(-50%);
-  animation: mz-speaker-rig-pulse 0.52s ease-in-out infinite;
-  filter: drop-shadow(0 6px 18px hsl(0 0% 0% / 0.55));
+  animation: mz-club-eq-rig-pulse 0.52s ease-in-out infinite;
+  filter: drop-shadow(0 4px 14px hsl(0 0% 0% / 0.45));
   will-change: transform;
 }
 
-.mz-club-speaker-rig--kick {
+.mz-club-eq-rig--kick {
   animation-duration: 0.32s;
 }
 
-.mz-club-speaker-rig--l {
-  left: clamp(0.15rem, 0.6vw, 0.45rem);
+.mz-club-eq-rig--l {
+  left: clamp(0.2rem, 0.7vw, 0.55rem);
 }
 
-.mz-club-speaker-rig--r {
-  right: clamp(0.15rem, 0.6vw, 0.45rem);
+.mz-club-eq-rig--r {
+  right: clamp(0.2rem, 0.7vw, 0.55rem);
   flex-direction: row-reverse;
 }
 
-.mz-speaker-eq {
+.mz-eq-strip {
   display: flex;
   flex-direction: column-reverse;
-  align-items: center;
+  align-items: stretch;
   justify-content: flex-end;
-  gap: 5px;
-  height: clamp(150px, 28cqmin, 240px);
-  width: clamp(16px, 3.5cqw, 24px);
-  padding-bottom: 3px;
+  gap: 4px;
+  height: clamp(160px, 30cqmin, 260px);
+  width: clamp(12px, 2.8cqw, 18px);
+  padding-bottom: 2px;
 }
 
-.mz-speaker-eq-bar {
-  width: clamp(11px, 2.8cqw, 18px);
+.mz-eq-bar {
+  width: 100%;
   flex: 0 0 auto;
-  min-height: 11px;
-  border-radius: 3px;
+  min-height: 10px;
+  border-radius: 0;
   background: linear-gradient(
     180deg,
     var(--mz-cyan),
     color-mix(in srgb, var(--mz-magenta) 78%, var(--mz-cyan))
   );
   box-shadow:
-    0 0 10px color-mix(in srgb, var(--mz-cyan) 40%, transparent),
-    inset 0 -2px 0 hsl(0 0% 0% / 0.4);
+    0 0 8px color-mix(in srgb, var(--mz-cyan) 35%, transparent),
+    inset 0 -1px 0 hsl(0 0% 0% / 0.45);
   transform-origin: bottom center;
-  animation-name: mz-speaker-eq-bounce;
+  animation-name: mz-eq-bar-bounce;
   animation-timing-function: ease-in-out;
   animation-iteration-count: infinite;
   opacity: 0.92;
   will-change: transform;
 }
 
-.mz-speaker-eq-bar:nth-child(odd) {
+.mz-eq-bar:nth-child(odd) {
   background: linear-gradient(
     180deg,
     var(--mz-magenta),
     color-mix(in srgb, var(--mz-cyan) 42%, var(--mz-magenta))
   );
   box-shadow:
-    0 0 10px color-mix(in srgb, var(--mz-magenta) 35%, transparent),
-    inset 0 -2px 0 hsl(0 0% 0% / 0.4);
+    0 0 8px color-mix(in srgb, var(--mz-magenta) 30%, transparent),
+    inset 0 -1px 0 hsl(0 0% 0% / 0.45);
 }
 
-@keyframes mz-speaker-eq-bounce {
+@keyframes mz-eq-bar-bounce {
   0%,
   100% {
     transform: scaleY(0.22);
@@ -565,77 +578,23 @@
   }
 }
 
-@keyframes mz-speaker-rig-pulse {
+@keyframes mz-club-eq-rig-pulse {
   0%,
   100% {
     transform: translateY(-50%) scale(1);
   }
   22% {
-    transform: translateY(-50%) scale(1.04);
+    transform: translateY(-50%) scale(1.03);
   }
   44% {
-    transform: translateY(-50%) scale(0.98);
+    transform: translateY(-50%) scale(0.99);
   }
   66% {
-    transform: translateY(-50%) scale(1.055);
+    transform: translateY(-50%) scale(1.04);
   }
   88% {
     transform: translateY(-50%) scale(1.01);
   }
-}
-
-.mz-club-speaker-housing {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 9px 12px;
-  border-radius: 14px;
-  background: linear-gradient(
-    180deg,
-    hsl(270 28% 18% / 0.96),
-    hsl(270 48% 5% / 0.98)
-  );
-  box-shadow:
-    inset 0 1px 0 hsl(0 0% 100% / 0.1),
-    0 8px 28px hsl(0 0% 0% / 0.55),
-    0 0 28px color-mix(in srgb, var(--mz-magenta) 32%, transparent),
-    0 0 48px color-mix(in srgb, var(--mz-cyan) 12%, transparent);
-  border: 1px solid hsl(270 32% 28% / 0.95);
-}
-
-.mz-club-speaker-grille {
-  width: clamp(48px, 11cqw, 72px);
-  height: 14px;
-  border-radius: 4px;
-  background: repeating-linear-gradient(
-    90deg,
-    hsl(270 18% 22%) 0 3px,
-    hsl(270 12% 8%) 3px 5px
-  );
-  opacity: 0.9;
-}
-
-.mz-club-speaker-cone {
-  width: clamp(52px, 12cqw, 78px);
-  height: clamp(52px, 12cqw, 78px);
-  border-radius: 50%;
-  background: radial-gradient(
-    circle at 35% 30%,
-    hsl(270 24% 34%),
-    hsl(270 50% 7%) 72%
-  );
-  box-shadow:
-    inset 0 -5px 10px hsl(0 0% 0% / 0.58),
-    inset 0 3px 0 hsl(0 0% 100% / 0.07),
-    0 0 18px color-mix(in srgb, var(--mz-cyan) 35%, transparent);
-  border: 1px solid hsl(270 28% 16% / 0.95);
-}
-
-.mz-club-speaker-cone--sm {
-  width: clamp(38px, 9cqw, 56px);
-  height: clamp(38px, 9cqw, 56px);
-  opacity: 0.94;
 }
 
 .mz-combo-mega {

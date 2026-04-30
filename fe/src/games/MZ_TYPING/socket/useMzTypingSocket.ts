@@ -5,12 +5,40 @@ import { useMinigameSync } from "../../../lib/minigameSync";
 import type {
   SocketErrorPayload,
   TypingEndPayload,
+  TypingEndEntry,
   TypingResultPayload,
   TypingStartPayload,
   TypingSubmitPayload,
 } from "./types";
 
 const ERROR_QUEUE = "/user/queue/errors";
+
+function isTypingEndEntry(raw: unknown): raw is TypingEndEntry {
+  if (!raw || typeof raw !== "object") return false;
+  const o = raw as Record<string, unknown>;
+  return (
+    typeof o.nickname === "string" &&
+    typeof o.rank === "number" &&
+    typeof o.score === "number" &&
+    typeof o.elapsedMs === "number" &&
+    typeof o.accuracy === "number"
+  );
+}
+
+function normalizeTypingEndPayload(raw: unknown): TypingEndPayload {
+  if (Array.isArray(raw)) {
+    return raw.filter(isTypingEndEntry);
+  }
+  if (!raw || typeof raw !== "object") return [];
+  const o = raw as Record<string, unknown>;
+  const candidates = [o.leaderboard, o.rankings, o.entries, o.data];
+  for (const candidate of candidates) {
+    if (Array.isArray(candidate)) {
+      return candidate.filter(isTypingEndEntry);
+    }
+  }
+  return [];
+}
 
 /** BE TypingStartResponse → 클라이언트 페이로드 (필수 필드 누락 시 null). */
 function normalizeMzTypingStart(raw: unknown): TypingStartPayload | null {
@@ -112,7 +140,7 @@ export function useMzTypingSocket({
         TYPING_END: (payload) => {
           const words = currentRoundRef.current?.words ?? [];
           setEndedRoundSentenceLength(words.join(" ").length);
-          setRoundLeaderboard(payload as TypingEndPayload);
+          setRoundLeaderboard(normalizeTypingEndPayload(payload));
           const rn = currentRoundRef.current?.roundNumber ?? 0;
           setTypingEndStamp((s) => ({
             tick: (s?.tick ?? 0) + 1,

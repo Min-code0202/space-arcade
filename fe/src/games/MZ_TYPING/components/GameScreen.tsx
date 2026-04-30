@@ -119,23 +119,46 @@ function seeded01(seed: number, salt: number): number {
 }
 
 /**
- * 단어 스테이지(타이머 아래~입력창 위) 안에서만 앵커.
- * 상단 중앙(타이머·프로그레스와 겹침)과 좁은 중앙 띠는 피하고, 좌/우·상/중/하로 흩뿌림.
- * 각 원소: [leftMin%, leftMax%, topMin%, topMax%] (스테이지 박스 기준)
+ * 단어는 inner 스테이지 % 좌표. 타이머·풀폭 프로그레스 바(상단 중앙)와 겹치지 않게
+ * - 구역 자체를 좌/우·중하단 위주로 두고
+ * - 샘플 후에도 상단+가운데 띠면 좌우로 밀어냄.
  */
 const WORD_SAFE_ZONES: ReadonlyArray<
   readonly [number, number, number, number]
 > = [
-  [6, 30, 38, 54],
-  [70, 94, 38, 54],
-  [4, 26, 56, 74],
-  [74, 96, 56, 74],
-  [10, 34, 72, 88],
-  [66, 90, 72, 88],
-  [2, 16, 44, 70],
-  [84, 98, 44, 70],
-  [38, 62, 66, 86],
+  [4, 26, 34, 58],
+  [74, 96, 34, 58],
+  [6, 28, 60, 90],
+  [72, 94, 60, 90],
+  [2, 18, 48, 78],
+  [82, 98, 48, 78],
+  [30, 48, 72, 96],
+  [52, 70, 72, 96],
 ];
+
+/** 풀폭 진행 바·타이머가 있는 상단 중앙 띠(대략) — 이 안이면 좌우 측면으로 이동 */
+function nudgeAwayFromTopHud(
+  leftPct: number,
+  topPct: number,
+  seed: number,
+): { leftPct: number; topPct: number } {
+  const inTopBand = topPct < 56;
+  const inCenterH = leftPct > 30 && leftPct < 70;
+  if (!(inTopBand && inCenterH)) {
+    return { leftPct, topPct };
+  }
+  const goLeft = seeded01(seed, 91) < 0.5;
+  if (goLeft) {
+    return {
+      leftPct: 6 + seeded01(seed, 92) * 22,
+      topPct: Math.max(topPct, 38),
+    };
+  }
+  return {
+    leftPct: 74 + seeded01(seed, 93) * 22,
+    topPct: Math.max(topPct, 38),
+  };
+}
 
 /** 한 단어씩 표시 — matchId·라운드·인덱스로 구역+난수 고정 */
 function wordStageAnchorStyle(
@@ -148,13 +171,16 @@ function wordStageAnchorStyle(
   const [l0, l1, t0, t1] = z;
   const u = seeded01(seed, 17);
   const v = seeded01(seed, 19);
-  const leftPct = l0 + u * (l1 - l0);
-  const topPct = t0 + v * (t1 - t0);
+  let leftPct = l0 + u * (l1 - l0);
+  let topPct = t0 + v * (t1 - t0);
+  const nudged = nudgeAwayFromTopHud(leftPct, topPct, seed);
+  leftPct = nudged.leftPct;
+  topPct = nudged.topPct;
   return {
     position: "absolute",
     left: `${leftPct.toFixed(2)}%`,
     top: `${topPct.toFixed(2)}%`,
-    transform: "translate(-50%, -50%)",
+    transform: "translate(-50%, -36%)",
     textAlign: "center",
     maxWidth: "min(88%, 22rem)",
   };
@@ -578,7 +604,7 @@ export function GameScreen({
       return (
         <div
           key={`${side}-${strip}-${i}`}
-          className="mz-speaker-eq-bar"
+          className="mz-eq-bar"
           style={{
             animationDuration: `${dur}s`,
             animationDelay: `${delayMs}ms`,
@@ -596,40 +622,22 @@ export function GameScreen({
       <div className="mz-club-crt" />
       <div className="mz-club-vignette" />
       <div
-        className={`mz-club-speaker-rig mz-club-speaker-rig--l ${
-          beatBurst ? "mz-club-speaker-rig--kick" : ""
+        className={`mz-club-eq-rig mz-club-eq-rig--l ${
+          beatBurst ? "mz-club-eq-rig--kick" : ""
         }`}
         aria-hidden
       >
-        <div className="mz-speaker-eq mz-speaker-eq--out">
-          {renderSpeakerEqStrip("L", "out")}
-        </div>
-        <div className="mz-club-speaker-housing">
-          <div className="mz-club-speaker-grille" />
-          <div className="mz-club-speaker-cone" />
-          <div className="mz-club-speaker-cone mz-club-speaker-cone--sm" />
-        </div>
-        <div className="mz-speaker-eq mz-speaker-eq--in">
-          {renderSpeakerEqStrip("L", "in")}
-        </div>
+        <div className="mz-eq-strip">{renderSpeakerEqStrip("L", "out")}</div>
+        <div className="mz-eq-strip">{renderSpeakerEqStrip("L", "in")}</div>
       </div>
       <div
-        className={`mz-club-speaker-rig mz-club-speaker-rig--r ${
-          beatBurst ? "mz-club-speaker-rig--kick" : ""
+        className={`mz-club-eq-rig mz-club-eq-rig--r ${
+          beatBurst ? "mz-club-eq-rig--kick" : ""
         }`}
         aria-hidden
       >
-        <div className="mz-speaker-eq mz-speaker-eq--in">
-          {renderSpeakerEqStrip("R", "in")}
-        </div>
-        <div className="mz-club-speaker-housing">
-          <div className="mz-club-speaker-grille" />
-          <div className="mz-club-speaker-cone" />
-          <div className="mz-club-speaker-cone mz-club-speaker-cone--sm" />
-        </div>
-        <div className="mz-speaker-eq mz-speaker-eq--out">
-          {renderSpeakerEqStrip("R", "out")}
-        </div>
+        <div className="mz-eq-strip">{renderSpeakerEqStrip("R", "in")}</div>
+        <div className="mz-eq-strip">{renderSpeakerEqStrip("R", "out")}</div>
       </div>
       <div className={`mz-beat-burst ${beatBurst ? "mz-beat-burst--on" : ""}`} />
       <AnimatePresence initial={false}>
@@ -711,33 +719,36 @@ export function GameScreen({
         </div>
       </header>
 
-      <div
-        className="pointer-events-none absolute inset-x-0 top-20 bottom-44 z-10 px-4 relative"
-        style={{ containerType: "size" }}
-      >
-        {introDone && (
-          <div style={wordStageStyle} className="text-center">
-            <motion.div
-              key={`${wordIndex}-${wordMotion}`}
-              className="inline-block"
-              initial={{ opacity: 0, scale: 0.92 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ type: "spring", stiffness: 420, damping: 22 }}
-            >
-              <div
-                className={`inline-block text-2xl md:text-3xl leading-tight px-2 py-1 ${wordMotionClass}`}
-                style={{
-                  transform:
-                    wordMotion === "PULSE_BEAT"
-                      ? `scale(${pulseScale})`
-                      : undefined,
-                }}
+      {/* 헤더(큰 타이머+풀폭 바+도트)는 기기별로 9rem 초과할 수 있어 여유 크게 둠 */}
+      <div className="pointer-events-none absolute inset-x-0 top-[11rem] md:top-[11.5rem] bottom-44 z-10 px-3 md:px-4">
+        <div
+          className="relative h-full w-full min-h-0 pt-3"
+          style={{ containerType: "size" }}
+        >
+          {introDone && (
+            <div style={wordStageStyle} className="text-center">
+              <motion.div
+                key={`${wordIndex}-${wordMotion}`}
+                className="inline-block"
+                initial={{ opacity: 0, scale: 0.92 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ type: "spring", stiffness: 420, damping: 22 }}
               >
-                {currentWord ? renderWordInner() : null}
-              </div>
-            </motion.div>
-          </div>
-        )}
+                <div
+                  className={`inline-block text-2xl md:text-3xl leading-tight px-2 py-1 ${wordMotionClass}`}
+                  style={{
+                    transform:
+                      wordMotion === "PULSE_BEAT"
+                        ? `scale(${pulseScale})`
+                        : undefined,
+                  }}
+                >
+                  {currentWord ? renderWordInner() : null}
+                </div>
+              </motion.div>
+            </div>
+          )}
+        </div>
       </div>
 
       <footer className="absolute bottom-0 left-0 right-0 z-30 px-4 pb-4 pt-2 bg-gradient-to-t from-black/80 to-transparent">
