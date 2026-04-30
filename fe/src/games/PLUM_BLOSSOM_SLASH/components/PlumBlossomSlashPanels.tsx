@@ -403,52 +403,7 @@ function PlumBlossomSlashResultCard({
   result: PlumBlossomSlashResult;
   snapshot: PlumBlossomSlashSnapshot;
 }) {
-  // TODO: 임시 더미 — 결과 카드 사이즈 확인용. 실 데이터(snapshot.rankingBoard) 들어오면 그걸 사용.
-  void snapshot;
-  const dummyRanking = [
-    {
-      nickname: "당근헌터",
-      score: 980,
-      rank: 1,
-      floor: 0,
-      lastSuccessAt: 0,
-      isCurrentPlayer: false,
-    },
-    {
-      nickname: "매화일검",
-      score: 870,
-      rank: 2,
-      floor: 0,
-      lastSuccessAt: 0,
-      isCurrentPlayer: false,
-    },
-    {
-      nickname: "테스터#0000",
-      score: 720,
-      rank: 3,
-      floor: 0,
-      lastSuccessAt: 0,
-      isCurrentPlayer: true,
-    },
-    {
-      nickname: "검선동자",
-      score: 540,
-      rank: 4,
-      floor: 0,
-      lastSuccessAt: 0,
-      isCurrentPlayer: false,
-    },
-    {
-      nickname: "꽃잎유랑",
-      score: 380,
-      rank: 5,
-      floor: 0,
-      lastSuccessAt: 0,
-      isCurrentPlayer: false,
-    },
-  ];
-  // TODO: 사이즈 확인 끝나면 `snapshot.rankingBoard`로 되돌릴 것.
-  const rankingBoard = dummyRanking;
+  const rankingBoard = snapshot.rankingBoard ?? [];
   return (
     <div className="absolute left-1/2 top-1/2 z-30 flex w-[min(380px,calc(100%-32px))] -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-3 rounded-[14px] border border-[rgba(217,182,122,0.4)] bg-[linear-gradient(180deg,rgba(46,30,24,0.88),rgba(24,16,14,0.94))] px-5 py-5 text-center shadow-[0_8px_28px_rgba(8,4,2,0.55),inset_0_0_0_1px_rgba(217,182,122,0.1)] backdrop-blur-sm">
       <div className="absolute top-3 left-3">

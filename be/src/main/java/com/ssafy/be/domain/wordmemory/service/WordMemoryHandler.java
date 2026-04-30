@@ -79,6 +79,9 @@ public class WordMemoryHandler implements GameHandler {
      */
     private static final int FE_INTRO_OVERLAY_SEC = 5;
 
+    /** 게임 종료 후 자체 FinalResultBoard 노출 시간(초). 다른 게임(BULLET/HEXAGON/BLOSSOM)과 통일. */
+    private static final int FINAL_RESULT_HOLD_SECONDS = 7;
+
     private static final Duration PLAYER_STATE_TTL = Duration.ofMinutes(10);
     private static final String PLAYER_STATE_KEY_PREFIX = "wm:session:";
 
@@ -303,7 +306,14 @@ public class WordMemoryHandler implements GameHandler {
                 entries.isEmpty() ? "없음"
                         : entries.get(0).nickname() + "(" + entries.get(0).score() + "점)");
 
-        eventPublisher.publishEvent(new GameEndedEvent(roomId));
+        // 자체 FinalResultBoard가 7초간 노출된 후에 다음 게임으로 전환되도록 GameEndedEvent를 지연 발행.
+        // 즉시 발행하면 GAME_INTERMEDIATE_RANK가 곧장 나가 FE의 minigame-result phase로 강제 전환되어
+        // FinalResultBoard가 보이자마자 사라지는 race가 생긴다 (BULLET/HEXAGON/BLOSSOM과 동일 패턴).
+        roomScheduler.scheduleTask(
+                roomId,
+                FINAL_RESULT_HOLD_SECONDS,
+                () -> eventPublisher.publishEvent(new GameEndedEvent(roomId))
+        );
     }
 
     /**

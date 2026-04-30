@@ -119,7 +119,12 @@ export default function LoginPage() {
         {import.meta.env.DEV && (
           <button
             type="button"
-            onClick={() => wipeNavigate('/rooms')}
+            onClick={() => {
+              // 닉네임 없이도 RequireAuth 통과시키도록 mock user 주입.
+              // (RequireAuth는 token + nickname 둘 다 있어야 보호 라우트 통과시킨다.)
+              setUser(nickname.trim() || 'dev', 'dev-token')
+              wipeNavigate('/rooms')
+            }}
             className="w-full py-2 rounded-xl border border-white/20 text-white/40 text-sm hover:text-white/70 transition"
           >
             [DEV] 트랜지션 테스트

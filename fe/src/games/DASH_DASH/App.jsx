@@ -4,6 +4,7 @@ import { useMinigameRanking } from './hooks/useMinigameRanking.js';
 import { GameCanvas }         from './components/GameCanvas.jsx';
 import { HUD }                from './components/HUD.jsx';
 import { RankingBoard }       from './components/RankingBoard.jsx';
+import FinalRanking           from './components/FinalRanking.jsx';
 import { MuteToggle }         from './components/hud/MuteToggle.jsx';
 import { useToastStore }      from '../../store/toastStore.ts';
 import { useMinigameSync, useScheduledFlowStart } from '../../lib/minigameSync.ts';
@@ -47,10 +48,13 @@ export default function App({
   useEffect(() => { liveRankingRef.current = liveRanking; }, [liveRanking]);
   const [engine, setEngine]       = useState(null);
   const endSentRef = useRef(false);
+  // 종료 후 FinalRanking overlay 노출 → onComplete에서 onEnd 호출.
+  const [showFinalRanking, setShowFinalRanking] = useState(false);
+  const finalScoreRef = useRef(0);
 
   // 공용 START/READY 라이프사이클: buffer consume + 구독 + READY publish.
   // RANKING_UPDATE는 같은 채널을 타고 오므로 extraEvents에서 분기.
-  const matchInfo = useMinigameSync({
+  const matchInfoFromSync = useMinigameSync({
     startEvent: 'DASH_DASH_START',
     socket,
     roomId,
@@ -60,6 +64,23 @@ export default function App({
     },
   });
 
+  // DEV: 소켓이 없으면 BE의 DASH_DASH_START 응답이 없으므로 mock matchInfo 주입.
+  // (IN_THE_HEXAGON / BULLET_DODGE와 동일 패턴 — GAME_LOAD 시뮬 등에서 단독 시작 가능.)
+  const [devMatchInfo, setDevMatchInfo] = useState(null);
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    if (socket?.connected) return;
+    if (matchInfoFromSync || devMatchInfo) return;
+    const now = Date.now();
+    setDevMatchInfo({
+      matchId: 'dev-dash',
+      serverNow: now,
+      scheduledStartAt: now + 2000,
+      seed: Math.floor(Math.random() * 1_000_000) + 1,
+    });
+  }, [socket, matchInfoFromSync, devMatchInfo]);
+
+  const matchInfo = matchInfoFromSync ?? devMatchInfo;
   const seed = matchInfo?.seed ?? fallbackSeed;
 
   // 에러 채널 — 게임별로 toast로 노출
@@ -103,8 +124,8 @@ export default function App({
     endSentRef.current = true;
 
     // raw coinScore 그대로 전송 — BE가 sort + rank 매기고 N-rank+1로 변환해서 적재.
-    // FE는 자기 게임 raw 점수만 알면 됨. liveRanking timing race 영향 없음.
     const rawScore = payload?.coinScore ?? payload?.score ?? 0;
+    finalScoreRef.current = rawScore;
 
     socket?.publish({
       destination: `/app/room/${roomId}`,
@@ -114,10 +135,33 @@ export default function App({
       }),
     });
 
-    // GamePage 'minigame-result' 단계 표시용 — 게임 내 최종 ranking 그대로 전달.
-    // 누적 점수와는 별개 (visual only).
-    onEnd?.(rawScore, liveRankingRef.current?.participants);
-  }, [socket, roomId, onEnd]);
+    // DEV: socket 없으면 BE의 final RANKING_UPDATE가 안 오므로 FinalRanking이 비게 됨.
+    // 본인 + npc 4명으로 mock 데이터 주입해서 시각 확인 가능하도록.
+    if (import.meta.env.DEV && !socket?.connected && !liveRankingRef.current) {
+      const mock = {
+        rank: '1',
+        score: String(rawScore),
+        participants: [
+          { nickname,        rank: 1, score: rawScore },
+          { nickname: '질주왕',     rank: 2, score: Math.max(0, rawScore - 120) },
+          { nickname: '점프마스터', rank: 3, score: Math.max(0, rawScore - 260) },
+          { nickname: '플립러너',   rank: 4, score: Math.max(0, rawScore - 410) },
+          { nickname: '코인헌터',   rank: 5, score: Math.max(0, rawScore - 580) },
+        ],
+        updatedAt: new Date().toISOString(),
+      };
+      setLiveRanking(mock);
+      liveRankingRef.current = mock;
+    }
+
+    // FinalRanking 7초 노출 후 onComplete에서 onEnd → GamePage minigame-result 전환.
+    setShowFinalRanking(true);
+  }, [socket, roomId, nickname]);
+
+  const handleFinalRankingComplete = useCallback(() => {
+    setShowFinalRanking(false);
+    onEnd?.(finalScoreRef.current, liveRankingRef.current?.participants);
+  }, [onEnd]);
 
   const { ranking } = useMinigameRanking({
     currentScore: state.coinScore,
@@ -172,6 +216,13 @@ export default function App({
         />
         <RankingBoard ranking={ranking} />
         <MuteToggle soundManager={engine?.sound} bgmPlayer={engine?.bgm} />
+        {showFinalRanking && (
+          <FinalRanking
+            participants={liveRanking?.participants ?? []}
+            myNickname={nickname}
+            onComplete={handleFinalRankingComplete}
+          />
+        )}
         </>
         )}
       </div>
