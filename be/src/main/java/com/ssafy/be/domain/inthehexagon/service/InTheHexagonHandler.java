@@ -60,6 +60,8 @@ public class InTheHexagonHandler implements GameHandler {
     // 슬롯 reveal(2.5s) + slot 호흡(3s) + 포탈(3s) + mount(~1s) + 게임(72s) + 결과 연출(7s) + 여유(7.5s) = 96s → 100s 라운드 업.
     // scheduledStartAt 자체는 GameService.MATCH_START_DELAY_SECONDS로 단일 소스 관리.
     private static final int FORCE_END_DELAY_SECONDS = 100;
+    /** 게임 종료 후 minigame-result 화면(자체 최종 랭킹) 노출 시간(초). PLUM/CARROT 패턴 통일. */
+    private static final int FINAL_RESULT_HOLD_SECONDS = 7;
 
     private final HexagonMatchRepository matchRepository;
     private final HexagonPlayerRepository playerRepository;
@@ -114,33 +116,19 @@ public class InTheHexagonHandler implements GameHandler {
 
         RankingSnapshot snapshot = buildRankingSnapshot(roomId);
         persistTotalScores(roomId, snapshot);
-        // 마지막 게임에서도 minigame-result 화면이 빈 채로 안 나오도록 final ranking 1회 강제 broadcast.
-        // 정상 흐름에선 publishRankingUpdate의 dedup 로직이 동일 snapshot이라 skip하지만,
-        // ticker가 stop되기 직전에 마지막 업데이트가 누락될 수 있는 race를 방어.
-        publishFinalRankingSnapshot(roomId, snapshot);
+        // 점수 변동 없는 솔로/빠른 종료 케이스에서 publishRankingUpdate의 skip-equals 가드 때문에
+        // FE가 ranking을 한 번도 못 받는 버그 방어. dedup snapshot을 비우고 마지막 1회 강제 broadcast.
+        lastBroadcastSnapshots.remove(roomId);
+        publishRankingUpdate(roomId);
         stopRankingTicker(roomId);
-        roomScheduler.cancelScheduledTask(roomId);  // 안전망 타임아웃 task 정리
 
-        eventPublisher.publishEvent(new GameEndedEvent(roomId));
-    }
-
-    /**
-     * 게임 종료 직전 final ranking snapshot을 강제로 1회 broadcast.
-     * publishRankingUpdate의 dedup 로직과 무관하게 무조건 발화하여,
-     * FE의 minigame-result 화면이 빈 liveRanking으로 렌더되는 것을 방지한다.
-     */
-    private void publishFinalRankingSnapshot(String roomId, RankingSnapshot snapshot) {
-        if (snapshot.rankedPlayers().isEmpty()) return;
-
-        for (RankedPlayer rp : snapshot.rankedPlayers()) {
-            HexagonRankingUpdatePayload payload = HexagonRankingUpdatePayload.builder()
-                    .rank(String.valueOf(rp.rank()))
-                    .score(String.valueOf(rp.player().score()))
-                    .participants(snapshot.topParticipants())
-                    .updatedAt(snapshot.updatedAt().toString())
-                    .build();
-            roomPublisher.publish(RoomPublishTask.of(PRIVATE, IN_THE_HEXAGON_RANKING_UPDATE, roomId, rp.player().userId(), payload));
-        }
+        // 게임 자체 최종 결과(minigame-result) 카드를 7초 보여준 뒤 누적 점수 화면(GAME_INTERMEDIATE_RANK)으로 진행.
+        // 안전망 force-end task와 cancel-and-replace 패턴이라 별도 cancel 불필요 — 이 schedule이 덮어씀.
+        roomScheduler.scheduleTask(
+                roomId,
+                FINAL_RESULT_HOLD_SECONDS,
+                () -> eventPublisher.publishEvent(new GameEndedEvent(roomId))
+        );
     }
 
     public void handleReady(String roomId, Long userId, String sessionId) {
