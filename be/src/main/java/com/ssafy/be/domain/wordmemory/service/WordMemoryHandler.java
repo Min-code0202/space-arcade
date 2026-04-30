@@ -66,11 +66,10 @@ public class WordMemoryHandler implements GameHandler {
     /**
      * 게임 시작 전 대기 시간(초). serverStartAt = now + INTRO_DURATION_SEC.
      *
-     * GAME_LOAD 5초 지연 변경에 맞춰 모든 게임 timing을 3초로 통일.
-     * → INTERMEDIATE_RANK + 5s + 3s(GameService.DELAY_SECONDS) + 3s = INTERMEDIATE_RANK + 11s에 MEMORIZE 시작
-     *   (FE between-games 5s + slot+portal 5.5s = 10.5s에 모듈 mount → 0.5s 정렬)
+     * FE 슬롯+포탈 9.4s를 덮기 위해 모든 게임 timing을 7초로 통일.
+     * → GAME_LOAD + 3s(DELAY_SECONDS) + 7s = GAME_LOAD + 10s에 MEMORIZE 시작
      */
-    private static final int INTRO_DURATION_SEC = 3;
+    private static final int INTRO_DURATION_SEC = 7;
 
     private static final Duration PLAYER_STATE_TTL = Duration.ofMinutes(10);
     private static final String PLAYER_STATE_KEY_PREFIX = "wm:session:";

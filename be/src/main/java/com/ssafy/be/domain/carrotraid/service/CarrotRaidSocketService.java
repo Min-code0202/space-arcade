@@ -71,7 +71,7 @@ public class CarrotRaidSocketService {
     private static final String ERROR_TYPE = "CARROT_ERROR";
     private static final String ERROR_DESTINATION = "/queue/errors";
     private static final long RANK_BROADCAST_INTERVAL_MS = 300L;
-    private static final Duration MATCH_START_DELAY = Duration.ofSeconds(3);
+    private static final Duration MATCH_START_DELAY = Duration.ofSeconds(7);
 
     private final CarrotRaidMatchRepository carrotRaidMatchRepository;
     private final CarrotRaidPlayerRepository carrotRaidPlayerRepository;
@@ -284,7 +284,8 @@ public class CarrotRaidSocketService {
                 .sorted(Comparator.comparingInt(CarrotRaidPlayer::score).reversed())
                 .toList();
 
-        int n = room.participantCount();
+        // room.participantCount()는 호스트 중복 카운트 버그 → 실제 등록된 참가자 수로 직접 계산
+        int n = roomParticipantRepository.findAll(roomId).size();
         int rank = 1;
         Integer prevScore = null;
         for (int i = 0; i < sorted.size(); i++) {

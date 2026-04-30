@@ -67,12 +67,11 @@ public class BlossomSlashSocketService {
     private static final String ERROR_DESTINATION = "/queue/errors";
     private static final long RANK_BROADCAST_INTERVAL_MS = 1000L;
     /**
-     * scheduledStartAt = match.serverNow + 3s.
-     * GAME_LOAD가 INTERMEDIATE_RANK + 5s 지연되도록 변경됨에 따라, 모든 게임 timing을 3s로 통일.
-     * → scheduledStartAt = INTERMEDIATE_RANK + 5s + 3s + 3s = INTERMEDIATE_RANK + 11s
-     *   (between-games 5s + slot+portal 5.5s = 10.5s에 모듈 mount → 0.5s 정렬)
+     * scheduledStartAt = match.serverNow + 7s.
+     * FE 슬롯+포탈 9.4초를 덮기 위해 모든 게임 timing을 7s로 통일.
+     * → scheduledStartAt = GAME_LOAD + 3s(DELAY_SECONDS) + 7s = GAME_LOAD + 10s
      */
-    private static final int MATCH_START_DELAY_SECONDS = 3;
+    private static final int MATCH_START_DELAY_SECONDS = 7;
 
     private final JsonConverter jsonConverter;
     private final BlossomSlashMatchRepository blossomSlashMatchRepository;
@@ -315,7 +314,8 @@ public class BlossomSlashSocketService {
                 .sorted(Comparator.comparingInt(BlossomSlashPlayer::score).reversed())
                 .toList();
 
-        int n = room.participantCount();
+        // room.participantCount()는 호스트 중복 카운트 버그 → 실제 등록된 참가자 수로 직접 계산
+        int n = roomParticipantRepository.findAll(roomId).size();
         int rank = 1;
         Integer prevScore = null;
         for (int i = 0; i < sorted.size(); i++) {
