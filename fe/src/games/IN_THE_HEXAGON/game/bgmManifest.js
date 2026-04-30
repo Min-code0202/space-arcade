@@ -12,7 +12,15 @@
 //   Lemon Knife                        — CC-BY 4.0  [glide, ship_of_theseus, space_gambler]
 //   1000 Handz (1000Handz.com)         — CC-BY 4.0  [handz_strobe, handz_in_search_of_sunrise, handz_faxing_berlin]
 //
-// 경로: /music_asset/bgm/{phase}/{file}.mp3 (Vite public 디렉토리 기준 절대경로)
+// 경로: src/games/IN_THE_HEXAGON/assets/bgm/{phase}/{file}.mp3
+//   Vite import.meta.glob로 일괄 import → 빌드 시 hash URL 생성, 트랙 추가/삭제 자동 수집.
+
+// 모든 mp3 한 번에 import — 키는 절대경로 형태, 값은 빌드된 URL string
+const BGM_MODULES = import.meta.glob('../assets/bgm/**/*.mp3', {
+  eager: true,
+  query: '?url',
+  import: 'default',
+});
 
 export const BGM_MANIFEST = {
   // 1930s-40s 빅밴드 스윙 — Shane Ivers (silvermansound.com)
@@ -62,7 +70,12 @@ export function selectBgmBySeed(rng) {
   return out;
 }
 
-/** 실제 audio src 경로 빌더 — Vite public 절대경로 */
+/** 실제 audio src 빌더 — Vite import.meta.glob에서 빌드된 hash URL 반환 */
 export function bgmSrc(phase, file) {
-  return `/music_asset/bgm/${phase.toLowerCase()}/${file}.mp3`;
+  const key = `../assets/bgm/${phase.toLowerCase()}/${file}.mp3`;
+  const url = BGM_MODULES[key];
+  if (!url) {
+    console.warn(`[bgmSrc] BGM 미존재: ${key} — assets/bgm/${phase.toLowerCase()}/ 안에 ${file}.mp3 있는지 확인`);
+  }
+  return url || '';
 }

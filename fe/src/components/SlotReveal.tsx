@@ -209,9 +209,13 @@ export default function SlotReveal({
         <p className="text-6xl font-bold" style={{ color: meta.color }}>
           {meta.ko}
         </p>
-        {/* 부제목 = 게임 한 줄 설명. BE의 gameTitle은 사용 안 함 (프론트 GAME_META가 진실원천). */}
+        {/* 부제목 = 게임 한 줄 설명. 가능한 한 줄에 보이도록 max-w 넓히고, 좁아지면 word-break: keep-all로
+            한국어 어절 단위 줄바꿈 (글자 중간에 끊기지 않도록). */}
         {meta.desc && (
-          <p className="text-white/60 text-base text-center max-w-md">
+          <p
+            className="text-white/65 text-base text-center max-w-2xl px-4 leading-relaxed"
+            style={{ wordBreak: 'keep-all' }}
+          >
             {meta.desc}
           </p>
         )}

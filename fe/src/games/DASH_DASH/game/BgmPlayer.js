@@ -1,11 +1,12 @@
 // DASH BGM 플레이어 — 단일 트랙 loop + fade in/out.
 // HEX의 AudioManager를 1트랙 단순화한 버전. 페이즈별 크로스페이드 없이 게임 전체 1곡.
 //
-// 트랙: rock 폴더의 ship_of_theseus.mp3 (Lemon Knife - "Ship of Theseus", 133 BPM).
-// 우주 항해 + 모험 + 리듬 액션 톤에 매칭. 이전 sugar_plum(클래식 발레)은 너무 정적이라 교체.
-// 라이선스: Lemon Knife — CC-BY 4.0.
+// 트랙: sonican_wizard_rider.mp3 (Sonican - "Wizard Rider, Enchanted Fantasy Orchestral").
+// 판타지 RPG + 오리너구리 우주비행 컨셉에 매칭. 라이선스: Sonican (Pixabay 무료/Royalty-Free).
+// Vite ?url import 패턴 — DASH 게임 폴더 안에서 자기 에셋만 관리.
+import bgmUrl from '../assets/sonican_wizard_rider.mp3?url'
 
-const TRACK_SRC = '/music_asset/bgm/rock/ship_of_theseus.mp3';
+const TRACK_SRC = bgmUrl
 const FADE_MS   = 400;
 const VOLUME    = 0.42;
 

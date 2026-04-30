@@ -75,37 +75,43 @@ function RankingBoardComponent({ ranking }) {
             : 'rgba(255,255,255,0.05)';
           return (
             <li key={entry.id} style={{
-              display: 'grid',
-              // 순위 32px(두자리 #99까지 여유) / 닉네임 / 점수 — gap 넉넉하게
-              gridTemplateColumns: `${cx(28)} minmax(0,1fr) auto`,
+              display: 'flex',
               alignItems: 'center',
-              columnGap: cx(10),
-              padding: `${cy(5)} ${cx(8)}`,
+              gap: cx(10),                       // 컬럼 간 일정 간격 보장
+              padding: `${cy(5)} ${cx(10)}`,
               borderRadius: 4,
               background: bg,
+              minHeight: cy(20),
             }}>
+              {/* 순위 — 고정 너비 + 우측 정렬 */}
               <span style={{
-                fontSize: fsize(10),
-                fontFamily: FONT_NUMERIC,
+                flex: '0 0 auto',
+                minWidth: cx(34),
                 textAlign: 'right',
-                paddingRight: cx(2),
-                color,
-                opacity: mine ? 1 : 0.75,
-                letterSpacing: 0.3,
-              }}>#{entry.rank}</span>
-              <span style={{
                 fontSize: fsize(11),
+                fontFamily: FONT_NUMERIC,
+                color,
+                opacity: mine ? 1 : 0.7,
+                letterSpacing: 0.3,
+                whiteSpace: 'nowrap',
+              }}>#{entry.rank}</span>
+              {/* 닉네임 — 가변, ellipsis */}
+              <span style={{
+                flex: '1 1 auto',
+                minWidth: 0,
+                fontSize: fsize(12),
                 color,
                 whiteSpace: 'nowrap',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
-                paddingLeft: cx(2),
               }}>{entry.name}</span>
+              {/* 점수 — 우측 고정 */}
               <strong style={{
+                flex: '0 0 auto',
                 fontSize: fsize(11),
                 fontFamily: FONT_NUMERIC,
                 color,
-                paddingLeft: cx(4),
+                whiteSpace: 'nowrap',
               }}>{entry.score}</strong>
             </li>
           );
