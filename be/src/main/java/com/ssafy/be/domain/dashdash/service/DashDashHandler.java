@@ -19,6 +19,7 @@ import com.ssafy.be.domain.room.repository.RoomParticipantRepository;
 import com.ssafy.be.domain.room.repository.RoomRepository;
 import com.ssafy.be.domain.room.repository.RoomTotalScoreRepository;
 import com.ssafy.be.domain.room.scheduler.RoomScheduler;
+import com.ssafy.be.domain.room.util.RankBasedScoreCalculator;
 import com.ssafy.be.domain.user.model.Guest;
 import com.ssafy.be.domain.user.repository.GuestRepository;
 import com.ssafy.be.global.exception.BusinessException;
@@ -280,8 +281,8 @@ public class DashDashHandler implements GameHandler {
         // 현재 방의 참가자 수를 직접 조회 (BulletDodge와 동일 패턴).
         int n = roomParticipantRepository.findAll(roomId).size();
         for (RankedPlayer rp : snapshot.rankedPlayers()) {
-            int rankBasedScore = Math.max(1, n - rp.rank() + 1);
-            roomTotalScoreRepository.save(roomId, rp.player().userId(), rankBasedScore);
+            roomTotalScoreRepository.save(roomId, rp.player().userId(),
+                    RankBasedScoreCalculator.convert(rp.rank(), n));
         }
     }
 

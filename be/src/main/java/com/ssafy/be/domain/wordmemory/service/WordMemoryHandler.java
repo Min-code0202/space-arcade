@@ -8,6 +8,7 @@ import com.ssafy.be.domain.room.model.Room;
 import com.ssafy.be.domain.room.repository.RoomParticipantRepository;
 import com.ssafy.be.domain.room.repository.RoomTotalScoreRepository;
 import com.ssafy.be.domain.room.scheduler.RoomScheduler;
+import com.ssafy.be.domain.room.util.RankBasedScoreCalculator;
 import com.ssafy.be.domain.user.model.Guest;
 import com.ssafy.be.domain.user.repository.GuestRepository;
 import com.ssafy.be.domain.wordmemory.WordBankProvider;
@@ -226,15 +227,14 @@ public class WordMemoryHandler implements GameHandler {
 
         List<WordMemoryEndResponse.RankEntry> entries = computeRankings(raw, nicknames);
 
-        // 누적 점수 저장소(공통)에 기록 — rank-inverse 통일 패턴(n - rank + 1).
-        // 솔로 플레이 시 무조건 1점(n=1, rank=1). 동점자 1224 ranking은 computeRankings에서 처리.
+        // 누적 점수 저장소(공통)에 rank-inverse 통일 변환 후 기록.
+        // 1224 ranking은 computeRankings에서 계산된 entries.rank()를 그대로 활용.
         // 응답 페이로드의 e.score()는 raw 정답 수(UX 표시용)이므로 그대로 두고, 여기서만 변환.
         int n = roomParticipantRepository.findAll(roomId).size();
         for (WordMemoryEndResponse.RankEntry e : entries) {
             try {
                 Long userId = Long.parseLong(e.userId());
-                double rankBasedScore = n - e.rank() + 1;
-                totalScoreRepository.save(roomId, userId, rankBasedScore);
+                totalScoreRepository.save(roomId, userId, RankBasedScoreCalculator.convert(e.rank(), n));
             } catch (NumberFormatException ignored) {
                 // userId가 숫자가 아닌 경우 — 누적 스킵 (방어적)
             }
