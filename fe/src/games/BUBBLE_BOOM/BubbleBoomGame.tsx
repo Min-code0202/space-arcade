@@ -711,13 +711,16 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
     }, 1000);
   }, [clearTutorialTimers, npcSay, showOverlay, startGame]);
 
-  // fe 통합 환경: 마운트 즉시 튜토리얼 자동 진입 (시작 버튼 우회)
+  // fe 통합 환경: gate (matchInfo + flowStarted) 열린 뒤에야 튜토리얼 시작.
+  // gate가 닫혀있을 때(WaitingForOthers 표시) 튜토리얼이 백그라운드에서 진행돼
+  // canvas mount 전에 라운드가 시작되는 race를 방지.
   const autoStartedRef = useRef(false);
   useEffect(() => {
     if (autoStartedRef.current) return;
+    if (!matchInfo || !flowStarted) return;
     autoStartedRef.current = true;
     startTutorial();
-  }, [startTutorial]);
+  }, [matchInfo, flowStarted, startTutorial]);
 
   const endGame = useCallback(
     (success: boolean, reason = "") => {

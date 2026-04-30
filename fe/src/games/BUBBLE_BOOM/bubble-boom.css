@@ -1,15 +1,6 @@
 @import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css");
 @import url("https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400..700&family=Press+Start+2P&display=swap");
 
-/* 한글 픽셀 폰트 (DungGeunMo) */
-@font-face {
-  font-family: "DungGeunMo";
-  src: url("https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2107@1.1/DungGeunMo.woff") format("woff");
-  font-weight: normal;
-  font-style: normal;
-  font-display: swap;
-}
-
 /* ──────────────────────────────────────────────
    bubble-boom 게임 전용 스타일 — .bubble-boom-game 스코프로 격리
    (글로벌 :root, body, #root, *, button 등 누출 방지)
@@ -17,22 +8,24 @@
 
 .bubble-boom-game {
   /* UI 기본 폰트: 픽셀 */
-  font-family: "DungGeunMo", "Pixelify Sans", "Pretendard", "Noto Sans KR", "Malgun Gothic", sans-serif;
+  font-family:
+    "DungGeunMo", "Pixelify Sans", "Pretendard", "Noto Sans KR",
+    "Malgun Gothic", sans-serif;
   color: #eaf3ff;
 
   /* 픽셀 아트 컬러 팔레트 */
-  --px-navy-deep: #0a1530;        /* 외곽선/그림자 */
-  --px-navy: #1a2847;             /* 패널 바탕 베이스 */
-  --px-navy-soft: #1f3560;        /* 패널 하이라이트 */
-  --px-blue: #2d5aa0;             /* 심해 파랑 */
-  --px-teal: #4ecdc4;             /* 주 강조색 */
-  --px-mint: #a8e6cf;             /* 보조 강조색 */
-  --px-aqua: #7bf0ff;             /* 밝은 청록 (구 aqua-bright 호환) */
-  --px-gold: #ffd93d;             /* 포인트 노랑 */
-  --px-coral: #ff6b6b;            /* 경고/오답 */
-  --px-shell: #ffeed7;            /* 말풍선 바탕 */
-  --px-shell-warm: #ffe0cc;       /* R2 말풍선 바탕 */
-  --px-text-ink: #0e1a2d;         /* 어두운 텍스트 (밝은 배경 위) */
+  --px-navy-deep: #0a1530; /* 외곽선/그림자 */
+  --px-navy: #1a2847; /* 패널 바탕 베이스 */
+  --px-navy-soft: #1f3560; /* 패널 하이라이트 */
+  --px-blue: #2d5aa0; /* 심해 파랑 */
+  --px-teal: #4ecdc4; /* 주 강조색 */
+  --px-mint: #a8e6cf; /* 보조 강조색 */
+  --px-aqua: #7bf0ff; /* 밝은 청록 (구 aqua-bright 호환) */
+  --px-gold: #ffd93d; /* 포인트 노랑 */
+  --px-coral: #ff6b6b; /* 경고/오답 */
+  --px-shell: #ffeed7; /* 말풍선 바탕 */
+  --px-shell-warm: #ffe0cc; /* R2 말풍선 바탕 */
+  --px-text-ink: #0e1a2d; /* 어두운 텍스트 (밝은 배경 위) */
 
   --px-panel-bg: rgba(26, 40, 71, 0.78);
   --px-panel-bg-solid: rgba(14, 26, 45, 0.92);
@@ -48,8 +41,11 @@
   --text-shadow-strong: 2px 2px 0 rgba(10, 21, 48, 0.88);
 
   /* 픽셀 폰트 얼리어스 */
-  --font-pixel: "DungGeunMo", "Pixelify Sans", "Pretendard", "Noto Sans KR", "Malgun Gothic", sans-serif;
-  --font-pixel-num: "Pixelify Sans", "DungGeunMo", "Pretendard", "Malgun Gothic", monospace;
+  --font-pixel:
+    "DungGeunMo", "Pixelify Sans", "Pretendard", "Noto Sans KR",
+    "Malgun Gothic", sans-serif;
+  --font-pixel-num:
+    "Pixelify Sans", "DungGeunMo", "Pretendard", "Malgun Gothic", monospace;
   /* 작은 HUD 숫자 전용: Press Start 2P가 작은 사이즈에서 가장 또렷함 */
   --font-pixel-hud: "Press Start 2P", "DungGeunMo", "Pretendard", monospace;
 
@@ -65,7 +61,11 @@
   overflow: hidden;
   background-color: #0a2942;
   background-image:
-    radial-gradient(ellipse at 50% 0%, rgba(140, 244, 255, 0.2) 0%, transparent 46%),
+    radial-gradient(
+      ellipse at 50% 0%,
+      rgba(140, 244, 255, 0.2) 0%,
+      transparent 46%
+    ),
     linear-gradient(180deg, #1a4c78 0%, #0f3456 30%, #07223d 70%, #04162a 100%);
   letter-spacing: 0.01em;
   /* 픽셀 폰트 크리스프 렌더링 — 안티앨리어싱 끄기 */
@@ -94,7 +94,13 @@
   inset: 0;
   pointer-events: none;
   z-index: 1;
-  background: linear-gradient(180deg, rgba(3, 18, 32, 0.38) 0%, transparent 18%, transparent 76%, rgba(3, 18, 32, 0.44) 100%);
+  background: linear-gradient(
+    180deg,
+    rgba(3, 18, 32, 0.38) 0%,
+    transparent 18%,
+    transparent 76%,
+    rgba(3, 18, 32, 0.44) 100%
+  );
 }
 
 /* ─── 배경 씬 (픽셀아트 합성 프리뷰) ─── */
@@ -108,8 +114,20 @@
   pointer-events: none;
   user-select: none;
   z-index: 0;
-  mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.55) 12%, black 32%, black 100%);
-  -webkit-mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.55) 12%, black 32%, black 100%);
+  mask-image: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(0, 0, 0, 0.55) 12%,
+    black 32%,
+    black 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(0, 0, 0, 0.55) 12%,
+    black 32%,
+    black 100%
+  );
   filter: saturate(1.1) brightness(1.04);
   animation: scene-sway 8s ease-in-out infinite;
 }
@@ -135,12 +153,36 @@
   inset: 0;
   overflow: hidden;
   -webkit-mask-image:
-    linear-gradient(90deg, transparent 0%, black 5%, black 95%, transparent 100%),
-    linear-gradient(180deg, transparent 0%, black 5%, black 92%, transparent 100%);
+    linear-gradient(
+      90deg,
+      transparent 0%,
+      black 5%,
+      black 95%,
+      transparent 100%
+    ),
+    linear-gradient(
+      180deg,
+      transparent 0%,
+      black 5%,
+      black 92%,
+      transparent 100%
+    );
   -webkit-mask-composite: source-in;
   mask-image:
-    linear-gradient(90deg, transparent 0%, black 5%, black 95%, transparent 100%),
-    linear-gradient(180deg, transparent 0%, black 5%, black 92%, transparent 100%);
+    linear-gradient(
+      90deg,
+      transparent 0%,
+      black 5%,
+      black 95%,
+      transparent 100%
+    ),
+    linear-gradient(
+      180deg,
+      transparent 0%,
+      black 5%,
+      black 92%,
+      transparent 100%
+    );
   mask-composite: intersect;
 }
 
@@ -155,7 +197,11 @@
   position: absolute;
   inset: 0;
   /* 중앙은 완전 투명 — 배경 preview.png 픽셀아트가 또렷이 보임, 가장자리만 살짝 어둡게 */
-  background: radial-gradient(ellipse at center, transparent 50%, rgba(10, 20, 40, 0.25) 100%);
+  background: radial-gradient(
+    ellipse at center,
+    transparent 50%,
+    rgba(10, 20, 40, 0.25) 100%
+  );
 }
 
 .hint-toast {
@@ -193,7 +239,14 @@
   height: 3px;
   z-index: 15;
   pointer-events: none;
-  background: linear-gradient(90deg, rgba(255, 107, 107, 0) 0%, var(--px-coral) 25%, #ffa897 50%, var(--px-coral) 75%, rgba(255, 107, 107, 0) 100%);
+  background: linear-gradient(
+    90deg,
+    rgba(255, 107, 107, 0) 0%,
+    var(--px-coral) 25%,
+    #ffa897 50%,
+    var(--px-coral) 75%,
+    rgba(255, 107, 107, 0) 100%
+  );
   box-shadow:
     0 0 12px rgba(255, 107, 107, 0.78),
     0 0 28px rgba(255, 107, 107, 0.42),
@@ -388,7 +441,9 @@
 .hud-round-dot.is-active {
   background: var(--px-teal);
   border-color: var(--px-aqua);
-  box-shadow: 0 0 0 1px rgba(78, 205, 196, 0.6), 0 0 8px rgba(123, 240, 255, 0.56);
+  box-shadow:
+    0 0 0 1px rgba(78, 205, 196, 0.6),
+    0 0 8px rgba(123, 240, 255, 0.56);
 }
 
 /* 진행바: 픽셀 테두리 내부 채움 */
@@ -422,11 +477,18 @@
 
 .hud-primary-bar-fill {
   height: 100%;
-  background: linear-gradient(90deg, var(--px-teal) 0%, var(--px-aqua) 70%, var(--px-mint) 100%);
+  background: linear-gradient(
+    90deg,
+    var(--px-teal) 0%,
+    var(--px-aqua) 70%,
+    var(--px-mint) 100%
+  );
   box-shadow:
     0 0 12px rgba(78, 205, 196, 0.56),
     inset 0 2px 0 0 rgba(255, 255, 255, 0.28);
-  transition: width 220ms linear, background 240ms ease;
+  transition:
+    width 220ms linear,
+    background 240ms ease;
 }
 
 .hud-primary.is-critical .hud-primary-bar-fill {
@@ -452,7 +514,9 @@
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.04em;
   text-shadow: 2px 2px 0 rgba(10, 21, 48, 0.92);
-  transition: color 220ms ease, font-size 240ms ease;
+  transition:
+    color 220ms ease,
+    font-size 240ms ease;
 }
 
 .hud-primary-unit {
@@ -466,7 +530,9 @@
 .hud-primary.is-critical .hud-primary-number {
   font-size: 41px;
   color: var(--px-coral);
-  text-shadow: 2px 2px 0 rgba(10, 21, 48, 0.9), 0 0 16px rgba(255, 107, 107, 0.6);
+  text-shadow:
+    2px 2px 0 rgba(10, 21, 48, 0.9),
+    0 0 16px rgba(255, 107, 107, 0.6);
   animation: time-critical-pulse 560ms ease-in-out infinite;
 }
 
@@ -508,12 +574,17 @@
   letter-spacing: 0.04em;
   font-variant-numeric: tabular-nums;
   text-shadow: 2px 2px 0 rgba(10, 21, 48, 0.92);
-  transition: color 220ms ease, text-shadow 220ms ease, transform 220ms ease;
+  transition:
+    color 220ms ease,
+    text-shadow 220ms ease,
+    transform 220ms ease;
 }
 
 .hud-combo-block.is-hot .hud-combo-value {
   color: var(--px-teal);
-  text-shadow: 2px 2px 0 rgba(10, 21, 48, 0.85), 0 0 12px rgba(78, 205, 196, 0.56);
+  text-shadow:
+    2px 2px 0 rgba(10, 21, 48, 0.85),
+    0 0 12px rgba(78, 205, 196, 0.56);
   transform: translateY(-1px);
 }
 
@@ -549,14 +620,26 @@
   content: "";
   position: absolute;
   inset: 0;
-  background: radial-gradient(ellipse at 50% 40%, rgba(78, 205, 196, 0.1) 0%, transparent 66%);
+  background: radial-gradient(
+    ellipse at 50% 40%,
+    rgba(78, 205, 196, 0.1) 0%,
+    transparent 66%
+  );
   pointer-events: none;
 }
 
 .npc-floating.npc-panel-round-2::before {
   background:
-    radial-gradient(ellipse at 50% 40%, rgba(232, 186, 162, 0.12) 0%, transparent 58%),
-    radial-gradient(ellipse at 50% 55%, rgba(78, 205, 196, 0.08) 0%, transparent 62%);
+    radial-gradient(
+      ellipse at 50% 40%,
+      rgba(232, 186, 162, 0.12) 0%,
+      transparent 58%
+    ),
+    radial-gradient(
+      ellipse at 50% 55%,
+      rgba(78, 205, 196, 0.08) 0%,
+      transparent 62%
+    );
 }
 
 /* 말풍선 — 픽셀 프레임 조개껍질 느낌 */
@@ -570,7 +653,10 @@
   background: var(--px-shell);
   border: 3px solid var(--px-panel-border);
   box-shadow: 4px 4px 0 0 rgba(4, 9, 26, 0.4);
-  transition: transform 220ms ease, box-shadow 260ms ease, background 260ms ease;
+  transition:
+    transform 220ms ease,
+    box-shadow 260ms ease,
+    background 260ms ease;
 }
 
 .npc-panel-round-2 .npc-speech {
@@ -688,11 +774,21 @@
   margin: 6px auto 8px;
   width: 60%;
   height: 2px;
-  background: linear-gradient(90deg, transparent, rgba(14, 26, 45, 0.42), transparent);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(14, 26, 45, 0.42),
+    transparent
+  );
 }
 
 .npc-panel-round-2 .npc-speech-divider {
-  background: linear-gradient(90deg, transparent, rgba(58, 28, 14, 0.42), transparent);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(58, 28, 14, 0.42),
+    transparent
+  );
 }
 
 /* 대사: 말풍선의 실제 주역 — 읽히는 메시지 */
@@ -734,13 +830,21 @@
   width: 80%;
   height: 22px;
   transform: translateX(-50%);
-  background: radial-gradient(ellipse at 50% 50%, rgba(78, 205, 196, 0.5) 0%, transparent 70%);
+  background: radial-gradient(
+    ellipse at 50% 50%,
+    rgba(78, 205, 196, 0.5) 0%,
+    transparent 70%
+  );
   filter: blur(10px);
   pointer-events: none;
 }
 
 .npc-panel-round-2 .npc-portrait-glow {
-  background: radial-gradient(ellipse at 50% 50%, rgba(168, 230, 207, 0.44) 0%, transparent 70%);
+  background: radial-gradient(
+    ellipse at 50% 50%,
+    rgba(168, 230, 207, 0.44) 0%,
+    transparent 70%
+  );
 }
 
 .npc-portrait img {
@@ -768,38 +872,52 @@
 }
 
 .npc-mood-warn .npc-portrait img {
-  filter:
-    drop-shadow(3px 3px 0 rgba(10, 21, 48, 0.66))
-    drop-shadow(0 0 14px rgba(255, 107, 107, 0.68))
-    hue-rotate(-18deg) saturate(1.12);
-  animation: npc-shake 420ms ease-in-out infinite, npc-float 3.8s ease-in-out infinite;
+  filter: drop-shadow(3px 3px 0 rgba(10, 21, 48, 0.66))
+    drop-shadow(0 0 14px rgba(255, 107, 107, 0.68)) hue-rotate(-18deg)
+    saturate(1.12);
+  animation:
+    npc-shake 420ms ease-in-out infinite,
+    npc-float 3.8s ease-in-out infinite;
 }
 
 .npc-mood-warn .npc-portrait-glow {
-  background: radial-gradient(ellipse at 50% 50%, rgba(255, 107, 107, 0.6) 0%, transparent 70%);
+  background: radial-gradient(
+    ellipse at 50% 50%,
+    rgba(255, 107, 107, 0.6) 0%,
+    transparent 70%
+  );
 }
 
 .npc-mood-cheer .npc-portrait img {
-  filter:
-    drop-shadow(3px 3px 0 rgba(10, 21, 48, 0.66))
-    drop-shadow(0 0 18px rgba(78, 205, 196, 0.64))
-    saturate(1.12);
-  animation: npc-bounce 720ms ease-in-out infinite, npc-float 3.8s ease-in-out infinite;
+  filter: drop-shadow(3px 3px 0 rgba(10, 21, 48, 0.66))
+    drop-shadow(0 0 18px rgba(78, 205, 196, 0.64)) saturate(1.12);
+  animation:
+    npc-bounce 720ms ease-in-out infinite,
+    npc-float 3.8s ease-in-out infinite;
 }
 
 .npc-mood-cheer .npc-portrait-glow {
-  background: radial-gradient(ellipse at 50% 50%, rgba(168, 230, 207, 0.66) 0%, transparent 70%);
+  background: radial-gradient(
+    ellipse at 50% 50%,
+    rgba(168, 230, 207, 0.66) 0%,
+    transparent 70%
+  );
 }
 
 .npc-mood-tsunami .npc-portrait img {
-  filter:
-    drop-shadow(3px 3px 0 rgba(10, 21, 48, 0.66))
+  filter: drop-shadow(3px 3px 0 rgba(10, 21, 48, 0.66))
     drop-shadow(0 0 18px rgba(78, 205, 196, 0.82));
-  animation: npc-alert 320ms ease-in-out infinite, npc-float 3.8s ease-in-out infinite;
+  animation:
+    npc-alert 320ms ease-in-out infinite,
+    npc-float 3.8s ease-in-out infinite;
 }
 
 .npc-mood-tsunami .npc-portrait-glow {
-  background: radial-gradient(ellipse at 50% 50%, rgba(78, 205, 196, 0.78) 0%, transparent 72%);
+  background: radial-gradient(
+    ellipse at 50% 50%,
+    rgba(78, 205, 196, 0.78) 0%,
+    transparent 72%
+  );
 }
 
 /* ──────────────────────────────────────────────
@@ -815,8 +933,7 @@
   min-height: 81px;
   pointer-events: none;
   animation: event-npc-anim 2200ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
-  filter:
-    drop-shadow(4px 4px 0 rgba(10, 21, 48, 0.72))
+  filter: drop-shadow(4px 4px 0 rgba(10, 21, 48, 0.72))
     drop-shadow(0 0 22px rgba(78, 205, 196, 0.52));
 }
 
@@ -898,7 +1015,12 @@
   right: 4px;
   bottom: 0;
   height: 2px;
-  background: linear-gradient(90deg, transparent, rgba(255, 217, 61, 0.52), transparent);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 217, 61, 0.52),
+    transparent
+  );
 }
 
 .ranking-compact-icon {
@@ -943,7 +1065,9 @@
   font-size: 13px;
   color: var(--text-soft);
   text-shadow: var(--text-shadow-soft);
-  transition: background 200ms ease, transform 160ms ease;
+  transition:
+    background 200ms ease,
+    transform 160ms ease;
 }
 
 .ranking-compact-item:hover {
@@ -978,7 +1102,9 @@
 
 .ranking-compact-item.is-top1 .ranking-compact-rank {
   color: var(--px-gold);
-  text-shadow: 2px 2px 0 rgba(10, 21, 48, 0.85), 0 0 8px rgba(255, 217, 61, 0.5);
+  text-shadow:
+    2px 2px 0 rgba(10, 21, 48, 0.85),
+    0 0 8px rgba(255, 217, 61, 0.5);
 }
 
 .ranking-compact-item.is-top1 .ranking-compact-score {
@@ -1009,7 +1135,12 @@
 .ranking-compact-divider {
   height: 2px;
   margin: 2px 8px;
-  background: linear-gradient(90deg, transparent, rgba(78, 205, 196, 0.42), transparent);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(78, 205, 196, 0.42),
+    transparent
+  );
 }
 
 .ranking-compact-me {
@@ -1114,12 +1245,16 @@
   /* 강조색(청록)으로 픽셀 게임 톤과 통일 */
   color: var(--px-teal);
   letter-spacing: 0.02em;
-  text-shadow: 3px 3px 0 rgba(10, 21, 48, 0.9), 0 0 18px rgba(78, 205, 196, 0.34);
+  text-shadow:
+    3px 3px 0 rgba(10, 21, 48, 0.9),
+    0 0 18px rgba(78, 205, 196, 0.34);
 }
 
 .overlay-title-success {
   color: var(--px-mint);
-  text-shadow: 3px 3px 0 rgba(10, 21, 48, 0.9), 0 0 22px rgba(168, 230, 207, 0.52);
+  text-shadow:
+    3px 3px 0 rgba(10, 21, 48, 0.9),
+    0 0 22px rgba(168, 230, 207, 0.52);
 }
 
 .overlay-sub {
@@ -1141,7 +1276,9 @@
   font-weight: 400;
   color: var(--px-gold);
   letter-spacing: 0.04em;
-  text-shadow: 4px 4px 0 rgba(10, 21, 48, 0.9), 0 0 22px rgba(255, 217, 61, 0.44);
+  text-shadow:
+    4px 4px 0 rgba(10, 21, 48, 0.9),
+    0 0 22px rgba(255, 217, 61, 0.44);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1179,7 +1316,10 @@
   box-shadow:
     4px 4px 0 0 rgba(4, 9, 26, 0.72),
     inset 0 0 0 2px rgba(255, 255, 255, 0.32);
-  transition: transform 120ms ease, box-shadow 120ms ease, filter 120ms ease;
+  transition:
+    transform 120ms ease,
+    box-shadow 120ms ease,
+    filter 120ms ease;
 }
 
 .overlay-button:hover {
@@ -1264,17 +1404,28 @@
   line-height: 1;
 }
 
-.tutorial-bubble-1 { animation-delay: 0s; }
-.tutorial-bubble-2 { animation-delay: 1s; }
-.tutorial-bubble-3 { animation-delay: 2s; }
-.tutorial-bubble-4 { animation-delay: 3s; }
+.tutorial-bubble-1 {
+  animation-delay: 0s;
+}
+.tutorial-bubble-2 {
+  animation-delay: 1s;
+}
+.tutorial-bubble-3 {
+  animation-delay: 2s;
+}
+.tutorial-bubble-4 {
+  animation-delay: 3s;
+}
 
 @keyframes tutorial-bubble-pulse {
-  0%, 20%, 100% {
+  0%,
+  20%,
+  100% {
     transform: scale(1);
     filter: brightness(0.7) saturate(0.7);
   }
-  5%, 15% {
+  5%,
+  15% {
     transform: scale(1.18);
     filter: brightness(1.15) saturate(1.15) drop-shadow(0 0 12px var(--px-teal));
   }
@@ -1284,8 +1435,8 @@
 .tutorial-cursor {
   position: absolute;
   bottom: -4px;
-  left: 6px;          /* tutorial-bubbles 의 left padding 과 일치 */
-  width: 64px;        /* tutorial-bubble 폭과 동일 — 텍스트 중앙정렬 시 방울 중심에 맞춤 */
+  left: 6px; /* tutorial-bubbles 의 left padding 과 일치 */
+  width: 64px; /* tutorial-bubble 폭과 동일 — 텍스트 중앙정렬 시 방울 중심에 맞춤 */
   text-align: center;
   font-size: 30px;
   line-height: 1;
@@ -1296,11 +1447,26 @@
 
 @keyframes tutorial-cursor-move {
   /* 네 방울 사이 간격: 64px(버블) + 22px(gap) = 86px */
-  0%,   20%  { transform: translateX(0px) translateY(0); }
-  25%,  45%  { transform: translateX(86px) translateY(0); }
-  50%,  70%  { transform: translateX(172px) translateY(0); }
-  75%,  95%  { transform: translateX(258px) translateY(0); }
-  96%, 100%  { transform: translateX(258px) translateY(0); }
+  0%,
+  20% {
+    transform: translateX(0px) translateY(0);
+  }
+  25%,
+  45% {
+    transform: translateX(86px) translateY(0);
+  }
+  50%,
+  70% {
+    transform: translateX(172px) translateY(0);
+  }
+  75%,
+  95% {
+    transform: translateX(258px) translateY(0);
+  }
+  96%,
+  100% {
+    transform: translateX(258px) translateY(0);
+  }
 }
 
 .tutorial-hint {
