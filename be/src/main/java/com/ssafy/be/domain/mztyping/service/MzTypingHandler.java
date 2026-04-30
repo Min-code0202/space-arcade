@@ -18,6 +18,7 @@ import com.ssafy.be.domain.room.model.Room;
 import com.ssafy.be.domain.room.repository.RoomParticipantRepository;
 import com.ssafy.be.domain.room.repository.RoomTotalScoreRepository;
 import com.ssafy.be.domain.room.scheduler.RoomScheduler;
+import com.ssafy.be.domain.room.util.RankBasedScoreCalculator;
 import com.ssafy.be.domain.user.model.Guest;
 import com.ssafy.be.domain.user.repository.GuestRepository;
 import com.ssafy.be.global.exception.BusinessException;
@@ -179,16 +180,13 @@ public class MzTypingHandler implements GameHandler {
     }
 
     private void increaseTotalScore(Room room, List<Submission> allSubmissions, String roomId) {
-        // room.participantCount()는 호스트 중복 카운트 버그 → 실제 등록된 참가자 수로 직접 계산
+        // room.participantCount()는 호스트 중복 카운트 버그 → 실제 등록된 참가자 수로 직접 계산.
+        // allSubmissions는 zRevRange로 score 내림차순 정렬되어 있음.
+        // 1224 ranking + N - rank + 1 변환은 RankBasedScoreCalculator가 담당
+        // (기존엔 i+1을 rank로 써서 동점자에게 다른 점수가 나가던 버그를 함께 수정).
         int n = roomParticipantRepository.findAll(roomId).size();
-        IntStream.range(0, allSubmissions.size())
-                .forEach(i -> {
-                    int rank = i + 1;
-
-                    double totalScore = n - rank + 1;
-
-                    roomTotalScoreRepository.save(roomId, allSubmissions.get(i).userId(), totalScore);
-                });
+        RankBasedScoreCalculator.compute(allSubmissions, Submission::score, n)
+                .forEach(r -> roomTotalScoreRepository.save(roomId, r.entry().userId(), r.rankBasedScore()));
     }
 
     public void submitTyping(TypingSubmitRequest request, String roomId, Long userId) {
