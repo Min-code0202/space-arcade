@@ -10,6 +10,7 @@ type MirrorBoardProps = {
   feedbackState: FeedbackState;
   scoreGainFlash: { key: number; value: number } | null;
   gimmick?: RoundGimmick;
+  isWordSettled?: boolean;
 };
 
 export function MirrorBoard({
@@ -19,7 +20,8 @@ export function MirrorBoard({
   wordPosition,
   feedbackState,
   scoreGainFlash,
-  gimmick = "none"
+  gimmick = "none",
+  isWordSettled = false
 }: MirrorBoardProps) {
   const hasReflection = pattern === "with-reflection";
   const doubleReflection = gimmick === "double-reflection";
@@ -71,7 +73,14 @@ export function MirrorBoard({
         <div className="mirror-world-label">{isRound1 ? "REFLECTION WORLD" : "REAL WORLD"}</div>
       </div>
 
-      <WordLayer text={word} wordPosition={wordPosition} visible mirrorOffset={mirrorOffset} side={sourceSide} />
+      <WordLayer
+        text={word}
+        wordPosition={wordPosition}
+        visible
+        mirrorOffset={mirrorOffset}
+        side={sourceSide}
+        dimmed={isWordSettled}
+      />
       <ReflectionLayer
         text={word}
         wordPosition={wordPosition}
@@ -81,6 +90,7 @@ export function MirrorBoard({
         distorted={!isRound1}
         flipped={isRound1}
         enterDelayMs={100}
+        dimmed={isWordSettled}
       />
       {showBothReflections ? (
         <ReflectionLayer
@@ -92,6 +102,7 @@ export function MirrorBoard({
           distorted
           flipped={!isRound1}
           enterDelayMs={140}
+          dimmed={isWordSettled}
         />
       ) : null}
       {!effectiveHasReflection ? (

@@ -489,7 +489,7 @@ export default function GamePage() {
                 serverNow: new Date().toISOString(),
                 serverStartedAt: new Date().toISOString(),
               };
-              const targetGameType = "PLUM_BLOSSOM_SLASH";
+              const targetGameType = "BUBBLE_BOOM";
               const GameComponent =
                 GAME_REGISTRY[targetGameType] ?? PlaceholderGame;
               // 진행 바 UI 확인용 mock: 총 10게임 중 5번째 라운드
@@ -513,7 +513,7 @@ export default function GamePage() {
             }}
             className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white/70 transition"
           >
-            GAME_LOAD 시뮬 (PLUM_BLOSSOM_SLASH)
+            GAME_LOAD 시뮬
           </button>
           <button
             onClick={() => {

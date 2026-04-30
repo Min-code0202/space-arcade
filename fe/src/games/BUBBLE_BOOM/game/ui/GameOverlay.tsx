@@ -16,24 +16,34 @@ export function GameOverlay({
   resultScore,
   onMainButtonClick,
   isTutorialPlaying,
-  tutorialCountdown
+  tutorialCountdown,
 }: GameOverlayProps) {
   if (!overlay.visible) return null;
 
   const isTutorial = overlay.kind === "tutorial";
 
   return (
-    <div className={`overlay-screen ${overlay.kind === "result" ? "overlay-screen-result" : ""}`}>
+    <div
+      className={`overlay-screen ${overlay.kind === "result" ? "overlay-screen-result" : ""}`}
+    >
       <div
         className={`overlay-card ${overlay.kind === "result" ? "overlay-card-result" : ""} ${
           isTutorial ? "overlay-card-tutorial" : ""
         }`}
       >
-        <h1 className={`overlay-title ${resultSuccess ? "overlay-title-success" : ""}`}>{overlay.title}</h1>
+        <h1
+          className={`overlay-title ${resultSuccess ? "overlay-title-success" : ""}`}
+        >
+          {overlay.title}
+        </h1>
 
         {/* 결과 화면 전용 */}
-        {overlay.kind === "result" ? <div className="overlay-sub">최종 점수</div> : null}
-        {overlay.kind === "result" ? <div className="overlay-score">{resultScore}</div> : null}
+        {overlay.kind === "result" ? (
+          <div className="overlay-sub">최종 점수</div>
+        ) : null}
+        {overlay.kind === "result" ? (
+          <div className="overlay-score">{resultScore}</div>
+        ) : null}
 
         {/* 튜토리얼 시각 데모: 방울을 순서대로 클릭하는 애니메이션 */}
         {isTutorial ? (
@@ -49,7 +59,6 @@ export function GameOverlay({
                 👆
               </div>
             </div>
-            <div className="tutorial-hint">마우스로 1번부터 차례대로 클릭</div>
           </div>
         ) : null}
 
@@ -59,12 +68,16 @@ export function GameOverlay({
         {/* 튜토리얼 카운트다운 */}
         {isTutorialPlaying ? (
           <div className="overlay-progress">
-            {Math.max(0, tutorialCountdown)}초 뒤 자동 시작
+            {Math.max(0, tutorialCountdown)}초 뒤 시작
           </div>
         ) : null}
 
         {overlay.button ? (
-          <button type="button" onClick={onMainButtonClick} className="overlay-button">
+          <button
+            type="button"
+            onClick={onMainButtonClick}
+            className="overlay-button"
+          >
             {overlay.button}
           </button>
         ) : null}

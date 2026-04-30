@@ -48,12 +48,30 @@ type MirrorTypingGameProps = {
 
 export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTypingGameProps) {
   // 공용 START/READY 라이프사이클: buffer consume + 구독 + READY publish.
-  const matchInfo = useMinigameSync<MirrorTypingMatchInfo>({
+  const matchInfoFromSync = useMinigameSync<MirrorTypingMatchInfo>({
     startEvent: "MIRROR_TYPING_START",
     socket,
     roomId,
     normalize: normalizeMirrorStart,
   });
+
+  // DEV: 소켓이 없으면 BE의 MIRROR_TYPING_START 응답이 없으므로 mock matchInfo 주입.
+  const [devMatchInfo, setDevMatchInfo] = useState<MirrorTypingMatchInfo | null>(
+    null,
+  );
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    if (socket?.connected) return;
+    if (matchInfoFromSync || devMatchInfo) return;
+    const now = Date.now();
+    setDevMatchInfo({
+      matchId: "dev-mirror",
+      serverNow: now,
+      scheduledStartAt: now + 2000, // DEV: 2초 대기
+    });
+  }, [socket, matchInfoFromSync, devMatchInfo]);
+
+  const matchInfo = matchInfoFromSync ?? devMatchInfo;
   const flowStarted = useScheduledFlowStart(matchInfo);
 
 
@@ -75,6 +93,7 @@ export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTy
     feedbackState,
     wordPosition,
     timeLeftRatio,
+    isWordSettled,
     inputMatchState,
     totalQuestions,
     isIntro,
@@ -242,6 +261,17 @@ export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTy
     }
   });
 
+  // gate 체크는 가장 먼저 — 닫힌 동안엔 어떤 게임 상태도 노출하지 않음.
+  // (isIntro/gamePhase 체크가 먼저 오면 gate 닫혔는데 IntroTutorialOverlay 먼저 보이고
+  //  countdown이 못 도는 상태로 멈춤)
+  if (!matchInfo || !flowStarted) {
+    return (
+      <div className="relative w-full h-full">
+        <WaitingForOthers />
+      </div>
+    );
+  }
+
   if (isIntro) {
     return (
       <main className="mx-auto flex h-full w-full items-center px-4 py-8">
@@ -266,14 +296,6 @@ export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTy
 
   const chapterNarration = chapterIntroFor !== null ? BUTLER_DIALOG.chapters[chapterIntroFor] : "";
   const chapterTitle = chapterIntroFor !== null ? ROUND_TITLES[chapterIntroFor] : "";
-
-  if (!matchInfo || !flowStarted) {
-    return (
-      <div className="relative w-full h-full">
-        <WaitingForOthers />
-      </div>
-    );
-  }
 
   return (
     <main className="mx-auto h-full w-full px-4 py-5">
@@ -319,6 +341,7 @@ export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTy
             feedbackState={feedbackState}
             scoreGainFlash={scoreGainFlash}
             gimmick={currentGimmick}
+            isWordSettled={isWordSettled}
           />
           <InputPanel
             userInput={userInput}
