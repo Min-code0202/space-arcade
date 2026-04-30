@@ -51,7 +51,7 @@ public class MzTypingHandler implements GameHandler {
     private static final int GO_SEQUENCE_SECONDS = 4;
     private static final int ROUND_INTERVAL_SECONDS = 3;
     /** 라운드 시작 시 한 번에 내려주는 단어(문장) 개수 */
-    private static final int WORDS_PER_ROUND = 15;
+    private static final int WORDS_PER_ROUND = 48;
     /** 클라이언트 제출 점수 상한(비정상 값 완화) */
     private static final int MAX_SUBMISSION_SCORE = 1_000_000;
 

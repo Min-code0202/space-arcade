@@ -5,6 +5,7 @@ import {
   useCallback,
   useMemo,
 } from "react";
+import type { CSSProperties } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import type {
   TypingStartPayload,
@@ -12,7 +13,7 @@ import type {
   WordResult,
 } from "../socket/types";
 import { WORD_MOTIONS, type WordMotion } from "../constants";
-import { MS_PER_BEAT, MEASURE_SEC, RAVE_BPM, useBeatPhase, useKickOnBeat } from "../hooks/useBeatClock";
+import { MS_PER_BEAT, useBeatPhase, useKickOnBeat } from "../hooks/useBeatClock";
 import { useRaveAudio } from "../hooks/useRaveAudio";
 
 interface GameScreenProps {
@@ -83,34 +84,39 @@ function isAsciiPrintableOnly(s: string): boolean {
   return /^[\x20-\x7E]+$/.test(s);
 }
 
-/** 단어마다 스테이지 9칸(모서리·변·중앙) + 정렬 */
-const WORD_LAYOUTS = [
-  { flex: "justify-start items-start", text: "text-left" },
-  { flex: "justify-center items-start", text: "text-center" },
-  { flex: "justify-end items-start", text: "text-right" },
-  { flex: "justify-start items-center", text: "text-left" },
-  { flex: "justify-center items-center", text: "text-center" },
-  { flex: "justify-end items-center", text: "text-right" },
-  { flex: "justify-start items-end", text: "text-left" },
-  { flex: "justify-center items-end", text: "text-center" },
-  { flex: "justify-end items-end", text: "text-right" },
-] as const;
+/** 라운드별 단어 산개 좌표(결정론) */
+function scatterWordStyle(
+  index: number,
+  roundNumber: number,
+): CSSProperties {
+  let seed = roundNumber * 10007 + index * 30011 + 17;
+  const rnd = () => {
+    seed = (seed * 48271) % 2147483647;
+    return (seed & 0xffff) / 0xffff;
+  };
+  const xPct = 10 + rnd() * 78;
+  const yPct = 10 + rnd() * 68;
+  const rot = -10 + rnd() * 20;
+  return {
+    position: "absolute",
+    left: `${xPct}%`,
+    top: `${yPct}%`,
+    transform: `translate(-50%, -50%) rotate(${rot.toFixed(1)}deg)`,
+  };
+}
 
-const WORD_SIZE_CLASSES = [
-  "text-3xl md:text-5xl leading-tight",
-  "text-4xl md:text-6xl leading-tight",
-  "text-[clamp(1.6rem,5.5cqw,2.75rem)] md:text-[clamp(2.2rem,7cqw,3.75rem)] leading-tight",
-  "text-5xl md:text-7xl leading-none",
-  "text-3xl md:text-4xl leading-snug",
-  "text-4xl md:text-5xl leading-tight",
-  "text-[clamp(2rem,6cqw,3.25rem)] md:text-[clamp(2.75rem,8cqw,4.5rem)] leading-tight",
-  "text-5xl md:text-6xl leading-tight",
+const SCATTER_SIZE_CLASSES = [
+  "text-xs md:text-sm leading-tight",
+  "text-sm md:text-base leading-tight",
+  "text-xs md:text-base leading-snug",
+  "text-sm md:text-lg leading-tight",
+  "text-[0.7rem] md:text-sm leading-tight",
+  "text-sm md:text-base leading-snug",
 ] as const;
 
 export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
   const {
     roundNumber,
-    totalRounds,
     words,
     serverNow,
     durationSeconds,
@@ -293,9 +299,8 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
       setComboWords(nextStreak);
       setInput("");
       if (wordIndex >= words.length - 1) {
-        handleFinalSubmit(
-          Math.max(0, (roundEndMsRef.current - serverNowMs()) / 1000),
-        );
+        setWordIndex(words.length);
+        wordStartRef.current = Date.now();
         return;
       }
       setWordIndex((i) => i + 1);
@@ -327,6 +332,10 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
     (val: string) => {
       if (!playActive || submitted) return;
       const w = currentWord;
+      if (!w) {
+        setInput(val);
+        return;
+      }
       const prevLen = inputValueRef.current.length;
 
       if (val === w) {
@@ -399,44 +408,44 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
 
   const dangerTime = playActive && timeLeft <= 10;
 
-  const wordLayout =
-    WORD_LAYOUTS[wordIndex % WORD_LAYOUTS.length] ?? WORD_LAYOUTS[0]!;
-  const wordSizeClass =
-    WORD_SIZE_CLASSES[wordIndex % WORD_SIZE_CLASSES.length] ??
-    WORD_SIZE_CLASSES[0]!;
+  const scatterStyles = useMemo(
+    () => words.map((_, i) => scatterWordStyle(i, roundNumber)),
+    [words, roundNumber],
+  );
 
   const pulseScale =
     wordMotion === "PULSE_BEAT"
       ? 1 + 0.22 * Math.sin(beatPhase * Math.PI * 2)
       : 1;
 
-  const renderWordInner = () => {
-    if (wordMotion === "LETTER_DANCE") {
+  const motionClassFor = (wm: WordMotion) =>
+    wm === "SPIN_360"
+      ? "mz-word-fx-spin"
+      : wm === "WOBBLE"
+        ? "mz-word-fx-wobble"
+        : wm === "SIDE_SLIDE"
+          ? "mz-word-fx-side"
+          : wm === "VERT_BOUNCE"
+            ? "mz-word-fx-vert"
+            : wm === "GHOST_FADE"
+              ? "mz-word-fx-ghost"
+              : wm === "SHRINK_GROW"
+                ? "mz-word-fx-shrink"
+                : "";
+
+  const renderScatterWordInner = (text: string, i: number, active: boolean) => {
+    const wm = pickMotion(i);
+    if (active && wm === "LETTER_DANCE") {
       return (
         <span className="mz-letter-dance mz-ko-word">
-          {currentWord.split("").map((ch, i) => (
-            <span key={`${i}-${ch}`}>{ch}</span>
+          {text.split("").map((ch, j) => (
+            <span key={`${j}-${ch}`}>{ch}</span>
           ))}
         </span>
       );
     }
-    return <span className="mz-ko-word">{currentWord}</span>;
+    return <span className="mz-ko-word">{text}</span>;
   };
-
-  const wordMotionClass =
-    wordMotion === "SPIN_360"
-      ? "mz-word-fx-spin"
-      : wordMotion === "WOBBLE"
-        ? "mz-word-fx-wobble"
-        : wordMotion === "SIDE_SLIDE"
-          ? "mz-word-fx-side"
-          : wordMotion === "VERT_BOUNCE"
-            ? "mz-word-fx-vert"
-            : wordMotion === "GHOST_FADE"
-              ? "mz-word-fx-ghost"
-              : wordMotion === "SHRINK_GROW"
-                ? "mz-word-fx-shrink"
-                : "";
 
   return (
     <div className="relative h-full w-full overflow-hidden text-white">
@@ -477,12 +486,6 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
           />
         ))}
       </div>
-
-      {comboWords >= 2 && playActive && !submitted && (
-        <div className="mz-combo-mega" aria-hidden>
-          ×{comboWords}
-        </div>
-      )}
 
       <AnimatePresence>
         {redPulse > 0 && (
@@ -559,48 +562,54 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
             />
           ))}
         </div>
-
-        <p className="text-center text-[10px] mz-font-mono text-white/40 tracking-[0.25em]">
-          SET {roundNumber}/{totalRounds} · {RAVE_BPM} BPM · 1마디{" "}
-          {MEASURE_SEC.toFixed(2)}s · 4/4
-        </p>
       </header>
 
       <div
-        className={`pointer-events-none absolute inset-x-0 top-20 bottom-44 z-10 flex px-3 sm:px-5 min-h-[9rem] ${wordLayout.flex}`}
+        className="pointer-events-none absolute inset-x-0 top-[4.5rem] bottom-44 z-10 overflow-hidden"
         style={{ containerType: "size" }}
       >
-        <div className={`relative max-w-[min(100%,34rem)] px-2 py-2 ${wordLayout.text}`}>
-          <motion.div
-            key={`${wordIndex}-${wordMotion}`}
-            className="inline-block"
-            initial={{ opacity: 0, scale: 0.88 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ type: "spring", stiffness: 420, damping: 22 }}
-          >
-            <div
-              className={`inline-block ${wordSizeClass} px-3 py-2 sm:px-4 sm:py-3 rounded-2xl border border-transparent bg-black/20 backdrop-blur-sm ${wordMotion === "PULSE_BEAT" ? "" : wordMotionClass}`}
-              style={{
-                boxShadow: `0 0 36px color-mix(in srgb, #FF1F8F 22%, transparent)`,
-                transform:
-                  wordMotion === "PULSE_BEAT"
-                    ? `scale(${pulseScale})`
-                    : undefined,
+        {words.map((word, i) => {
+          const active = i === wordIndex && wordIndex < words.length;
+          const past = i < wordIndex;
+          const wm = pickMotion(i);
+          const motionCls =
+            active && wm !== "PULSE_BEAT" ? motionClassFor(wm) : "";
+          const sizeClass =
+            SCATTER_SIZE_CLASSES[i % SCATTER_SIZE_CLASSES.length]!;
+          const pos = scatterStyles[i]!;
+          return (
+            <motion.div
+              key={`${roundNumber}-${i}-${word}`}
+              style={pos}
+              initial={false}
+              animate={{
+                opacity: active ? 1 : past ? 0.22 : 0.38,
+                scale: active ? 1.06 : 1,
               }}
+              transition={{ type: "spring", stiffness: 380, damping: 28 }}
             >
-              {renderWordInner()}
-            </div>
-          </motion.div>
-        </div>
+              <div
+                className={`inline-block max-w-[min(88vw,12rem)] text-balance ${sizeClass} ${motionCls}`}
+                style={{
+                  textDecoration: past ? "line-through" : undefined,
+                  filter: active ? undefined : "saturate(0.55)",
+                  transform:
+                    active && wm === "PULSE_BEAT"
+                      ? `scale(${pulseScale})`
+                      : undefined,
+                  boxShadow: active
+                    ? "0 0 20px color-mix(in srgb, #FF1F8F 35%, transparent)"
+                    : "none",
+                }}
+              >
+                {renderScatterWordInner(word, i, active)}
+              </div>
+            </motion.div>
+          );
+        })}
       </div>
 
       <footer className="absolute bottom-0 left-0 right-0 z-30 px-4 pb-4 pt-2 bg-gradient-to-t from-black/80 to-transparent">
-        <div className="flex justify-between text-[10px] mz-font-mono uppercase tracking-widest text-[#1AFFFF]/80 mb-2">
-          <span>{wordMotion}</span>
-          <span>
-            Combo <span className="text-[#1AFFFF]">×{comboWords}</span>
-          </span>
-        </div>
         <motion.div
           className={badInput ? "mz-shake" : ""}
           animate={badInput ? { x: [0, -6, 6, 0] } : {}}
