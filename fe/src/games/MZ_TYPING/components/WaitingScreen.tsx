@@ -82,19 +82,19 @@ export function WaitingScreen({ connected, nickname }: WaitingScreenProps) {
         <ul className="text-left space-y-3 text-card-foreground/80">
           <li className="flex items-center gap-2">
             <span className="text-accent">✓</span>
-            화면에 나오는 문장을 똑같이 입력하세요
+            단어가 완성되면 Enter 없이 즉시 다음 트랙으로 넘어갑니다
           </li>
           <li className="flex items-center gap-2">
             <span className="text-secondary">✓</span>
-            빠를수록 더 많은 점수를 얻습니다
+            30초 세트 · 140 BPM — 비트와 같은 호흡으로 타이핑하세요
           </li>
           <li className="flex items-center gap-2">
             <span className="text-primary">✓</span>
-            80% 이상 정확도로 연속 성공하면 콤보 보너스!
+            연속 클리어로 콤보 — 한 글자라도 어긋나면 콤보 리셋
           </li>
           <li className="flex items-center gap-2">
             <span className="text-destructive">✓</span>
-            시간이 다 되면 강제 제출됩니다
+            세트 종료 시 자동 제출됩니다
           </li>
         </ul>
       </div>

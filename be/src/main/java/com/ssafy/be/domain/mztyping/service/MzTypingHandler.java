@@ -43,8 +43,12 @@ import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.*;
 public class MzTypingHandler implements GameHandler {
     private static final int TOTAL_ROUNDS = 2;
     private static final int TOP_N = 5;
-    /** 라운드 하나당 플레이 가능 시간(초). 클라이언트 타이머와 동일해야 한다. */
+    /** 실제 타이핑 가능 시간(초). 클라이언트 HUD·제출과 동일해야 한다. */
     private static final int ROUND_TIME_LIMIT_SECONDS = 30;
+    /** TYPING_START 직후 클라 동기(WaitingForSync) 구간 */
+    private static final int FIRST_SYNC_SECONDS = 4;
+    /** GameScreen 3·2·1·GO 카운트다운 */
+    private static final int GO_SEQUENCE_SECONDS = 4;
     private static final int ROUND_INTERVAL_SECONDS = 3;
     /** 라운드 시작 시 한 번에 내려주는 단어(문장) 개수 */
     private static final int WORDS_PER_ROUND = 15;
@@ -95,14 +99,19 @@ public class MzTypingHandler implements GameHandler {
         List<String> words = pickRandomWordContents();
 
         LocalDateTime now = LocalDateTime.now();
-        Round round = Round.of(roundNumber, TOTAL_ROUNDS, words, ROUND_TIME_LIMIT_SECONDS, now);
+        LocalDateTime playableAt = now.plusSeconds(FIRST_SYNC_SECONDS + GO_SEQUENCE_SECONDS);
+        Round round = Round.of(roundNumber, TOTAL_ROUNDS, words, ROUND_TIME_LIMIT_SECONDS, playableAt);
         roundRepository.save(roomId, round);
 
         long nowEpochMs = now.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+        long scheduledEpochMs = now.plusSeconds(FIRST_SYNC_SECONDS)
+                .atZone(ZoneId.systemDefault())
+                .toInstant()
+                .toEpochMilli();
         TypingStartResponse response = TypingStartResponse.of(
                 roomId,
                 nowEpochMs,
-                nowEpochMs,
+                scheduledEpochMs,
                 round.timeLimitSec(),
                 roundNumber,
                 TOTAL_ROUNDS,
@@ -110,7 +119,8 @@ public class MzTypingHandler implements GameHandler {
         );
         roomPublisher.publish(RoomPublishTask.of(BROADCAST, TYPING_START, roomId, null, response));
 
-        roomScheduler.scheduleTask(roomId, round.timeLimitSec(), () -> endRound(room, roundNumber));
+        int secondsUntilEnd = FIRST_SYNC_SECONDS + GO_SEQUENCE_SECONDS + ROUND_TIME_LIMIT_SECONDS;
+        roomScheduler.scheduleTask(roomId, secondsUntilEnd, () -> endRound(room, roundNumber));
     }
 
     private List<String> pickRandomWordContents() {

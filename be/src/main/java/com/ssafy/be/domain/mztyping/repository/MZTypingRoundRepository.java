@@ -15,7 +15,8 @@ import java.util.concurrent.TimeUnit;
 @RequiredArgsConstructor
 @Repository
 public class MZTypingRoundRepository {
-    public static final long ROUND_EXPIRATION = 20000;
+    /** 라운드(동기·GO·60s 플레이)보다 길게 유지 */
+    public static final long ROUND_EXPIRATION = 120_000;
     private final RedisOperator redisOperator;
     private final JsonConverter jsonConverter;
 
