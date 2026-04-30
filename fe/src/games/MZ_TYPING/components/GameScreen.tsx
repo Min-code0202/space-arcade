@@ -11,7 +11,7 @@ import type {
   TypingSubmitPayload,
   WordResult,
 } from "../socket/types";
-import { GO_SEQUENCE_MS, WORD_MOTIONS, type WordMotion } from "../constants";
+import { WORD_MOTIONS, type WordMotion } from "../constants";
 import { MS_PER_BEAT, MEASURE_SEC, RAVE_BPM, useBeatPhase, useKickOnBeat } from "../hooks/useBeatClock";
 import { useRaveAudio } from "../hooks/useRaveAudio";
 
@@ -80,12 +80,10 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
     totalRounds,
     words,
     serverNow,
-    scheduledStartAt,
     durationSeconds,
   } = roundData;
 
   const durationMs = durationSeconds * 1000;
-  const typingStartMs = scheduledStartAt + GO_SEQUENCE_MS;
 
   const localOffsetRef = useRef(Date.now() - serverNow);
   const serverNowMs = useCallback(
@@ -114,7 +112,7 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
   const [musicAnchor, setMusicAnchor] = useState(0);
 
   const currentWord = words[wordIndex] ?? "";
-  const motion = useMemo(() => pickMotion(wordIndex), [wordIndex]);
+  const wordMotion = useMemo(() => pickMotion(wordIndex), [wordIndex]);
   const wordStartRef = useRef(Date.now());
   const inputElRef = useRef<HTMLInputElement>(null);
   const submitRef = useRef(false);
@@ -348,10 +346,12 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
   }, [wordIndex]);
 
   const pulseScale =
-    motion === "PULSE_BEAT" ? 1 + 0.12 * Math.sin(beatPhase * Math.PI * 2) : 1;
+    wordMotion === "PULSE_BEAT"
+      ? 1 + 0.12 * Math.sin(beatPhase * Math.PI * 2)
+      : 1;
 
   const renderWordInner = () => {
-    if (motion === "LETTER_DANCE") {
+    if (wordMotion === "LETTER_DANCE") {
       return (
         <span className="mz-letter-dance mz-ko-word">
           {currentWord.split("").map((ch, i) => (
@@ -364,17 +364,17 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
   };
 
   const wordMotionClass =
-    motion === "SPIN_360"
+    wordMotion === "SPIN_360"
       ? "mz-word-fx-spin"
-      : motion === "WOBBLE"
+      : wordMotion === "WOBBLE"
         ? "mz-word-fx-wobble"
-        : motion === "SIDE_SLIDE"
+        : wordMotion === "SIDE_SLIDE"
           ? "mz-word-fx-side"
-          : motion === "VERT_BOUNCE"
+          : wordMotion === "VERT_BOUNCE"
             ? "mz-word-fx-vert"
-            : motion === "GHOST_FADE"
+            : wordMotion === "GHOST_FADE"
               ? "mz-word-fx-ghost"
-              : motion === "SHRINK_GROW"
+              : wordMotion === "SHRINK_GROW"
                 ? "mz-word-fx-shrink"
                 : "";
 
@@ -485,7 +485,8 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
         </div>
 
         <p className="text-center text-[10px] mz-font-mono text-white/40 tracking-[0.25em]">
-          {RAVE_BPM} BPM · 1마디 {MEASURE_SEC.toFixed(2)}s · 4/4
+          SET {roundNumber}/{totalRounds} · {RAVE_BPM} BPM · 1마디{" "}
+          {MEASURE_SEC.toFixed(2)}s · 4/4
         </p>
       </header>
 
@@ -496,18 +497,18 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
         <div className="relative w-full max-w-3xl flex items-center justify-center min-h-[8rem]">
           <div style={wordStageStyle} className="text-center">
             <motion.div
-              key={`${wordIndex}-${motion}`}
+              key={`${wordIndex}-${wordMotion}`}
               className="inline-block"
               initial={{ opacity: 0, scale: 0.92 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ type: "spring", stiffness: 420, damping: 22 }}
             >
               <div
-                className={`inline-block text-4xl md:text-5xl leading-tight px-4 py-3 rounded-2xl border border-white/10 bg-black/25 backdrop-blur-sm ${motion === "PULSE_BEAT" ? "" : wordMotionClass}`}
+                className={`inline-block text-4xl md:text-5xl leading-tight px-4 py-3 rounded-2xl border border-white/10 bg-black/25 backdrop-blur-sm ${wordMotion === "PULSE_BEAT" ? "" : wordMotionClass}`}
                 style={{
                   boxShadow: `0 0 40px color-mix(in srgb, #FF1F8F 25%, transparent)`,
                   transform:
-                    motion === "PULSE_BEAT"
+                    wordMotion === "PULSE_BEAT"
                       ? `scale(${pulseScale})`
                       : undefined,
                 }}
@@ -521,7 +522,7 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
 
       <footer className="absolute bottom-0 left-0 right-0 z-30 px-4 pb-4 pt-2 bg-gradient-to-t from-black/80 to-transparent">
         <div className="flex justify-between text-[10px] mz-font-mono uppercase tracking-widest text-[#1AFFFF]/80 mb-2">
-          <span>{motion}</span>
+          <span>{wordMotion}</span>
           <span>
             Combo <span className="text-[#1AFFFF]">×{comboWords}</span>
           </span>
