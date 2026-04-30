@@ -33,6 +33,7 @@ const GAME_FILES: Record<string, string> = {
   BUBBLE_BOOM: "bubble_boom",
   MIRROR_TYPING: "mirror_typing",
   SPELL_CASTING: "spell_casting",
+  APPLE_HARVEST: "apple_harvest",
 };
 
 // 슬롯 결과물 제목/부제목/제작자 — 노션 게임 공식 명칭 + 한 줄 간단 설명 + 작성자.
@@ -100,6 +101,12 @@ const GAME_META: Record<
     ko: "스펠 캐스팅",
     desc: "4원소 룬(D/F/J/K) 시퀀스를 정확히 입력해 마법사가 영창하는 게임",
     author: "김민재",
+  },
+  APPLE_HARVEST: {
+    color: "#e63946",
+    ko: "사과 수확",
+    desc: "사과 숫자 합이 10이 되는 사각형을 드래그해 60초 동안 최대한 많이 제거",
+    author: "배재유",
   },
 };
 

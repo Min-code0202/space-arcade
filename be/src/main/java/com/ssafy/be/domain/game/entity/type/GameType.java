@@ -10,6 +10,7 @@ public enum GameType {
     // 재유
     DASH_DASH("대쉬대쉬"),
     IN_THE_HEXAGON("인더헥사곤"),
+    APPLE_HARVEST("사과 수확"),
 
     // 재민
     BUBBLE_BOOM("풍선터뜨리기"),
