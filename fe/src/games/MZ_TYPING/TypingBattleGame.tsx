@@ -14,6 +14,7 @@ import type {
 } from "./socket/types";
 
 type GamePhase = "waiting" | "playing" | "roundResult" | "gameOver";
+const FINAL_RESULT_HOLD_MS = 2200;
 
 interface TypingBattleGameProps {
   nickname: string;
@@ -101,9 +102,15 @@ export function TypingBattleGame({
 
   useEffect(() => {
     if (isGameOver) {
+      // 마지막 라운드 TYPING_END 직후 GAME_END가 연달아 오면 결과 화면이 스킵될 수 있어
+      // 최종 라운드 결과를 잠깐 노출한 뒤 gameOver로 전환한다.
+      if (typingEndStamp !== null) {
+        const id = window.setTimeout(() => setPhase("gameOver"), FINAL_RESULT_HOLD_MS);
+        return () => window.clearTimeout(id);
+      }
       setPhase("gameOver");
     }
-  }, [isGameOver]);
+  }, [isGameOver, typingEndStamp]);
 
   /** 제출만 전송. 라운드 종료·결과 화면 전환은 서버 TYPING_END + TYPING_RESULT 수신 시점에 맞춘다(전원 동시). */
   const onGameSubmit = useCallback(

@@ -8,26 +8,10 @@
 
 /* MZ 타이핑 전용(이 파일은 ShellAdapter에서만 import) — @font-face 등록은 브라우저 단위이나 사용처는 .mz-typing-game 로만 한정 */
 @font-face {
-  font-family: "TtangsBudaeJjigae";
-  src: url("https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2212@1.0/TTTtangsbudaejjigaeL.woff2")
+  font-family: "EarlySummerFloweringTreeV20JangHyeri";
+  src: url("https://cdn.jsdelivr.net/gh/projectnoonnu/2604-1@1.0/Asummerflowertree-Bold.woff2")
     format("woff2");
-  font-weight: 300;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "TtangsBudaeJjigae";
-  src: url("https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2212@1.0/TTTtangsbudaejjigaeM.woff2")
-    format("woff2");
-  font-weight: 500;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "TtangsBudaeJjigae";
-  src: url("https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2212@1.0/TTTtangsbudaejjigaeB.woff2")
-    format("woff2");
-  font-weight: 700;
+  font-weight: 400;
   font-display: swap;
 }
 
@@ -87,12 +71,12 @@
   color: hsl(0 0% 98%);
 
   color-scheme: dark;
-  font-family: "TtangsBudaeJjigae", "Inter", system-ui, sans-serif;
+  font-family: "EarlySummerFloweringTreeV20JangHyeri", "Inter", system-ui, sans-serif;
 }
 
 /* TypingBattleGame 등 자식에 font-sans가 있으면 전역 sans가 이김 — 셸 콘텐츠는 항상 게임 폰트 */
 .mz-typing-game .mz-typing-rave-content {
-  font-family: "TtangsBudaeJjigae", "Inter", system-ui, sans-serif;
+  font-family: "EarlySummerFloweringTreeV20JangHyeri", "Inter", system-ui, sans-serif;
 }
 
 /*
@@ -101,11 +85,11 @@
  * (아래 .font-mono / 파일 하단의 Space Mono 전용 블록이 더 높은 구체성으로 예외 처리)
  */
 .mz-typing-game * {
-  font-family: "TtangsBudaeJjigae", "Inter", system-ui, sans-serif;
+  font-family: "EarlySummerFloweringTreeV20JangHyeri", "Inter", system-ui, sans-serif;
 }
 
 .mz-typing-game .font-sans {
-  font-family: "TtangsBudaeJjigae", "Inter", system-ui, sans-serif;
+  font-family: "EarlySummerFloweringTreeV20JangHyeri", "Inter", system-ui, sans-serif;
 }
 
 .mz-typing-game .font-mono,
