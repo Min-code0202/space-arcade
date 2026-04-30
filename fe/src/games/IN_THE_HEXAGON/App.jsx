@@ -6,7 +6,6 @@ import { HUD }                from './components/HUD.jsx';
 import { RankingBoard }       from './components/RankingBoard.jsx';
 import { MuteToggle }         from './components/hud/MuteToggle.jsx';
 import { useToastStore }      from '../../store/toastStore.ts';
-import { rankBasedScore }     from '../../lib/rankScore.ts';
 import { useMinigameSync, useScheduledFlowStart } from '../../lib/minigameSync.ts';
 import WaitingForOthers       from '../../components/WaitingForOthers';
 
@@ -101,22 +100,21 @@ export default function App({
     if (endSentRef.current) return;
     endSentRef.current = true;
 
-    // raw coinScore는 더 이상 전송하지 않고, 최신 ranking 기준 "공정 점수"(N - rank + 1)로 대체.
-    // 게임마다 metric scale이 달라도 플랫폼 zIncrBy 합산이 왜곡되지 않도록.
-    void payload;
-    const score = rankBasedScore(liveRankingRef.current?.participants, nickname);
+    // raw coinScore 그대로 전송 — BE가 sort + rank 매기고 N-rank+1로 변환해서 적재.
+    // FE는 자기 게임 raw 점수만 알면 됨. liveRanking timing race 영향 없음.
+    const rawScore = payload?.coinScore ?? payload?.score ?? 0;
 
     socket?.publish({
       destination: `/app/room/${roomId}`,
       body: JSON.stringify({
         eventType: 'IN_THE_HEXAGON_END_MINIGAME',
-        payload: { score },
+        payload: { score: rawScore },
       }),
     });
 
-    // GamePage가 'minigame-result' 단계에서 사용할 per-game 최종 랭킹 함께 전달.
-    onEnd?.(score, liveRankingRef.current?.participants);
-  }, [socket, roomId, onEnd, nickname]);
+    // GamePage 'minigame-result' 단계 표시용 — 게임 내 최종 ranking 그대로 전달.
+    onEnd?.(rawScore, liveRankingRef.current?.participants);
+  }, [socket, roomId, onEnd]);
 
   const { ranking } = useMinigameRanking({
     currentScore: state.coinScore,
