@@ -8,20 +8,19 @@ import App from '../App';
  * [사용법]
  *   fe/에서 `npm run dev` 켠 후
  *   http://localhost:5173/src/games/WORD_MEMORY/dev/                  → 5초 인트로 → 30초 MEMORIZE → 60초 INPUT
- *   http://localhost:5173/src/games/WORD_MEMORY/dev/?fast=1           → 인트로 스킵 + MEMORIZE 2초로 단축 (INPUT/사운드 빠르게 검증)
+ *   http://localhost:5173/src/games/WORD_MEMORY/dev/?fast=1           → 인트로 스킵 + MEMORIZE 2초로 단축 (INPUT/사운드/사이드바 빠른 검증)
  *
  * [범위]
- *   - fe Shell(login/방생성) 우회. STOMP 서버 없음 — 가짜 client로 START/END 주입.
- *   - App.tsx(ShellAdapter)를 거치므로 인트로/대기/safety timeout 흐름까지 검증 가능.
+ *   - fe Shell(login/방생성) 우회. STOMP 서버 없음 — 가짜 client로 START/LEADERBOARD/END 주입.
+ *   - App.tsx(ShellAdapter)를 거치므로 인트로/대기/safety timeout/사이드바 흐름까지 검증 가능.
  *
  * [동작]
  *   1. App 마운트 → subscribe → mock이 handler 등록
- *   2. 100ms 후 WORD_MEMORY_START 주입
- *      normal: serverStartAt = now + 5000  → 5초 인트로
- *      fast:   serverStartAt = now − 28000 → 인트로 즉시 스킵 + MEMORIZE 2초만 남음
- *   3. INPUT 끝(60초) → App.tsx가 WORD_MEMORY_SUBMIT publish
- *   4. mock publish가 그걸 보고 1.5초 후 WORD_MEMORY_END 주입
- *   5. App.tsx onEnd 콜백 → console.log
+ *   2. 100ms 후 WORD_MEMORY_START 주입 (BE PROTOCOL: matchId/serverNow/scheduledStartAt/...)
+ *   3. 500ms마다 가짜 WORD_MEMORY_LEADERBOARD 주입 — 봇 4명이 랜덤하게 정답 늘려가며 본인 옆에서 경쟁
+ *   4. INPUT 끝(60초) → App.tsx가 WORD_MEMORY_SUBMIT publish
+ *   5. mock publish가 그걸 보고 1.5초 후 WORD_MEMORY_END 주입
+ *   6. App.tsx onEnd 콜백 → console.log
  *
  * [StrictMode 미사용]
  *   useSoundManager가 풀을 매 mount에서 재생성하는데, StrictMode의 synthetic
@@ -52,26 +51,33 @@ const dispatchEnv = (env: { eventType: string; payload: unknown }) => {
   handlers.forEach((h) => h(msg));
 };
 
+let myScore = 0;
+
 const mockSocket = {
   connected: true,
   publish: ({ destination, body }: { destination: string; body: string }) => {
     console.log('[DEV publish]', destination, body);
     try {
-      const env = JSON.parse(body) as { eventType?: string; payload?: { correctWords?: string[] } };
+      const env = JSON.parse(body) as {
+        eventType?: string;
+        payload?: { correctWords?: string[]; score?: number };
+      };
+      // 본인 점수 추적 — 사이드바에서 me로 표시될 때 BE처럼 동일한 score 반영.
+      if (env.eventType === 'WORD_MEMORY_PROGRESS') {
+        myScore = env.payload?.score ?? myScore;
+      }
       if (env.eventType === 'WORD_MEMORY_SUBMIT') {
         const correctCount = env.payload?.correctWords?.length ?? 0;
+        myScore = correctCount;
         setTimeout(() => {
           dispatchEnv({
             eventType: 'WORD_MEMORY_END',
             payload: {
               rankings: [
-                {
-                  userId: '1',
-                  nickname: 'dev',
-                  score: correctCount,
-                  rank: 1,
-                  detail: `${correctCount}개 정답`,
-                },
+                { userId: '1', nickname: 'dev', score: correctCount, rank: 1, detail: `${correctCount}개 정답` },
+                { userId: '2', nickname: '봇알파', score: Math.max(0, correctCount - 2), rank: 2, detail: '...' },
+                { userId: '3', nickname: '봇베타', score: Math.max(0, correctCount - 5), rank: 3, detail: '...' },
+                { userId: '4', nickname: '봇감마', score: Math.max(0, correctCount - 8), rank: 4, detail: '...' },
               ],
               endedAt: Date.now(),
             },
@@ -93,17 +99,61 @@ const mockSocket = {
   },
 } as unknown as Client;
 
+// 새 BE 스키마(matchId/serverNow/scheduledStartAt) 기반 START 주입.
+const now = Date.now();
+const scheduledStartAt = isFast ? now - 28_000 : now + 5_000;
+
 setTimeout(() => {
   dispatchEnv({
     eventType: 'WORD_MEMORY_START',
     payload: {
-      serverStartAt: isFast ? Date.now() - 28_000 : Date.now() + 5000,
+      matchId: `dev-${now}`,
+      serverNow: now,
+      scheduledStartAt,
       memorizeDurationSec: 30,
       inputDurationSec: 60,
       words: MOCK_WORDS,
     },
   });
 }, 100);
+
+// 사이드바 검증용 가짜 LEADERBOARD 틱 — BE LeaderboardBroadcaster를 흉내내 500ms마다 push.
+// 봇 4명이 시간이 지날수록 점수를 늘려가며 본인과 경쟁하는 모습 연출.
+const BOTS = [
+  { userId: '2', nickname: '봇알파', growthPerSec: 0.45 },
+  { userId: '3', nickname: '봇베타', growthPerSec: 0.30 },
+  { userId: '4', nickname: '봇감마', growthPerSec: 0.20 },
+  { userId: '5', nickname: '봇델타', growthPerSec: 0.55 },
+];
+const inputStartAt = scheduledStartAt + 30_000; // MEMORIZE 끝 = INPUT 시작
+setInterval(() => {
+  // INPUT 페이즈 시작 전엔 모두 0
+  const elapsedSec = Math.max(0, (Date.now() - inputStartAt) / 1000);
+  const ranked = [
+    { userId: '1', nickname: 'dev', score: myScore, isMe: true },
+    ...BOTS.map((b) => ({
+      userId: b.userId,
+      nickname: b.nickname,
+      score: Math.floor(elapsedSec * b.growthPerSec),
+      isMe: false,
+    })),
+  ]
+    .sort((a, b) => b.score - a.score)
+    .map((entry, i) => ({ ...entry, rank: i + 1 }));
+
+  const myRank = ranked.findIndex((e) => e.isMe) + 1;
+
+  dispatchEnv({
+    eventType: 'WORD_MEMORY_LEADERBOARD',
+    payload: {
+      leader: ranked[0],
+      neighbors: ranked, // 5명 전체 — BE는 "neighborhood"이지만 dev에선 풀 리스트 OK
+      myRank,
+      totalPlayers: ranked.length,
+      serverTime: Date.now(),
+    },
+  });
+}, 500);
 
 createRoot(document.getElementById('root')!).render(
   <App
