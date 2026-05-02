@@ -69,6 +69,24 @@ interface WordMemoryEndPayload {
   endedAt: number;
 }
 
+// BE LeaderboardBroadcaster가 500ms마다 PRIVATE 채널로 푸시하는 개인화 랭킹 스냅샷.
+// 100명 방에서 전체 랭킹을 매 틱 뿌리는 건 비효율이라 leader + 본인 주변(neighbors)만 받음.
+// 정합 BE 타입: be/.../wordmemory/dto/outbound/LeaderboardSnapshot.java
+export interface LeaderboardEntry {
+  userId: string;
+  nickname: string;
+  score: number;
+  rank: number;
+  isMe: boolean;
+}
+export interface LeaderboardSnapshot {
+  leader: LeaderboardEntry;
+  neighbors: LeaderboardEntry[];
+  myRank: number;
+  totalPlayers: number;
+  serverTime: number;
+}
+
 // 필수 필드 누락 시 null 반환 — BE가 표준 스키마로 보냄을 전제.
 function normalizeWordStart(raw: unknown): WordMemoryMatchInfo | null {
   if (!raw || typeof raw !== "object") return null;
@@ -111,6 +129,7 @@ export default function App({
   const [introDone, setIntroDone] = useState(false);
   const [endResult, setEndResult] = useState<WordMemoryEndPayload | null>(null);
   const [isLocalEnded, setIsLocalEnded] = useState(false);
+  const [leaderboard, setLeaderboard] = useState<LeaderboardSnapshot | null>(null);
 
   const lastScoreRef = useRef(0);
   const onEndSentRef = useRef(false);
@@ -167,6 +186,8 @@ export default function App({
     normalize: normalizeWordStart,
     extraEvents: {
       WORD_MEMORY_END: (p) => setEndResult(p as WordMemoryEndPayload),
+      // 500ms마다 BE LeaderboardBroadcaster가 PRIVATE 채널로 푸시하는 개인화 랭킹.
+      WORD_MEMORY_LEADERBOARD: (p) => setLeaderboard(p as LeaderboardSnapshot),
     },
   });
 
@@ -247,6 +268,7 @@ export default function App({
     setIntroDone(false);
     setEndResult(null);
     setIsLocalEnded(false);
+    setLeaderboard(null);
     onEndSentRef.current = false;
   }, [matchInfo?.matchId]);
 
@@ -376,6 +398,7 @@ export default function App({
             serverStartAt: introEndAt ?? matchInfo.scheduledStartAt,
             payload: { words: matchInfo.words },
           }}
+          leaderboard={leaderboard}
           onReady={() => {
             /* no-op */
           }}

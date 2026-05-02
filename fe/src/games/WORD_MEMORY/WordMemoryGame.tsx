@@ -2,6 +2,8 @@ import { useCallback } from 'react';
 import { useAssetPreload } from './hooks/useAssetPreload';
 import { ActiveGame } from './components/ActiveGame';
 import { LoadingView } from './components/LoadingView';
+import { LeaderboardSidebar } from './components/LeaderboardSidebar';
+import type { LeaderboardSnapshot } from './App';
 import './WordMemoryGame.css';
 
 // 배경 이미지를 모듈 내부 에셋으로 import.
@@ -30,6 +32,8 @@ interface WordMemoryGameProps {
     payload?: { words?: string[] };
     serverStartAt?: number;
   };
+  // BE LeaderboardBroadcaster가 500ms마다 보내는 실시간 순위 스냅샷. null이면 사이드바 미표시.
+  leaderboard?: LeaderboardSnapshot | null;
   onReady: () => void;
   onProgress: (progress: { score: number }) => void;
   onComplete: (result: { score: number; detail: string; correctWords: string[] }) => void;
@@ -37,6 +41,7 @@ interface WordMemoryGameProps {
 
 export function WordMemoryGame({
   config,
+  leaderboard,
   onReady,
   onProgress,
   onComplete,
@@ -72,6 +77,13 @@ export function WordMemoryGame({
       ) : (
         <LoadingView />
       )}
+
+      {/*
+        실시간 랭킹 사이드바 — 화면 우측에 다른 플레이어 정답 수 표시.
+        BE LeaderboardBroadcaster 첫 푸시 도착 전(보통 ~500ms)엔 미표시.
+        MEMORIZE 페이즈엔 모두 0점이라 시각적 의미가 적지만 그대로 노출 (UX 일관성).
+      */}
+      {leaderboard && <LeaderboardSidebar snapshot={leaderboard} />}
     </div>
   );
 }
