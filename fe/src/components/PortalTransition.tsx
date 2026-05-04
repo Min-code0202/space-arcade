@@ -12,7 +12,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Lottie, { type LottieRefCurrentProps } from 'lottie-react'
 import { useVisibilityAwareTimeout } from '../lib/useVisibilityAwareTimeout'
-import warpSfx from '../games/warp.mp3?url'
+
+// warp 효과음도 CDN 일관 (common/portal_assets/)
+const WARP_SFX = 'https://d2org2i71ujebd.cloudfront.net/common/portal_assets/warp.mp3'
 
 interface PortalTransitionProps {
   durationMs?: number
