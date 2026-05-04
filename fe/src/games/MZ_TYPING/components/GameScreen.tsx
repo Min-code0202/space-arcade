@@ -21,10 +21,6 @@ interface GameScreenProps {
   onSubmit: (payload: TypingSubmitPayload) => void;
   /** true면 설명(7초) 생략 — 2라운드부터 플레이만 바로 진행 */
   skipIntro?: boolean;
-  /**
-   * 서버 TYPING_END 수신 시 tick 갱신 — 같은 번호의 라운드면 타이머를 기다리지 않고 즉시 SUBMIT(END 직후 늦은 제출·라운드 오분류 방지).
-   */
-  typingEndStamp?: { tick: number; roundNumber: number } | null;
 }
 
 function countFullyMatchedWords(results: WordResult[]): number {
@@ -104,10 +100,10 @@ const BE_PLAY_START_AFTER_SCHEDULED_MS = 4000;
 const COUNTDOWN_STEP_MS = 850;
 const COUNTDOWN_LABELS = ["3", "2", "1", "GO"] as const;
 /**
- * 서버 TYPING_END 집계(round end + grace) 전에 STOMP가 도착하도록 끝나기 살짝 전에 제출.
- * (250ms 이상이면 타이머에 숫자가 남는데 결과로 넘어가 느껴질 수 있어 200ms 정도)
+ * 서버 TYPING_END 집계(playEnds + grace) 전에 STOMP가 도착하도록 끝나기 전에 제출.
+ * serverNowMs 만 쓰면 OS 시계·드리프트로 늦게 끊길 수 있어 벽시계 앵커와 min(남은시간)으로 잡는다.
  */
-const SUBMIT_BEFORE_PLAY_END_MS = 200;
+const SUBMIT_BEFORE_PLAY_END_MS = 450;
 /** 틱·부동소수 누락 방지 — 위 창과 함께 쓰는 최소 마진 */
 const ROUND_END_EPSILON_MS = 8;
 
@@ -208,7 +204,6 @@ export function GameScreen({
   roundData,
   onSubmit,
   skipIntro = false,
-  typingEndStamp = null,
 }: GameScreenProps) {
   const {
     matchId,
@@ -235,6 +230,8 @@ export function GameScreen({
   >(null);
   const [playActive, setPlayActive] = useState(false);
   const roundEndMsRef = useRef(0);
+  /** GO 시점 벽시계 기준 플레이 종료 예상 시각 — serverNowMs 드리프트 시에도 제출이 너무 늦지 않게 */
+  const roundEndWallClockMsRef = useRef(0);
   const playStartMsRef = useRef(0);
   const roundHardEndTimerRef = useRef<number | null>(null);
   const finalizeAtTimeoutRef = useRef<() => void>(() => {});
@@ -356,6 +353,8 @@ export function GameScreen({
       localOffsetRef.current = Date.now() - playStartsAtMs;
       playStartMsRef.current = playStartsAtMs;
       roundEndMsRef.current = playEndsAtMs;
+      roundEndWallClockMsRef.current =
+        Date.now() + Math.max(0, playEndsAtMs - playStartsAtMs);
       setMusicAnchor(playStartsAtMs);
       setPlayActive(true);
       setTimeLeft(
@@ -368,10 +367,17 @@ export function GameScreen({
         window.clearTimeout(roundHardEndTimerRef.current);
       }
       const endMs = playEndsAtMs;
-      const delayMs = Math.max(
+      const wallDelay = Math.max(
+        0,
+        roundEndWallClockMsRef.current -
+          Date.now() -
+          SUBMIT_BEFORE_PLAY_END_MS,
+      );
+      const serverDelay = Math.max(
         0,
         endMs - serverNowMs() - SUBMIT_BEFORE_PLAY_END_MS,
       );
+      const delayMs = Math.min(wallDelay, serverDelay);
       roundHardEndTimerRef.current = window.setTimeout(() => {
         roundHardEndTimerRef.current = null;
         if (cancelled || submitRef.current) return;
@@ -507,14 +513,6 @@ export function GameScreen({
     };
   }, []);
 
-  /** 서버가 END를 보낸 직후에도 클라 타이머보다 앞서 제출해, END 브로드캐스트 이후에야 SUBMIT이 나가는 레이스를 줄임 */
-  useEffect(() => {
-    if (typingEndStamp == null) return;
-    if (typingEndStamp.roundNumber !== roundNumber) return;
-    if (submitRef.current || submitted) return;
-    flushSubmitOnUnmountRef.current();
-  }, [typingEndStamp, roundNumber, submitted]);
-
   finalizeAtTimeoutRef.current = finalizeAtTimeout;
 
   useEffect(() => {
@@ -522,7 +520,12 @@ export function GameScreen({
     const id = window.setInterval(() => {
       const end = roundEndMsRef.current;
       if (!end) return;
-      const remainingMs = end - serverNowMs();
+      const wallEnd = roundEndWallClockMsRef.current;
+      const serverRemaining = end - serverNowMs();
+      const wallRemaining =
+        wallEnd > 0 ? wallEnd - Date.now() : Number.POSITIVE_INFINITY;
+      /** 느린 OS 시계에서도 너무 늦게 끊기지 않게 더 짧게 남은 쪽 기준 */
+      const remainingMs = Math.min(serverRemaining, wallRemaining);
       const sec = Math.max(0, remainingMs / 1000);
       setTimeLeft(sec);
       if (remainingMs <= SUBMIT_BEFORE_PLAY_END_MS + ROUND_END_EPSILON_MS) {
