@@ -7,8 +7,9 @@ import com.ssafy.be.global.util.JsonConverter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
+import java.util.Comparator;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 @RequiredArgsConstructor
@@ -21,33 +22,39 @@ public class MZTypingSubmissionRepository {
     public void save(String roomId, int roundNumber, Submission submission) {
         String key = MZTypingRedisKeys.getSubmissionsKey(roomId, roundNumber);
 
-        redisOperator.zAdd(key, submission.score(), jsonConverter.toJson(submission));
+        redisOperator.putHashEntry(
+                key,
+                String.valueOf(submission.userId()),
+                jsonConverter.toJson(submission)
+        );
 
         redisOperator.setExpire(key, ROUND_EXPIRATION, TimeUnit.MILLISECONDS);
     }
 
     public List<Submission> findTopN(String roomId, int roundNumber, int topN) {
-        String key = MZTypingRedisKeys.getSubmissionsKey(roomId, roundNumber);
-
-        Set<String> members = redisOperator.zRevRange(key, 0, topN - 1);
-
-        return members.stream()
-                .map(json -> jsonConverter.convert(json, Submission.class))
+        return findAll(roomId, roundNumber).stream()
+                .sorted(Comparator.comparingInt(Submission::score).reversed()
+                        .thenComparingLong(Submission::userId))
+                .limit(topN)
                 .toList();
     }
 
     public List<Submission> findAll(String roomId, int roundNumber) {
         String key = MZTypingRedisKeys.getSubmissionsKey(roomId, roundNumber);
 
-        Set<String> members = redisOperator.zRevRange(key, 0, -1);
+        Map<Object, Object> entries = redisOperator.getHashEntries(key);
+        if (entries == null || entries.isEmpty()) {
+            return List.of();
+        }
 
-        return members.stream()
-                .map(json -> jsonConverter.convert(json, Submission.class))
+        return entries.values().stream()
+                .map(v -> jsonConverter.convert(String.valueOf(v), Submission.class))
                 .toList();
     }
 
     public boolean existsForUser(String roomId, int roundNumber, long userId) {
-        return findAll(roomId, roundNumber).stream().anyMatch(s -> s.userId() == userId);
+        String key = MZTypingRedisKeys.getSubmissionsKey(roomId, roundNumber);
+        return redisOperator.hashHasField(key, String.valueOf(userId));
     }
 
     public void delete(String roomId, int roundNumber) {

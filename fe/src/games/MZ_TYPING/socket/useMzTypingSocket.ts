@@ -336,6 +336,7 @@ export function useMzTypingSocket({
             message?: string;
           };
           setLastError(err.payload ?? { message: err.message ?? "unknown error" });
+          submittedRef.current = false;
         }
       } catch {
         setLastError({ message: "unknown error" });

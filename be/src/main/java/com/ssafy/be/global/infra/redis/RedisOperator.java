@@ -56,6 +56,10 @@ public class RedisOperator {
         redisTemplate.opsForHash().put(key, hashKey, value);
     }
 
+    public boolean hashHasField(String key, String field) {
+        return Boolean.TRUE.equals(redisTemplate.opsForHash().hasKey(key, field));
+    }
+
     /* Set */
     public boolean setIsMember(String key, String value) {
         return Boolean.TRUE.equals(redisTemplate.opsForSet().isMember(key, value));

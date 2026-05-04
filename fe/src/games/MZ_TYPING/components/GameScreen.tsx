@@ -47,7 +47,12 @@ function buildPayload(
     combo: 0,
     correctCharCount: 0,
     matchedWordCount,
-    results,
+    /**
+     * BE는 max(서버가 세는 results 일치 수, matchedWordCount)를 쓴다.
+     * 대량 한글 results를 STOMP 본문에 실으면 프록시/직렬화에서 깨질 수 있어,
+     * 지표는 클라이언트가 이미 계산한 matchedWordCount·score만 신뢰하고 results는 비운다.
+     */
+    results: [],
   };
 }
 
