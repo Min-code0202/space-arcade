@@ -17,6 +17,8 @@ export interface TypingSubmitPayload {
   accuracy: number;
   elapsedMs: number;
   combo: number;
+  /** 단어별 original·typed 위치 일치 글자 수 합(서버 검증·랭킹 표시). */
+  correctCharCount: number;
   results: WordResult[];
 }
 
@@ -60,6 +62,8 @@ export interface TypingEndEntry {
   accuracy: number;
   /** 라운드별 최대 콤보(단어 연속 성공 스트릭). BE TypingEndResponse.combo */
   combo: number;
+  /** BE: 제출 results 기준 맞힌 글자 수(사용자별). 없으면 accuracy 근사만 사용. */
+  correctCharCount?: number;
 }
 
 export type TypingEndPayload = TypingEndEntry[];
@@ -73,6 +77,7 @@ export interface TypingResultPayload {
   code?: string;
   score: number;
   combo?: number;
+  correctCharCount?: number;
 }
 
 // ─── Error ────────────────────────────────────────────────────────────────

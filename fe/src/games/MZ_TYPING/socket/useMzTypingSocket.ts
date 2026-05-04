@@ -41,7 +41,13 @@ function rawRowToTypingEndEntry(raw: unknown): TypingEndEntry | null {
   const elapsedMs = toFiniteNumber(o.elapsedMs) ?? 0;
   const accuracy = toFiniteNumber(o.accuracy) ?? 0;
   const combo = toFiniteNumber(o.combo) ?? 0;
-  return {
+  const hasCorrectCharKey = "correctCharCount" in o;
+  const correctCharCountParsed = toFiniteNumber(o.correctCharCount);
+  const correctCharCount =
+    hasCorrectCharKey && correctCharCountParsed !== null
+      ? Math.trunc(correctCharCountParsed)
+      : undefined;
+  const out: TypingEndEntry = {
     nickname: normalizeTypingNickname(o.nickname),
     rank,
     score,
@@ -49,6 +55,10 @@ function rawRowToTypingEndEntry(raw: unknown): TypingEndEntry | null {
     accuracy,
     combo,
   };
+  if (correctCharCount !== undefined) {
+    out.correctCharCount = correctCharCount;
+  }
+  return out;
 }
 
 /** BE TypingEndBroadcast 또는 레거시(배열만) TYPING_END 본문 파싱. */
@@ -241,8 +251,10 @@ export function useMzTypingSocket({
           const parsed = parseTypingEndInbound(payload);
           const words = currentRoundRef.current?.words ?? [];
           const fallbackTarget = mzRoundTargetCodePointCount(words);
+          // 서버가 0을내면 `??` 폴백이 동작하지 않음(0은 nullish 아님). 양수일 때만 서버값 채택.
+          const serverTc = parsed.serverTargetCharCount;
           setEndedRoundTargetCharCount(
-            parsed.serverTargetCharCount ?? fallbackTarget,
+            serverTc != null && serverTc > 0 ? serverTc : fallbackTarget,
           );
           setRoundLeaderboard(parsed.rows);
           const rn =

@@ -10,6 +10,8 @@ public record TypingSubmitRequest(
         double accuracy,
         long elapsedMs,
         int combo,
+        /** 클라이언트 집계(단어당 위치 일치 글자 수 합). results 비어 있을 때만 서버가 참고. */
+        int correctCharCount,
         List<WordResult> results
 ) {
     public TypingSubmitRequest {
