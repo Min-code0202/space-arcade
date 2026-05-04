@@ -46,6 +46,10 @@ public class MZTypingSubmissionRepository {
                 .toList();
     }
 
+    public boolean existsForUser(String roomId, int roundNumber, long userId) {
+        return findAll(roomId, roundNumber).stream().anyMatch(s -> s.userId() == userId);
+    }
+
     public void delete(String roomId, int roundNumber) {
         String key = MZTypingRedisKeys.getSubmissionsKey(roomId, roundNumber);
 
