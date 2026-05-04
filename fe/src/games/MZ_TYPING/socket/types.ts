@@ -58,6 +58,8 @@ export interface TypingEndEntry {
   score: number;
   elapsedMs: number;
   accuracy: number;
+  /** 라운드별 최대 콤보(단어 연속 성공 스트릭). BE TypingEndResponse.combo */
+  combo: number;
 }
 
 export type TypingEndPayload = TypingEndEntry[];

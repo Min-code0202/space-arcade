@@ -40,13 +40,42 @@ function rawRowToTypingEndEntry(raw: unknown): TypingEndEntry | null {
   if (rank === null || score === null) return null;
   const elapsedMs = toFiniteNumber(o.elapsedMs) ?? 0;
   const accuracy = toFiniteNumber(o.accuracy) ?? 0;
+  const combo = toFiniteNumber(o.combo) ?? 0;
   return {
     nickname: normalizeTypingNickname(o.nickname),
     rank,
     score,
     elapsedMs,
     accuracy,
+    combo,
   };
+}
+
+/** BE TypingEndBroadcast 또는 레거시(배열만) TYPING_END 본문 파싱. */
+function parseTypingEndInbound(raw: unknown): {
+  rows: TypingEndPayload;
+  serverTargetCharCount: number | null;
+  serverRoundNumber: number | null;
+} {
+  let serverTargetCharCount: number | null = null;
+  let serverRoundNumber: number | null = null;
+  let rowsRaw: unknown = raw;
+
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    const o = raw as Record<string, unknown>;
+    const tc = toFiniteNumber(o.targetCharCount);
+    const rn = toFiniteNumber(o.roundNumber);
+    if (tc !== null) serverTargetCharCount = Math.trunc(tc);
+    if (rn !== null) serverRoundNumber = Math.trunc(rn);
+    const lb = o.leaderboard;
+    if (Array.isArray(lb)) rowsRaw = lb;
+  }
+
+  const rows = extractTypingEndRows(rowsRaw)
+    .map(rawRowToTypingEndEntry)
+    .filter((e): e is TypingEndEntry => e !== null);
+
+  return { rows, serverTargetCharCount, serverRoundNumber };
 }
 
 /** TYPING_END payload: 배열 본문 또는 흔한 래핑 키에서 리더보드 배열 추출. */
@@ -77,9 +106,7 @@ function extractTypingEndRows(raw: unknown, depth = 0): unknown[] {
 }
 
 function normalizeTypingEndPayload(raw: unknown): TypingEndPayload {
-  return extractTypingEndRows(raw)
-    .map(rawRowToTypingEndEntry)
-    .filter((e): e is TypingEndEntry => e !== null);
+  return parseTypingEndInbound(raw).rows;
 }
 
 /** BE RoomTotalScoreResponse[] (TYPING_ROOM_CUMULATIVE / GAME_INTERMEDIATE_RANK / GAME_END). */
@@ -215,10 +242,17 @@ export function useMzTypingSocket({
       normalize: normalizeMzTypingStart,
       extraEvents: {
         TYPING_END: (payload) => {
+          const parsed = parseTypingEndInbound(payload);
           const words = currentRoundRef.current?.words ?? [];
-          setEndedRoundTargetCharCount(mzRoundTargetCodePointCount(words));
-          setRoundLeaderboard(normalizeTypingEndPayload(payload));
-          const rn = currentRoundRef.current?.roundNumber ?? 0;
+          const fallbackTarget = mzRoundTargetCodePointCount(words);
+          setEndedRoundTargetCharCount(
+            parsed.serverTargetCharCount ?? fallbackTarget,
+          );
+          setRoundLeaderboard(parsed.rows);
+          const rn =
+            parsed.serverRoundNumber ??
+            currentRoundRef.current?.roundNumber ??
+            0;
           setTypingEndStamp((s) => ({
             tick: (s?.tick ?? 0) + 1,
             roundNumber: rn,
