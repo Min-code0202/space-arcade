@@ -619,9 +619,17 @@ export function GameScreen({
     if (wordMotion === "LETTER_DANCE") {
       return (
         <span className="mz-letter-dance mz-ko-word">
-          {currentWord.split("").map((ch, i) => (
-            <span key={`${i}-${ch}`}>{ch}</span>
-          ))}
+          {currentWord.split("").map((ch, i) => {
+            const isSpace = ch === " ";
+            return (
+              <span
+                key={`${i}-${isSpace ? "sp" : ch}`}
+                className={isSpace ? "mz-letter-space" : undefined}
+              >
+                {isSpace ? "\u00A0" : ch}
+              </span>
+            );
+          })}
         </span>
       );
     }

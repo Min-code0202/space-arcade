@@ -61,7 +61,6 @@ import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.TYPING_
 @RequiredArgsConstructor
 public class MzTypingHandler implements GameHandler {
     private static final int TOTAL_ROUNDS = 2;
-    private static final int TOP_N = 5;
     private static final int ROUND_TIME_LIMIT_SECONDS = 30;
     private static final int ROUND_PRE_SYNC_SECONDS = 7;
     private static final int GO_SEQUENCE_SECONDS = 4;
@@ -183,19 +182,8 @@ public class MzTypingHandler implements GameHandler {
     private void endRound(Room room, int roundNumber) {
         String roomId = room.roomId();
 
-        List<Submission> topN = submissionRepository.findTopN(roomId, roundNumber, TOP_N);
-
-        List<TypingEndResponse> response = RankBasedScoreCalculator
-                .compute(topN, Submission::score, topN.size())
-                .stream()
-                .map(r -> {
-                    Submission submission = r.entry();
-                    String nickname = guestRepository.findById(submission.userId())
-                            .map(Guest::nickname)
-                            .orElse(null);
-                    return TypingEndResponse.of(nickname, r.rank(), submission);
-                })
-                .toList();
+        // findTopN만 쓰면 미제출·Redis 미반영 시 빈 배열 → FE "집계 없음". 방 참가자 전원 0점 보충 후 라운드 순위.
+        List<TypingEndResponse> response = buildRoundEndLeaderboard(roomId, roundNumber);
 
         roomPublisher.publish(RoomPublishTask.of(BROADCAST, TYPING_END, roomId, null, response));
 
@@ -214,6 +202,38 @@ public class MzTypingHandler implements GameHandler {
         increaseTotalScoreCombinedRounds(roomId);
         publishRoomCumulativeRanking(roomId);
         end(room);
+    }
+
+    /**
+     * TYPING_END 브로드캐스트용: 방 참가자 전원 + 해당 라운드 제출(없으면 0점)으로 1224 순위·표시용 rank.
+     */
+    private List<TypingEndResponse> buildRoundEndLeaderboard(String roomId, int roundNumber) {
+        List<Participant> participants = roomParticipantRepository.findAll(roomId);
+        if (participants.isEmpty()) {
+            return List.of();
+        }
+        int n = participants.size();
+        Map<Long, Submission> byUserId = new HashMap<>();
+        for (Submission s : submissionRepository.findAll(roomId, roundNumber)) {
+            byUserId.put(s.userId(), s);
+        }
+        List<Submission> ranked = new ArrayList<>(n);
+        for (Participant p : participants) {
+            ranked.add(byUserId.getOrDefault(p.userId(), Submission.of(p.userId(), 0, 0, 0, 0)));
+        }
+        ranked.sort(Comparator.comparingInt(Submission::score)
+                .reversed()
+                .thenComparingLong(Submission::userId));
+
+        return RankBasedScoreCalculator.compute(ranked, Submission::score, n).stream()
+                .map(r -> {
+                    Submission submission = r.entry();
+                    String nickname = guestRepository.findById(submission.userId())
+                            .map(Guest::nickname)
+                            .orElse(null);
+                    return TypingEndResponse.of(nickname, r.rank(), submission);
+                })
+                .toList();
     }
 
     /**
