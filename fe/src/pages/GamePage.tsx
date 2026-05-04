@@ -13,6 +13,7 @@ import SlotReveal from "../components/SlotReveal";
 import PortalTransition from "../components/PortalTransition";
 import DimensionLoader from "../components/DimensionLoader";
 import WaitingForOthers from "../components/WaitingForOthers";
+import { GAME_META } from "../components/gameMeta";
 import { useWipeNavigate } from "../components/PageTransition";
 import { useUserStore } from "../store/userStore";
 import { useRoomStore } from "../store/roomStore";
@@ -502,26 +503,32 @@ export default function GamePage() {
                 serverNow: new Date().toISOString(),
                 serverStartedAt: new Date().toISOString(),
               };
-              const targetGameType = "DASH_DASH";
-              const GameComponent =
-                GAME_REGISTRY[targetGameType] ?? PlaceholderGame;
+              const targetGameType = "IN_THE_HEXAGON";
               // 진행 바 UI 확인용 mock: 총 10게임 중 5번째 라운드
               const store = useRoomStore.getState();
               store.setRoom(store.roomId ?? "dev", store.title ?? "DEV", 10);
-              setGameHistorys([
-                "BUBBLE_BOOM",
-                "MZ_TYPING",
-                "SPELL_CASTING",
-                "CARROT_RAID",
-                targetGameType,
-              ]);
-              setPhase({
-                kind: "playing",
-                GameComponent,
+              // currentGameLoad에 직접 주입 — useEffect[currentGameLoad]가 receive 받아
+              // preload + setScheduledStartAt + advanceToNextGame(true)로 풀 플로우(slot → portal → playing) 진행.
+              store.setCurrentGameLoad({
+                currentGameOrder: 5,
+                totalGameCount: 10,
+                gameId: 0,
                 gameType: targetGameType,
+                title: "DEV",
+                description: "",
+                estimatedSeconds: 30,
                 timer: mockTimer,
                 config: "",
-                players: [],
+                author: "",
+                gameHistories: [
+                  "BUBBLE_BOOM",
+                  "MZ_TYPING",
+                  "SPELL_CASTING",
+                  "CARROT_RAID",
+                  targetGameType,
+                ],
+                // 슬롯+포탈(9.4s) 끝나는 시점을 deadline으로 — 게임 모듈 mount 시점에 도달.
+                scheduledStartAt: Date.now() + 10_000,
               });
             }}
             className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white/70 transition"
@@ -551,12 +558,20 @@ export default function GamePage() {
               navigate(`/rooms/${roomId}/result`, {
                 state: {
                   title: "테스트 방",
-                  rank: 1,
-                  score: 2500,
+                  rank: 5,
+                  score: 1180,
+                  // 1등 동점 2명 → 2등 없음 → 3등 1명 → 4-10등 (1224 ranking)
                   participants: [
-                    { nickname: nickname ?? "나", rank: 1, score: 2500 },
-                    { nickname: "우주인#9999", rank: 2, score: 1980 },
-                    { nickname: "플레이어#1234", rank: 3, score: 1450 },
+                    { nickname: "우주인#9999", rank: 1, score: 2500 },
+                    { nickname: "플레이어#1234", rank: 1, score: 2500 },
+                    { nickname: "별빛여행자", rank: 3, score: 1450 },
+                    { nickname: "은하방랑자", rank: 4, score: 1320 },
+                    { nickname: nickname ?? "나", rank: 5, score: 1180 },
+                    { nickname: "성운지기", rank: 6, score: 1020 },
+                    { nickname: "블랙홀러버", rank: 7, score: 880 },
+                    { nickname: "초신성", rank: 8, score: 720 },
+                    { nickname: "행성탐험가", rank: 9, score: 540 },
+                    { nickname: "혜성캐처", rank: 10, score: 320 },
                   ],
                 },
               })
@@ -613,8 +628,18 @@ function GameHistoryBar({
                 />
               </div>
             )}
-            {/* 차원이동 portal — 흐릿한 halo + 회전 conic ring + 호흡하는 본체 */}
-            <div className="relative w-16 h-16" title={gameType ?? "미진행"}>
+            {/* 차원이동 portal — 흐릿한 halo + 회전 conic ring + 호흡하는 본체.
+                hover 시 한국어 게임명 툴팁 — 로고 아래에 표시 (헤더 위로 잘림 방지). */}
+            <div className="relative w-16 h-16 group">
+              {gameType && (
+                <div
+                  role="tooltip"
+                  className="pointer-events-none absolute left-1/2 -translate-x-1/2 top-full mt-3 px-3 py-1.5 rounded-lg bg-black/90 border border-purple-300/30 text-white text-xs font-medium tracking-wide whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-150 shadow-[0_4px_16px_rgba(0,0,0,0.5)] z-50"
+                >
+                  <span className="absolute left-1/2 -translate-x-1/2 -top-1 w-2 h-2 bg-black/90 border-l border-t border-purple-300/30 rotate-45" />
+                  {GAME_META[gameType]?.ko ?? gameType}
+                </div>
+              )}
               {isCurrent && (
                 <>
                   {/* 외곽 halo: 흐릿하게 퍼지는 아우라, 천천히 부풀었다 줄어듦 */}
