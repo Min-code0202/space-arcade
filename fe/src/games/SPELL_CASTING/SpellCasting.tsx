@@ -6,6 +6,7 @@ import { HUD } from './components/HUD';
 import { RankingBoard } from './components/RankingBoard';
 import { RoundResultView } from './components/RoundResultView';
 import { SequenceTrack } from './components/SequenceTrack';
+import { TutorialOverlay } from './components/TutorialOverlay';
 import { SpellCastingGame } from './core/SpellCastingGame';
 import type { GameEvent, GameResult, GameSnapshot } from './core/types';
 import { CasterFigure } from './scene/CasterFigure';
@@ -136,7 +137,7 @@ export function SpellCasting({
     nextProjectileIdRef.current = 1;
 
     if (autoStart) {
-      game.startCountdown();
+      // 생성 직후 phase=TUTORIAL이라 별도 start 호출 불필요.
       // 늦게 mount된 경우 wall-clock 기준으로 phase 진행도 catch-up.
       const scheduledMs = scheduledStartAtMsRef.current;
       if (scheduledMs) {
@@ -201,6 +202,7 @@ export function SpellCasting({
     return <div ref={boxRef} style={styles.root}>로딩 중…</div>;
   }
 
+  const showTutorial = snapshot.phase === 'TUTORIAL';
   const showCountdown = snapshot.phase === 'COUNTDOWN';
   const showResult = snapshot.phase === 'ENDED' && result !== null;
   const isLocked = snapshot.missLockoutSec > 0;
@@ -255,6 +257,9 @@ export function SpellCasting({
 
         {leaderboard && <RankingBoard data={leaderboard} />}
 
+        {showTutorial && (
+          <TutorialOverlay remainingSec={snapshot.tutorialRemainingSec} />
+        )}
         {showCountdown && <CountdownOverlay number={snapshot.countdownNumber} />}
         {showResult && <RoundResultView result={result!} />}
       </div>
