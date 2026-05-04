@@ -138,13 +138,37 @@ export default function PortalTransition({
   }, [mode, durationMs])
 
   // warp 효과음 — mode가 결정된 시점(video/lottie/css 어느 쪽이든)에 1회 재생.
-  // autoplay 차단 시는 조용히 무시 (효과음이라 첫 user gesture 재시도 불필요).
+  // autoplay 차단 시 첫 user gesture에 한 번 더 시도 (PLAGUE BGM과 동일 패턴).
   useEffect(() => {
     if (mode === 'pending') return
     const a = new Audio(WARP_SFX)
+    a.preload = 'auto'
     a.volume = 0.5
-    a.play().catch(() => { /* autoplay 차단 — silent */ })
+    a.addEventListener('error', () => {
+      // MediaError code: 1=ABORTED, 2=NETWORK, 3=DECODE, 4=SRC_NOT_SUPPORTED
+      console.error('[warp] audio error', a.error?.code, a.error?.message, WARP_SFX)
+    })
+    let cleanedUp = false
+    const retryHandlers: Array<() => void> = []
+    const tryPlay = () => {
+      a.play().catch((e) => {
+        console.warn('[warp] play() blocked/failed:', e?.name, e?.message)
+        const retry = () => {
+          if (cleanedUp) return
+          a.play().catch((err) => console.warn('[warp] retry failed:', err?.name, err?.message))
+        }
+        window.addEventListener('pointerdown', retry, { once: true })
+        window.addEventListener('keydown', retry, { once: true })
+        retryHandlers.push(
+          () => window.removeEventListener('pointerdown', retry),
+          () => window.removeEventListener('keydown', retry),
+        )
+      })
+    }
+    tryPlay()
     return () => {
+      cleanedUp = true
+      retryHandlers.forEach((off) => off())
       a.pause()
       a.src = ''
     }
