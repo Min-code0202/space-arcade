@@ -121,10 +121,11 @@ export default function PortalTransition({
     const a = new Audio(WARP_SFX)
     a.preload = 'auto'
     a.volume = 0.5
-    a.addEventListener('error', () => {
+    const onError = () => {
       // MediaError code: 1=ABORTED, 2=NETWORK, 3=DECODE, 4=SRC_NOT_SUPPORTED
       console.error('[warp] audio error', a.error?.code, a.error?.message, WARP_SFX)
-    })
+    }
+    a.addEventListener('error', onError)
     let cleanedUp = false
     const retryHandlers: Array<() => void> = []
     const tryPlay = () => {
@@ -146,6 +147,8 @@ export default function PortalTransition({
     return () => {
       cleanedUp = true
       retryHandlers.forEach((off) => off())
+      // 리스너를 먼저 떼야 다음 줄의 src='' 가 발화시키는 무해한 SRC_NOT_SUPPORTED 에러가 로그에 안 잡힘.
+      a.removeEventListener('error', onError)
       a.pause()
       a.src = ''
     }
