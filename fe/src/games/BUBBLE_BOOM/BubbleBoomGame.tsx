@@ -255,7 +255,7 @@ export function BubbleBoomGame({
     const ocean = new Audio(oceanSoundUrl);
     ocean.preload = "auto";
     ocean.loop = true;
-    ocean.volume = 0.25;
+    ocean.volume = 0.5;
     oceanAudioRef.current = ocean;
 
     return () => {
