@@ -4,6 +4,7 @@ import com.ssafy.be.domain.game.entity.type.GameType;
 import com.ssafy.be.domain.game.event.GameEndedEvent;
 import com.ssafy.be.domain.game.service.GameHandler;
 import com.ssafy.be.domain.mztyping.dto.request.TypingSubmitRequest;
+import com.ssafy.be.domain.mztyping.dto.response.TypingEndBroadcast;
 import com.ssafy.be.domain.mztyping.dto.response.TypingEndResponse;
 import com.ssafy.be.domain.mztyping.dto.response.TypingStartResponse;
 import com.ssafy.be.domain.mztyping.dto.response.TypingSubmitResponse;
@@ -182,10 +183,15 @@ public class MzTypingHandler implements GameHandler {
     private void endRound(Room room, int roundNumber) {
         String roomId = room.roomId();
 
-        // findTopN만 쓰면 미제출·Redis 미반영 시 빈 배열 → FE "집계 없음". 방 참가자 전원 0점 보충 후 라운드 순위.
-        List<TypingEndResponse> response = buildRoundEndLeaderboard(roomId, roundNumber);
+        Round round = roundRepository.findById(roomId)
+                .orElseThrow(() -> new BusinessException(MZTypingErrorType.ROUND_NOT_FOUND));
 
-        roomPublisher.publish(RoomPublishTask.of(BROADCAST, TYPING_END, roomId, null, response));
+        // findTopN만 쓰면 미제출·Redis 미반영 시 빈 배열 → FE "집계 없음". 방 참가자 전원 0점 보충 후 라운드 순위.
+        List<TypingEndResponse> leaderboard = buildRoundEndLeaderboard(roomId, roundNumber);
+        int targetCharCount = mzTargetCodePointCount(round.words());
+
+        TypingEndBroadcast payload = TypingEndBroadcast.of(roundNumber, targetCharCount, leaderboard);
+        roomPublisher.publish(RoomPublishTask.of(BROADCAST, TYPING_END, roomId, null, payload));
 
         if (roundNumber < TOTAL_ROUNDS) {
             long nextScheduledStartAt = System.currentTimeMillis()
@@ -344,6 +350,18 @@ public class MzTypingHandler implements GameHandler {
         } catch (IllegalStateException ignored) {
             // STOMP context 외부 호출 — 무시
         }
+    }
+
+    /** FE mzRoundTargetCodePointCount 와 동일: 단어별 Unicode 코드포인트 수 합. */
+    private static int mzTargetCodePointCount(List<String> words) {
+        int n = 0;
+        for (String w : words) {
+            if (w == null) {
+                continue;
+            }
+            n += w.codePointCount(0, w.length());
+        }
+        return n;
     }
 
     private static double clampAccuracy(double v) {

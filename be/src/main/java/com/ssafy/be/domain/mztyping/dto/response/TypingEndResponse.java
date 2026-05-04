@@ -9,7 +9,8 @@ public record TypingEndResponse(
         int rank,
         int score,
         long elapsedMs,
-        double accuracy
+        double accuracy,
+        int combo
 ) {
     public static TypingEndResponse of(String nickname, int rank, Submission submission) {
         return TypingEndResponse.builder()
@@ -18,6 +19,7 @@ public record TypingEndResponse(
                 .score(submission.score())
                 .elapsedMs(submission.elapsedMs())
                 .accuracy(submission.accuracy())
+                .combo(submission.combo())
                 .build();
     }
 }
