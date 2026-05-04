@@ -162,6 +162,14 @@ function normalizeMzTypingStart(raw: unknown): TypingStartPayload | null {
   const serverNow = typeof o.serverNow === "number" ? o.serverNow : null;
   const scheduledStartAt =
     typeof o.scheduledStartAt === "number" ? o.scheduledStartAt : null;
+  const playStartsAtEpochMs = toFiniteNumber(
+    o.playStartsAtEpochMs ??
+      (o as Record<string, unknown>).play_starts_at_epoch_ms,
+  );
+  const playEndsAtEpochMs = toFiniteNumber(
+    o.playEndsAtEpochMs ??
+      (o as Record<string, unknown>).play_ends_at_epoch_ms,
+  );
   const durationSeconds =
     typeof o.durationSeconds === "number" ? o.durationSeconds : null;
   const roundNumber = typeof o.roundNumber === "number" ? o.roundNumber : null;
@@ -181,7 +189,7 @@ function normalizeMzTypingStart(raw: unknown): TypingStartPayload | null {
   ) {
     return null;
   }
-  return {
+  const out: TypingStartPayload = {
     matchId,
     serverNow,
     scheduledStartAt,
@@ -190,6 +198,13 @@ function normalizeMzTypingStart(raw: unknown): TypingStartPayload | null {
     totalRounds,
     words,
   };
+  if (playStartsAtEpochMs !== null) {
+    out.playStartsAtEpochMs = Math.trunc(playStartsAtEpochMs);
+  }
+  if (playEndsAtEpochMs !== null) {
+    out.playEndsAtEpochMs = Math.trunc(playEndsAtEpochMs);
+  }
+  return out;
 }
 
 export interface UseMzTypingSocketOptions {

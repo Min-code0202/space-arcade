@@ -69,6 +69,8 @@ public class MzTypingHandler implements GameHandler {
     private static final int ROUND_INTERVAL_SECONDS = 7;
     private static final int WORDS_PER_ROUND = 50;
     private static final int MAX_SUBMISSION_SCORE = 1_000_000;
+    /** 플레이 종료 직후 STOMP 제출이 도착하기 전에 TYPING_END가 나가면 리더보드가 전원 0이 되는 레이스 완화(ms). */
+    private static final int ROUND_END_SUBMIT_GRACE_MS = 2_000;
 
     /** RoomScheduler는 초 단위만 지원 — 라운드 종료 시각은 ms로 맞추기 위해 MZ 전용 */
     private static final ScheduledExecutorService MZ_ROUND_END_TIMER = Executors.newScheduledThreadPool(
@@ -135,10 +137,15 @@ public class MzTypingHandler implements GameHandler {
         Round round = Round.of(roundNumber, TOTAL_ROUNDS, words, ROUND_TIME_LIMIT_SECONDS, playableAt);
         roundRepository.save(roomId, round);
 
+        long playStartsAtEpochMs = scheduledStartAt + GO_SEQUENCE_SECONDS * 1000L;
+        long playEndsAtEpochMs = playStartsAtEpochMs + (long) ROUND_TIME_LIMIT_SECONDS * 1000L;
+
         TypingStartResponse response = TypingStartResponse.of(
                 roomId,
                 nowEpochMs,
                 scheduledStartAt,
+                playStartsAtEpochMs,
+                playEndsAtEpochMs,
                 round.timeLimitSec(),
                 roundNumber,
                 TOTAL_ROUNDS,
@@ -147,11 +154,9 @@ public class MzTypingHandler implements GameHandler {
         roomPublisher.publish(RoomPublishTask.of(BROADCAST, TYPING_START, roomId, null, response));
 
         // RoomScheduler는 초 단위만 지원해 endRound가 클라보다 일찍 도는 경우가 있어, 라운드 종료만 MZ 전용 ms 타이머로 예약.
-        long playEndEpochMs = scheduledStartAt
-                + GO_SEQUENCE_SECONDS * 1000L
-                + (long) ROUND_TIME_LIMIT_SECONDS * 1000L;
-        long delayUntilEndMs = Math.max(0L, playEndEpochMs - System.currentTimeMillis());
-        scheduleMzRoundEnd(roomId, delayUntilEndMs, () -> endRound(room, roundNumber));
+        long delayUntilLeaderboardMs =
+                Math.max(0L, playEndsAtEpochMs - System.currentTimeMillis()) + ROUND_END_SUBMIT_GRACE_MS;
+        scheduleMzRoundEnd(roomId, delayUntilLeaderboardMs, () -> endRound(room, roundNumber));
     }
 
     private void scheduleMzRoundEnd(String roomId, long delayMs, Runnable task) {
