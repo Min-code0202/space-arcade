@@ -1,16 +1,14 @@
-// "우주 차원이동 웜홀" 전환 효과 — 비디오 우선 + Lottie + CSS fallback 체인.
+// "우주 차원이동 웜홀" 전환 효과 — 비디오 우선 + CSS fallback.
 //
 // 비디오는 풀에서 랜덤 선택 — portal은 게임 결과/시드와 무관하므로 사용자별로 다른 영상이 떠도 OK.
 // (오히려 매번 같은 영상이면 지루하니 의도적으로 셔플)
 //
 // 우선순위:
 //   1) CDN/common/portal_assets/wormhole_*.mp4 풀 → 랜덤 선택해 <video> 재생
-//   2) CDN/common/portal_assets/wormhole.json → Lottie
-//   3) 둘 다 없음 → CSS fallback
+//   2) 비디오 로드 실패 시 CSS 그라디언트 fallback
 //
 // 영상 추가/제거: VIDEO_POOL 배열에 파일명 등록만. 자동으로 풀에 합류.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import Lottie, { type LottieRefCurrentProps } from 'lottie-react'
 import { useVisibilityAwareTimeout } from '../lib/useVisibilityAwareTimeout'
 
 // warp 효과음도 CDN 일관 (common/portal_assets/)
@@ -28,21 +26,20 @@ interface PortalTransitionProps {
 
 // CDN의 common/portal_assets/wormhole_{N}.mp4 풀 — 추가 시 여기 등록
 const VIDEO_POOL = ['wormhole_1.mp4', 'wormhole_2.mp4', 'wormhole_3.mp4']
-const LOTTIE_FILE = 'wormhole.json'
 
 const ASSET = (name: string) => `https://d2org2i71ujebd.cloudfront.net/common/portal_assets/${name}`
 
-type Mode = 'pending' | 'video' | 'lottie' | 'css'
+type Mode = 'video' | 'css'
 
 export default function PortalTransition({
   durationMs = 3000,
   onComplete,
   deadlineMs = null,
 }: PortalTransitionProps) {
-  const [mode, setMode] = useState<Mode>('pending')
-  const [animData, setAnimData] = useState<unknown>(null)
-  const lottieRef = useRef<LottieRefCurrentProps>(null)
-  const videoRef  = useRef<HTMLVideoElement>(null)
+  // 비디오부터 즉시 시도 — <video>는 cross-origin 재생에 CORS 헤더 불필요.
+  // 로드 실패 시 onError에서 CSS fallback.
+  const [mode, setMode] = useState<Mode>('video')
+  const videoRef = useRef<HTMLVideoElement>(null)
 
   // 매 mount 새 비디오 랜덤 선택 — useMemo로 mount 동안 고정.
   // 사용자별로 다른 영상 떠도 OK (시드 무관, 결과에 영향 없음).
@@ -50,7 +47,6 @@ export default function PortalTransition({
     () => ASSET(VIDEO_POOL[Math.floor(Math.random() * VIDEO_POOL.length)]),
     [],
   )
-  const lottieUrl = ASSET(LOTTIE_FILE)
 
   // 탭 백그라운드 throttling 회피 + deadline 컷오프 — 두 timer 중 먼저 발화하는 쪽이 onComplete 트리거.
   const onCompleteRef = useRef(onComplete)
@@ -88,40 +84,22 @@ export default function PortalTransition({
     }
   }, [deadlineMs, fireOnce])
 
-  // 자산 가용성 체크: 비디오 우선, 다음 Lottie, 다음 CSS
+  // <video>는 cross-origin 재생에 CORS 헤더 불필요 → 즉시 시도. 실패 시 onError가 CSS로 전환.
+  const cancelledRef = useRef(false)
   useEffect(() => {
-    let cancelled = false
-
-    const tryVideo = async () => {
-      try {
-        const r = await fetch(videoSrc, { method: 'HEAD' })
-        if (!cancelled && r.ok) { setMode('video'); return true }
-      } catch { /* fall through */ }
-      return false
+    cancelledRef.current = false
+    return () => {
+      cancelledRef.current = true
     }
+  }, [])
 
-    const tryLottie = async () => {
-      try {
-        const r = await fetch(lottieUrl)
-        if (!cancelled && r.ok) {
-          const json = await r.json()
-          if (!cancelled) { setAnimData(json); setMode('lottie'); return true }
-        }
-      } catch { /* fall through */ }
-      return false
+  const handleVideoError = useCallback(() => {
+    // 비디오 실패(404/네트워크/코덱) → CSS 그라디언트 fallback.
+    if (!cancelledRef.current) {
+      console.warn('[PortalTransition] video 사용 불가 → CSS fallback')
+      setMode('css')
     }
-
-    ;(async () => {
-      if (await tryVideo()) return
-      if (await tryLottie()) return
-      if (!cancelled) {
-        console.warn('[PortalTransition] common/portal_assets/* 미존재 → CSS fallback')
-        setMode('css')
-      }
-    })()
-
-    return () => { cancelled = true }
-  }, [videoSrc, lottieUrl])
+  }, [])
 
   // 비디오: durationMs에 맞춰 playbackRate 조정 + autoplay
   useEffect(() => {
@@ -137,10 +115,9 @@ export default function PortalTransition({
     return () => v.removeEventListener('loadedmetadata', onMeta)
   }, [mode, durationMs])
 
-  // warp 효과음 — mode가 결정된 시점(video/lottie/css 어느 쪽이든)에 1회 재생.
+  // warp 효과음 — mode가 결정된 시점(video/css 어느 쪽이든)에 1회 재생.
   // autoplay 차단 시 첫 user gesture에 한 번 더 시도 (PLAGUE BGM과 동일 패턴).
   useEffect(() => {
-    if (mode === 'pending') return
     const a = new Audio(WARP_SFX)
     a.preload = 'auto'
     a.volume = 0.5
@@ -174,17 +151,6 @@ export default function PortalTransition({
     }
   }, [mode])
 
-  // Lottie: 자연 길이 → durationMs 맞춤 speed 계산 후 play
-  useEffect(() => {
-    if (mode !== 'lottie' || !animData || !lottieRef.current) return
-    const anim = lottieRef.current
-    const meta = animData as { op?: number; fr?: number }
-    const naturalDur = meta.op && meta.fr ? meta.op / meta.fr : 3
-    const speed = naturalDur / (durationMs / 1000)
-    anim.setSpeed(speed)
-    anim.play()
-  }, [mode, animData, durationMs])
-
   return (
     <div
       className="absolute inset-0 z-50 pointer-events-none overflow-hidden"
@@ -196,22 +162,12 @@ export default function PortalTransition({
           src={videoSrc}
           muted
           playsInline
+          onError={handleVideoError}
           style={{
             width: '100%',
             height: '100%',
             objectFit: 'cover',
           }}
-        />
-      )}
-
-      {mode === 'lottie' && animData != null && (
-        <Lottie
-          lottieRef={lottieRef}
-          animationData={animData as object}
-          loop={false}
-          autoplay={false}
-          style={{ width: '100%', height: '100%' }}
-          rendererSettings={{ preserveAspectRatio: 'xMidYMid slice' }}
         />
       )}
 
