@@ -47,6 +47,14 @@ function rawRowToTypingEndEntry(raw: unknown): TypingEndEntry | null {
   const correctCharCountParsed = toFiniteNumber(ccRaw);
   const correctCharCount =
     correctCharCountParsed !== null ? Math.trunc(correctCharCountParsed) : undefined;
+  const mwRaw =
+    o.matchedWordCount ??
+    (o as Record<string, unknown>).matched_word_count;
+  const matchedWordCountParsed = toFiniteNumber(mwRaw);
+  const matchedWordCount =
+    matchedWordCountParsed !== null
+      ? Math.trunc(matchedWordCountParsed)
+      : undefined;
   const out: TypingEndEntry = {
     nickname: normalizeTypingNickname(o.nickname),
     rank,
@@ -57,6 +65,9 @@ function rawRowToTypingEndEntry(raw: unknown): TypingEndEntry | null {
   };
   if (correctCharCount !== undefined) {
     out.correctCharCount = correctCharCount;
+  }
+  if (matchedWordCount !== undefined) {
+    out.matchedWordCount = matchedWordCount;
   }
   return out;
 }

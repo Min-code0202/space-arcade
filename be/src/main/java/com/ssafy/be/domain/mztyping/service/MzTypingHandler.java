@@ -189,7 +189,9 @@ public class MzTypingHandler implements GameHandler {
 
         // findTopN만 쓰면 미제출·Redis 미반영 시 빈 배열 → FE "집계 없음". 방 참가자 전원 0점 보충 후 라운드 순위.
         int targetCharCount = mzTargetCodePointCount(round.words());
-        List<TypingEndResponse> leaderboard = buildRoundEndLeaderboard(roomId, roundNumber, targetCharCount);
+        int totalWords = round.words().size();
+        List<TypingEndResponse> leaderboard =
+                buildRoundEndLeaderboard(roomId, roundNumber, targetCharCount, totalWords);
 
         TypingEndBroadcast payload = TypingEndBroadcast.of(roundNumber, targetCharCount, leaderboard);
         roomPublisher.publish(RoomPublishTask.of(BROADCAST, TYPING_END, roomId, null, payload));
@@ -214,7 +216,12 @@ public class MzTypingHandler implements GameHandler {
     /**
      * TYPING_END 브로드캐스트용: 방 참가자 전원 + 해당 라운드 제출(없으면 0점)으로 1224 순위·표시용 rank.
      */
-    private List<TypingEndResponse> buildRoundEndLeaderboard(String roomId, int roundNumber, int targetCharCount) {
+    private List<TypingEndResponse> buildRoundEndLeaderboard(
+            String roomId,
+            int roundNumber,
+            int targetCharCount,
+            int totalWords
+    ) {
         List<Participant> participants = roomParticipantRepository.findAll(roomId);
         if (participants.isEmpty()) {
             return List.of();
@@ -226,7 +233,7 @@ public class MzTypingHandler implements GameHandler {
         }
         List<Submission> ranked = new ArrayList<>(n);
         for (Participant p : participants) {
-            ranked.add(byUserId.getOrDefault(p.userId(), Submission.of(p.userId(), 0, 0, 0, 0, 0)));
+            ranked.add(byUserId.getOrDefault(p.userId(), Submission.of(p.userId(), 0, 0, 0, 0, 0, 0)));
         }
         ranked.sort(Comparator.comparingInt(Submission::score)
                 .reversed()
@@ -238,7 +245,7 @@ public class MzTypingHandler implements GameHandler {
                     String nickname = guestRepository.findById(submission.userId())
                             .map(Guest::nickname)
                             .orElse(null);
-                    return TypingEndResponse.of(nickname, r.rank(), submission, targetCharCount);
+                    return TypingEndResponse.of(nickname, r.rank(), submission, targetCharCount, totalWords);
                 })
                 .toList();
     }
@@ -310,6 +317,7 @@ public class MzTypingHandler implements GameHandler {
 
         int maxTarget = mzTargetCodePointCount(round.words());
         int correctChars = 0;
+        int matchedWords = 0;
         if (withinLimit) {
             int fromResults = countCorrectCharsFromResults(request.results());
             int fromBody = Math.max(0, request.correctCharCount());
@@ -317,9 +325,17 @@ public class MzTypingHandler implements GameHandler {
             int raw = Math.max(fromResults, fromBody);
             // Round Redis에 words 미복원(maxTarget==0)이어도 집계 반영.
             correctChars = maxTarget > 0 ? Math.min(maxTarget, raw) : raw;
+
+            int fromResWords = countFullyMatchedWords(request.results());
+            int bodyWords = Math.max(0, request.matchedWordCount());
+            matchedWords = Math.max(fromResWords, bodyWords);
+            int wordCap = round.words().size();
+            if (wordCap > 0) {
+                matchedWords = Math.min(wordCap, matchedWords);
+            }
         }
 
-        Submission submission = Submission.of(userId, accuracy, elapsedMs, score, combo, correctChars);
+        Submission submission = Submission.of(userId, accuracy, elapsedMs, score, combo, correctChars, matchedWords);
         submittedRepository.save(roomId, round.roundNumber(), userId);
         submissionRepository.save(roomId, round.roundNumber(), submission);
 
@@ -389,6 +405,20 @@ public class MzTypingHandler implements GameHandler {
             sum += countMatchingPrefixChars(r.original(), r.typed());
         }
         return sum;
+    }
+
+    private static int countFullyMatchedWords(List<WordResult> results) {
+        if (results == null || results.isEmpty()) {
+            return 0;
+        }
+        int n = 0;
+        for (WordResult r : results) {
+            String o = r.original();
+            if (o != null && o.equals(r.typed())) {
+                n++;
+            }
+        }
+        return n;
     }
 
     /** FE mzRoundTargetCodePointCount 와 동일: 단어별 Unicode 코드포인트 수 합. */

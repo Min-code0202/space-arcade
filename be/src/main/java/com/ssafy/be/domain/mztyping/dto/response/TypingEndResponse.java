@@ -11,17 +11,22 @@ public record TypingEndResponse(
         long elapsedMs,
         double accuracy,
         int combo,
-        /** 제출 시 집계한 위치 일치 맞힌 글자 수(사용자별). */
-        int correctCharCount
+        /** 맞춘 글자 수(상한: 라운드 제시 글자 수). */
+        int correctCharCount,
+        /** 완전 일치 단어 수(상한: 라운드 단어 수). */
+        int matchedWordCount
 ) {
     public static TypingEndResponse of(
             String nickname,
             int rank,
             Submission submission,
-            int targetCharCount
+            int targetCharCount,
+            int totalWords
     ) {
-        int v = Math.max(0, submission.correctCharCount());
-        int capped = targetCharCount > 0 ? Math.min(targetCharCount, v) : v;
+        int charV = Math.max(0, submission.correctCharCount());
+        int charCapped = targetCharCount > 0 ? Math.min(targetCharCount, charV) : charV;
+        int mw = Math.max(0, submission.matchedWordCount());
+        int mwCapped = totalWords > 0 ? Math.min(totalWords, mw) : mw;
         return TypingEndResponse.builder()
                 .nickname(nickname)
                 .rank(rank)
@@ -29,7 +34,8 @@ public record TypingEndResponse(
                 .elapsedMs(submission.elapsedMs())
                 .accuracy(submission.accuracy())
                 .combo(submission.combo())
-                .correctCharCount(capped)
+                .correctCharCount(charCapped)
+                .matchedWordCount(mwCapped)
                 .build();
     }
 }
