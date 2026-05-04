@@ -3,15 +3,11 @@ import { AnimatePresence } from "framer-motion";
 import type { Client } from "@stomp/stompjs";
 import { useScheduledFlowStart } from "../../lib/minigameSync";
 import { useMzTypingSocket } from "./socket/useMzTypingSocket";
-import { WaitingScreen } from "./components/WaitingScreen";
 import { GameScreen } from "./components/GameScreen";
 import { RoundResultScreen } from "./components/RoundResultScreen";
 import { FinalScreen } from "./components/FinalScreen";
-import type {
-  TypingEndEntry,
-  TypingResultPayload,
-  TypingSubmitPayload,
-} from "./socket/types";
+import type { RankEntry } from "../../types/game";
+import type { TypingEndEntry, TypingSubmitPayload } from "./socket/types";
 
 type GamePhase = "waiting" | "playing" | "roundResult" | "gameOver";
 const FINAL_RESULT_HOLD_MS = 2200;
@@ -22,7 +18,7 @@ interface TypingBattleGameProps {
   nickname: string;
   roomId: string;
   socket: Client;
-  onEnd: (score: number) => void;
+  onEnd: (score: number, finalRanking?: RankEntry[]) => void;
 }
 
 export function TypingBattleGame({
@@ -35,23 +31,21 @@ export function TypingBattleGame({
     connected,
     currentRound,
     roundLeaderboard,
-    personalResult,
-    endedRoundSentenceLength,
+    endedRoundTargetCharCount,
     typingEndStamp,
     totalScore,
     isGameOver,
     submitTyping,
-  } = useMzTypingSocket({ socket, roomId, onEnd });
+  } = useMzTypingSocket({ socket, roomId, nickname, onEnd });
 
   const [phase, setPhase] = useState<GamePhase>("waiting");
   const [snapshotLeaderboard, setSnapshotLeaderboard] = useState<TypingEndEntry[]>([]);
-  const [snapshotResult, setSnapshotResult] = useState<TypingResultPayload | null>(null);
   const [snapshotRound, setSnapshotRound] = useState(0);
   const [snapshotTotalRounds, setSnapshotTotalRounds] = useState(0);
-  const [snapshotSentenceLength, setSnapshotSentenceLength] = useState(0);
+  const [snapshotTargetCharCount, setSnapshotTargetCharCount] = useState(0);
   const [pendingGameOver, setPendingGameOver] = useState(false);
 
-  /** 결과 화면에 대응하는 라운드 번호(다음 START가 먼저 와도 personalResult.roundNumber 사용). */
+  /** 결과 화면에 대응하는 라운드 번호(TYPING_END 기준). */
   const lastShownResultRoundRef = useRef(0);
   const roundResultEnterTimerRef = useRef<number | null>(null);
   const gameOverRequestedAtRef = useRef<number | null>(null);
@@ -66,23 +60,17 @@ export function TypingBattleGame({
   }, [currentRound, phase]);
 
   /**
-   * BE는 라운드 종료 시 TYPING_END(리더보드)만 브로드캐스트하고, TYPING_RESULT는 제출 시에만 온다.
-   * END만으로도 랭킹 화면으로 전환하고, 같은 라운드의 RESULT가 나중에 오면 개인 카드만 채운다.
+   * BE는 라운드 종료 시 TYPING_END(리더보드)만 브로드캐스트한다.
+   * END 수신으로 랭킹 화면으로 전환한다(TYPING_RESULT는 UI에 사용하지 않음).
    */
   useEffect(() => {
     if (typingEndStamp === null || roundLeaderboard === null) return;
     const list = Array.isArray(roundLeaderboard) ? roundLeaderboard : [];
-    const matchPersonal =
-      personalResult &&
-      personalResult.roundNumber === typingEndStamp.roundNumber
-        ? personalResult
-        : null;
 
     setSnapshotLeaderboard(list);
-    setSnapshotResult(matchPersonal);
     setSnapshotRound(typingEndStamp.roundNumber);
     setSnapshotTotalRounds(currentRound?.totalRounds ?? 0);
-    setSnapshotSentenceLength(endedRoundSentenceLength);
+    setSnapshotTargetCharCount(endedRoundTargetCharCount);
     lastShownResultRoundRef.current = typingEndStamp.roundNumber;
 
     if (roundResultEnterTimerRef.current !== null) {
@@ -105,9 +93,8 @@ export function TypingBattleGame({
   }, [
     typingEndStamp,
     roundLeaderboard,
-    personalResult,
     currentRound?.totalRounds,
-    endedRoundSentenceLength,
+    endedRoundTargetCharCount,
   ]);
 
   useEffect(
@@ -180,11 +167,12 @@ export function TypingBattleGame({
     <div className="h-full w-full bg-background text-foreground overflow-hidden">
       <AnimatePresence mode="wait">
         {phase === "waiting" && (
-          <WaitingScreen
+          <div
             key="waiting"
-            connected={connected}
-            nickname={nickname}
-          />
+            className="flex h-full w-full items-center justify-center px-4 text-center text-sm text-muted-foreground"
+          >
+            {!connected ? "서버에 연결 중…" : "라운드 시작 대기 중…"}
+          </div>
         )}
 
         {phase === "playing" && currentRound && (
@@ -200,11 +188,10 @@ export function TypingBattleGame({
           <RoundResultScreen
             key={`result-${snapshotRound}`}
             nickname={nickname}
-            personalResult={snapshotResult}
             leaderboard={snapshotLeaderboard}
             roundNumber={snapshotRound}
             totalRounds={snapshotTotalRounds}
-            sentenceLength={snapshotSentenceLength}
+            targetCharCount={snapshotTargetCharCount}
           />
         )}
 
