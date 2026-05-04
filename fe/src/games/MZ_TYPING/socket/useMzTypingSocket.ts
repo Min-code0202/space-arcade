@@ -105,10 +105,6 @@ function extractTypingEndRows(raw: unknown, depth = 0): unknown[] {
   return [];
 }
 
-function normalizeTypingEndPayload(raw: unknown): TypingEndPayload {
-  return parseTypingEndInbound(raw).rows;
-}
-
 /** BE RoomTotalScoreResponse[] (TYPING_ROOM_CUMULATIVE / GAME_INTERMEDIATE_RANK / GAME_END). */
 function parseRoomTotalRankPayload(raw: unknown): RankEntry[] {
   if (!Array.isArray(raw)) return [];
