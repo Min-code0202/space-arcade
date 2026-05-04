@@ -307,7 +307,8 @@ public class MzTypingHandler implements GameHandler {
         // sessionId binding — disconnect 시 해당 사용자 식별을 위해 메시지마다 멱등 등록
         bindCurrentSession(roomId, userId);
 
-        // 이미 제출했는지 검증
+        // 이미 Redis에 제출 본문이 있으면 거부. submitted 집합만 보지 않음 — disconnect 시 submitted만 찍히면
+        // 실제 TYPING_SUBMIT이 ALREADY_SUBMITTED로 막혀 랭킹이 전원 0이 되는 버그가 난다.
         validateAlreadySubmitted(roomId, userId, round);
 
         int fromResWords = countFullyMatchedWords(request.results());
@@ -331,14 +332,14 @@ public class MzTypingHandler implements GameHandler {
     }
 
     private void validateAlreadySubmitted(String roomId, Long userId, Round round) {
-        if (submittedRepository.existsBy(roomId, round.roundNumber(), userId)) {
+        if (submissionRepository.existsForUser(roomId, round.roundNumber(), userId)) {
             throw new BusinessException(MZTypingErrorType.ALREADY_SUBMITTED);
         }
     }
 
     /**
-     * WebSocket 세션 disconnect 처리. MZ는 라운드별 timeout 기반이라 즉시 종료는 없지만,
-     * 현재 라운드의 submitted에 disconnect한 사용자를 멱등 등록하여 ranking 계산 안정성 확보.
+     * 세션별 바인딩만 해제. 라운드 submitted에 마킹하지 않음 — STOMP가 잠깐 끊겼다 붙는 동안
+     * submitted만 세워 두면 이후 실제 TYPING_SUBMIT이 막혀 맞춘 단어 수가 Redis에 안 남는다.
      */
     public void handleDisconnect(String sessionId) {
         MzTypingSessionRegistry.SessionBinding binding = sessionRegistry.remove(sessionId);
@@ -347,15 +348,6 @@ public class MzTypingHandler implements GameHandler {
         if (sessionRegistry.hasActiveSession(binding.roomId(), binding.userId())) {
             return;
         }
-
-        String roomId = binding.roomId();
-        Long userId = binding.userId();
-
-        Round round = roundRepository.findById(roomId).orElse(null);
-        if (round == null) return;  // 이미 게임 종료
-
-        if (submittedRepository.existsBy(roomId, round.roundNumber(), userId)) return;
-        submittedRepository.save(roomId, round.roundNumber(), userId);
     }
 
     private void bindCurrentSession(String roomId, Long userId) {

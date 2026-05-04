@@ -7,8 +7,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.socket.messaging.SessionDisconnectEvent;
 
 /**
- * MZ_TYPING disconnect 처리. 라운드별 timeout 기반이라 즉시 종료는 없지만,
- * 현재 라운드 submitted에 마킹하여 ranking 계산이 disconnect한 사용자에 막히지 않도록 함.
+ * MZ_TYPING disconnect 시 세션–유저 바인딩 정리. submitted Redis 마킹은 하지 않는다(제출 막힘·0점 방지).
  */
 @RequiredArgsConstructor
 @Component
