@@ -416,6 +416,32 @@ export function GameScreen({
     [durationMs, serverNowMs],
   );
 
+  /** 미제출 단어·현재 입력까지 resultsRef에 채워 넣고 HUD 카운트 동기화 */
+  const applyRoundEndPadding = useCallback(() => {
+    const w = words;
+    const out: WordResult[] = [...resultsRef.current];
+    if (out.length >= w.length) return;
+    const already = out.length;
+    out.push({
+      original: w[already]!,
+      typed: inputValueRef.current,
+      elapsedMs: Math.max(0, Date.now() - wordStartRef.current),
+    });
+    for (let i = already + 1; i < w.length; i++) {
+      out.push({ original: w[i]!, typed: "", elapsedMs: 0 });
+    }
+    resultsRef.current = out;
+    hudMatchedWordsRef.current = Math.max(
+      hudMatchedWordsRef.current,
+      countFullyMatchedWords(out),
+    );
+    verifiedMatchedWordCountRef.current = Math.max(
+      verifiedMatchedWordCountRef.current,
+      countFullyMatchedWords(out),
+    );
+    setResultsTick((x) => x + 1);
+  }, [words]);
+
   const finalizeAtTimeout = useCallback(() => {
     if (submitRef.current) return;
     const start = playStartMsRef.current;
@@ -431,31 +457,38 @@ export function GameScreen({
     ) {
       return;
     }
-    const w = words;
-    const out: WordResult[] = [...resultsRef.current];
-    if (out.length < w.length) {
-      const already = out.length;
-      out.push({
-        original: w[already]!,
-        typed: inputValueRef.current,
-        elapsedMs: Math.max(0, Date.now() - wordStartRef.current),
-      });
-      for (let i = already + 1; i < w.length; i++) {
-        out.push({ original: w[i]!, typed: "", elapsedMs: 0 });
-      }
-      resultsRef.current = out;
-      hudMatchedWordsRef.current = Math.max(
-        hudMatchedWordsRef.current,
-        countFullyMatchedWords(out),
-      );
-      verifiedMatchedWordCountRef.current = Math.max(
-        verifiedMatchedWordCountRef.current,
-        countFullyMatchedWords(out),
-      );
-      setResultsTick((x) => x + 1);
-    }
+    applyRoundEndPadding();
     handleFinalSubmit(0);
-  }, [handleFinalSubmit, words, serverNowMs, wordIndex]);
+  }, [
+    applyRoundEndPadding,
+    handleFinalSubmit,
+    serverNowMs,
+    wordIndex,
+  ]);
+
+  /**
+   * 다음 라운드 TYPING_START가 먼저 오면 key가 바뀌며 이 인스턴스가 언마운트된다.
+   * 그때 타이머 기반 finalize가 아직 안 돌았으면 1라운드 TYPING_SUBMIT이 영원히 안 나감 → 플러시.
+   */
+  const flushSubmitOnUnmount = useCallback(() => {
+    if (submitRef.current) return;
+    const start = playStartMsRef.current;
+    const end = roundEndMsRef.current;
+    const now = serverNowMs();
+    if (!end || !start || end <= start) return;
+    if (now < start) return;
+    applyRoundEndPadding();
+    handleFinalSubmit(0);
+  }, [applyRoundEndPadding, handleFinalSubmit, serverNowMs]);
+
+  const flushSubmitOnUnmountRef = useRef(flushSubmitOnUnmount);
+  flushSubmitOnUnmountRef.current = flushSubmitOnUnmount;
+
+  useEffect(() => {
+    return () => {
+      flushSubmitOnUnmountRef.current();
+    };
+  }, []);
 
   finalizeAtTimeoutRef.current = finalizeAtTimeout;
 
