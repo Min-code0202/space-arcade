@@ -44,7 +44,17 @@ export interface GameSnapshot {
 }
 
 export type GameEvent =
-  | { type: 'rune-correct'; rune: RuneKey; combo: number; multiplier: number }
+  /**
+   * isFinal: 이 룬이 시퀀스를 완성시키는 경우 true. 직후 sequence-completed 이벤트가
+   * 같은 tick에서 발화되므로, 같은 키 입력에 대해 이중 SFX를 피하고 싶으면 이 플래그로 분기.
+   */
+  | {
+      type: 'rune-correct';
+      rune: RuneKey;
+      combo: number;
+      multiplier: number;
+      isFinal: boolean;
+    }
   | { type: 'rune-wrong'; expected: RuneKey; actual: RuneKey }
   | { type: 'sequence-completed'; spec: SequenceSpec; multiplier: number }
   | { type: 'round-ended'; finalScore: number };

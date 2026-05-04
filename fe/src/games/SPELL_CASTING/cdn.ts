@@ -22,3 +22,9 @@ export const IMAGE_URLS = {
   runeWind: `${CDN_BASE}/rune-wind.png`,
   runeEarth: `${CDN_BASE}/rune-earth.png`,
 } as const;
+
+export const AUDIO_URLS = {
+  bgm: `${CDN_BASE}/bgm.mp3`,
+  bell: `${CDN_BASE}/bell.mp3`,
+  wrong: `${CDN_BASE}/wrong.mp3`,
+} as const;

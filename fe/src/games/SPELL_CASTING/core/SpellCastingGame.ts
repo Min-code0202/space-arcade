@@ -227,14 +227,17 @@ export class SpellCastingGame {
       const mult = this.combo.multiplier();
       this.score.awardRune(mult);
       this.currentSequence.cursor += 1;
+      const isFinal =
+        this.currentSequence.cursor >= this.currentSequence.spec.length;
       this.onEvent?.({
         type: 'rune-correct',
         rune,
         combo: this.combo.current(),
         multiplier: mult,
+        isFinal,
       });
 
-      if (this.currentSequence.cursor >= this.currentSequence.spec.length) {
+      if (isFinal) {
         const completedSpec = this.currentSequence.spec;
         this.score.awardSequenceBonus(mult);
         this.onEvent?.({
