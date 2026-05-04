@@ -64,7 +64,7 @@ function preloadGameModule(gameType: string): void {
 }
 
 function getGameLogo(gameType: string): string {
-  return `${import.meta.env.BASE_URL}slot_asset/${gameType.toLowerCase()}.png`;
+  return `https://d2org2i71ujebd.cloudfront.net/common/slot_asset/${gameType.toLowerCase()}.png`;
 }
 
 function PlaceholderGame({ timer, onEnd }: GameModuleProps) {

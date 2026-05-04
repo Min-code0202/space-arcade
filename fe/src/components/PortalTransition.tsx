@@ -4,8 +4,8 @@
 // (오히려 매번 같은 영상이면 지루하니 의도적으로 셔플)
 //
 // 우선순위:
-//   1) /portal_assets/wormhole_*.mp4 풀 → 랜덤 선택해 <video> 재생
-//   2) /portal_assets/wormhole.json → Lottie
+//   1) CDN/common/portal_assets/wormhole_*.mp4 풀 → 랜덤 선택해 <video> 재생
+//   2) CDN/common/portal_assets/wormhole.json → Lottie
 //   3) 둘 다 없음 → CSS fallback
 //
 // 영상 추가/제거: VIDEO_POOL 배열에 파일명 등록만. 자동으로 풀에 합류.
@@ -23,11 +23,11 @@ interface PortalTransitionProps {
   deadlineMs?: number | null
 }
 
-// public/portal_assets/wormhole_{N}.mp4 풀 — 추가 시 여기 등록
+// CDN의 common/portal_assets/wormhole_{N}.mp4 풀 — 추가 시 여기 등록
 const VIDEO_POOL = ['wormhole_1.mp4', 'wormhole_2.mp4', 'wormhole_3.mp4']
 const LOTTIE_FILE = 'wormhole.json'
 
-const ASSET = (name: string) => `${import.meta.env.BASE_URL}portal_assets/${name}`
+const ASSET = (name: string) => `https://d2org2i71ujebd.cloudfront.net/common/portal_assets/${name}`
 
 type Mode = 'pending' | 'video' | 'lottie' | 'css'
 
@@ -112,7 +112,7 @@ export default function PortalTransition({
       if (await tryVideo()) return
       if (await tryLottie()) return
       if (!cancelled) {
-        console.warn('[PortalTransition] portal_assets/* 미존재 → CSS fallback')
+        console.warn('[PortalTransition] common/portal_assets/* 미존재 → CSS fallback')
         setMode('css')
       }
     })()

@@ -9,7 +9,7 @@ import {
 import { useVisibilityAwareTimeout } from "../lib/useVisibilityAwareTimeout";
 import "./SlotReveal.css";
 
-// Vite는 public/* 경로를 그대로 서빙 → BASE_URL 접두 (sub-path 배포 호환).
+// 슬롯 아이콘은 CloudFront(common/slot_asset/)에서 서빙.
 // 1254×1254 PNG → 256×256 WebP lossless로 사전 변환됨 (scripts/optimize_slot_icons.mjs).
 // variant: 'default'(원본 dark purple bg) | 'nuki'(투명 배경)
 export type SlotIconVariant = "default" | "nuki";
@@ -18,7 +18,7 @@ export function slotIconUrl(
   variant: SlotIconVariant = "default",
 ): string {
   const suffix = variant === "nuki" ? "_nuki" : "";
-  return `${import.meta.env.BASE_URL}slot_asset/${name}${suffix}.webp`;
+  return `https://d2org2i71ujebd.cloudfront.net/common/slot_asset/${name}${suffix}.webp`;
 }
 
 // 게임별 메타 — GAME_LOAD payload의 gameType과 1:1.

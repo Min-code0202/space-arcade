@@ -229,9 +229,9 @@ export default function WaitingRoomPage() {
             {/* 말풍선 꼬리 — 아래로 향함 (캐릭터 가리킴) */}
             <span className="absolute left-1/2 -translate-x-1/2 -bottom-1.5 w-3 h-3 bg-purple-500/25 group-hover:bg-purple-500/45 border-r border-b border-purple-300/55 group-hover:border-cyan-200/80 rotate-45 transition" />
           </button>
-          {/* 가이드 캐릭터 GIF — 운영에서 public/character_assets/waiting_guide.gif에 파일 드롭. */}
+          {/* 가이드 캐릭터 GIF — CDN의 common/character_assets/waiting_guide.gif 사용. */}
           <img
-            src={`${import.meta.env.BASE_URL}character_assets/waiting_guide.gif`}
+            src="https://d2org2i71ujebd.cloudfront.net/common/character_assets/waiting_guide.gif"
             alt="대기방 가이드 캐릭터"
             className="w-full h-auto select-none"
             draggable={false}
