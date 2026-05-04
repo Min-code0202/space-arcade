@@ -202,7 +202,6 @@ export default function GamePage() {
     });
   }, []);
 
--
   const currentGameLoad = useRoomStore((s) => s.currentGameLoad);
   // currentGameLoad는 advanceToNextGame에서 즉시 null로 비워지므로 마지막 게임 판정용으로 ref에 보존.
   const lastGameOrderRef = useRef<{ order: number; total: number } | null>(
