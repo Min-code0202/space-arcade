@@ -818,13 +818,32 @@ export function usePlumBlossomSlashGame({
     previousFrameTimeRef.current = nowMs();
     let lastSnapshotAt = 0;
     const SNAPSHOT_INTERVAL = 1000 / 30;
+    // 백그라운드에서 raf 정지 → 복귀 시 큰 dt를 고정 step(16ms)으로 fast-forward해서 wall-clock에 catch-up.
+    // 안 하면 다른 플레이어 대비 혼자 늦어짐. 상한 90s — 가장 긴 게임 길이 + 여유.
+    const FAST_FORWARD_GAP_MS = 100;
+    const FAST_FORWARD_STEP_MS = 16;
+    const FAST_FORWARD_MAX_MS = 90_000;
 
     const frame = (time: number) => {
       const runtime = runtimeRef.current;
       const previousTime = previousFrameTimeRef.current ?? time;
-      const deltaSeconds = Math.min((time - previousTime) / 1000, 1 / 24);
+      const rawDtMs = time - previousTime;
       previousFrameTimeRef.current = time;
-      stepRuntime(runtime, time, deltaSeconds);
+
+      if (rawDtMs > FAST_FORWARD_GAP_MS) {
+        // 백그라운드 복귀 — fast-forward
+        let remaining = Math.min(rawDtMs, FAST_FORWARD_MAX_MS);
+        let virtualTime = previousTime;
+        while (remaining > 0) {
+          const stepMs = Math.min(FAST_FORWARD_STEP_MS, remaining);
+          virtualTime += stepMs;
+          stepRuntime(runtime, virtualTime, stepMs / 1000);
+          remaining -= stepMs;
+        }
+      } else {
+        const deltaSeconds = Math.min(rawDtMs / 1000, 1 / 24);
+        stepRuntime(runtime, time, deltaSeconds);
+      }
       activePlatformMotionRef.current = getActivePlatformMotionState(runtime);
       discipleMotionRef.current = getDiscipleMotionState(runtime);
       renderTickRef?.current?.();

@@ -1,0 +1,102 @@
+// 게임별 자산 prefetch — GAME_LOAD 도착 시점에 호출.
+// 슬롯+포탈 9.4초 + 이후 라운드 동안 백그라운드에서 다운로드 → mount 시점엔 HTTP 캐시 적중.
+//
+// 자산 URL 상수만 main 번들에 들어옴 (수십 줄 string 배열, 사이즈 영향 미미).
+// 게임 모듈 자체는 여전히 lazy chunk.
+
+import { GAME_ASSETS as CARROT_IMAGES, SOUND_ASSET_PATHS as CARROT_SOUNDS } from "../games/CARROT_RAID/config/gameAssets";
+import { PLUM_BLOSSOM_ASSETS, PLUM_BLOSSOM_SOUNDS } from "../games/PLUM_BLOSSOM_SLASH/assets";
+import { BUBBLE_BOOM_ASSETS, BUBBLE_BOOM_SOUNDS } from "../games/BUBBLE_BOOM/assets";
+import { MIRROR_TYPING_ASSETS, MIRROR_TYPING_SOUNDS } from "../games/MIRROR_TYPING/assets";
+import { PLAGUE_APOTHECARY_ASSETS, PLAGUE_APOTHECARY_SOUNDS } from "../games/PLAGUE_APOTHECARY/assets";
+import { GAME_ASSETS as BULLET_IMAGES } from "../games/BULLET_DODGE/render/assetRegistry";
+import { AUDIO_ASSETS as BULLET_AUDIO } from "../games/BULLET_DODGE/audio/audioRegistry";
+import { DASH_DASH_ASSETS } from "../games/DASH_DASH/cdn";
+import { ASSETS as SPELL_ASSETS } from "../games/SPELL_CASTING/assetRegistry";
+import { SOUND_URLS as WORD_SOUNDS } from "../games/WORD_MEMORY/assets/cdn";
+import { IN_THE_HEXAGON_ASSETS } from "../games/IN_THE_HEXAGON/cdn";
+
+// 중첩된 객체에서 모든 string 값을 평탄화.
+function flattenUrls(obj: unknown): string[] {
+  if (typeof obj === "string") return [obj];
+  if (obj && typeof obj === "object") {
+    return Object.values(obj as Record<string, unknown>).flatMap(flattenUrls);
+  }
+  return [];
+}
+
+// gameType → 사전 다운로드할 URL 리스트.
+// HEXAGON BGM(15트랙 ~90MB)은 너무 커서 제외 — 게임 mount 시 자체 lazy load.
+const PRELOAD_REGISTRY: Record<string, string[]> = {
+  CARROT_RAID: [...flattenUrls(CARROT_IMAGES), ...flattenUrls(CARROT_SOUNDS)],
+  PLUM_BLOSSOM_SLASH: [...flattenUrls(PLUM_BLOSSOM_ASSETS), ...flattenUrls(PLUM_BLOSSOM_SOUNDS)],
+  BUBBLE_BOOM: [...flattenUrls(BUBBLE_BOOM_ASSETS), ...flattenUrls(BUBBLE_BOOM_SOUNDS)],
+  MIRROR_TYPING: [...flattenUrls(MIRROR_TYPING_ASSETS), ...flattenUrls(MIRROR_TYPING_SOUNDS)],
+  PLAGUE_APOTHECARY: [...flattenUrls(PLAGUE_APOTHECARY_ASSETS), ...flattenUrls(PLAGUE_APOTHECARY_SOUNDS)],
+  BULLET_DODGE: [...flattenUrls(BULLET_IMAGES), ...flattenUrls(BULLET_AUDIO)],
+  DASH_DASH: flattenUrls(DASH_DASH_ASSETS),
+  SPELL_CASTING: flattenUrls(SPELL_ASSETS),
+  WORD_MEMORY: flattenUrls(WORD_SOUNDS),
+  IN_THE_HEXAGON: flattenUrls(IN_THE_HEXAGON_ASSETS), // 스프라이트만, BGM 제외
+};
+
+// 공통 자산 — 슬롯/포탈 전환에 쓰여 GAME_LOAD 즉시 prefetch 필요.
+// PortalTransition mount 시점엔 warp.mp3가 캐시에 있어야 즉시 재생.
+const COMMON_PRELOAD: string[] = [
+  "https://d2org2i71ujebd.cloudfront.net/common/portal_assets/warp.mp3",
+  "https://d2org2i71ujebd.cloudfront.net/common/portal_assets/wormhole_1.mp4",
+  "https://d2org2i71ujebd.cloudfront.net/common/portal_assets/wormhole_2.mp4",
+  "https://d2org2i71ujebd.cloudfront.net/common/portal_assets/wormhole_3.mp4",
+];
+
+// 같은 URL을 중복 prefetch 안 하도록 메모리.
+const requested = new Set<string>();
+
+const AUDIO_RE = /\.(mp3|wav|ogg|m4a|aac)$/i;
+const VIDEO_RE = /\.(mp4|webm|mov)$/i;
+
+/**
+ * 단일 URL prefetch — 확장자에 따라 Image/Audio/Video element로 다운로드 트리거.
+ * 결과 element는 GC되지만 HTTP 응답이 브라우저 캐시에 적재되어 후속 요청은 캐시 적중.
+ */
+function preloadUrl(url: string): void {
+  if (requested.has(url)) return;
+  requested.add(url);
+  if (AUDIO_RE.test(url)) {
+    const a = new Audio();
+    a.preload = "auto";
+    a.src = url;
+    a.load();
+  } else if (VIDEO_RE.test(url)) {
+    const v = document.createElement("video");
+    v.preload = "auto";
+    v.src = url;
+    v.load();
+  } else {
+    // 이미지(png/webp/jpg/gif 등) 기본
+    const img = new Image();
+    img.src = url;
+  }
+}
+
+/**
+ * 지정된 게임의 자산을 백그라운드 다운로드 트리거.
+ * 호출은 idempotent — 이미 받은 URL은 스킵.
+ */
+export function preloadGameAssets(gameType: string): void {
+  const urls = PRELOAD_REGISTRY[gameType];
+  if (!urls) return;
+  for (const url of urls) preloadUrl(url);
+}
+
+/**
+ * 모든 등록된 게임 + 공통 자산(워프 등) 일괄 prefetch.
+ * 첫 GAME_LOAD 도착 시 호출 → 라운드 도중 어떤 게임이 뽑혀도 자산 캐시 적중.
+ * idempotent (Set 기반 중복 방지).
+ */
+export function preloadAllGameAssets(): void {
+  for (const url of COMMON_PRELOAD) preloadUrl(url);
+  for (const gameType of Object.keys(PRELOAD_REGISTRY)) {
+    preloadGameAssets(gameType);
+  }
+}

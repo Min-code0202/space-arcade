@@ -239,19 +239,13 @@ export default function PlumBlossomSlashApp({
   const handleFinish = useCallback(
     (result: PlumBlossomSlashResult) => {
       sendEnd({ score: result.score });
-      // 자체 ResultCard(snapshot.status === "result")가 7초간 노출된 뒤 GamePage minigame-result로 전환.
-      // BLOSSOM은 다른 게임과 달리 게임 내부에 자체 결과 화면이 있어, 이 시간 동안 onEnd를 미룬다.
+      // 자체 ResultCard(snapshot.status === "result")가 7초간 노출된 뒤 onEnd 호출.
+      // 자체 결과 UI에서 이미 랭킹을 충분히 보여줬으므로 finalRanking은 전달 안 함 →
+      // GamePage minigame-result phase 스킵, INTERMEDIATE_RANK 도착 시 곧장 between-games로 진입.
       if (onEndTimerRef.current !== null) return;
       onEndTimerRef.current = window.setTimeout(() => {
         onEndTimerRef.current = null;
-        const finalParticipants = serverRankingRef.current?.participants?.map(
-          (entry) => ({
-            nickname: entry.nickname,
-            rank: entry.rank,
-            score: entry.score,
-          }),
-        );
-        onEnd?.(result.score, finalParticipants);
+        onEnd?.(result.score);
       }, 7000);
     },
     [sendEnd, onEnd],
