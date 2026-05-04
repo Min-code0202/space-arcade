@@ -1,11 +1,13 @@
 package com.ssafy.be.domain.mztyping.dto.request;
 
-import lombok.Builder;
+import com.fasterxml.jackson.annotation.JsonAlias;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
 
-@Builder
+@JsonIgnoreProperties(ignoreUnknown = true)
 public record WordResult(
-        String original,
-        String typed,
-        long elapsedMs
+        @JsonProperty("original") String original,
+        @JsonProperty("typed") String typed,
+        @JsonProperty("elapsedMs") @JsonAlias("elapsed_ms") long elapsedMs
 ) {
 }

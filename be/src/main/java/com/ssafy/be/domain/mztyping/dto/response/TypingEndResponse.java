@@ -20,21 +20,18 @@ public record TypingEndResponse(
             String nickname,
             int rank,
             Submission submission,
-            int targetCharCount,
             int totalWords
     ) {
-        int charV = Math.max(0, submission.correctCharCount());
-        int charCapped = targetCharCount > 0 ? Math.min(targetCharCount, charV) : charV;
         int mw = Math.max(0, submission.matchedWordCount());
         int mwCapped = totalWords > 0 ? Math.min(totalWords, mw) : mw;
         return TypingEndResponse.builder()
                 .nickname(nickname)
                 .rank(rank)
-                .score(submission.score())
-                .elapsedMs(submission.elapsedMs())
-                .accuracy(submission.accuracy())
-                .combo(submission.combo())
-                .correctCharCount(charCapped)
+                .score(mwCapped)
+                .elapsedMs(0L)
+                .accuracy(0.0)
+                .combo(0)
+                .correctCharCount(0)
                 .matchedWordCount(mwCapped)
                 .build();
     }
