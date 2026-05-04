@@ -58,6 +58,8 @@ function buildPayload(
   timeLeftSec: number,
   serverElapsedMs: number,
   durationCapMs: number,
+  /** 플레이 HUD와 동일: 올바른 키 입력 누적(ref.current로 제출 시점 최신값 전달). */
+  hudCorrectKeyStrokes: number,
 ): TypingSubmitPayload {
   const accs = results.map((r) => wordAccuracyPercent(r.original, r.typed));
   const accuracy =
@@ -71,9 +73,13 @@ function buildPayload(
     Math.max(0, Math.round(serverElapsedMs)),
     durationCapMs,
   );
-  const correctCharCount = results.reduce(
+  const fromWordSnapshots = results.reduce(
     (sum, r) => sum + wordCorrectCharCount(r.original, r.typed),
     0,
+  );
+  const correctCharCount = Math.max(
+    fromWordSnapshots,
+    Math.max(0, Math.round(hudCorrectKeyStrokes)),
   );
   return {
     score,
@@ -239,6 +245,11 @@ export function GameScreen({
   const [wordIndex, setWordIndex] = useState(0);
   const [comboWords, setComboWords] = useState(0);
   const [keysTyped, setKeysTyped] = useState(0);
+  /** 제출·서버 전송용 — HUD keysTyped와 동일 시점 값(클로저 stale 방지). */
+  const keysTypedRef = useRef(0);
+  useEffect(() => {
+    keysTypedRef.current = keysTyped;
+  }, [keysTyped]);
   const [strobeMag, setStrobeMag] = useState(true);
   const [beatBurst, setBeatBurst] = useState(false);
   const [strobeKey, setStrobeKey] = useState(0);
@@ -371,6 +382,7 @@ export function GameScreen({
         timeLeftOnSubmit,
         serverElapsed,
         durationMs,
+        keysTypedRef.current,
       );
       onSubmitRef.current(payload);
     },
@@ -537,7 +549,11 @@ export function GameScreen({
       if (val.length > prevLen) {
         const idx = val.length - 1;
         if (val[idx] === w[idx]) {
-          setKeysTyped((k) => k + 1);
+          setKeysTyped((k) => {
+            const n = k + 1;
+            keysTypedRef.current = n;
+            return n;
+          });
           playHiHatClick();
         }
       }
@@ -820,11 +836,20 @@ export function GameScreen({
               {kpm}
             </span>
           </div>
-          <div className="text-right">
-            <span className="text-[#1AFFFF]/90">Words</span>
-            <span className="ml-2 text-white tabular-nums text-sm">
-              {wordIndex + 1}/{words.length}
-            </span>
+          <div className="text-right space-y-0.5 normal-case">
+            <div>
+              <span className="text-[#1AFFFF]/90 uppercase">맞힌</span>
+              <span className="ml-2 text-white tabular-nums text-sm">
+                {keysTyped}
+              </span>
+              <span className="text-white/45 text-[10px] ml-0.5">자</span>
+            </div>
+            <div>
+              <span className="text-[#1AFFFF]/90 uppercase">Words</span>
+              <span className="ml-2 text-white tabular-nums text-sm">
+                {wordIndex + 1}/{words.length}
+              </span>
+            </div>
           </div>
         </div>
         <motion.div

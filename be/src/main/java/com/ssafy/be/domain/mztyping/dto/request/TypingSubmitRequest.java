@@ -1,5 +1,7 @@
 package com.ssafy.be.domain.mztyping.dto.request;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Builder;
 
 import java.util.List;
@@ -10,7 +12,9 @@ public record TypingSubmitRequest(
         double accuracy,
         long elapsedMs,
         int combo,
-        /** 클라이언트 집계(단어당 위치 일치 글자 수 합). results 비어 있을 때만 서버가 참고. */
+        /** 클라 HUD(맞힌 키 누적) 및 단어 스냅샷과 정합되는 맞춤 글자 수. */
+        @JsonProperty("correctCharCount")
+        @JsonAlias({"correct_char_count"})
         int correctCharCount,
         List<WordResult> results
 ) {

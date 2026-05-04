@@ -312,11 +312,11 @@ public class MzTypingHandler implements GameHandler {
         int correctChars = 0;
         if (withinLimit) {
             int fromResults = countCorrectCharsFromResults(request.results());
-            if (!request.results().isEmpty()) {
-                correctChars = Math.min(maxTarget, Math.max(0, fromResults));
-            } else {
-                correctChars = Math.min(maxTarget, Math.max(0, request.correctCharCount()));
-            }
+            int fromBody = Math.max(0, request.correctCharCount());
+            // HUD(올바른 키 누적)과 단어별 스냅샷 집계 중 더 큰 값을 사용(클라·서버 규칙 정합).
+            int raw = Math.max(fromResults, fromBody);
+            // Round Redis에 words 미복원(maxTarget==0)이어도 집계 반영.
+            correctChars = maxTarget > 0 ? Math.min(maxTarget, raw) : raw;
         }
 
         Submission submission = Submission.of(userId, accuracy, elapsedMs, score, combo, correctChars);
