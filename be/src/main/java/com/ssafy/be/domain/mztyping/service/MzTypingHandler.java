@@ -38,7 +38,6 @@ import org.springframework.stereotype.Service;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -68,7 +67,6 @@ public class MzTypingHandler implements GameHandler {
     private static final int GO_SEQUENCE_SECONDS = 4;
     private static final int ROUND_INTERVAL_SECONDS = 7;
     private static final int WORDS_PER_ROUND = 50;
-    private static final int MAX_SUBMISSION_SCORE = 1_000_000;
     /** 플레이 종료 직후 STOMP 제출이 도착하기 전에 TYPING_END가 나가면 리더보드가 전원 0이 되는 레이스 완화(ms). */
     private static final int ROUND_END_SUBMIT_GRACE_MS = 2_000;
 
@@ -240,17 +238,17 @@ public class MzTypingHandler implements GameHandler {
         for (Participant p : participants) {
             ranked.add(byUserId.getOrDefault(p.userId(), Submission.of(p.userId(), 0, 0, 0, 0, 0, 0)));
         }
-        ranked.sort(Comparator.comparingInt(Submission::score)
+        ranked.sort(Comparator.comparingInt(Submission::matchedWordCount)
                 .reversed()
                 .thenComparingLong(Submission::userId));
 
-        return RankBasedScoreCalculator.compute(ranked, Submission::score, n).stream()
+        return RankBasedScoreCalculator.compute(ranked, s -> (double) s.matchedWordCount(), n).stream()
                 .map(r -> {
                     Submission submission = r.entry();
                     String nickname = guestRepository.findById(submission.userId())
                             .map(Guest::nickname)
                             .orElse(null);
-                    return TypingEndResponse.of(nickname, r.rank(), submission, targetCharCount, totalWords);
+                    return TypingEndResponse.of(nickname, r.rank(), submission, totalWords);
                 })
                 .toList();
     }
@@ -315,32 +313,21 @@ public class MzTypingHandler implements GameHandler {
         LocalDateTime submittedAt = LocalDateTime.now();
         boolean withinLimit = round.isWithinTimeLimit(submittedAt);
 
-        double accuracy = withinLimit ? clampAccuracy(request.accuracy()) : 0.0;
-        long elapsedMs = withinLimit ? Math.max(0L, request.elapsedMs()) : ChronoUnit.MILLIS.between(round.startedAt(), submittedAt);
-        int score = withinLimit ? clampScore(request.score()) : 0;
-        int combo = withinLimit ? Math.max(0, request.combo()) : 0;
-
-        int maxTarget = mzTargetCodePointCount(round.words());
-        int correctChars = 0;
+        int fromResWords = countFullyMatchedWords(request.results());
+        int bodyWords = Math.max(0, request.matchedWordCount());
+        int rawMatched = Math.max(fromResWords, bodyWords);
+        int wordCap = round.words().size();
         int matchedWords = 0;
         if (withinLimit) {
-            int fromResults = countCorrectCharsFromResults(request.results());
-            int fromBody = Math.max(0, request.correctCharCount());
-            // HUD(올바른 키 누적)과 단어별 스냅샷 집계 중 더 큰 값을 사용(클라·서버 규칙 정합).
-            int raw = Math.max(fromResults, fromBody);
-            // Round Redis에 words 미복원(maxTarget==0)이어도 집계 반영.
-            correctChars = maxTarget > 0 ? Math.min(maxTarget, raw) : raw;
-
-            int fromResWords = countFullyMatchedWords(request.results());
-            int bodyWords = Math.max(0, request.matchedWordCount());
-            matchedWords = Math.max(fromResWords, bodyWords);
-            int wordCap = round.words().size();
+            matchedWords = rawMatched;
             if (wordCap > 0) {
                 matchedWords = Math.min(wordCap, matchedWords);
             }
         }
 
-        Submission submission = Submission.of(userId, accuracy, elapsedMs, score, combo, correctChars, matchedWords);
+        // 라운드 순위·Redis z점수·방 누적 합산: 맞춘 단어 수만 사용(정확도·콤보·남은 시간 등 미반영).
+        int score = matchedWords;
+        Submission submission = Submission.of(userId, 0.0, 0L, score, 0, 0, matchedWords);
         submittedRepository.save(roomId, round.roundNumber(), userId);
         submissionRepository.save(roomId, round.roundNumber(), submission);
 
@@ -385,33 +372,6 @@ public class MzTypingHandler implements GameHandler {
         }
     }
 
-    /** FE wordAccuracyPercent 와 동일: UTF-16 인덱스 기준 위치 일치 글자 수. */
-    private static int countMatchingPrefixChars(String original, String typed) {
-        if (original == null || original.isEmpty()) {
-            return 0;
-        }
-        String t = typed != null ? typed : "";
-        int correct = 0;
-        int n = original.length();
-        for (int i = 0; i < n; i++) {
-            if (i < t.length() && original.charAt(i) == t.charAt(i)) {
-                correct++;
-            }
-        }
-        return correct;
-    }
-
-    private static int countCorrectCharsFromResults(List<WordResult> results) {
-        if (results == null || results.isEmpty()) {
-            return 0;
-        }
-        int sum = 0;
-        for (WordResult r : results) {
-            sum += countMatchingPrefixChars(r.original(), r.typed());
-        }
-        return sum;
-    }
-
     private static int countFullyMatchedWords(List<WordResult> results) {
         if (results == null || results.isEmpty()) {
             return 0;
@@ -438,11 +398,4 @@ public class MzTypingHandler implements GameHandler {
         return n;
     }
 
-    private static double clampAccuracy(double v) {
-        return Math.max(0.0, Math.min(100.0, v));
-    }
-
-    private static int clampScore(int v) {
-        return Math.max(0, Math.min(v, MAX_SUBMISSION_SCORE));
-    }
 }

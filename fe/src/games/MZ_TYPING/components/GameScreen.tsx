@@ -23,36 +23,6 @@ interface GameScreenProps {
   skipIntro?: boolean;
 }
 
-/** UTF-16 인덱스 기준, original 앞부분에서 typed와 일치한 글자 수(서버 집계와 동일). */
-function wordCorrectCharCount(original: string, typed: string): number {
-  if (original.length === 0) return 0;
-  let correct = 0;
-  for (let i = 0; i < original.length; i++) {
-    if (typed[i] === original[i]) correct++;
-  }
-  return correct;
-}
-
-function wordAccuracyPercent(original: string, typed: string): number {
-  if (original.length === 0) return 100;
-  const correct = wordCorrectCharCount(original, typed);
-  return Math.min(100, Math.round((correct / original.length) * 100));
-}
-
-function maxComboStreak(results: WordResult[]): number {
-  let streak = 0;
-  let best = 0;
-  for (const r of results) {
-    if (wordAccuracyPercent(r.original, r.typed) >= 80) {
-      streak += 1;
-      best = Math.max(best, streak);
-    } else {
-      streak = 0;
-    }
-  }
-  return best;
-}
-
 function countFullyMatchedWords(results: WordResult[]): number {
   let n = 0;
   for (const r of results) {
@@ -63,39 +33,19 @@ function countFullyMatchedWords(results: WordResult[]): number {
 
 function buildPayload(
   results: WordResult[],
-  timeLeftSec: number,
-  serverElapsedMs: number,
-  durationCapMs: number,
-  /** 플레이 HUD와 동일: 올바른 키 입력 누적(ref.current로 제출 시점 최신값 전달). */
-  hudCorrectKeyStrokes: number,
+  _timeLeftSec: number,
+  _serverElapsedMs: number,
+  _durationCapMs: number,
+  _hudCorrectKeyStrokes: number,
 ): TypingSubmitPayload {
-  const accs = results.map((r) => wordAccuracyPercent(r.original, r.typed));
-  const accuracy =
-    accs.length > 0 ? accs.reduce((a, b) => a + b, 0) / accs.length : 0;
-  const timeBonus = Math.round(Math.max(0, timeLeftSec) * 10);
-  const baseScore = Math.round(accuracy * 100);
-  const combo = maxComboStreak(results);
-  const comboBonus = combo >= 2 ? (combo - 1) * 20 : 0;
-  const score = Math.min(1_000_000, baseScore + timeBonus + comboBonus);
-  const elapsedMs = Math.min(
-    Math.max(0, Math.round(serverElapsedMs)),
-    durationCapMs,
-  );
-  const fromWordSnapshots = results.reduce(
-    (sum, r) => sum + wordCorrectCharCount(r.original, r.typed),
-    0,
-  );
-  const correctCharCount = Math.max(
-    fromWordSnapshots,
-    Math.max(0, Math.round(hudCorrectKeyStrokes)),
-  );
   const matchedWordCount = countFullyMatchedWords(results);
+  const score = matchedWordCount;
   return {
     score,
-    accuracy: Math.min(100, Math.max(0, Math.round(accuracy * 10) / 10)),
-    elapsedMs,
-    combo,
-    correctCharCount,
+    accuracy: 0,
+    elapsedMs: 0,
+    combo: 0,
+    correctCharCount: 0,
     matchedWordCount,
     results,
   };

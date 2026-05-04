@@ -1,12 +1,14 @@
 package com.ssafy.be.domain.mztyping.dto.request;
 
 import com.fasterxml.jackson.annotation.JsonAlias;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Builder;
 
 import java.util.List;
 
 @Builder
+@JsonIgnoreProperties(ignoreUnknown = true)
 public record TypingSubmitRequest(
         int score,
         double accuracy,
