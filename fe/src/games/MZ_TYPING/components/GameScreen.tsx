@@ -50,6 +50,7 @@ function clampPlayEndsAtMs(
 function buildPayload(
   results: WordResult[],
   hudMatchedFallback: number,
+  verifiedMatchedFallback: number,
   _timeLeftSec: number,
   _serverElapsedMs: number,
   _durationCapMs: number,
@@ -58,6 +59,7 @@ function buildPayload(
   const matchedWordCount = Math.max(
     countFullyMatchedWords(results),
     Math.max(0, Math.floor(hudMatchedFallback)),
+    Math.max(0, Math.floor(verifiedMatchedFallback)),
   );
   const score = matchedWordCount;
   return {
@@ -253,6 +255,11 @@ export function GameScreen({
   const resultsRef = useRef<WordResult[]>([]);
   /** Words HUD·제출 직전 백업 — resultsRef와 동기화해 타이밍 레이스 시 0 제출 완화 */
   const hudMatchedWordsRef = useRef(0);
+  /**
+   * 전체 일치로 단어를 넘길 때마다 advanceWord에서만 증가. resultsRef/stale 클로저와 무관하게
+   * TYPING_SUBMIT의 matchedWordCount·score에 반영한다.
+   */
+  const verifiedMatchedWordCountRef = useRef(0);
   const inputValueRef = useRef(input);
   const composingRef = useRef(false);
   useEffect(() => {
@@ -391,9 +398,14 @@ export function GameScreen({
         hudMatchedWordsRef.current,
         countFullyMatchedWords(resultsRef.current),
       );
+      verifiedMatchedWordCountRef.current = Math.max(
+        verifiedMatchedWordCountRef.current,
+        countFullyMatchedWords(resultsRef.current),
+      );
       const payload = buildPayload(
         resultsRef.current,
         hudMatchedWordsRef.current,
+        verifiedMatchedWordCountRef.current,
         timeLeftOnSubmit,
         serverElapsed,
         durationMs,
@@ -434,6 +446,10 @@ export function GameScreen({
       resultsRef.current = out;
       hudMatchedWordsRef.current = Math.max(
         hudMatchedWordsRef.current,
+        countFullyMatchedWords(out),
+      );
+      verifiedMatchedWordCountRef.current = Math.max(
+        verifiedMatchedWordCountRef.current,
         countFullyMatchedWords(out),
       );
       setResultsTick((x) => x + 1);
@@ -531,6 +547,7 @@ export function GameScreen({
   const advanceWord = useCallback(
     (typed: string) => {
       void resume();
+      verifiedMatchedWordCountRef.current += 1;
       const nextStreak = comboWords + 1;
       playWordComplete(nextStreak);
       pushWordResult(typed);
