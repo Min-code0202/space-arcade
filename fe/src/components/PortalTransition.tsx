@@ -141,7 +141,7 @@ export default function PortalTransition({
   // autoplay 차단 시는 조용히 무시 (효과음이라 첫 user gesture 재시도 불필요).
   useEffect(() => {
     if (mode === 'pending') return
-    const a = new Audio(warpSfx)
+    const a = new Audio(WARP_SFX)
     a.volume = 0.5
     a.play().catch(() => { /* autoplay 차단 — silent */ })
     return () => {

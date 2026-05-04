@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import playerRunUrl  from '../../assets/player_run.webp?url';
-import playerJumpUrl from '../../assets/player_jump.webp?url';
-import spikeUrl      from '../../assets/spike.webp?url';
-import coinUrl       from '../../assets/coin.webp?url';
+import { DASH_DASH_ASSETS } from '../../cdn';
+
+const playerRunUrl  = DASH_DASH_ASSETS.playerRun;
+const playerJumpUrl = DASH_DASH_ASSETS.playerJump;
+const spikeUrl      = DASH_DASH_ASSETS.spike;
+const coinUrl       = DASH_DASH_ASSETS.coin;
 
 /**
  * DASH 미니 데모 — 실제 게임 스프라이트로 점프 시나리오 반복 재생.
