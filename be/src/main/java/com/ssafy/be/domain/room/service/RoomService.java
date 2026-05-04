@@ -180,7 +180,7 @@ public class RoomService {
     }
 
     private void validateGameCount(RoomCreateRequest request, List<Long> gameIds) {
-        if (request.gameCount() <= 0 || request.gameCount() > gameIds.size()) {
+        if (request.gameCount() <= 0 || request.gameCount() > 10) {
             throw new BusinessException(RoomErrorType.INVALID_GAME_COUNT);
         }
     }
