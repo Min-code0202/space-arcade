@@ -13,8 +13,7 @@ interface RoundResultScreenProps {
 }
 
 /**
- * 라운드 제시 글자 수 × 정확도%로 추정한 맞힌 글자 수.
- * (서버는 단어별 결과를 내려주지 않아, 리더보드는 이 근사값으로 표시.)
+ * 레거시 폴백: 제시 글자 수 × 정확도%. (신규 BE는 제출 시 단어별 집계한 맞힌 글자 수를 내려준다.)
  */
 function estimatedCorrectCharCount(
   targetCharCount: number,
@@ -91,10 +90,11 @@ export function RoundResultScreen({
                 entry.nickname === "익명" &&
                 leaderboard.length === 1);
             const s = rowStyle(isMe);
-            const correctChars = estimatedCorrectCharCount(
-              targetCharCount,
-              entry.accuracy,
-            );
+            const correctChars =
+              typeof entry.correctCharCount === "number" &&
+              Number.isFinite(entry.correctCharCount)
+                ? Math.max(0, Math.round(entry.correctCharCount))
+                : estimatedCorrectCharCount(targetCharCount, entry.accuracy);
 
             return (
               <motion.div

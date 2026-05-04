@@ -4,6 +4,7 @@ import com.ssafy.be.domain.game.entity.type.GameType;
 import com.ssafy.be.domain.game.event.GameEndedEvent;
 import com.ssafy.be.domain.game.service.GameHandler;
 import com.ssafy.be.domain.mztyping.dto.request.TypingSubmitRequest;
+import com.ssafy.be.domain.mztyping.dto.request.WordResult;
 import com.ssafy.be.domain.mztyping.dto.response.TypingEndBroadcast;
 import com.ssafy.be.domain.mztyping.dto.response.TypingEndResponse;
 import com.ssafy.be.domain.mztyping.dto.response.TypingStartResponse;
@@ -187,8 +188,8 @@ public class MzTypingHandler implements GameHandler {
                 .orElseThrow(() -> new BusinessException(MZTypingErrorType.ROUND_NOT_FOUND));
 
         // findTopN만 쓰면 미제출·Redis 미반영 시 빈 배열 → FE "집계 없음". 방 참가자 전원 0점 보충 후 라운드 순위.
-        List<TypingEndResponse> leaderboard = buildRoundEndLeaderboard(roomId, roundNumber);
         int targetCharCount = mzTargetCodePointCount(round.words());
+        List<TypingEndResponse> leaderboard = buildRoundEndLeaderboard(roomId, roundNumber, targetCharCount);
 
         TypingEndBroadcast payload = TypingEndBroadcast.of(roundNumber, targetCharCount, leaderboard);
         roomPublisher.publish(RoomPublishTask.of(BROADCAST, TYPING_END, roomId, null, payload));
@@ -213,7 +214,7 @@ public class MzTypingHandler implements GameHandler {
     /**
      * TYPING_END 브로드캐스트용: 방 참가자 전원 + 해당 라운드 제출(없으면 0점)으로 1224 순위·표시용 rank.
      */
-    private List<TypingEndResponse> buildRoundEndLeaderboard(String roomId, int roundNumber) {
+    private List<TypingEndResponse> buildRoundEndLeaderboard(String roomId, int roundNumber, int targetCharCount) {
         List<Participant> participants = roomParticipantRepository.findAll(roomId);
         if (participants.isEmpty()) {
             return List.of();
@@ -225,7 +226,7 @@ public class MzTypingHandler implements GameHandler {
         }
         List<Submission> ranked = new ArrayList<>(n);
         for (Participant p : participants) {
-            ranked.add(byUserId.getOrDefault(p.userId(), Submission.of(p.userId(), 0, 0, 0, 0)));
+            ranked.add(byUserId.getOrDefault(p.userId(), Submission.of(p.userId(), 0, 0, 0, 0, 0)));
         }
         ranked.sort(Comparator.comparingInt(Submission::score)
                 .reversed()
@@ -237,7 +238,7 @@ public class MzTypingHandler implements GameHandler {
                     String nickname = guestRepository.findById(submission.userId())
                             .map(Guest::nickname)
                             .orElse(null);
-                    return TypingEndResponse.of(nickname, r.rank(), submission);
+                    return TypingEndResponse.of(nickname, r.rank(), submission, targetCharCount);
                 })
                 .toList();
     }
@@ -261,7 +262,7 @@ public class MzTypingHandler implements GameHandler {
         List<Submission> ranked = new ArrayList<>(participants.size());
         for (Participant p : participants) {
             int sum = sumScoreByUser.getOrDefault(p.userId(), 0);
-            ranked.add(Submission.of(p.userId(), 0, 0, sum, 0));
+            ranked.add(Submission.of(p.userId(), 0, 0, sum, 0, 0));
         }
         ranked.sort(Comparator.comparingInt(Submission::score)
                 .reversed()
@@ -307,7 +308,18 @@ public class MzTypingHandler implements GameHandler {
         int score = withinLimit ? clampScore(request.score()) : 0;
         int combo = withinLimit ? Math.max(0, request.combo()) : 0;
 
-        Submission submission = Submission.of(userId, accuracy, elapsedMs, score, combo);
+        int maxTarget = mzTargetCodePointCount(round.words());
+        int correctChars = 0;
+        if (withinLimit) {
+            int fromResults = countCorrectCharsFromResults(request.results());
+            if (!request.results().isEmpty()) {
+                correctChars = Math.min(maxTarget, Math.max(0, fromResults));
+            } else {
+                correctChars = Math.min(maxTarget, Math.max(0, request.correctCharCount()));
+            }
+        }
+
+        Submission submission = Submission.of(userId, accuracy, elapsedMs, score, combo, correctChars);
         submittedRepository.save(roomId, round.roundNumber(), userId);
         submissionRepository.save(roomId, round.roundNumber(), submission);
 
@@ -350,6 +362,33 @@ public class MzTypingHandler implements GameHandler {
         } catch (IllegalStateException ignored) {
             // STOMP context 외부 호출 — 무시
         }
+    }
+
+    /** FE wordAccuracyPercent 와 동일: UTF-16 인덱스 기준 위치 일치 글자 수. */
+    private static int countMatchingPrefixChars(String original, String typed) {
+        if (original == null || original.isEmpty()) {
+            return 0;
+        }
+        String t = typed != null ? typed : "";
+        int correct = 0;
+        int n = original.length();
+        for (int i = 0; i < n; i++) {
+            if (i < t.length() && original.charAt(i) == t.charAt(i)) {
+                correct++;
+            }
+        }
+        return correct;
+    }
+
+    private static int countCorrectCharsFromResults(List<WordResult> results) {
+        if (results == null || results.isEmpty()) {
+            return 0;
+        }
+        int sum = 0;
+        for (WordResult r : results) {
+            sum += countMatchingPrefixChars(r.original(), r.typed());
+        }
+        return sum;
     }
 
     /** FE mzRoundTargetCodePointCount 와 동일: 단어별 Unicode 코드포인트 수 합. */

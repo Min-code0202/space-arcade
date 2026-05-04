@@ -23,12 +23,19 @@ interface GameScreenProps {
   skipIntro?: boolean;
 }
 
-function wordAccuracyPercent(original: string, typed: string): number {
-  if (original.length === 0) return 100;
+/** UTF-16 인덱스 기준, original 앞부분에서 typed와 일치한 글자 수(서버 집계와 동일). */
+function wordCorrectCharCount(original: string, typed: string): number {
+  if (original.length === 0) return 0;
   let correct = 0;
   for (let i = 0; i < original.length; i++) {
     if (typed[i] === original[i]) correct++;
   }
+  return correct;
+}
+
+function wordAccuracyPercent(original: string, typed: string): number {
+  if (original.length === 0) return 100;
+  const correct = wordCorrectCharCount(original, typed);
   return Math.min(100, Math.round((correct / original.length) * 100));
 }
 
@@ -64,11 +71,16 @@ function buildPayload(
     Math.max(0, Math.round(serverElapsedMs)),
     durationCapMs,
   );
+  const correctCharCount = results.reduce(
+    (sum, r) => sum + wordCorrectCharCount(r.original, r.typed),
+    0,
+  );
   return {
     score,
     accuracy: Math.min(100, Math.max(0, Math.round(accuracy * 10) / 10)),
     elapsedMs,
     combo,
+    correctCharCount,
     results,
   };
 }
