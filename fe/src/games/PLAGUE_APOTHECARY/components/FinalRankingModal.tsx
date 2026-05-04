@@ -75,9 +75,8 @@ export function FinalRankingModal({
               <div style={{
                 width: '100%',
                 display: 'flex', flexDirection: 'column', gap: 5,
-                maxHeight: 240, overflowY: 'auto',
               }}>
-                {participants.map((p) => {
+                {participants.slice(0, 10).map((p) => {
                   const mine = p.nickname === myNickname
                   return (
                     <div key={`${p.rank}-${p.nickname}`} style={{
