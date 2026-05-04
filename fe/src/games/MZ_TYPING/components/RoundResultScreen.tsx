@@ -12,18 +12,6 @@ interface RoundResultScreenProps {
   roomCumulativeScore: number;
 }
 
-/**
- * 레거시 폴백: 제시 글자 수 × 정확도%. (신규 BE는 제출 시 단어별 집계한 맞힌 글자 수를 내려준다.)
- */
-function estimatedCorrectCharCount(
-  targetCharCount: number,
-  accuracyPercent: number,
-): number {
-  if (targetCharCount <= 0) return 0;
-  const raw = Math.round((targetCharCount * accuracyPercent) / 100);
-  return Math.min(targetCharCount, Math.max(0, raw));
-}
-
 function rowStyle(isMe: boolean) {
   if (isMe) {
     return {
@@ -49,7 +37,7 @@ export function RoundResultScreen({
   leaderboard,
   roundNumber,
   totalRounds,
-  targetCharCount,
+  targetCharCount: _targetCharCount,
   roomCumulativeScore,
 }: RoundResultScreenProps) {
   return (
@@ -94,7 +82,7 @@ export function RoundResultScreen({
               typeof entry.correctCharCount === "number" &&
               Number.isFinite(entry.correctCharCount)
                 ? Math.max(0, Math.round(entry.correctCharCount))
-                : estimatedCorrectCharCount(targetCharCount, entry.accuracy);
+                : 0;
 
             return (
               <motion.div

@@ -41,12 +41,12 @@ function rawRowToTypingEndEntry(raw: unknown): TypingEndEntry | null {
   const elapsedMs = toFiniteNumber(o.elapsedMs) ?? 0;
   const accuracy = toFiniteNumber(o.accuracy) ?? 0;
   const combo = toFiniteNumber(o.combo) ?? 0;
-  const hasCorrectCharKey = "correctCharCount" in o;
-  const correctCharCountParsed = toFiniteNumber(o.correctCharCount);
+  const ccRaw =
+    o.correctCharCount ??
+    (o as Record<string, unknown>).correct_char_count;
+  const correctCharCountParsed = toFiniteNumber(ccRaw);
   const correctCharCount =
-    hasCorrectCharKey && correctCharCountParsed !== null
-      ? Math.trunc(correctCharCountParsed)
-      : undefined;
+    correctCharCountParsed !== null ? Math.trunc(correctCharCountParsed) : undefined;
   const out: TypingEndEntry = {
     nickname: normalizeTypingNickname(o.nickname),
     rank,
