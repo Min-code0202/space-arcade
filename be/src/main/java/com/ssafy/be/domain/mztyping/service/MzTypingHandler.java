@@ -310,19 +310,14 @@ public class MzTypingHandler implements GameHandler {
         // 이미 제출했는지 검증
         validateAlreadySubmitted(roomId, userId, round);
 
-        LocalDateTime submittedAt = LocalDateTime.now();
-        boolean withinLimit = round.isWithinTimeLimit(submittedAt);
-
         int fromResWords = countFullyMatchedWords(request.results());
         int bodyWords = Math.max(0, request.matchedWordCount());
         int rawMatched = Math.max(fromResWords, bodyWords);
         int wordCap = round.words().size();
+        // 맞춘 단어 수가 요청에 있으면 반드시 반영. 수신 지연·시계 차로 시간 조건만 보고 0점 처리하지 않음.
         int matchedWords = 0;
-        if (withinLimit) {
-            matchedWords = rawMatched;
-            if (wordCap > 0) {
-                matchedWords = Math.min(wordCap, matchedWords);
-            }
+        if (rawMatched > 0) {
+            matchedWords = wordCap > 0 ? Math.min(wordCap, rawMatched) : rawMatched;
         }
 
         // 라운드 순위·Redis z점수·방 누적 합산: 맞춘 단어 수만 사용(정확도·콤보·남은 시간 등 미반영).
