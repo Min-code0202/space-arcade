@@ -65,4 +65,10 @@ export const GAME_META: Record<
     desc: "4원소 룬(D/F/J/K) 시퀀스를 정확히 입력해 마법사가 영창하는 게임",
     author: "김민재",
   },
+  PLAGUE_APOTHECARY: {
+    color: "#8a1818",
+    ko: "역병 약제사",
+    desc: "1665 런던 대역병 약방 — 20초마다 바뀌는 TARGET dram 합에 맞춰 약병 묶음을 골라 처방전을 완성하라",
+    author: "배재유",
+  },
 };

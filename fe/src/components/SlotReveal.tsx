@@ -7,6 +7,7 @@ import {
   reveal as slotReveal,
 } from "./slotSounds";
 import { useVisibilityAwareTimeout } from "../lib/useVisibilityAwareTimeout";
+import { GAME_META } from "./gameMeta";
 import "./SlotReveal.css";
 
 // 슬롯 아이콘은 CloudFront(common/slot_asset/)에서 서빙.
@@ -34,9 +35,11 @@ const GAME_FILES: Record<string, string> = {
   BUBBLE_BOOM: "bubble_boom",
   MIRROR_TYPING: "mirror_typing",
   SPELL_CASTING: "spell_casting",
+  PLAGUE_APOTHECARY: "plague_apothecary",
 };
 
-import { GAME_META } from "./gameMeta";
+// GAME_META는 별도 파일(gameMeta.ts)로 분리되어 다른 컴포넌트에서도 재사용.
+// (별도 import 위쪽으로 옮김)
 
 const POOL_TYPES = Object.keys(GAME_FILES);
 const FALLBACK_ICON = ""; // 등록 안 된 gameType은 빈 셀로 표시

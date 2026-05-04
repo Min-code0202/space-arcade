@@ -13,6 +13,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Lottie, { type LottieRefCurrentProps } from 'lottie-react'
 import { useVisibilityAwareTimeout } from '../lib/useVisibilityAwareTimeout'
 
+// warp 효과음도 CDN 일관 (common/portal_assets/)
+const WARP_SFX = 'https://d2org2i71ujebd.cloudfront.net/common/portal_assets/warp.mp3'
+
 interface PortalTransitionProps {
   durationMs?: number
   onComplete?: () => void
@@ -133,6 +136,19 @@ export default function PortalTransition({
     v.addEventListener('loadedmetadata', onMeta, { once: true })
     return () => v.removeEventListener('loadedmetadata', onMeta)
   }, [mode, durationMs])
+
+  // warp 효과음 — mode가 결정된 시점(video/lottie/css 어느 쪽이든)에 1회 재생.
+  // autoplay 차단 시는 조용히 무시 (효과음이라 첫 user gesture 재시도 불필요).
+  useEffect(() => {
+    if (mode === 'pending') return
+    const a = new Audio(WARP_SFX)
+    a.volume = 0.5
+    a.play().catch(() => { /* autoplay 차단 — silent */ })
+    return () => {
+      a.pause()
+      a.src = ''
+    }
+  }, [mode])
 
   // Lottie: 자연 길이 → durationMs 맞춤 speed 계산 후 play
   useEffect(() => {
