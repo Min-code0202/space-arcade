@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# CDN 업로드 staging — 로컬 임시 폴더, S3 업로드 후 삭제
+upload-staging/
