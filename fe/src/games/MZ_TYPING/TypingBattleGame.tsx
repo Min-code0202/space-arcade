@@ -235,6 +235,7 @@ export function TypingBattleGame({
             roundData={currentRound}
             onSubmit={onGameSubmit}
             skipIntro={currentRound.roundNumber > 1}
+            typingEndStamp={typingEndStamp}
           />
         )}
 

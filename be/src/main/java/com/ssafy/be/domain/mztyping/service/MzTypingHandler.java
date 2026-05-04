@@ -309,14 +309,36 @@ public class MzTypingHandler implements GameHandler {
 
         // 이미 Redis에 제출 본문이 있으면 거부. submitted 집합만 보지 않음 — disconnect 시 submitted만 찍히면
         // 실제 TYPING_SUBMIT이 ALREADY_SUBMITTED로 막혀 랭킹이 전원 0이 되는 버그가 난다.
-        validateAlreadySubmitted(roomId, userId, round);
+        int currentRn = round.roundNumber();
+        Integer reqRn = request.roundNumber();
+        int targetRound;
+        if (reqRn == null) {
+            targetRound = currentRn;
+        } else {
+            if (reqRn < 1 || reqRn > TOTAL_ROUNDS) {
+                throw new BusinessException(MZTypingErrorType.ROUND_NOT_FOUND);
+            }
+            if (reqRn > currentRn) {
+                // Redis에 아직 다음 라운드만 있는데 클라가 미래 라운드로 제출
+                throw new BusinessException(MZTypingErrorType.ROUND_NOT_FOUND);
+            }
+            targetRound = reqRn;
+        }
+
+        validateAlreadySubmitted(roomId, userId, targetRound);
 
         int fromResWords = countFullyMatchedWords(request.results());
         int bodyWords = Math.max(0, request.matchedWordCount());
         int scoreField = Math.max(0, request.score());
         int fromRawMap = extractMatchedWordCountFromPayload(rawPayload);
         int rawMatched = Math.max(Math.max(Math.max(fromResWords, bodyWords), scoreField), fromRawMap);
-        int wordCap = round.words().size();
+        int wordCap;
+        if (targetRound == currentRn) {
+            wordCap = round.words().isEmpty() ? WORDS_PER_ROUND : round.words().size();
+        } else {
+            // 이전 라운드 지연 제출: Redis 라운드 메타는 이미 다음 라운드로 덮였을 수 있음
+            wordCap = WORDS_PER_ROUND;
+        }
         // 맞춘 단어 수가 요청에 있으면 반드시 반영. 수신 지연·시계 차로 시간 조건만 보고 0점 처리하지 않음.
         int matchedWords = 0;
         if (rawMatched > 0) {
@@ -326,15 +348,15 @@ public class MzTypingHandler implements GameHandler {
         // 라운드 순위·Redis z점수·방 누적 합산: 맞춘 단어 수만 사용(정확도·콤보·남은 시간 등 미반영).
         int score = matchedWords;
         Submission submission = Submission.of(userId, 0.0, 0L, score, 0, 0, matchedWords);
-        submittedRepository.save(roomId, round.roundNumber(), userId);
-        submissionRepository.save(roomId, round.roundNumber(), submission);
+        submittedRepository.save(roomId, targetRound, userId);
+        submissionRepository.save(roomId, targetRound, submission);
 
-        TypingSubmitResponse response = TypingSubmitResponse.of(round.roundNumber(), submission);
+        TypingSubmitResponse response = TypingSubmitResponse.of(targetRound, submission);
         roomPublisher.publish(RoomPublishTask.of(PRIVATE, TYPING_RESULT, roomId, userId, response));
     }
 
-    private void validateAlreadySubmitted(String roomId, Long userId, Round round) {
-        if (submissionRepository.existsForUser(roomId, round.roundNumber(), userId)) {
+    private void validateAlreadySubmitted(String roomId, Long userId, int roundNumber) {
+        if (submissionRepository.existsForUser(roomId, roundNumber, userId)) {
             throw new BusinessException(MZTypingErrorType.ALREADY_SUBMITTED);
         }
     }
