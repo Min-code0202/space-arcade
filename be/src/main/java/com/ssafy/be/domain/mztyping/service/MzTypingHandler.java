@@ -14,8 +14,10 @@ import com.ssafy.be.domain.mztyping.repository.MZTypingRoundRepository;
 import com.ssafy.be.domain.mztyping.repository.MZTypingSubmissionRepository;
 import com.ssafy.be.domain.mztyping.repository.MZTypingSubmittedRepository;
 import com.ssafy.be.domain.mztyping.support.MzTypingWordBank;
+import com.ssafy.be.domain.room.dto.response.RoomTotalScoreResponse;
 import com.ssafy.be.domain.room.model.Participant;
 import com.ssafy.be.domain.room.model.Room;
+import com.ssafy.be.domain.room.model.TotalScore;
 import com.ssafy.be.domain.room.repository.RoomParticipantRepository;
 import com.ssafy.be.domain.room.repository.RoomTotalScoreRepository;
 import com.ssafy.be.domain.room.scheduler.RoomScheduler;
@@ -40,11 +42,17 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
 
 import static com.ssafy.be.global.websocket.publisher.type.DestType.BROADCAST;
 import static com.ssafy.be.global.websocket.publisher.type.DestType.PRIVATE;
 import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.TYPING_END;
+import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.TYPING_ROOM_CUMULATIVE;
 import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.TYPING_RESULT;
 import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.TYPING_START;
 
@@ -60,6 +68,18 @@ public class MzTypingHandler implements GameHandler {
     private static final int ROUND_INTERVAL_SECONDS = 7;
     private static final int WORDS_PER_ROUND = 50;
     private static final int MAX_SUBMISSION_SCORE = 1_000_000;
+
+    /** RoomScheduler는 초 단위만 지원 — 라운드 종료 시각은 ms로 맞추기 위해 MZ 전용 */
+    private static final ScheduledExecutorService MZ_ROUND_END_TIMER = Executors.newScheduledThreadPool(
+            2,
+            r -> {
+                Thread t = new Thread(r, "mz-typing-round-end");
+                t.setDaemon(true);
+                return t;
+            }
+    );
+
+    private final ConcurrentHashMap<String, ScheduledFuture<?>> mzRoundEndByRoom = new ConcurrentHashMap<>();
 
     private final MZTypingRoundRepository roundRepository;
     private final MZTypingSubmittedRepository submittedRepository;
@@ -90,6 +110,7 @@ public class MzTypingHandler implements GameHandler {
     @Override
     public void end(Room room) {
         String roomId = room.roomId();
+        cancelMzRoundEnd(roomId);
 
         roundRepository.delete(roomId);
 
@@ -124,11 +145,35 @@ public class MzTypingHandler implements GameHandler {
         );
         roomPublisher.publish(RoomPublishTask.of(BROADCAST, TYPING_START, roomId, null, response));
 
-        long remainingUntilStartMs = Math.max(0L, scheduledStartAt - nowEpochMs);
-        int secondsUntilEnd = (int) Math.ceil(remainingUntilStartMs / 1000.0)
-                + GO_SEQUENCE_SECONDS
-                + ROUND_TIME_LIMIT_SECONDS;
-        roomScheduler.scheduleTask(roomId, secondsUntilEnd, () -> endRound(room, roundNumber));
+        // RoomScheduler는 초 단위만 지원해 endRound가 클라보다 일찍 도는 경우가 있어, 라운드 종료만 MZ 전용 ms 타이머로 예약.
+        long playEndEpochMs = scheduledStartAt
+                + GO_SEQUENCE_SECONDS * 1000L
+                + (long) ROUND_TIME_LIMIT_SECONDS * 1000L;
+        long delayUntilEndMs = Math.max(0L, playEndEpochMs - System.currentTimeMillis());
+        scheduleMzRoundEnd(roomId, delayUntilEndMs, () -> endRound(room, roundNumber));
+    }
+
+    private void scheduleMzRoundEnd(String roomId, long delayMs, Runnable task) {
+        ScheduledFuture<?> prev = mzRoundEndByRoom.remove(roomId);
+        if (prev != null && !prev.isDone()) {
+            prev.cancel(false);
+        }
+        ScheduledFuture<?> fut = MZ_ROUND_END_TIMER.schedule(
+                () -> {
+                    mzRoundEndByRoom.remove(roomId);
+                    task.run();
+                },
+                Math.max(0L, delayMs),
+                TimeUnit.MILLISECONDS
+        );
+        mzRoundEndByRoom.put(roomId, fut);
+    }
+
+    private void cancelMzRoundEnd(String roomId) {
+        ScheduledFuture<?> f = mzRoundEndByRoom.remove(roomId);
+        if (f != null && !f.isDone()) {
+            f.cancel(false);
+        }
     }
 
     private List<String> pickRandomWordContents() {
@@ -154,9 +199,6 @@ public class MzTypingHandler implements GameHandler {
 
         roomPublisher.publish(RoomPublishTask.of(BROADCAST, TYPING_END, roomId, null, response));
 
-        List<Submission> allSubmissions = submissionRepository.findAll(roomId, roundNumber);
-        increaseTotalScore(allSubmissions, roomId);
-
         if (roundNumber < TOTAL_ROUNDS) {
             long nextScheduledStartAt = System.currentTimeMillis()
                     + (ROUND_INTERVAL_SECONDS + ROUND_PRE_SYNC_SECONDS) * 1000L;
@@ -168,26 +210,32 @@ public class MzTypingHandler implements GameHandler {
             return;
         }
 
+        // 두 라운드 raw 점수 합산 → 방 전원 1224 순위 → (N − rank + 1)을 1회만 누적 (라운드별 이중 누적 방지).
+        increaseTotalScoreCombinedRounds(roomId);
+        publishRoomCumulativeRanking(roomId);
         end(room);
     }
 
     /**
-     * 방 전원 기준 N — DASH/BULLET과 동일하게 {@code N − rank + 1} 환산.
-     * 미제출·0점은 동일 점수군으로 묶어 1224 순위 적용 후 전원에게 zIncrBy.
+     * MZ 전 라운드 제출 점수를 사용자별로 합산한 뒤, 방 참가자 N 기준으로 한 번만 순위 환산해 Redis 누적.
+     * (예: 10명이면 합산 1등에게 +10점, 꼴등 +1점 — 라운드마다 나누지 않음.)
      */
-    private void increaseTotalScore(List<Submission> allSubmissions, String roomId) {
+    private void increaseTotalScoreCombinedRounds(String roomId) {
         List<Participant> participants = roomParticipantRepository.findAll(roomId);
         if (participants.isEmpty()) {
             return;
         }
         int n = participants.size();
-        Map<Long, Submission> byUserId = new HashMap<>();
-        for (Submission s : allSubmissions) {
-            byUserId.put(s.userId(), s);
+        Map<Long, Integer> sumScoreByUser = new HashMap<>();
+        for (int rn = 1; rn <= TOTAL_ROUNDS; rn++) {
+            for (Submission s : submissionRepository.findAll(roomId, rn)) {
+                sumScoreByUser.merge(s.userId(), s.score(), Integer::sum);
+            }
         }
         List<Submission> ranked = new ArrayList<>(participants.size());
         for (Participant p : participants) {
-            ranked.add(byUserId.getOrDefault(p.userId(), Submission.of(p.userId(), 0, 0, 0, 0)));
+            int sum = sumScoreByUser.getOrDefault(p.userId(), 0);
+            ranked.add(Submission.of(p.userId(), 0, 0, sum, 0));
         }
         ranked.sort(Comparator.comparingInt(Submission::score)
                 .reversed()
@@ -195,6 +243,24 @@ public class MzTypingHandler implements GameHandler {
 
         RankBasedScoreCalculator.compute(ranked, Submission::score, n)
                 .forEach(r -> roomTotalScoreRepository.save(roomId, r.entry().userId(), r.rankBasedScore()));
+    }
+
+    /** GameService.aggregateInterimResult 와 동일 스키마 — MZ 다라운드 중 누적만큼만 중간 전송. */
+    private void publishRoomCumulativeRanking(String roomId) {
+        List<TotalScore> ranked = roomTotalScoreRepository.findAllRanked(roomId);
+        if (ranked.isEmpty()) {
+            return;
+        }
+        List<RoomTotalScoreResponse> payload = IntStream.range(0, ranked.size())
+                .mapToObj(i -> {
+                    TotalScore ts = ranked.get(i);
+                    String nickname = guestRepository.findById(ts.userId())
+                            .map(Guest::nickname)
+                            .orElse(null);
+                    return RoomTotalScoreResponse.of(nickname, i + 1, ts.score());
+                })
+                .toList();
+        roomPublisher.publish(RoomPublishTask.of(BROADCAST, TYPING_ROOM_CUMULATIVE, roomId, null, payload));
     }
 
     public void submitTyping(TypingSubmitRequest request, String roomId, Long userId) {

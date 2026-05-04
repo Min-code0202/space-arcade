@@ -92,7 +92,8 @@ const INTRO_HOLD_MS = 7000;
 const BE_PLAY_START_AFTER_SCHEDULED_MS = 4000;
 const COUNTDOWN_STEP_MS = 850;
 const COUNTDOWN_LABELS = ["3", "2", "1", "GO"] as const;
-const SUBMIT_EARLY_MS = 250;
+/** 라운드 끝 ms 경계(부동·틱) — 250ms 조기 제출은 타이머가 남아 보일 때 랭킹 전환처럼 느껴짐 */
+const ROUND_END_EPSILON_MS = 8;
 
 /** 스피커 리그 한쪽에 세우는 EQ 막대 개수 */
 const SPEAKER_EQ_BAR_COUNT = 9;
@@ -216,6 +217,8 @@ export function GameScreen({
   const [playActive, setPlayActive] = useState(false);
   const roundEndMsRef = useRef(0);
   const playStartMsRef = useRef(0);
+  const roundHardEndTimerRef = useRef<number | null>(null);
+  const finalizeAtTimeoutRef = useRef<() => void>(() => {});
 
   const [input, setInput] = useState("");
   const [timeLeft, setTimeLeft] = useState(0);
@@ -315,11 +318,26 @@ export function GameScreen({
         Math.max(0, (roundEndMsRef.current - serverNowMs()) / 1000),
       );
       wordStartRef.current = Date.now();
+
+      // 탭 백그라운드 등으로 50ms 인터벌이 멈출 때를 대비 — 플레이 시작 시점 기준으로 정확히 한 번만.
+      if (roundHardEndTimerRef.current != null) {
+        window.clearTimeout(roundHardEndTimerRef.current);
+      }
+      const endMs = playAnchorMs + durationMs;
+      roundHardEndTimerRef.current = window.setTimeout(() => {
+        roundHardEndTimerRef.current = null;
+        if (cancelled || submitRef.current) return;
+        finalizeAtTimeoutRef.current();
+      }, Math.max(0, endMs - serverNowMs()));
     };
 
     void run();
     return () => {
       cancelled = true;
+      if (roundHardEndTimerRef.current != null) {
+        window.clearTimeout(roundHardEndTimerRef.current);
+        roundHardEndTimerRef.current = null;
+      }
     };
   }, [
     introDone,
@@ -366,14 +384,17 @@ export function GameScreen({
     handleFinalSubmit(0);
   }, [handleFinalSubmit, words]);
 
+  finalizeAtTimeoutRef.current = finalizeAtTimeout;
+
   useEffect(() => {
     if (!playActive || submitted) return;
     const id = window.setInterval(() => {
       const end = roundEndMsRef.current;
       if (!end) return;
-      const sec = Math.max(0, (end - serverNowMs()) / 1000);
+      const remainingMs = end - serverNowMs();
+      const sec = Math.max(0, remainingMs / 1000);
       setTimeLeft(sec);
-      if (sec * 1000 <= SUBMIT_EARLY_MS) {
+      if (remainingMs <= ROUND_END_EPSILON_MS) {
         window.clearInterval(id);
         finalizeAtTimeout();
       }
@@ -388,24 +409,6 @@ export function GameScreen({
     if (wordIndex < words.length) return;
     handleFinalSubmit(Math.max(0, timeLeft));
   }, [playActive, submitted, words.length, wordIndex, handleFinalSubmit, timeLeft]);
-
-  // 서버 절대시각 기반 하드 fallback: interval/상태 전이가 꼬여도 제출은 1회 보장.
-  useEffect(() => {
-    if (submitted) return;
-    const hardEndAt = scheduledStartAt + BE_PLAY_START_AFTER_SCHEDULED_MS + durationMs;
-    const remainMs = Math.max(0, hardEndAt - serverNowMs() - SUBMIT_EARLY_MS);
-    const t = window.setTimeout(() => {
-      finalizeAtTimeout();
-    }, remainMs);
-    return () => window.clearTimeout(t);
-  }, [
-    submitted,
-    scheduledStartAt,
-    durationMs,
-    serverNowMs,
-    finalizeAtTimeout,
-    roundNumber,
-  ]);
 
   const beatPhase = useBeatPhase(
     serverNowMs,
