@@ -60,32 +60,23 @@ export interface TypingStartPayload {
 
 // ─── TYPING_END payload (top-5 leaderboard) ───────────────────────────────
 
+/** TYPING_END 리더보드 한 줄 — 맞춘 단어만 사용(시간·콤보·정확도 없음) */
 export interface TypingEndEntry {
   nickname: string;
   rank: number;
+  /** 맞춘 완전 일치 단어 수 (= 표시 점수) */
+  matchedWordCount: number;
+  /** 구버전 호환: 예전 BE가 내린 score와 동일 의미 */
   score: number;
-  elapsedMs: number;
-  accuracy: number;
-  /** 라운드별 최대 콤보(단어 연속 성공 스트릭). BE TypingEndResponse.combo */
-  combo: number;
-  /** BE: original===typed 완료 단어 수(랭킹 맞힌 개수). */
-  matchedWordCount?: number;
-  /** 맞춘 글자 수 합(참고). */
-  correctCharCount?: number;
 }
 
 export type TypingEndPayload = TypingEndEntry[];
 
 // ─── TYPING_RESULT payload (private, per-user) ────────────────────────────
 
+/** 개인 제출 회신 — 맞춘 단어 수 중심 */
 export interface TypingResultPayload {
   roundNumber: number;
-  accuracy: number;
-  elapsedMs: number;
-  code?: string;
-  score: number;
-  combo?: number;
-  correctCharCount?: number;
   matchedWordCount?: number;
 }
 

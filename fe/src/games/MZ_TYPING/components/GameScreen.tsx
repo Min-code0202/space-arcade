@@ -31,14 +31,34 @@ function countFullyMatchedWords(results: WordResult[]): number {
   return n;
 }
 
+/** 라운드 종료 시각이 BE 값보다 앞서거나 깨진 경우 타이머가 즉시 발화해 전량 0 제출되는 것 방지 */
+function clampPlayEndsAtMs(
+  playStartsAtMs: number,
+  playEndsAtMs: number,
+  durationMs: number,
+): number {
+  const nominal = playStartsAtMs + durationMs;
+  if (!Number.isFinite(playEndsAtMs) || playEndsAtMs <= playStartsAtMs) {
+    return nominal;
+  }
+  if (playEndsAtMs < nominal - 500 || playEndsAtMs > nominal + 120_000) {
+    return nominal;
+  }
+  return playEndsAtMs;
+}
+
 function buildPayload(
   results: WordResult[],
+  hudMatchedFallback: number,
   _timeLeftSec: number,
   _serverElapsedMs: number,
   _durationCapMs: number,
   _hudCorrectKeyStrokes: number,
 ): TypingSubmitPayload {
-  const matchedWordCount = countFullyMatchedWords(results);
+  const matchedWordCount = Math.max(
+    countFullyMatchedWords(results),
+    Math.max(0, Math.floor(hudMatchedFallback)),
+  );
   const score = matchedWordCount;
   return {
     score,
@@ -231,6 +251,8 @@ export function GameScreen({
   const inputElRef = useRef<HTMLInputElement>(null);
   const submitRef = useRef(false);
   const resultsRef = useRef<WordResult[]>([]);
+  /** Words HUD·제출 직전 백업 — resultsRef와 동기화해 타이밍 레이스 시 0 제출 완화 */
+  const hudMatchedWordsRef = useRef(0);
   const inputValueRef = useRef(input);
   const composingRef = useRef(false);
   useEffect(() => {
@@ -295,10 +317,11 @@ export function GameScreen({
         Number.isFinite(playStartsAtEpochMs)
           ? Math.trunc(playStartsAtEpochMs)
           : scheduledStartAt + BE_PLAY_START_AFTER_SCHEDULED_MS;
-      const playEndsAtMs =
+      let playEndsAtMs =
         typeof playEndsAtEpochMs === "number" && Number.isFinite(playEndsAtEpochMs)
           ? Math.trunc(playEndsAtEpochMs)
           : playStartsAtMs + durationMs;
+      playEndsAtMs = clampPlayEndsAtMs(playStartsAtMs, playEndsAtMs, durationMs);
 
       for (const label of COUNTDOWN_LABELS) {
         if (cancelled) return;
@@ -330,6 +353,12 @@ export function GameScreen({
         roundHardEndTimerRef.current = null;
         if (cancelled || submitRef.current) return;
         finalizeAtTimeoutRef.current();
+        if (!cancelled && !submitRef.current) {
+          window.setTimeout(() => {
+            if (cancelled || submitRef.current) return;
+            finalizeAtTimeoutRef.current();
+          }, 450);
+        }
       }, Math.max(0, endMs - serverNowMs()));
     };
 
@@ -358,8 +387,13 @@ export function GameScreen({
       submitRef.current = true;
       setSubmitted(true);
       const serverElapsed = serverNowMs() - playStartMsRef.current;
+      hudMatchedWordsRef.current = Math.max(
+        hudMatchedWordsRef.current,
+        countFullyMatchedWords(resultsRef.current),
+      );
       const payload = buildPayload(
         resultsRef.current,
+        hudMatchedWordsRef.current,
         timeLeftOnSubmit,
         serverElapsed,
         durationMs,
@@ -372,6 +406,19 @@ export function GameScreen({
 
   const finalizeAtTimeout = useCallback(() => {
     if (submitRef.current) return;
+    const start = playStartMsRef.current;
+    const end = roundEndMsRef.current;
+    const now = serverNowMs();
+    if (!end || !start || end <= start) return;
+    if (now < start) return;
+    const MIN_MS_BEFORE_EMPTY_TIMEOUT_SUBMIT = 400;
+    if (
+      now - start < MIN_MS_BEFORE_EMPTY_TIMEOUT_SUBMIT &&
+      resultsRef.current.length === 0 &&
+      wordIndex === 0
+    ) {
+      return;
+    }
     const w = words;
     const out: WordResult[] = [...resultsRef.current];
     if (out.length < w.length) {
@@ -385,10 +432,14 @@ export function GameScreen({
         out.push({ original: w[i]!, typed: "", elapsedMs: 0 });
       }
       resultsRef.current = out;
+      hudMatchedWordsRef.current = Math.max(
+        hudMatchedWordsRef.current,
+        countFullyMatchedWords(out),
+      );
       setResultsTick((x) => x + 1);
     }
     handleFinalSubmit(0);
-  }, [handleFinalSubmit, words]);
+  }, [handleFinalSubmit, words, serverNowMs, wordIndex]);
 
   finalizeAtTimeoutRef.current = finalizeAtTimeout;
 
@@ -401,8 +452,10 @@ export function GameScreen({
       const sec = Math.max(0, remainingMs / 1000);
       setTimeLeft(sec);
       if (remainingMs <= ROUND_END_EPSILON_MS) {
-        window.clearInterval(id);
         finalizeAtTimeout();
+        if (submitRef.current) {
+          window.clearInterval(id);
+        }
       }
     }, 50);
     return () => window.clearInterval(id);
@@ -466,6 +519,10 @@ export function GameScreen({
       const original = words[wordIndex]!;
       const elapsedMs = Math.max(0, Date.now() - wordStartRef.current);
       resultsRef.current = [...resultsRef.current, { original, typed, elapsedMs }];
+      hudMatchedWordsRef.current = Math.max(
+        hudMatchedWordsRef.current,
+        countFullyMatchedWords(resultsRef.current),
+      );
       setResultsTick((x) => x + 1);
     },
     [words, wordIndex],
