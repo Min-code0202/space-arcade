@@ -10,33 +10,17 @@ interface RoundResultScreenProps {
   targetCharCount: number;
 }
 
-/** 분당 정타 글자 수(한글·혼합 공통: 대상 글자 수 × 정확도% / 경과 분). */
-function calcTypingSpeedPerMinute(
+/**
+ * 라운드 제시 글자 수 × 정확도%로 추정한 맞힌 글자 수.
+ * (서버는 단어별 결과를 내려주지 않아, 리더보드는 이 근사값으로 표시.)
+ */
+function estimatedCorrectCharCount(
   targetCharCount: number,
-  elapsedMs: number,
   accuracyPercent: number,
 ): number {
-  if (elapsedMs <= 0 || targetCharCount <= 0) return 0;
-  const correctChars = Math.round((targetCharCount * accuracyPercent) / 100);
-  const clamped = Math.min(targetCharCount, Math.max(0, correctChars));
-  return Math.round((clamped * 60000) / elapsedMs);
-}
-
-/** 리더보드에 올라온 인원 기준 분당 타수 산술 평균(라운드 공통 표시값). */
-function averageRoundTypingSpeed(
-  targetCharCount: number,
-  entries: TypingEndEntry[],
-): number {
-  if (entries.length === 0) return 0;
-  let sum = 0;
-  for (const e of entries) {
-    sum += calcTypingSpeedPerMinute(
-      targetCharCount,
-      e.elapsedMs,
-      e.accuracy,
-    );
-  }
-  return Math.round(sum / entries.length);
+  if (targetCharCount <= 0) return 0;
+  const raw = Math.round((targetCharCount * accuracyPercent) / 100);
+  return Math.min(targetCharCount, Math.max(0, raw));
 }
 
 function rowStyle(isMe: boolean) {
@@ -46,7 +30,7 @@ function rowStyle(isMe: boolean) {
       border: "border border-primary/50",
       rankColor: "text-primary",
       nameColor: "text-primary font-bold",
-      speedColor: "text-primary",
+      statColor: "text-primary",
     };
   }
   return {
@@ -54,7 +38,7 @@ function rowStyle(isMe: boolean) {
     border: "border border-border",
     rankColor: "text-muted-foreground",
     nameColor: "text-foreground",
-    speedColor: "text-muted-foreground",
+    statColor: "text-muted-foreground",
   };
 }
 
@@ -66,11 +50,6 @@ export function RoundResultScreen({
   totalRounds,
   targetCharCount,
 }: RoundResultScreenProps) {
-  const roundAverageSpeed = averageRoundTypingSpeed(
-    targetCharCount,
-    leaderboard,
-  );
-
   return (
     <motion.div
       initial={{ opacity: 0, scale: 0.8 }}
@@ -85,6 +64,13 @@ export function RoundResultScreen({
       </div>
 
       <div className="w-full flex flex-col gap-3">
+        {leaderboard.length > 0 && (
+          <div className="flex items-center px-7 pb-1 text-xs font-medium text-muted-foreground uppercase tracking-wide gap-5">
+            <span className="w-14 shrink-0">순위</span>
+            <span className="flex-1">닉네임</span>
+            <span className="shrink-0 tabular-nums">맞힌 개수</span>
+          </div>
+        )}
         {leaderboard.length === 0 ? (
           <p className="text-center text-muted-foreground text-sm py-6">
             아직 집계된 순위가 없습니다.
@@ -93,6 +79,10 @@ export function RoundResultScreen({
           leaderboard.map((entry, idx) => {
             const isMe = entry.nickname === nickname;
             const s = rowStyle(isMe);
+            const correctChars = estimatedCorrectCharCount(
+              targetCharCount,
+              entry.accuracy,
+            );
 
             return (
               <motion.div
@@ -113,9 +103,9 @@ export function RoundResultScreen({
                   {isMe ? "나 (YOU)" : entry.nickname}
                 </span>
                 <span
-                  className={`text-lg font-mono tabular-nums shrink-0 ${s.speedColor}`}
+                  className={`text-lg font-mono tabular-nums shrink-0 ${s.statColor}`}
                 >
-                  {roundAverageSpeed}타
+                  {correctChars}개
                 </span>
               </motion.div>
             );

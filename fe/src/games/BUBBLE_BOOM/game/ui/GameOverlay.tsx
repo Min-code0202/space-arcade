@@ -1,5 +1,7 @@
 import type { OverlayState } from "../types";
-import bubbleImgUrl from "../../assets/img/Bubble/bubble.png";
+import { BUBBLE_BOOM_ASSETS } from "../../assets";
+
+const bubbleImgUrl = BUBBLE_BOOM_ASSETS.bubble;
 
 type GameOverlayProps = {
   overlay: OverlayState;

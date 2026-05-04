@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AUDIO_DEFAULT } from "../constants/gameConfig";
-import mirrorBgmUrl from "../../assets/sounds/mirror.mp3";
+import { MIRROR_TYPING_SOUNDS } from "../../assets";
+
+const mirrorBgmUrl = MIRROR_TYPING_SOUNDS.bgm;
 
 export type SfxKey =
   | "keystroke"
