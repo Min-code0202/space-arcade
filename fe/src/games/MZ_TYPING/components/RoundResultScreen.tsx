@@ -82,7 +82,9 @@ export function RoundResultScreen({
               typeof entry.matchedWordCount === "number" &&
               Number.isFinite(entry.matchedWordCount)
                 ? Math.max(0, Math.round(entry.matchedWordCount))
-                : 0;
+                : typeof entry.score === "number" && Number.isFinite(entry.score)
+                  ? Math.max(0, Math.round(entry.score))
+                  : 0;
 
             return (
               <motion.div

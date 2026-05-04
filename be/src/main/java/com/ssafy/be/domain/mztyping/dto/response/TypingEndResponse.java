@@ -7,13 +7,7 @@ import lombok.Builder;
 public record TypingEndResponse(
         String nickname,
         int rank,
-        int score,
-        long elapsedMs,
-        double accuracy,
-        int combo,
-        /** 맞춘 글자 수(상한: 라운드 제시 글자 수). */
-        int correctCharCount,
-        /** 완전 일치 단어 수(상한: 라운드 단어 수). */
+        /** 랭킹·표시 점수 = 맞춘 완전 일치 단어 수(그 외 지표 없음) */
         int matchedWordCount
 ) {
     public static TypingEndResponse of(
@@ -27,11 +21,6 @@ public record TypingEndResponse(
         return TypingEndResponse.builder()
                 .nickname(nickname)
                 .rank(rank)
-                .score(mwCapped)
-                .elapsedMs(0L)
-                .accuracy(0.0)
-                .combo(0)
-                .correctCharCount(0)
                 .matchedWordCount(mwCapped)
                 .build();
     }

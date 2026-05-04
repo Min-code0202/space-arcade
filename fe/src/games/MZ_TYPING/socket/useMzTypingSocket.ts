@@ -36,40 +36,20 @@ function rawRowToTypingEndEntry(raw: unknown): TypingEndEntry | null {
   if (!raw || typeof raw !== "object") return null;
   const o = raw as Record<string, unknown>;
   const rank = toFiniteNumber(o.rank);
-  const score = toFiniteNumber(o.score);
-  if (rank === null || score === null) return null;
-  const elapsedMs = toFiniteNumber(o.elapsedMs) ?? 0;
-  const accuracy = toFiniteNumber(o.accuracy) ?? 0;
-  const combo = toFiniteNumber(o.combo) ?? 0;
-  const ccRaw =
-    o.correctCharCount ??
-    (o as Record<string, unknown>).correct_char_count;
-  const correctCharCountParsed = toFiniteNumber(ccRaw);
-  const correctCharCount =
-    correctCharCountParsed !== null ? Math.trunc(correctCharCountParsed) : undefined;
+  /** BE 신규 스키마는 matchedWordCount만 — 구버전은 score */
   const mwRaw =
     o.matchedWordCount ??
-    (o as Record<string, unknown>).matched_word_count;
-  const matchedWordCountParsed = toFiniteNumber(mwRaw);
-  const matchedWordCount =
-    matchedWordCountParsed !== null
-      ? Math.trunc(matchedWordCountParsed)
-      : undefined;
-  const out: TypingEndEntry = {
+    (o as Record<string, unknown>).matched_word_count ??
+    o.score;
+  const wordsParsed = toFiniteNumber(mwRaw);
+  if (rank === null || wordsParsed === null) return null;
+  const matchedWordCount = Math.max(0, Math.trunc(wordsParsed));
+  return {
     nickname: normalizeTypingNickname(o.nickname),
     rank,
-    score,
-    elapsedMs,
-    accuracy,
-    combo,
+    matchedWordCount,
+    score: matchedWordCount,
   };
-  if (correctCharCount !== undefined) {
-    out.correctCharCount = correctCharCount;
-  }
-  if (matchedWordCount !== undefined) {
-    out.matchedWordCount = matchedWordCount;
-  }
-  return out;
 }
 
 /** BE TypingEndBroadcast 또는 레거시(배열만) TYPING_END 본문 파싱. */

@@ -300,7 +300,7 @@ public class MzTypingHandler implements GameHandler {
         roomPublisher.publish(RoomPublishTask.of(BROADCAST, TYPING_ROOM_CUMULATIVE, roomId, null, payload));
     }
 
-    public void submitTyping(TypingSubmitRequest request, String roomId, Long userId) {
+    public void submitTyping(TypingSubmitRequest request, Object rawPayload, String roomId, Long userId) {
         Round round = roundRepository.findById(roomId)
                 .orElseThrow(() -> new BusinessException(MZTypingErrorType.ROUND_NOT_FOUND));
 
@@ -313,7 +313,9 @@ public class MzTypingHandler implements GameHandler {
 
         int fromResWords = countFullyMatchedWords(request.results());
         int bodyWords = Math.max(0, request.matchedWordCount());
-        int rawMatched = Math.max(fromResWords, bodyWords);
+        int scoreField = Math.max(0, request.score());
+        int fromRawMap = extractMatchedWordCountFromPayload(rawPayload);
+        int rawMatched = Math.max(Math.max(Math.max(fromResWords, bodyWords), scoreField), fromRawMap);
         int wordCap = round.words().size();
         // 맞춘 단어 수가 요청에 있으면 반드시 반영. 수신 지연·시계 차로 시간 조건만 보고 0점 처리하지 않음.
         int matchedWords = 0;
@@ -357,6 +359,38 @@ public class MzTypingHandler implements GameHandler {
         } catch (IllegalStateException ignored) {
             // STOMP context 외부 호출 — 무시
         }
+    }
+
+    private static int extractMatchedWordCountFromPayload(Object rawPayload) {
+        if (!(rawPayload instanceof Map<?, ?> m)) {
+            return 0;
+        }
+        int best = 0;
+        for (String key : List.of("matchedWordCount", "matched_word_count", "score")) {
+            Object v = m.get(key);
+            int n = parseNonNegativeInt(v);
+            if (n > best) {
+                best = n;
+            }
+        }
+        return best;
+    }
+
+    private static int parseNonNegativeInt(Object v) {
+        if (v == null) {
+            return 0;
+        }
+        if (v instanceof Number n) {
+            return Math.max(0, n.intValue());
+        }
+        if (v instanceof String s) {
+            try {
+                return Math.max(0, Integer.parseInt(s.trim()));
+            } catch (NumberFormatException ignored) {
+                return 0;
+            }
+        }
+        return 0;
     }
 
     private static int countFullyMatchedWords(List<WordResult> results) {
