@@ -62,6 +62,9 @@ export function useMirrorTypingGame() {
 
   const startedAtRef = useRef<number>(0);
   const lockRef = useRef(false);
+  // 같은 단어에서 fail 처리(콤보 break, sad 메시지)는 한 번만 — 오답을 여러 번 눌러도
+  // sad 메시지 도배되지 않게 하고, 시간 만료 시 중복 호출도 방지.
+  const failedRef = useRef(false);
   const rngRef = useRef(createSeededRandom(sessionSeed));
   const gainKeyRef = useRef(0);
 
@@ -181,23 +184,30 @@ export function useMirrorTypingGame() {
     setGamePhase("playing");
   }, [clearTransientTimers, gamePhase, resetLiveRoundState, setIsNPCVisible, setNpcType]);
 
-  // 입력 시 점수 결정 + 단어를 settled 상태로 마킹(반투명 처리). 다음 단어 전환은 timer effect가 만료 시 처리.
-  // 모든 클라이언트가 단어 자연 만료(왼쪽 끝 도달) 시점에 동시에 다음 단어로 전환됨.
+  // 정답: 입력 lock + 단어 settled 처리 후 다음 단어까지 대기 (모든 클라가 자연 만료에서 동시 전환).
+  // 오답: lock하지 않아 같은 단어에 재입력 가능. 단, 콤보 break/fail은 즉시 발동 (failedRef로 단어당 1회).
+  //       이미 fail 처리된 단어에선 정답을 맞혀도 점수는 받지만 콤보는 0부터 다시 시작.
   const judgeAnswer = useCallback(
     (inputValue: string) => {
       if (!currentQuestion || gamePhase !== "playing" || lockRef.current) return;
 
-      lockRef.current = true;
       const normalizedInput = inputValue.trim();
       const isCorrect = normalizedInput === expectedInput;
 
       setFeedbackState(isCorrect ? "correct" : "wrong");
       setUserInput("");
-      setIsWordSettled(true);
-      if (isCorrect) handleCorrectAnswer();
-      else handleFailedAnswer();
 
-      // 피드백 잠깐 표시 후 idle 로 복귀 — 단어는 settled 상태로 흐릿하게 계속 흘러감.
+      if (isCorrect) {
+        lockRef.current = true;
+        setIsWordSettled(true);
+        handleCorrectAnswer();
+      } else if (!failedRef.current) {
+        // 이 단어에서 처음 발생한 오답에서만 콤보 break + sad 메시지.
+        failedRef.current = true;
+        handleFailedAnswer();
+      }
+
+      // 피드백 색상은 잠깐 표시 후 idle 복귀.
       window.setTimeout(() => {
         setFeedbackState("idle");
       }, GAME_CONFIG.feedbackMs);
@@ -262,8 +272,9 @@ export function useMirrorTypingGame() {
     setWordPosition(100);
     setTimeLeftRatio(1);
     startedAtRef.current = performance.now();
-    // 새 단어 시작 → 입력 lock 해제 + 피드백/settled 초기화 (이전 단어 점수 결정 후 잔여 상태 리셋)
+    // 새 단어 시작 → 입력 lock + fail 플래그 해제 + 피드백/settled 초기화.
     lockRef.current = false;
+    failedRef.current = false;
     setFeedbackState("idle");
     setUserInput("");
     setIsWordSettled(false);
@@ -280,11 +291,13 @@ export function useMirrorTypingGame() {
       setTimeLeftRatio(1 - progress);
       if (progress >= 1) {
         // 단어가 왼쪽 끝 도달 → 모든 클라이언트 동시에 다음 단어로 전환.
-        if (!lockRef.current) {
-          // 입력 없이 시간 만료 → 미입력 fail (점수 0, 콤보 끊김)
-          lockRef.current = true;
+        if (!lockRef.current && !failedRef.current) {
+          // 정답도 오답도 없이 시간 만료 → 미입력 fail (점수 0, 콤보 끊김).
+          // 오답을 이미 누른 경우엔 judgeAnswer에서 fail 처리했으므로 중복 호출 안 함.
+          failedRef.current = true;
           handleFailedAnswer();
         }
+        lockRef.current = true;
         moveNext();
       }
     }, GAME_CONFIG.tickMs);
