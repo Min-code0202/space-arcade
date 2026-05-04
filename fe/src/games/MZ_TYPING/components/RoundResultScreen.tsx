@@ -8,6 +8,8 @@ interface RoundResultScreenProps {
   totalRounds: number;
   /** 라운드 제시 단어를 공백 없이 이었을 때의 총 글자 수(코드포인트). */
   targetCharCount: number;
+  /** GAME_INTERMEDIATE_RANK 기준 방 Redis 누적(순위 환산 합). */
+  roomCumulativeScore: number;
 }
 
 /**
@@ -49,6 +51,7 @@ export function RoundResultScreen({
   roundNumber,
   totalRounds,
   targetCharCount,
+  roomCumulativeScore,
 }: RoundResultScreenProps) {
   return (
     <motion.div
@@ -61,6 +64,11 @@ export function RoundResultScreen({
         <p className="text-2xl md:text-3xl font-black text-primary tracking-tight">
           라운드 {roundNumber} / {totalRounds} 순위
         </p>
+        {roomCumulativeScore > 0 && (
+          <p className="text-sm font-medium text-muted-foreground tabular-nums">
+            방 누적 점수 {Math.round(roomCumulativeScore)}점
+          </p>
+        )}
       </div>
 
       <div className="w-full flex flex-col gap-3">

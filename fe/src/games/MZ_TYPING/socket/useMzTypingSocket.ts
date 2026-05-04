@@ -82,7 +82,7 @@ function normalizeTypingEndPayload(raw: unknown): TypingEndPayload {
     .filter((e): e is TypingEndEntry => e !== null);
 }
 
-/** BE RoomTotalScoreResponse[] (GAME_INTERMEDIATE_RANK / GAME_END). */
+/** BE RoomTotalScoreResponse[] (TYPING_ROOM_CUMULATIVE / GAME_INTERMEDIATE_RANK / GAME_END). */
 function parseRoomTotalRankPayload(raw: unknown): RankEntry[] {
   if (!Array.isArray(raw)) return [];
   const out: RankEntry[] = [];
@@ -99,6 +99,15 @@ function parseRoomTotalRankPayload(raw: unknown): RankEntry[] {
     });
   }
   return out;
+}
+
+/** 닉네임 매칭(게스트 null → 익명) 실패 시 1인 방 등에서 내 누적 행 추정. */
+function pickMyRoomRank(rows: RankEntry[], myNickname: string): RankEntry | undefined {
+  const trimmed = myNickname.trim();
+  const mine = rows.find((r) => r.nickname === trimmed);
+  if (mine) return mine;
+  if (rows.length === 1) return rows[0];
+  return undefined;
 }
 
 /** BE TypingStartResponse → 클라이언트 페이로드 (필수 필드 누락 시 null). */
@@ -188,6 +197,15 @@ export function useMzTypingSocket({
   const nicknameRef = useRef(nickname);
   nicknameRef.current = nickname;
 
+  const applyRoomTotalRankToState = useCallback((payload: unknown) => {
+    const rows = parseRoomTotalRankPayload(payload);
+    const mine = pickMyRoomRank(rows, nicknameRef.current);
+    if (mine != null) {
+      totalScoreRef.current = mine.score;
+      setTotalScore(mine.score);
+    }
+  }, []);
+
   const currentRound = useMinigameSync<TypingStartPayload>(
     {
       startEvent: "TYPING_START",
@@ -210,21 +228,14 @@ export function useMzTypingSocket({
           const result = payload as TypingResultPayload;
           setPersonalResult(result);
         },
+        TYPING_ROOM_CUMULATIVE: (payload) => {
+          applyRoomTotalRankToState(payload);
+        },
         GAME_INTERMEDIATE_RANK: (payload) => {
-          const rows = parseRoomTotalRankPayload(payload);
-          const mine = rows.find((r) => r.nickname === nicknameRef.current);
-          if (mine != null) {
-            totalScoreRef.current = mine.score;
-            setTotalScore(mine.score);
-          }
+          applyRoomTotalRankToState(payload);
         },
         GAME_END: (payload) => {
-          const rows = parseRoomTotalRankPayload(payload);
-          const mine = rows.find((r) => r.nickname === nicknameRef.current);
-          if (mine != null) {
-            totalScoreRef.current = mine.score;
-            setTotalScore(mine.score);
-          }
+          applyRoomTotalRankToState(payload);
           // END_MINIGAME은 TypingBattleGame에서 최종 화면 진입 후 발행(GamePage는 건드리지 않음).
           setIsGameOver(true);
         },

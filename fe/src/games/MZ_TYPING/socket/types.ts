@@ -34,6 +34,7 @@ export type RoomEventType =
   | "GAME_END"
   | "TYPING_START"
   | "TYPING_END"
+  | "TYPING_ROOM_CUMULATIVE"
   | "TYPING_SUBMIT"
   | "TYPING_RESULT";
 

@@ -212,6 +212,7 @@ export function TypingBattleGame({
             roundNumber={snapshotRound}
             totalRounds={snapshotTotalRounds}
             targetCharCount={snapshotTargetCharCount}
+            roomCumulativeScore={totalScore}
           />
         )}
 
