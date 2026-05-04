@@ -16,6 +16,10 @@ public record TypingSubmitRequest(
         @JsonProperty("correctCharCount")
         @JsonAlias({"correct_char_count"})
         int correctCharCount,
+        /** 완전 일치 단어 수(Words HUD / 랭킹). */
+        @JsonProperty("matchedWordCount")
+        @JsonAlias({"matched_word_count"})
+        int matchedWordCount,
         List<WordResult> results
 ) {
     public TypingSubmitRequest {

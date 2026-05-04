@@ -78,10 +78,10 @@ export function RoundResultScreen({
                 entry.nickname === "익명" &&
                 leaderboard.length === 1);
             const s = rowStyle(isMe);
-            const correctChars =
-              typeof entry.correctCharCount === "number" &&
-              Number.isFinite(entry.correctCharCount)
-                ? Math.max(0, Math.round(entry.correctCharCount))
+            const matchedWords =
+              typeof entry.matchedWordCount === "number" &&
+              Number.isFinite(entry.matchedWordCount)
+                ? Math.max(0, Math.round(entry.matchedWordCount))
                 : 0;
 
             return (
@@ -105,7 +105,7 @@ export function RoundResultScreen({
                 <span
                   className={`text-lg font-mono tabular-nums shrink-0 ${s.statColor}`}
                 >
-                  {correctChars}개
+                  {matchedWords}개
                 </span>
               </motion.div>
             );

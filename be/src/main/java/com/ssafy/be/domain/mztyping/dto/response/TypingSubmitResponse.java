@@ -10,7 +10,8 @@ public record TypingSubmitResponse(
         long elapsedMs,
         int score,
         int combo,
-        int correctCharCount
+        int correctCharCount,
+        int matchedWordCount
 ) {
     public static TypingSubmitResponse of(int roundNumber, Submission submission) {
         return TypingSubmitResponse.builder()
@@ -20,6 +21,7 @@ public record TypingSubmitResponse(
                 .score(submission.score())
                 .combo(submission.combo())
                 .correctCharCount(submission.correctCharCount())
+                .matchedWordCount(submission.matchedWordCount())
                 .build();
     }
 }

@@ -53,6 +53,14 @@ function maxComboStreak(results: WordResult[]): number {
   return best;
 }
 
+function countFullyMatchedWords(results: WordResult[]): number {
+  let n = 0;
+  for (const r of results) {
+    if (r.original === r.typed) n++;
+  }
+  return n;
+}
+
 function buildPayload(
   results: WordResult[],
   timeLeftSec: number,
@@ -81,12 +89,14 @@ function buildPayload(
     fromWordSnapshots,
     Math.max(0, Math.round(hudCorrectKeyStrokes)),
   );
+  const matchedWordCount = countFullyMatchedWords(results);
   return {
     score,
     accuracy: Math.min(100, Math.max(0, Math.round(accuracy * 10) / 10)),
     elapsedMs,
     combo,
     correctCharCount,
+    matchedWordCount,
     results,
   };
 }
@@ -250,6 +260,8 @@ export function GameScreen({
   useEffect(() => {
     keysTypedRef.current = keysTyped;
   }, [keysTyped]);
+  /** resultsRef 변경 시 Words(완전 일치 단어 수) HUD 갱신 */
+  const [resultsTick, setResultsTick] = useState(0);
   const [strobeMag, setStrobeMag] = useState(true);
   const [beatBurst, setBeatBurst] = useState(false);
   const [strobeKey, setStrobeKey] = useState(0);
@@ -404,6 +416,7 @@ export function GameScreen({
         out.push({ original: w[i]!, typed: "", elapsedMs: 0 });
       }
       resultsRef.current = out;
+      setResultsTick((x) => x + 1);
     }
     handleFinalSubmit(0);
   }, [handleFinalSubmit, words]);
@@ -474,11 +487,17 @@ export function GameScreen({
     return () => window.clearInterval(id);
   }, [playActive, submitted, wordIndex, words.length]);
 
+  const matchedWordHud = useMemo(
+    () => countFullyMatchedWords(resultsRef.current),
+    [resultsTick],
+  );
+
   const pushWordResult = useCallback(
     (typed: string) => {
       const original = words[wordIndex]!;
       const elapsedMs = Math.max(0, Date.now() - wordStartRef.current);
       resultsRef.current = [...resultsRef.current, { original, typed, elapsedMs }];
+      setResultsTick((x) => x + 1);
     },
     [words, wordIndex],
   );
@@ -836,20 +855,11 @@ export function GameScreen({
               {kpm}
             </span>
           </div>
-          <div className="text-right space-y-0.5 normal-case">
-            <div>
-              <span className="text-[#1AFFFF]/90 uppercase">맞힌</span>
-              <span className="ml-2 text-white tabular-nums text-sm">
-                {keysTyped}
-              </span>
-              <span className="text-white/45 text-[10px] ml-0.5">자</span>
-            </div>
-            <div>
-              <span className="text-[#1AFFFF]/90 uppercase">Words</span>
-              <span className="ml-2 text-white tabular-nums text-sm">
-                {wordIndex + 1}/{words.length}
-              </span>
-            </div>
+          <div className="text-right">
+            <span className="text-[#1AFFFF]/90 uppercase">Words</span>
+            <span className="ml-2 text-white tabular-nums text-sm">
+              {matchedWordHud}/{words.length}
+            </span>
           </div>
         </div>
         <motion.div
