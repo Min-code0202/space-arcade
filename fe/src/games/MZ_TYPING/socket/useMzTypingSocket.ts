@@ -102,8 +102,6 @@ export interface UseMzTypingSocketOptions {
   socket: Client;
   roomId: string;
   nickname: string;
-  /** 누적 방 점수(GAME_END 시 Redis 합산, 순위 환산 반영). */
-  onEnd?: (score: number, finalRanking?: RankEntry[]) => void;
 }
 
 export interface UseMzTypingSocketResult {
@@ -128,7 +126,6 @@ export function useMzTypingSocket({
   socket,
   roomId,
   nickname,
-  onEnd,
 }: UseMzTypingSocketOptions): UseMzTypingSocketResult {
   const [connected, setConnected] = useState(socket.connected);
   const [roundLeaderboard, setRoundLeaderboard] =
@@ -147,12 +144,8 @@ export function useMzTypingSocket({
   const submittedRef = useRef(false);
   const currentRoundRef = useRef<TypingStartPayload | null>(null);
   const totalScoreRef = useRef(0);
-  const onEndRef = useRef(onEnd);
   const nicknameRef = useRef(nickname);
   nicknameRef.current = nickname;
-  useEffect(() => {
-    onEndRef.current = onEnd;
-  }, [onEnd]);
 
   const currentRound = useMinigameSync<TypingStartPayload>(
     {
@@ -191,10 +184,7 @@ export function useMzTypingSocket({
             totalScoreRef.current = mine.score;
             setTotalScore(mine.score);
           }
-          onEndRef.current?.(
-            totalScoreRef.current,
-            rows.length > 0 ? rows : undefined,
-          );
+          // END_MINIGAME은 TypingBattleGame에서 최종 화면 진입 후 발행(GamePage는 건드리지 않음).
           setIsGameOver(true);
         },
       },

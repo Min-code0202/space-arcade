@@ -22,6 +22,23 @@ function calcTypingSpeedPerMinute(
   return Math.round((clamped * 60000) / elapsedMs);
 }
 
+/** 리더보드에 올라온 인원 기준 분당 타수 산술 평균(라운드 공통 표시값). */
+function averageRoundTypingSpeed(
+  targetCharCount: number,
+  entries: TypingEndEntry[],
+): number {
+  if (entries.length === 0) return 0;
+  let sum = 0;
+  for (const e of entries) {
+    sum += calcTypingSpeedPerMinute(
+      targetCharCount,
+      e.elapsedMs,
+      e.accuracy,
+    );
+  }
+  return Math.round(sum / entries.length);
+}
+
 function rowStyle(isMe: boolean) {
   if (isMe) {
     return {
@@ -49,6 +66,11 @@ export function RoundResultScreen({
   totalRounds,
   targetCharCount,
 }: RoundResultScreenProps) {
+  const roundAverageSpeed = averageRoundTypingSpeed(
+    targetCharCount,
+    leaderboard,
+  );
+
   return (
     <motion.div
       initial={{ opacity: 0, scale: 0.8 }}
@@ -70,11 +92,6 @@ export function RoundResultScreen({
         ) : (
           leaderboard.map((entry, idx) => {
             const isMe = entry.nickname === nickname;
-            const speed = calcTypingSpeedPerMinute(
-              targetCharCount,
-              entry.elapsedMs,
-              entry.accuracy,
-            );
             const s = rowStyle(isMe);
 
             return (
@@ -98,7 +115,7 @@ export function RoundResultScreen({
                 <span
                   className={`text-lg font-mono tabular-nums shrink-0 ${s.speedColor}`}
                 >
-                  {speed}타
+                  {roundAverageSpeed}타
                 </span>
               </motion.div>
             );
