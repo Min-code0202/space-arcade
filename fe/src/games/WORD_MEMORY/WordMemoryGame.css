@@ -234,6 +234,32 @@
   padding: 0;
   margin: 0;
   list-style: none;
+  /* 양피지 테마 스크롤바 — Firefox + WebKit 모두 적용 */
+  scrollbar-width: thin;
+  scrollbar-color: rgba(139, 111, 58, 0.55) rgba(255, 245, 215, 0.25);
+}
+.wm-correct-list__items::-webkit-scrollbar {
+  width: 0.55cqw;
+}
+.wm-correct-list__items::-webkit-scrollbar-track {
+  background: rgba(255, 245, 215, 0.25);
+  border-radius: 4px;
+}
+.wm-correct-list__items::-webkit-scrollbar-thumb {
+  background: linear-gradient(
+    180deg,
+    rgba(139, 111, 58, 0.55),
+    rgba(74, 50, 24, 0.7)
+  );
+  border-radius: 4px;
+  border: 1px solid rgba(74, 50, 24, 0.25);
+}
+.wm-correct-list__items::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(
+    180deg,
+    rgba(139, 111, 58, 0.75),
+    rgba(74, 50, 24, 0.9)
+  );
 }
 .wm-correct-item {
   padding: 0.31cqw 0.94cqw;
@@ -518,8 +544,6 @@
   display: flex;
   flex-direction: column;
   gap: 0.5cqw;
-  max-height: 26cqh;
-  overflow-y: auto;
 }
 
 .wm-result-row {
@@ -685,9 +709,32 @@
   flex-direction: column;
   gap: 0.35cqw;
   overflow-y: auto;
-  /* native scrollbar 차분히 */
+  /* 양피지 테마 스크롤바 — Firefox + WebKit 모두 적용 */
   scrollbar-width: thin;
-  scrollbar-color: rgba(139, 111, 58, 0.4) transparent;
+  scrollbar-color: rgba(139, 111, 58, 0.55) rgba(255, 245, 215, 0.2);
+}
+.wm-leaderboard__list::-webkit-scrollbar {
+  width: 0.45cqw;
+}
+.wm-leaderboard__list::-webkit-scrollbar-track {
+  background: rgba(255, 245, 215, 0.2);
+  border-radius: 3px;
+}
+.wm-leaderboard__list::-webkit-scrollbar-thumb {
+  background: linear-gradient(
+    180deg,
+    rgba(139, 111, 58, 0.55),
+    rgba(74, 50, 24, 0.7)
+  );
+  border-radius: 3px;
+  border: 1px solid rgba(74, 50, 24, 0.25);
+}
+.wm-leaderboard__list::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(
+    180deg,
+    rgba(139, 111, 58, 0.75),
+    rgba(74, 50, 24, 0.9)
+  );
 }
 
 .wm-leaderboard__row {

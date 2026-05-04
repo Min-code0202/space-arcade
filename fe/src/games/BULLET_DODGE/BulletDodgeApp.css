@@ -217,8 +217,6 @@
   display: flex;
   flex-direction: column;
   gap: 0.5cqw;
-  max-height: 26cqh;
-  overflow-y: auto;
 }
 
 .bd-result-row {
