@@ -8,19 +8,21 @@ import {
   npcLines,
   rounds,
 } from "./game/config";
-import bubblePopSoundUrl from "./assets/sounds/bubble_pop.mp3";
-import errorSoundUrl from "./assets/sounds/error.mp3";
-import waveSoundUrl from "./assets/sounds/wave.mp3";
-import oceanSoundUrl from "./assets/sounds/ocean.mp3";
-import farImgUrl from "./assets/img/underwater-fantasy-files/far.png";
-import sandImgUrl from "./assets/img/underwater-fantasy-files/sand.png";
-import fg1ImgUrl from "./assets/img/underwater-fantasy-files/foreground-1.png";
-import fg2ImgUrl from "./assets/img/underwater-fantasy-files/foreground-2.png";
-import bubbleImgUrl from "./assets/img/Bubble/bubble.png";
-import bubbleSheetImgUrl from "./assets/img/Bubble/bubble_sheet.png";
-import npc1ImgUrl from "./assets/img/npc/npc1.gif";
-import npc2ImgUrl from "./assets/img/npc/npc2.gif";
-import scenePreviewUrl from "./assets/img/underwater-fantasy-files/underwater-fantasy-preview.png";
+import { BUBBLE_BOOM_ASSETS, BUBBLE_BOOM_SOUNDS } from "./assets";
+
+const bubblePopSoundUrl = BUBBLE_BOOM_SOUNDS.bubblePop;
+const errorSoundUrl = BUBBLE_BOOM_SOUNDS.error;
+const waveSoundUrl = BUBBLE_BOOM_SOUNDS.wave;
+const oceanSoundUrl = BUBBLE_BOOM_SOUNDS.ocean;
+const farImgUrl = BUBBLE_BOOM_ASSETS.far;
+const sandImgUrl = BUBBLE_BOOM_ASSETS.sand;
+const fg1ImgUrl = BUBBLE_BOOM_ASSETS.foreground1;
+const fg2ImgUrl = BUBBLE_BOOM_ASSETS.foreground2;
+const bubbleImgUrl = BUBBLE_BOOM_ASSETS.bubble;
+const bubbleSheetImgUrl = BUBBLE_BOOM_ASSETS.bubbleSheet;
+const npc1ImgUrl = BUBBLE_BOOM_ASSETS.npc1;
+const npc2ImgUrl = BUBBLE_BOOM_ASSETS.npc2;
+const scenePreviewUrl = BUBBLE_BOOM_ASSETS.scenePreview;
 import type { Bubble, GameState, NpcSpeaker, OverlayState } from "./game/types";
 import {
   calculateClearBonus,

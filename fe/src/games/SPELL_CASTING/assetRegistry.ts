@@ -1,50 +1,48 @@
 /**
  * SPELL_CASTING 외부 에셋 레지스트리.
  *
- * Vite가 import 시점에 URL로 변환 (해시된 dist 경로 또는 dev 절대 경로).
+ * URL 출처: ./cdn.ts (CloudFront — s3://space-arcade-assets/spell/)
  * 라이선스 정보는 assets/README.md 참조.
  *
- * 에셋이 git에 포함되지 않으므로 다른 환경에서 빌드할 때 누락되면 import 실패.
- * 그 경우 assets/README.md 가이드대로 다운로드 후 placeholder 이름으로 복사.
+ * 새 에셋을 추가할 때:
+ *   1. S3 spell/ 경로에 파일 업로드
+ *   2. ./cdn.ts IMAGE_URLS에 엔트리 추가
+ *   3. 아래 ASSETS 객체에 엔트리 추가
+ *
+ * 에셋을 교체할 때:
+ *   같은 키로 S3에 덮어쓰고 CloudFront invalidation. 코드 수정 불필요.
  */
 
-// 캐릭터 (GandalfHardcore Wizard, 384x704, 64x64 frame, 6 col × 11 row)
-import wizardSheet from './assets/wizard/wizard.png';
-// 적 (Elthen Training Dummy, 256x96, 32x32 frame, 8 col × 3 row)
-import dummySheet from './assets/dummy/dummy.png';
-// 마법 발사체 (288x96, 24x24 frame, 12 col × 4 row 가정 — 4 rows = 4 elements)
-import projectileSheet from './assets/wizard/Projectile sheet.png';
-// 4원소 룬 아이콘 (32x32 단일 PNG)
-import runeFire from './assets/runes/fire.png';
-import runeWater from './assets/runes/water.png';
-import runeWind from './assets/runes/wind.png';
-import runeEarth from './assets/runes/earth.png';
-
+import { IMAGE_URLS } from './cdn';
 import type { RuneKey } from './core/types';
 
 export const ASSETS = {
+  // 캐릭터 (GandalfHardcore Wizard, 384x704, 64x64 frame, 6 col × 11 row)
   wizard: {
-    sheet: wizardSheet,
+    sheet: IMAGE_URLS.wizard,
     frameW: 64,
     frameH: 64,
     cols: 6,
     rows: 11,
   },
+  // 적 (Elthen Training Dummy, 256x96, 32x32 frame, 8 col × 3 row)
   dummy: {
-    sheet: dummySheet,
+    sheet: IMAGE_URLS.dummy,
     frameW: 32,
     frameH: 32,
     cols: 8,
     rows: 3,
   },
+  // 4원소 룬 아이콘 (32x32 단일 PNG)
   rune: {
-    D: runeFire,
-    F: runeWater,
-    J: runeWind,
-    K: runeEarth,
+    D: IMAGE_URLS.runeFire,
+    F: IMAGE_URLS.runeWater,
+    J: IMAGE_URLS.runeWind,
+    K: IMAGE_URLS.runeEarth,
   } satisfies Record<RuneKey, string>,
+  // 마법 발사체 (288x96, 48x16 frame, 6 col × 6 row)
   projectile: {
-    sheet: projectileSheet,
+    sheet: IMAGE_URLS.projectile,
     /**
      * 가로 trail 형태 — 6 cols × 6 rows, 48x16 (288/48 = 6, 96/16 = 6).
      * sheet의 발사체는 default로 좌측향이라 우측(적 방향)으로 보이려면 180도 회전.

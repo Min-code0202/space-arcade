@@ -1,5 +1,7 @@
 import type { NPCReaction } from "../types";
-import batGifUrl from "../../assets/img/bat.gif";
+import { MIRROR_TYPING_ASSETS } from "../../assets";
+
+const batGifUrl = MIRROR_TYPING_ASSETS.bat;
 
 type NPCSpriteProps = {
   size: "large" | "small";
