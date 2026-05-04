@@ -22,6 +22,8 @@ export interface TypingSubmitPayload {
   /** original === typed 인 단어 개수(랭킹·Words HUD). */
   matchedWordCount: number;
   results: WordResult[];
+  /** 플레이한 라운드(다음 TYPING_START 이후 늦게 보내도 BE가 올바른 Redis 슬롯에 기록). */
+  roundNumber: number;
 }
 
 // ─── Inbound (server → client) ────────────────────────────────────────────

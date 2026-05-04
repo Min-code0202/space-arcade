@@ -21,6 +21,10 @@ interface GameScreenProps {
   onSubmit: (payload: TypingSubmitPayload) => void;
   /** true면 설명(7초) 생략 — 2라운드부터 플레이만 바로 진행 */
   skipIntro?: boolean;
+  /**
+   * 서버 TYPING_END 수신 시 tick 갱신 — 같은 번호의 라운드면 타이머를 기다리지 않고 즉시 SUBMIT(END 직후 늦은 제출·라운드 오분류 방지).
+   */
+  typingEndStamp?: { tick: number; roundNumber: number } | null;
 }
 
 function countFullyMatchedWords(results: WordResult[]): number {
@@ -51,6 +55,7 @@ function buildPayload(
   results: WordResult[],
   hudMatchedFallback: number,
   verifiedMatchedFallback: number,
+  roundNumber: number,
   _timeLeftSec: number,
   _serverElapsedMs: number,
   _durationCapMs: number,
@@ -69,6 +74,7 @@ function buildPayload(
     combo: 0,
     correctCharCount: 0,
     matchedWordCount,
+    roundNumber,
     /**
      * BE는 max(서버가 세는 results 일치 수, matchedWordCount)를 쓴다.
      * 대량 한글 results를 STOMP 본문에 실으면 프록시/직렬화에서 깨질 수 있어,
@@ -97,7 +103,12 @@ const INTRO_HOLD_MS = 7000;
 const BE_PLAY_START_AFTER_SCHEDULED_MS = 4000;
 const COUNTDOWN_STEP_MS = 850;
 const COUNTDOWN_LABELS = ["3", "2", "1", "GO"] as const;
-/** 라운드 끝 ms 경계(부동·틱) — 250ms 조기 제출은 타이머가 남아 보일 때 랭킹 전환처럼 느껴짐 */
+/**
+ * 서버 TYPING_END 집계(round end + grace) 전에 STOMP가 도착하도록 끝나기 살짝 전에 제출.
+ * (250ms 이상이면 타이머에 숫자가 남는데 결과로 넘어가 느껴질 수 있어 200ms 정도)
+ */
+const SUBMIT_BEFORE_PLAY_END_MS = 200;
+/** 틱·부동소수 누락 방지 — 위 창과 함께 쓰는 최소 마진 */
 const ROUND_END_EPSILON_MS = 8;
 
 /** 스피커 리그 한쪽에 세우는 EQ 막대 개수 */
@@ -197,6 +208,7 @@ export function GameScreen({
   roundData,
   onSubmit,
   skipIntro = false,
+  typingEndStamp = null,
 }: GameScreenProps) {
   const {
     matchId,
@@ -356,6 +368,10 @@ export function GameScreen({
         window.clearTimeout(roundHardEndTimerRef.current);
       }
       const endMs = playEndsAtMs;
+      const delayMs = Math.max(
+        0,
+        endMs - serverNowMs() - SUBMIT_BEFORE_PLAY_END_MS,
+      );
       roundHardEndTimerRef.current = window.setTimeout(() => {
         roundHardEndTimerRef.current = null;
         if (cancelled || submitRef.current) return;
@@ -366,7 +382,7 @@ export function GameScreen({
             finalizeAtTimeoutRef.current();
           }, 450);
         }
-      }, Math.max(0, endMs - serverNowMs()));
+      }, delayMs);
     };
 
     void run();
@@ -406,6 +422,7 @@ export function GameScreen({
         resultsRef.current,
         hudMatchedWordsRef.current,
         verifiedMatchedWordCountRef.current,
+        roundNumber,
         timeLeftOnSubmit,
         serverElapsed,
         durationMs,
@@ -413,7 +430,7 @@ export function GameScreen({
       );
       onSubmitRef.current(payload);
     },
-    [durationMs, serverNowMs],
+    [durationMs, serverNowMs, roundNumber],
   );
 
   /** 미제출 단어·현재 입력까지 resultsRef에 채워 넣고 HUD 카운트 동기화 */
@@ -490,6 +507,14 @@ export function GameScreen({
     };
   }, []);
 
+  /** 서버가 END를 보낸 직후에도 클라 타이머보다 앞서 제출해, END 브로드캐스트 이후에야 SUBMIT이 나가는 레이스를 줄임 */
+  useEffect(() => {
+    if (typingEndStamp == null) return;
+    if (typingEndStamp.roundNumber !== roundNumber) return;
+    if (submitRef.current || submitted) return;
+    flushSubmitOnUnmountRef.current();
+  }, [typingEndStamp, roundNumber, submitted]);
+
   finalizeAtTimeoutRef.current = finalizeAtTimeout;
 
   useEffect(() => {
@@ -500,7 +525,7 @@ export function GameScreen({
       const remainingMs = end - serverNowMs();
       const sec = Math.max(0, remainingMs / 1000);
       setTimeLeft(sec);
-      if (remainingMs <= ROUND_END_EPSILON_MS) {
+      if (remainingMs <= SUBMIT_BEFORE_PLAY_END_MS + ROUND_END_EPSILON_MS) {
         finalizeAtTimeout();
         if (submitRef.current) {
           window.clearInterval(id);
