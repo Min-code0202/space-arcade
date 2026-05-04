@@ -154,18 +154,14 @@ export default function App({ roomId, myNickname, socket, onEnd }: AppProps): Re
     [socket, roomId],
   );
 
-  // 라운드 종료 신호 수신 → finalRanking과 함께 셸에 onEnd 알림.
-  // finalRanking이 있어야 GamePage가 minigame-result phase로 전환되어 점수·순위가 노출됨.
+  // 라운드 종료 신호 수신 → onEnd 알림.
+  // 자체 RoundResultBoard에서 이미 랭킹을 보여주므로 finalRanking은 전달 안 함 →
+  // GamePage minigame-result phase 스킵, INTERMEDIATE_RANK 도착 시 곧장 between-games로 진입.
   useEffect(() => {
     if (!endResult || onEndSentRef.current) return;
     onEndSentRef.current = true;
     const myRow = endResult.rankings.find((r) => r.nickname === myNickname);
-    const finalRanking: RankEntry[] = endResult.rankings.map((r) => ({
-      nickname: r.nickname,
-      score: r.score,
-      rank: r.rank,
-    }));
-    onEnd(myRow?.score ?? lastScoreRef.current, finalRanking);
+    onEnd(myRow?.score ?? lastScoreRef.current);
   }, [endResult, myNickname, onEnd]);
 
   // scheduledStartAt까지 대기 — 도달 후 SpellCasting 컴포넌트 mount.

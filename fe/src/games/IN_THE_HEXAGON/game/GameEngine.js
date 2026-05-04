@@ -122,10 +122,42 @@ export class GameEngine {
     });
   }
 
+  /**
+   * 백그라운드에서 raf 정지 → 복귀 시 큰 timestamp gap. 정상 dt(<=50ms)는 그대로,
+   * 큰 gap은 고정 step(16ms)으로 fast-forward해서 wall-clock에 catch-up.
+   * 안 그러면 다른 플레이어 대비 혼자 시간 안 흐른 효과 → 동기화 늦음.
+   * 상한 90s — 가장 긴 게임 길이 + 여유. 1분 게임 풀 catch-up 가능.
+   */
   _loop(timestamp) {
     if (this.finished) return;
-    const dt = Math.min((timestamp - this.lastTime) / 1000, 0.05);
+
+    const FAST_FORWARD_GAP_MS = 100;
+    const FAST_FORWARD_STEP_MS = 16;
+    const FAST_FORWARD_MAX_MS = 90_000;
+    const NORMAL_MAX_DT_S = 0.05;
+
+    const rawDtMs = timestamp - this.lastTime;
     this.lastTime = timestamp;
+
+    if (rawDtMs > FAST_FORWARD_GAP_MS) {
+      let remaining = Math.min(rawDtMs, FAST_FORWARD_MAX_MS);
+      while (remaining > 0 && !this.finished) {
+        const stepMs = Math.min(FAST_FORWARD_STEP_MS, remaining);
+        const stepS = stepMs / 1000;
+        if (!this.isPlaying) {
+          this._updateCountdown(stepS);
+        } else if (!this.isPaused) {
+          this.elapsedMs += stepMs;
+          this._update(stepS);
+        }
+        remaining -= stepMs;
+      }
+      this._render();
+      this.rafId = requestAnimationFrame(this._loop.bind(this));
+      return;
+    }
+
+    const dt = Math.min(rawDtMs / 1000, NORMAL_MAX_DT_S);
 
     if (!this.isPlaying) {
       this._updateCountdown(dt);
