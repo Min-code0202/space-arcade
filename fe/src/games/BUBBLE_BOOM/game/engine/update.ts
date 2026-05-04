@@ -94,7 +94,13 @@ export const updateGameEngineTick = (params: UpdateEngineParams): void => {
   state.remainMs -= dt;
   if (state.remainMs <= 0) {
     state.remainMs = 0;
-    endGame(false, "시간이 모두 소진됐어요.");
+    // 모든 방울 다 누른 상태에서 timer 만료 → success로 전환 (라운드 클리어).
+    // 그렇지 않으면 시간 소진 fail.
+    if (state.cleared) {
+      endGame(true);
+    } else {
+      endGame(false, "시간이 모두 소진됐어요.");
+    }
     return;
   }
 

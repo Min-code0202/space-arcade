@@ -6,18 +6,23 @@ import type {
 } from "../socket/types";
 import type { RankingBoardState, RankingEntry } from "../types/game";
 
-const RANKING_PREVIEW = [
-  { id: "rank-1", name: "당근헌터", score: 910 },
-  { id: "rank-2", name: "토끼킬러", score: 900 },
-  { id: "rank-3", name: "스피드망치", score: 720 },
-  { id: "rank-4", name: "여우싫어", score: 610 },
-  { id: "rank-5", name: "당근지킴이", score: 500 },
-  { id: "rank-6", name: "토끼퇴치", score: 400 },
-  { id: "rank-7", name: "두더지왕", score: 300 },
-  { id: "rank-8", name: "망치장인", score: 200 },
-  { id: "rank-9", name: "카롯러버", score: 100 },
-  { id: "rank-10", name: "토순이", score: 50 },
-] as const;
+// 더미 미리보기 — DEV 빌드에서만 사용. 운영에서는 BE의 RANKING_UPDATE 도착 전까지 빈 보드.
+const RANKING_PREVIEW = (
+  import.meta.env.DEV
+    ? [
+        { id: "rank-1", name: "당근헌터", score: 910 },
+        { id: "rank-2", name: "토끼킬러", score: 900 },
+        { id: "rank-3", name: "스피드망치", score: 720 },
+        { id: "rank-4", name: "여우싫어", score: 610 },
+        { id: "rank-5", name: "당근지킴이", score: 500 },
+        { id: "rank-6", name: "토끼퇴치", score: 400 },
+        { id: "rank-7", name: "두더지왕", score: 300 },
+        { id: "rank-8", name: "망치장인", score: 200 },
+        { id: "rank-9", name: "카롯러버", score: 100 },
+        { id: "rank-10", name: "토순이", score: 50 },
+      ]
+    : []
+) as ReadonlyArray<{ id: string; name: string; score: number }>;
 
 function buildPreviewRanking(
   currentScore: number,

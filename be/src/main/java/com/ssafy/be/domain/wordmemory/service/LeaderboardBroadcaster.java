@@ -79,6 +79,16 @@ public class LeaderboardBroadcaster {
     }
 
     /**
+     * disconnect 시점에 참가자 제거. 등록된 참가자 0명이면 true 반환 (handler가 즉시 end 트리거).
+     */
+    public boolean removeParticipantAndCheckEmpty(String sessionId, String userId) {
+        SessionEntry entry = activeSessions.get(sessionId);
+        if (entry == null) return false;
+        entry.participants().remove(userId);
+        return entry.participants().isEmpty();
+    }
+
+    /**
      * 500ms마다 모든 활성 세션의 각 플레이어에게 개인화된 랭킹 push.
      */
     @SuppressWarnings("unchecked") // RoomPublishTask.of()가 raw type 반환 (framework)

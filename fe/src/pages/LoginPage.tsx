@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { useLocation } from 'react-router-dom'
+import { Navigate, useLocation } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import SpaceBackground from '../components/SpaceBackground'
 import titleImg from '../assets/title-nobg.png'
@@ -19,6 +19,8 @@ export default function LoginPage() {
   const wipeNavigate = useWipeNavigate()
   const location = useLocation()
   const setUser = useUserStore((s) => s.setUser)
+  const token = useUserStore((s) => s.token)
+  const existingNickname = useUserStore((s) => s.nickname)
 
   // 비로그인 상태에서 /rooms/:roomId 같은 보호 링크로 들어왔으면 로그인 후 그 URL로 복귀.
   // 없으면(직접 / 진입, 또는 게임 진행 중 URL이라 보존 안 한 경우) /rooms로 fallback.
@@ -30,6 +32,12 @@ export default function LoginPage() {
     const t = setTimeout(() => setError(null), 3000)
     return () => clearTimeout(t)
   }, [error])
+
+  // 이미 인증된 사용자가 / 로 들어오면 sign-in 다시 호출되지 않도록 막고 즉시 redirectTarget으로.
+  // (재 sign-in 시 BE가 새 토큰 발급 → 이중 토큰/세션 분리 방지)
+  if (token && existingNickname) {
+    return <Navigate to={redirectTarget} replace />
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -111,7 +119,12 @@ export default function LoginPage() {
         {import.meta.env.DEV && (
           <button
             type="button"
-            onClick={() => wipeNavigate('/rooms')}
+            onClick={() => {
+              // 닉네임 없이도 RequireAuth 통과시키도록 mock user 주입.
+              // (RequireAuth는 token + nickname 둘 다 있어야 보호 라우트 통과시킨다.)
+              setUser(nickname.trim() || 'dev', 'dev-token')
+              wipeNavigate('/rooms')
+            }}
             className="w-full py-2 rounded-xl border border-white/20 text-white/40 text-sm hover:text-white/70 transition"
           >
             [DEV] 트랜지션 테스트

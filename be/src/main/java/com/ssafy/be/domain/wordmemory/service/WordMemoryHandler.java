@@ -4,9 +4,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ssafy.be.domain.game.entity.type.GameType;
 import com.ssafy.be.domain.game.event.GameEndedEvent;
 import com.ssafy.be.domain.game.service.GameHandler;
+import com.ssafy.be.domain.room.exception.RoomErrorType;
 import com.ssafy.be.domain.room.model.Room;
+import com.ssafy.be.domain.room.repository.RoomParticipantRepository;
+import com.ssafy.be.domain.room.repository.RoomRepository;
 import com.ssafy.be.domain.room.repository.RoomTotalScoreRepository;
 import com.ssafy.be.domain.room.scheduler.RoomScheduler;
+import com.ssafy.be.domain.room.util.RankBasedScoreCalculator;
+import com.ssafy.be.global.exception.BusinessException;
 import com.ssafy.be.domain.user.model.Guest;
 import com.ssafy.be.domain.user.repository.GuestRepository;
 import com.ssafy.be.domain.wordmemory.WordBankProvider;
@@ -24,6 +29,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ZSetOperations.TypedTuple;
+import org.springframework.messaging.simp.SimpAttributesContextHolder;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
@@ -63,19 +69,18 @@ public class WordMemoryHandler implements GameHandler {
     private static final int INPUT_DURATION_SEC = 60;
     private static final int WORD_COUNT = 30;
     private static final int TOTAL_DURATION_SEC = MEMORIZE_DURATION_SEC + INPUT_DURATION_SEC;
+
     /**
-     * 게임 시작 전 대기 시간(초). FE 룰렛/포탈 + 라운드간 결과 화면 + 실제 인트로 노출 5초.
-     * BE는 serverStartAt을 (now + INTRO_DURATION_SEC)으로 보내고,
-     * 종료 스케줄에 이 시간을 추가해 대기 + MEMORIZE + INPUT = 107초로 잡는다.
+     * FE IntroOverlay 노출 시간(초). scheduledStartAt 도달 후 MEMORIZE 페이즈 시작 전 안내 화면.
+     * 강제 종료 스케줄에 반드시 포함되어야 함 (없으면 게임이 5초 일찍 끝나는 버그).
      *
-     * 내역 (라운드 2+ 기준): GameService.DELAY_SECONDS=3 후 start() 실행 → 그 시점부터 17초 뒤 MEMORIZE 시작.
-     *   - GAME_INTERMEDIATE_RANK 결과 화면 5.0s + 룰렛(SlotReveal) 6.4s + 포탈(PortalTransition) 3.0s ≈ 14.4초
-     *   - GAME_LOAD부터 start()까지 3초 → start 시점에 App 마운트까지 11.4초 남음
-     *   - 그 위로 5초 인트로 노출 → 17초 ≒ 11.4 + 5
-     * 라운드 1은 결과 화면이 없어 인트로가 약 10초로 길게 노출되지만, 첫 게임 룰 익히는 데 무리 없음.
-     * FE 룰렛/포탈/결과 화면 길이가 바뀌면 이 값도 조정 필요.
+     * 참고: scheduledStartAt 자체는 GameService.MATCH_START_DELAY_SECONDS(7s)로 단일 소스 관리되어
+     *       handler.start(room, scheduledStartAt) 인자로 전달된다. 자체 INTRO_DURATION_SEC 상수는 제거.
      */
-    private static final int INTRO_DURATION_SEC = 17;
+    private static final int FE_INTRO_OVERLAY_SEC = 5;
+
+    /** 게임 종료 후 자체 FinalResultBoard 노출 시간(초). 다른 게임(BULLET/HEXAGON/BLOSSOM)과 통일. */
+    private static final int FINAL_RESULT_HOLD_SECONDS = 7;
 
     private static final Duration PLAYER_STATE_TTL = Duration.ofMinutes(10);
     private static final String PLAYER_STATE_KEY_PREFIX = "wm:session:";
@@ -84,8 +89,11 @@ public class WordMemoryHandler implements GameHandler {
     private final WordMemoryScoreService scoreService;
     private final LeaderboardBroadcaster broadcaster;
     private final WordMemoryValidator validator;
+    private final WordMemorySessionRegistry sessionRegistry;
     private final RoomScheduler roomScheduler;
     private final RoomPublisher roomPublisher;
+    private final RoomParticipantRepository roomParticipantRepository;
+    private final RoomRepository roomRepository;
     private final RoomTotalScoreRepository totalScoreRepository;
     private final GuestRepository guestRepository;
     private final StringRedisTemplate redis;
@@ -112,23 +120,23 @@ public class WordMemoryHandler implements GameHandler {
     }
 
     @Override
-    public void start(Room room) {
+    public void start(Room room, long scheduledStartAt) {
         long seed = ThreadLocalRandom.current().nextLong();
         WordBank bank = wordBankProvider.getBank();
         List<String> sharedSet = bank.pickSharedSet(seed, WORD_COUNT);
-        // scheduledStartAt: 인트로(5초) 후 MEMORIZE 페이즈가 시작되는 시각.
+        // scheduledStartAt: GameService에서 단일 소스로 전달된 MEMORIZE phase 시작 시각.
         // FE App.tsx는 이 시각까지 IntroOverlay를 노출하고, 그 후 WordMemoryGame을 마운트한다.
-        long scheduledStartAt = System.currentTimeMillis() + INTRO_DURATION_SEC * 1000L;
 
         sessions.put(room.roomId(), new SessionContext(seed, sharedSet, scheduledStartAt));
         broadcaster.registerSession(room.roomId());
 
-        // 인트로(5초) + 게임 진행(MEMORIZE 30 + INPUT 60 = 90초) = 95초 후 강제 종료.
-        roomScheduler.scheduleTask(
-                room.roomId(),
-                INTRO_DURATION_SEC + TOTAL_DURATION_SEC,
-                () -> end(room)
-        );
+        // 강제 종료 스케줄: scheduledStartAt 도달까지의 잔여 시간 + FE IntroOverlay(5s) + 게임(TOTAL_DURATION_SEC=90s).
+        // FE IntroOverlay 시간을 빼먹으면 게임이 5초 일찍 강제 종료되는 버그가 발생한다.
+        long remainingUntilStartMs = Math.max(0L, scheduledStartAt - System.currentTimeMillis());
+        int forceEndDelaySec = (int) Math.ceil(remainingUntilStartMs / 1000.0)
+                + FE_INTRO_OVERLAY_SEC
+                + TOTAL_DURATION_SEC;
+        roomScheduler.scheduleTask(room.roomId(), forceEndDelaySec, () -> end(room));
 
         log.info("WordMemory 시작 room={} seed={} (참가자는 JOIN 메시지로 동적 등록 — per-player shuffle anti-cheat)",
                 room.roomId(), seed);
@@ -150,6 +158,8 @@ public class WordMemoryHandler implements GameHandler {
      *  scheduledStartAt이 동일하므로 모든 클라이언트가 같은 시각에 게임 시작 — 동기화는 동일하게 보장됨.)
      */
     public void onJoin(String roomId, Long userId) {
+        bindCurrentSession(roomId, userId);
+
         SessionContext ctx = sessions.get(roomId);
         if (ctx == null) {
             log.debug("JOIN 무시(세션 없음) room={} user={}", roomId, userId);
@@ -188,6 +198,7 @@ public class WordMemoryHandler implements GameHandler {
      * 진행도 보고. 클라 신뢰 — @Valid로 범위만 차단되어 들어옴.
      */
     public void onProgress(String roomId, Long userId, int score) {
+        bindCurrentSession(roomId, userId);
         if (sessions.get(roomId) == null) return;
         scoreService.updateScore(roomId, userId.toString(), score);
     }
@@ -196,10 +207,44 @@ public class WordMemoryHandler implements GameHandler {
      * 최종 제출. 서버가 (할당 단어 ∩ 클라 제출) 교집합으로 진짜 점수 재계산.
      */
     public void onSubmit(String roomId, Long userId, FinalSubmitMessage submit) {
+        bindCurrentSession(roomId, userId);
         if (sessions.get(roomId) == null) return;
         int finalScore = validator.validateAndScore(roomId, userId.toString(), submit);
         scoreService.updateScore(roomId, userId.toString(), finalScore);
         log.info("WordMemory 제출 room={} user={} score={}", roomId, userId, finalScore);
+    }
+
+    /**
+     * WebSocket 세션 disconnect 처리.
+     * broadcaster의 participants에서 제거하여 0명이면 즉시 end 트리거 → 마지막 게임 timeout 대기 회피.
+     */
+    public void handleDisconnect(String sessionId) {
+        WordMemorySessionRegistry.SessionBinding binding = sessionRegistry.remove(sessionId);
+        if (binding == null) return;
+
+        if (sessionRegistry.hasActiveSession(binding.roomId(), binding.userId())) {
+            return;  // 멀티 탭
+        }
+
+        String roomId = binding.roomId();
+        if (sessions.get(roomId) == null) return;  // 이미 종료
+
+        boolean nowEmpty = broadcaster.removeParticipantAndCheckEmpty(roomId, binding.userId().toString());
+        if (nowEmpty) {
+            // 마지막 1명까지 disconnect → 즉시 종료
+            Room room = roomRepository.findById(roomId)
+                    .orElseThrow(() -> new BusinessException(RoomErrorType.ROOM_NOT_FOUND));
+            end(room);
+        }
+    }
+
+    private void bindCurrentSession(String roomId, Long userId) {
+        try {
+            String sessionId = SimpAttributesContextHolder.currentAttributes().getSessionId();
+            sessionRegistry.bind(sessionId, roomId, userId);
+        } catch (IllegalStateException ignored) {
+            // STOMP context 외부 호출 — 무시
+        }
     }
 
     // ============================================================
@@ -228,11 +273,14 @@ public class WordMemoryHandler implements GameHandler {
 
         List<WordMemoryEndResponse.RankEntry> entries = computeRankings(raw, nicknames);
 
-        // 누적 점수 저장소(공통)에 기록
+        // 누적 점수 저장소(공통)에 rank-inverse 통일 변환 후 기록.
+        // 1224 ranking은 computeRankings에서 계산된 entries.rank()를 그대로 활용.
+        // 응답 페이로드의 e.score()는 raw 정답 수(UX 표시용)이므로 그대로 두고, 여기서만 변환.
+        int n = roomParticipantRepository.findAll(roomId).size();
         for (WordMemoryEndResponse.RankEntry e : entries) {
             try {
                 Long userId = Long.parseLong(e.userId());
-                totalScoreRepository.save(roomId, userId, (double) e.score());
+                totalScoreRepository.save(roomId, userId, RankBasedScoreCalculator.convert(e.rank(), n));
             } catch (NumberFormatException ignored) {
                 // userId가 숫자가 아닌 경우 — 누적 스킵 (방어적)
             }
@@ -258,7 +306,14 @@ public class WordMemoryHandler implements GameHandler {
                 entries.isEmpty() ? "없음"
                         : entries.get(0).nickname() + "(" + entries.get(0).score() + "점)");
 
-        eventPublisher.publishEvent(new GameEndedEvent(roomId));
+        // 자체 FinalResultBoard가 7초간 노출된 후에 다음 게임으로 전환되도록 GameEndedEvent를 지연 발행.
+        // 즉시 발행하면 GAME_INTERMEDIATE_RANK가 곧장 나가 FE의 minigame-result phase로 강제 전환되어
+        // FinalResultBoard가 보이자마자 사라지는 race가 생긴다 (BULLET/HEXAGON/BLOSSOM과 동일 패턴).
+        roomScheduler.scheduleTask(
+                roomId,
+                FINAL_RESULT_HOLD_SECONDS,
+                () -> eventPublisher.publishEvent(new GameEndedEvent(roomId))
+        );
     }
 
     /**

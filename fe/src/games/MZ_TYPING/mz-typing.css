@@ -6,6 +6,23 @@
 
 @import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;600;900&family=Space+Mono:wght@400;700&display=swap");
 
+/* MZ 타이핑 전용(이 파일은 ShellAdapter에서만 import) — @font-face 등록은 브라우저 단위이나 사용처는 .mz-typing-game 로만 한정 */
+@font-face {
+  font-family: "PyeongchangPeace";
+  src: url("https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2206-02@1.0/PyeongChangPeace-Light.woff2")
+    format("woff2");
+  font-weight: 300;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "PyeongchangPeace";
+  src: url("https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2206-02@1.0/PyeongChangPeace-Bold.woff2")
+    format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+
 /* Tailwind 시맨틱 컬러 유틸리티 매핑 (bg-background, text-primary 등 활성화) */
 @theme inline {
   --color-background: hsl(var(--background));
@@ -62,7 +79,25 @@
   color: hsl(0 0% 98%);
 
   color-scheme: dark;
-  font-family: "Inter", system-ui, sans-serif;
+  font-family: "PyeongchangPeace", "Inter", system-ui, sans-serif;
+}
+
+/* TypingBattleGame 등 자식에 font-sans가 있으면 전역 sans가 이김 — 셸 콘텐츠는 항상 게임 폰트 */
+.mz-typing-game .mz-typing-rave-content {
+  font-family: "PyeongchangPeace", "Inter", system-ui, sans-serif;
+}
+
+/*
+ * index.css @layer base 의 * { font-family: Galmuri11 } 가 모든 요소에 직접 부여되어
+ * 부모(.mz-typing-game) 상속만으로는 게임 폰트가 적용되지 않음 — 후손을 명시적으로 덮음.
+ * (아래 .font-mono / 파일 하단의 Space Mono 전용 블록이 더 높은 구체성으로 예외 처리)
+ */
+.mz-typing-game * {
+  font-family: "PyeongchangPeace", "Inter", system-ui, sans-serif;
+}
+
+.mz-typing-game .font-sans {
+  font-family: "PyeongchangPeace", "Inter", system-ui, sans-serif;
 }
 
 .mz-typing-game .font-mono,
@@ -72,9 +107,13 @@
 
 .mz-typing-game .mz-ko-word {
   font-weight: 900;
+  -webkit-text-stroke: 0 transparent;
+  paint-order: normal;
+  color: #fff;
+  /* 회색 테두리 느낌 줄이기: 얇은 글로우만 */
   text-shadow:
-    0 0 12px color-mix(in srgb, var(--mz-magenta) 55%, transparent),
-    0 0 28px color-mix(in srgb, var(--mz-cyan) 35%, transparent);
+    0 0 10px color-mix(in srgb, var(--mz-magenta) 45%, transparent),
+    0 0 22px color-mix(in srgb, var(--mz-cyan) 28%, transparent);
 }
 
 /* Tailwind 유틸리티 클래스를 .mz-typing-game 스코프에서 직접 재정의.
@@ -447,72 +486,106 @@
   }
 }
 
-.mz-eq-col {
+/* 양옆 EQ만 — 막대 직각, 아래 기준으로 위아래로 튐 */
+.mz-club-eq-rig {
   position: absolute;
-  top: 5.5rem;
-  bottom: 11rem;
-  width: 14px;
+  top: 48%;
+  z-index: 7;
+  pointer-events: none;
+  display: flex;
+  flex-direction: row;
+  align-items: flex-end;
+  gap: clamp(5px, 1.1cqw, 10px);
+  transform: translateY(-50%);
+  animation: mz-club-eq-rig-pulse 0.52s ease-in-out infinite;
+  filter: drop-shadow(0 4px 14px hsl(0 0% 0% / 0.45));
+  will-change: transform;
+}
+
+.mz-club-eq-rig--kick {
+  animation-duration: 0.32s;
+}
+
+.mz-club-eq-rig--l {
+  left: clamp(0.2rem, 0.7vw, 0.55rem);
+}
+
+.mz-club-eq-rig--r {
+  right: clamp(0.2rem, 0.7vw, 0.55rem);
+  flex-direction: row-reverse;
+}
+
+.mz-eq-strip {
   display: flex;
   flex-direction: column-reverse;
+  align-items: stretch;
+  justify-content: flex-end;
   gap: 4px;
-  z-index: 5;
-  pointer-events: none;
-}
-
-.mz-eq-col--l {
-  left: 0.75rem;
-}
-
-.mz-eq-col--r {
-  right: 0.75rem;
+  height: clamp(160px, 30cqmin, 260px);
+  width: clamp(12px, 2.8cqw, 18px);
+  padding-bottom: 2px;
 }
 
 .mz-eq-bar {
   width: 100%;
-  border-radius: 3px;
-  min-height: 4px;
+  flex: 0 0 auto;
+  min-height: 10px;
+  border-radius: 0;
   background: linear-gradient(
     180deg,
     var(--mz-cyan),
-    color-mix(in srgb, var(--mz-magenta) 70%, var(--mz-cyan))
+    color-mix(in srgb, var(--mz-magenta) 78%, var(--mz-cyan))
   );
-  opacity: 0.35;
+  box-shadow:
+    0 0 8px color-mix(in srgb, var(--mz-cyan) 35%, transparent),
+    inset 0 -1px 0 hsl(0 0% 0% / 0.45);
   transform-origin: bottom center;
-  animation: mz-eq-idle var(--mz-measure) ease-in-out infinite;
+  animation-name: mz-eq-bar-bounce;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  opacity: 0.92;
+  will-change: transform;
 }
 
 .mz-eq-bar:nth-child(odd) {
-  animation-delay: calc(var(--mz-measure) * -0.125);
-  background: linear-gradient(180deg, var(--mz-magenta), var(--mz-cyan));
+  background: linear-gradient(
+    180deg,
+    var(--mz-magenta),
+    color-mix(in srgb, var(--mz-cyan) 42%, var(--mz-magenta))
+  );
+  box-shadow:
+    0 0 8px color-mix(in srgb, var(--mz-magenta) 30%, transparent),
+    inset 0 -1px 0 hsl(0 0% 0% / 0.45);
 }
 
-.mz-eq-bar--pop {
-  animation: mz-eq-kick 0.14s ease-out;
-}
-
-@keyframes mz-eq-idle {
+@keyframes mz-eq-bar-bounce {
   0%,
   100% {
-    transform: scaleY(0.35);
-    opacity: 0.35;
+    transform: scaleY(0.22);
+    opacity: 0.7;
   }
   50% {
-    transform: scaleY(0.55);
-    opacity: 0.55;
+    transform: scaleY(1);
+    opacity: 1;
   }
 }
 
-@keyframes mz-eq-kick {
-  0% {
-    transform: scaleY(0.4);
-  }
-  40% {
-    transform: scaleY(1.85);
-    opacity: 1;
-  }
+@keyframes mz-club-eq-rig-pulse {
+  0%,
   100% {
-    transform: scaleY(0.45);
-    opacity: 0.5;
+    transform: translateY(-50%) scale(1);
+  }
+  22% {
+    transform: translateY(-50%) scale(1.03);
+  }
+  44% {
+    transform: translateY(-50%) scale(0.99);
+  }
+  66% {
+    transform: translateY(-50%) scale(1.04);
+  }
+  88% {
+    transform: translateY(-50%) scale(1.01);
   }
 }
 
@@ -569,8 +642,10 @@
   }
 }
 
+/* 단어 방해 효과: 1마디 대비 더 짧은 주기 + 큰 진폭 (난이도↑) */
 .mz-word-fx-spin {
-  animation: mz-spin-measure var(--mz-measure) linear infinite;
+  /* 한 마디에 약 2.8바퀴 (이전: 1바퀴/마디) */
+  animation: mz-spin-measure calc(var(--mz-measure) / 2.8) linear infinite;
 }
 
 @keyframes mz-spin-measure {
@@ -580,55 +655,59 @@
 }
 
 .mz-word-fx-wobble {
-  animation: mz-wobble-measure var(--mz-measure) ease-in-out infinite;
+  animation: mz-wobble-measure calc(var(--mz-measure) / 2.1) ease-in-out
+    infinite;
 }
 
 @keyframes mz-wobble-measure {
   0%,
   100% {
-    transform: rotate(-22deg);
+    transform: rotate(-36deg);
   }
   50% {
-    transform: rotate(22deg);
+    transform: rotate(36deg);
   }
 }
 
 .mz-word-fx-side {
-  animation: mz-side-measure var(--mz-measure) ease-in-out infinite;
+  animation: mz-side-measure calc(var(--mz-measure) / 2.15) ease-in-out
+    infinite;
 }
 
 @keyframes mz-side-measure {
   0%,
   100% {
-    transform: translateX(-12%);
+    transform: translateX(-22%);
   }
   50% {
-    transform: translateX(12%);
+    transform: translateX(22%);
   }
 }
 
 .mz-word-fx-vert {
-  animation: mz-vert-measure var(--mz-measure) ease-in-out infinite;
+  animation: mz-vert-measure calc(var(--mz-measure) / 2.15) ease-in-out
+    infinite;
 }
 
 @keyframes mz-vert-measure {
   0%,
   100% {
-    transform: translateY(-8%);
+    transform: translateY(-14%);
   }
   50% {
-    transform: translateY(8%);
+    transform: translateY(14%);
   }
 }
 
 .mz-word-fx-ghost {
-  animation: mz-ghost-measure var(--mz-measure) ease-in-out infinite;
+  animation: mz-ghost-measure calc(var(--mz-measure) / 1.75) ease-in-out
+    infinite;
 }
 
 @keyframes mz-ghost-measure {
   0%,
   100% {
-    opacity: 0.45;
+    opacity: 0.18;
   }
   50% {
     opacity: 1;
@@ -636,59 +715,59 @@
 }
 
 .mz-word-fx-shrink {
-  animation: mz-shrink-measure var(--mz-measure) ease-in-out infinite;
+  animation: mz-shrink-measure calc(var(--mz-measure) / 2) ease-in-out infinite;
 }
 
 @keyframes mz-shrink-measure {
   0%,
   100% {
-    transform: scale(0.55);
+    transform: scale(0.38);
   }
   50% {
-    transform: scale(1.6);
+    transform: scale(1.85);
   }
 }
 
 .mz-letter-dance span {
   display: inline-block;
-  animation: mz-letter-jump var(--mz-measure) ease-in-out infinite;
+  animation: mz-letter-jump calc(var(--mz-measure) / 1.95) ease-in-out infinite;
 }
 
 .mz-letter-dance span:nth-child(1) {
   animation-delay: 0s;
 }
 .mz-letter-dance span:nth-child(2) {
-  animation-delay: calc(var(--mz-measure) * 0.08);
+  animation-delay: calc(var(--mz-measure) * 0.05);
 }
 .mz-letter-dance span:nth-child(3) {
-  animation-delay: calc(var(--mz-measure) * 0.16);
+  animation-delay: calc(var(--mz-measure) * 0.1);
 }
 .mz-letter-dance span:nth-child(4) {
-  animation-delay: calc(var(--mz-measure) * 0.24);
+  animation-delay: calc(var(--mz-measure) * 0.15);
 }
 .mz-letter-dance span:nth-child(5) {
-  animation-delay: calc(var(--mz-measure) * 0.32);
+  animation-delay: calc(var(--mz-measure) * 0.2);
 }
 .mz-letter-dance span:nth-child(6) {
-  animation-delay: calc(var(--mz-measure) * 0.4);
+  animation-delay: calc(var(--mz-measure) * 0.25);
 }
 .mz-letter-dance span:nth-child(7) {
-  animation-delay: calc(var(--mz-measure) * 0.48);
+  animation-delay: calc(var(--mz-measure) * 0.3);
 }
 .mz-letter-dance span:nth-child(8) {
-  animation-delay: calc(var(--mz-measure) * 0.56);
+  animation-delay: calc(var(--mz-measure) * 0.35);
 }
 .mz-letter-dance span:nth-child(n + 9) {
-  animation-delay: calc(var(--mz-measure) * 0.64);
+  animation-delay: calc(var(--mz-measure) * 0.4);
 }
 
 @keyframes mz-letter-jump {
   0%,
   100% {
-    transform: translateY(0);
+    transform: translateY(0) scale(1);
   }
-  30% {
-    transform: translateY(-0.35em);
+  28% {
+    transform: translateY(-0.55em) scale(1.08);
   }
 }
 

@@ -19,6 +19,7 @@ import com.ssafy.be.domain.room.repository.RoomParticipantRepository;
 import com.ssafy.be.domain.room.repository.RoomRepository;
 import com.ssafy.be.domain.room.repository.RoomTotalScoreRepository;
 import com.ssafy.be.domain.room.scheduler.RoomScheduler;
+import com.ssafy.be.domain.room.util.RankBasedScoreCalculator;
 import com.ssafy.be.domain.user.model.Guest;
 import com.ssafy.be.domain.user.repository.GuestRepository;
 import com.ssafy.be.global.exception.BusinessException;
@@ -31,7 +32,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -57,9 +57,9 @@ import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.DASH_DA
 @RequiredArgsConstructor
 public class DashDashHandler implements GameHandler {
     private static final long RANK_BROADCAST_INTERVAL_MS = 300L;
-    private static final Duration MATCH_START_DELAY = Duration.ofSeconds(5);
     // 안전망 — 한 명이 영원히 미완료 시 강제 종료.
     // 슬롯 reveal(2.5s) + slot 호흡(3s) + 포탈(3s) + mount(~1s) + 게임(60s) + 결과 연출(7s) + 여유(8.5s) = 95s.
+    // scheduledStartAt 자체는 GameService.MATCH_START_DELAY_SECONDS로 단일 소스 관리.
     private static final int FORCE_END_DELAY_SECONDS = 95;
 
     private final DashMatchRepository matchRepository;
@@ -86,19 +86,18 @@ public class DashDashHandler implements GameHandler {
     @Override
     public void init(Room room) {
         String roomId = room.roomId();
-        ensureMatch(roomId);
         ensurePlayersInitialized(roomId);
     }
 
     @Override
-    public void start(Room room) {
+    public void start(Room room, long scheduledStartAt) {
         String roomId = room.roomId();
-        DashMatch match = matchRepository.findByRoomId(roomId)
-                .orElseGet(() -> ensureMatch(roomId));
+        // GameService에서 단일 소스로 전달된 scheduledStartAt을 Match 생성 시 사용.
+        DashMatch match = ensureMatch(roomId, scheduledStartAt);
 
         roomPublisher.publish(RoomPublishTask.of(BROADCAST, DASH_DASH_START, roomId, null, DashStartPayload.from(match)));
         startRankingTicker(roomId);
-        // 안전망: 누군가 끝까지 END_MINIGAME 안 보내도 70초 후 강제 종료 → 다음 게임으로 진행
+        // 안전망: 누군가 끝까지 END_MINIGAME 안 보내도 강제 종료 → 다음 게임으로 진행
         roomScheduler.scheduleTask(roomId, FORCE_END_DELAY_SECONDS, () -> end(room));
     }
 
@@ -116,6 +115,10 @@ public class DashDashHandler implements GameHandler {
 
         RankingSnapshot snapshot = buildRankingSnapshot(roomId);
         persistTotalScores(roomId, snapshot);
+        // 점수 변동 없는 솔로/빠른 종료 케이스에서 publishRankingUpdate의 skip-equals 가드 때문에
+        // FE가 ranking을 한 번도 못 받는 버그 방어. dedup snapshot을 비우고 마지막 1회 강제 broadcast.
+        lastBroadcastSnapshots.remove(roomId);
+        publishRankingUpdate(roomId);
         stopRankingTicker(roomId);
         roomScheduler.cancelScheduledTask(roomId);  // 안전망 타임아웃 task 정리
 
@@ -127,9 +130,12 @@ public class DashDashHandler implements GameHandler {
         sessionRegistry.bind(sessionId, roomId, userId);
         ensurePlayer(roomId, userId, Instant.now());
 
-        DashMatch match = matchRepository.findByRoomId(roomId)
-                .orElseGet(() -> ensureMatch(roomId));
-        roomPublisher.publish(RoomPublishTask.of(PRIVATE, DASH_DASH_START, roomId, userId, DashStartPayload.from(match)));
+        // start()가 먼저 호출되어 Match가 이미 생성된 정상 흐름. 비정상 race로 Match가 없는 경우는
+        // 잠시 후 start()가 호출될 것이므로 START 재전송을 생략 (placeholder Match 생성 회피).
+        matchRepository.findByRoomId(roomId)
+                .ifPresent(match -> roomPublisher.publish(
+                        RoomPublishTask.of(PRIVATE, DASH_DASH_START, roomId, userId, DashStartPayload.from(match))
+                ));
     }
 
     public void handleScoreUpdate(String roomId, Long userId, DashScoreUpdatePayload payload) {
@@ -184,14 +190,18 @@ public class DashDashHandler implements GameHandler {
         broadcastExecutor.shutdownNow();
     }
 
-    private DashMatch ensureMatch(String roomId) {
+    /**
+     * scheduledStartAt(GameService에서 단일 소스로 전달된 절대 시각, epoch ms)을 사용해 Match 생성.
+     * 이미 존재하면 그대로 반환 (멱등).
+     */
+    private DashMatch ensureMatch(String roomId, long scheduledStartAt) {
         return matchRepository.findByRoomId(roomId)
                 .orElseGet(() -> {
                     Instant now = Instant.now();
                     DashMatch match = DashMatch.create(
                             roomId,
                             now,
-                            now.plus(MATCH_START_DELAY),
+                            Instant.ofEpochMilli(scheduledStartAt),
                             ThreadLocalRandom.current().nextInt(1, Integer.MAX_VALUE)
                     );
                     matchRepository.save(match);
@@ -267,10 +277,12 @@ public class DashDashHandler implements GameHandler {
         // 누적 점수는 raw score가 아닌 "순위 기반 환산 점수" — 1등=N점, N등=1점.
         // 게임마다 raw score scale이 달라도(DASH 수천 점 vs MZ 수백 점)
         // 플랫폼 zIncrBy 합산이 왜곡되지 않도록 통일.
-        int n = snapshot.rankedPlayers().size();
+        // snapshot.rankedPlayers().size()는 이전 매치 player repo 잔여물이 섞일 수 있어
+        // 현재 방의 참가자 수를 직접 조회 (BulletDodge와 동일 패턴).
+        int n = roomParticipantRepository.findAll(roomId).size();
         for (RankedPlayer rp : snapshot.rankedPlayers()) {
-            int rankBasedScore = Math.max(1, n - rp.rank() + 1);
-            roomTotalScoreRepository.save(roomId, rp.player().userId(), rankBasedScore);
+            roomTotalScoreRepository.save(roomId, rp.player().userId(),
+                    RankBasedScoreCalculator.convert(rp.rank(), n));
         }
     }
 

@@ -112,7 +112,31 @@ const ImperativeMotionLayer = memo(function ImperativeMotionLayer({
   const platformRef = useRef<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const imageRef = useRef<HTMLImageElement | null>(null);
+  const preloadedFramesRef = useRef<HTMLImageElement[] | null>(null);
   const viewportSizeRef = useRef({ width: 0, height: 0 });
+
+  // disciple 5프레임을 mount 시 preload + decode → 첫 슬래시부터 깜빡임 없이 즉시 표시.
+  // 콘텐츠 해시 URL이라 production에선 immutable 캐시 적중, dev에선 304 conditional GET이지만
+  // 미리 해당 요청을 다 끝내놓으므로 슬래시 도중 추가 네트워크 호출 안 일어남.
+  useEffect(() => {
+    const urls = [
+      PLUM_BLOSSOM_ASSETS.playerIdle,
+      PLUM_BLOSSOM_ASSETS.slashReady,
+      PLUM_BLOSSOM_ASSETS.slashStart,
+      PLUM_BLOSSOM_ASSETS.slashMain,
+      PLUM_BLOSSOM_ASSETS.slashFinish,
+    ];
+    const imgs = urls.map((url) => {
+      const img = new Image();
+      img.src = url;
+      void img.decode().catch(() => undefined);
+      return img;
+    });
+    preloadedFramesRef.current = imgs;
+    return () => {
+      preloadedFramesRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     const viewportNode = viewportRef.current;

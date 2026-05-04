@@ -6,10 +6,18 @@ import type { RuneKey } from './types';
  */
 
 // ===== 라운드 =====
-/** 한 라운드의 전체 시간(초). 시간이 끝나면 즉시 종료. */
-export const ROUND_DURATION_SEC = 60;
+/**
+ * 한 라운드의 PLAYING 시간(초).
+ *
+ * BE의 DURATION_SEC=60에서 TUTORIAL 5초만큼 줄여 55. BE force-end는
+ * scheduledStartAt + COUNTDOWN(3) + 60 = +63s. FE는 TUTORIAL(5) +
+ * COUNTDOWN(3) + PLAYING(55) = 63s로 정확히 맞춤.
+ */
+export const ROUND_DURATION_SEC = 55;
 /** 카운트다운 시작 숫자(3 → 2 → 1 → 0). */
 export const COUNTDOWN_START = 3;
+/** 마운트 후 강제 시청하는 튜토리얼 시간(초). 끝나면 자동으로 카운트다운으로 전이. */
+export const TUTORIAL_DURATION_SEC = 5;
 
 // ===== 룬 =====
 export const RUNE_KEYS: readonly RuneKey[] = ['D', 'F', 'J', 'K'] as const;

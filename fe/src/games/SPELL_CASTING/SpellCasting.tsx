@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
+import { useVisibilitySync } from '../../hooks/useVisibilitySync';
 import { type SpriteAnimSpec, WIZARD_ANIM } from './assetRegistry';
 import { CountdownOverlay } from './components/CountdownOverlay';
 import { HUD } from './components/HUD';
 import { RankingBoard } from './components/RankingBoard';
 import { RoundResultView } from './components/RoundResultView';
 import { SequenceTrack } from './components/SequenceTrack';
+import { TutorialOverlay } from './components/TutorialOverlay';
 import { SpellCastingGame } from './core/SpellCastingGame';
 import type { GameEvent, GameResult, GameSnapshot } from './core/types';
 import { CasterFigure } from './scene/CasterFigure';
@@ -135,7 +137,7 @@ export function SpellCasting({
     nextProjectileIdRef.current = 1;
 
     if (autoStart) {
-      game.startCountdown();
+      // 생성 직후 phase=TUTORIAL이라 별도 start 호출 불필요.
       // 늦게 mount된 경우 wall-clock 기준으로 phase 진행도 catch-up.
       const scheduledMs = scheduledStartAtMsRef.current;
       if (scheduledMs) {
@@ -169,6 +171,16 @@ export function SpellCasting({
 
   useGameLoop(tick, gameRef.current !== null);
 
+  // 백그라운드 탭 → 복귀 시 wall-clock 기준으로 phase 진행도 catch-up.
+  // (rAF가 백그라운드에서 정지되어 phase 전환 시점이 어긋나는 것을 보정)
+  const handleVisibilityResume = useCallback(() => {
+    const game = gameRef.current;
+    const scheduledMs = scheduledStartAtMsRef.current;
+    if (!game || !scheduledMs) return;
+    game.catchUpToScheduledStart(scheduledMs);
+  }, []);
+  useVisibilitySync(handleVisibilityResume);
+
   // ─── 박스 크기 적응 ────────────────────────────────────────────────
   // 미니게임 모듈 작성 규칙: 셸이 16:9 박스를 100%/100%로 넘겨준다.
   // 자식들은 1280×720 픽셀 좌표를 기준으로 작성하고, 여기서 ResizeObserver로
@@ -190,6 +202,7 @@ export function SpellCasting({
     return <div ref={boxRef} style={styles.root}>로딩 중…</div>;
   }
 
+  const showTutorial = snapshot.phase === 'TUTORIAL';
   const showCountdown = snapshot.phase === 'COUNTDOWN';
   const showResult = snapshot.phase === 'ENDED' && result !== null;
   const isLocked = snapshot.missLockoutSec > 0;
@@ -244,6 +257,9 @@ export function SpellCasting({
 
         {leaderboard && <RankingBoard data={leaderboard} />}
 
+        {showTutorial && (
+          <TutorialOverlay remainingSec={snapshot.tutorialRemainingSec} />
+        )}
         {showCountdown && <CountdownOverlay number={snapshot.countdownNumber} />}
         {showResult && <RoundResultView result={result!} />}
       </div>

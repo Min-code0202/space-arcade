@@ -22,6 +22,7 @@ const STATUS_COLOR: Record<RoomSummary["status"], string> = {
   PLAYING: "text-yellow-400",
   FINISHED: "text-gray-500",
 };
+const MAX_ROOM_TITLE_LENGTH = 25;
 
 const DUMMY_ROOMS: RoomSummary[] = Array.from({ length: 25 }, (_, i) => ({
   roomId: `dummy-${i}`,
@@ -84,7 +85,12 @@ export default function RoomListPage() {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    const result = validateName(createTitle);
+    const trimmedTitle = createTitle.trim();
+    if (trimmedTitle.length > MAX_ROOM_TITLE_LENGTH) {
+      setCreateError(`방 제목은 ${MAX_ROOM_TITLE_LENGTH}자 이하여야 합니다.`);
+      return;
+    }
+    const result = validateName(trimmedTitle);
     if (!result.valid) {
       setCreateError(result.message);
       return;
@@ -92,14 +98,14 @@ export default function RoomListPage() {
     setCreating(true);
     setCreateError(null);
     try {
-      const { roomId } = await createRoom(createTitle.trim(), createGameCount);
-      setRoom(roomId, createTitle.trim(), createGameCount);
+      const { roomId } = await createRoom(trimmedTitle, createGameCount);
+      setRoom(roomId, trimmedTitle, createGameCount);
       setIsHost(true);
       navigate(`/rooms/${roomId}`);
     } catch {
       if (import.meta.env.DEV) {
         const fakeRoomId = `dev-${Date.now()}`;
-        setRoom(fakeRoomId, createTitle.trim(), createGameCount);
+        setRoom(fakeRoomId, trimmedTitle, createGameCount);
         setIsHost(true);
         navigate(`/rooms/${fakeRoomId}`);
         return;
@@ -310,13 +316,16 @@ export default function RoomListPage() {
                     value={createTitle}
                     onChange={(e) => setCreateTitle(e.target.value)}
                     placeholder="정거장 이름을 입력하세요"
-                    maxLength={30}
+                    maxLength={MAX_ROOM_TITLE_LENGTH}
                     autoFocus
                     className="px-4 py-3 rounded-xl bg-white/10 border border-white/20 text-white placeholder-white/40 outline-none focus:border-purple-400 transition"
                   />
                 </div>
                 <div className="flex flex-col gap-2">
                   <label className="text-sm text-white/60">차원 수</label>
+                  <p className="text-xs text-white/40 -mt-1">
+                    플레이할 차원 개수를 선택하세요
+                  </p>
                   {totalGameCount > 0 ? (
                     <GameCountStepper
                       value={createGameCount}

@@ -5,6 +5,7 @@ import {
   useCallback,
   useMemo,
 } from "react";
+import type { CSSProperties } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import type {
   TypingStartPayload,
@@ -12,12 +13,14 @@ import type {
   WordResult,
 } from "../socket/types";
 import { WORD_MOTIONS, type WordMotion } from "../constants";
-import { MS_PER_BEAT, MEASURE_SEC, RAVE_BPM, useBeatPhase, useKickOnBeat } from "../hooks/useBeatClock";
+import { MS_PER_BEAT, useBeatPhase, useKickOnBeat } from "../hooks/useBeatClock";
 import { useRaveAudio } from "../hooks/useRaveAudio";
 
 interface GameScreenProps {
   roundData: TypingStartPayload;
   onSubmit: (payload: TypingSubmitPayload) => void;
+  /** true면 설명(7초) 생략 — 2라운드부터 플레이만 바로 진행 */
+  skipIntro?: boolean;
 }
 
 function wordAccuracyPercent(original: string, typed: string): number {
@@ -74,13 +77,128 @@ function pickMotion(wordIndex: number): WordMotion {
   return WORD_MOTIONS[wordIndex % WORD_MOTIONS.length]!;
 }
 
-export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
+/** 목표 단어에 한글이 있으면(한국어 라운드) IME 영문 조합 등으로 접두가 안 맞아도 입력창은 비우지 않음 */
+function wordHasHangul(s: string): boolean {
+  return /[\uAC00-\uD7A3\u3131-\u3163]/.test(s);
+}
+
+function isAsciiPrintableOnly(s: string): boolean {
+  return /^[\x20-\x7E]+$/.test(s);
+}
+
+/** 게임 규칙 안내(카운트다운 전) */
+const INTRO_HOLD_MS = 7000;
+/** BE MzTypingHandler.GO_SEQUENCE_SECONDS — 실제 타이핑 시작은 scheduledStartAt + 이 값(ms) */
+const BE_PLAY_START_AFTER_SCHEDULED_MS = 4000;
+const COUNTDOWN_STEP_MS = 850;
+const COUNTDOWN_LABELS = ["3", "2", "1", "GO"] as const;
+const SUBMIT_EARLY_MS = 250;
+
+/** 스피커 리그 한쪽에 세우는 EQ 막대 개수 */
+const SPEAKER_EQ_BAR_COUNT = 9;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+function hashSeed(parts: (string | number)[]): number {
+  let h = 2166136261 >>> 0;
+  for (const p of parts) {
+    const s = String(p);
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+  }
+  return h >>> 0;
+}
+
+function seeded01(seed: number, salt: number): number {
+  let t = (seed + salt * 374761393) >>> 0;
+  t = Math.imul(t ^ (t >>> 13), 1274126177) >>> 0;
+  return t / 0xffffffff;
+}
+
+/**
+ * 단어는 inner 스테이지 % 좌표. 타이머·풀폭 프로그레스 바(상단 중앙)와 겹치지 않게
+ * - 구역 자체를 좌/우·중하단 위주로 두고
+ * - 샘플 후에도 상단+가운데 띠면 좌우로 밀어냄.
+ */
+const WORD_SAFE_ZONES: ReadonlyArray<
+  readonly [number, number, number, number]
+> = [
+  [4, 26, 34, 58],
+  [74, 96, 34, 58],
+  [6, 28, 60, 90],
+  [72, 94, 60, 90],
+  [2, 18, 48, 78],
+  [82, 98, 48, 78],
+  [30, 48, 72, 96],
+  [52, 70, 72, 96],
+];
+
+/** 풀폭 진행 바·타이머가 있는 상단 중앙 띠(대략) — 이 안이면 좌우 측면으로 이동 */
+function nudgeAwayFromTopHud(
+  leftPct: number,
+  topPct: number,
+  seed: number,
+): { leftPct: number; topPct: number } {
+  const inTopBand = topPct < 56;
+  const inCenterH = leftPct > 30 && leftPct < 70;
+  if (!(inTopBand && inCenterH)) {
+    return { leftPct, topPct };
+  }
+  const goLeft = seeded01(seed, 91) < 0.5;
+  if (goLeft) {
+    return {
+      leftPct: 6 + seeded01(seed, 92) * 22,
+      topPct: Math.max(topPct, 38),
+    };
+  }
+  return {
+    leftPct: 74 + seeded01(seed, 93) * 22,
+    topPct: Math.max(topPct, 38),
+  };
+}
+
+/** 한 단어씩 표시 — matchId·라운드·인덱스로 구역+난수 고정 */
+function wordStageAnchorStyle(
+  wordIndex: number,
+  roundNumber: number,
+  matchId: string,
+): CSSProperties {
+  const seed = hashSeed([matchId, roundNumber, wordIndex]);
+  const z = WORD_SAFE_ZONES[seed % WORD_SAFE_ZONES.length]!;
+  const [l0, l1, t0, t1] = z;
+  const u = seeded01(seed, 17);
+  const v = seeded01(seed, 19);
+  let leftPct = l0 + u * (l1 - l0);
+  let topPct = t0 + v * (t1 - t0);
+  const nudged = nudgeAwayFromTopHud(leftPct, topPct, seed);
+  leftPct = nudged.leftPct;
+  topPct = nudged.topPct;
+  return {
+    position: "absolute",
+    left: `${leftPct.toFixed(2)}%`,
+    top: `${topPct.toFixed(2)}%`,
+    transform: "translate(-50%, -36%)",
+    textAlign: "center",
+    maxWidth: "min(88%, 22rem)",
+  };
+}
+
+export function GameScreen({
+  roundData,
+  onSubmit,
+  skipIntro = false,
+}: GameScreenProps) {
   const {
+    matchId,
     roundNumber,
-    totalRounds,
     words,
     serverNow,
     durationSeconds,
+    scheduledStartAt,
   } = roundData;
 
   const durationMs = durationSeconds * 1000;
@@ -91,6 +209,7 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
     [],
   );
 
+  const [introDone, setIntroDone] = useState(() => skipIntro);
   const [countdownLabel, setCountdownLabel] = useState<
     null | "3" | "2" | "1" | "GO"
   >(null);
@@ -118,6 +237,7 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
   const submitRef = useRef(false);
   const resultsRef = useRef<WordResult[]>([]);
   const inputValueRef = useRef(input);
+  const composingRef = useRef(false);
   useEffect(() => {
     inputValueRef.current = input;
   }, [input]);
@@ -127,39 +247,96 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
     onSubmitRef.current = onSubmit;
   }, [onSubmit]);
 
+  const introWallStartRef = useRef(Date.now());
+  useEffect(() => {
+    introWallStartRef.current = Date.now();
+  }, [roundNumber]);
+
   useEffect(() => {
     localOffsetRef.current = Date.now() - serverNow;
   }, [serverNow, roundNumber]);
 
+  /** 1라운드: 안내 최소 시간 + 서버 scheduledStartAt 이후에만 카운트다운으로 진행 */
   useEffect(() => {
+    if (skipIntro) {
+      setIntroDone(true);
+      return;
+    }
+    setIntroDone(false);
     let cancelled = false;
-    const seq: Array<"3" | "2" | "1" | "GO"> = ["3", "2", "1", "GO"];
-    (async () => {
-      for (const label of seq) {
+    const id = window.setInterval(() => {
+      if (cancelled) return;
+      const wallOk = Date.now() - introWallStartRef.current >= INTRO_HOLD_MS;
+      const serverOk = serverNowMs() >= scheduledStartAt;
+      if (wallOk && serverOk) {
+        window.clearInterval(id);
+        setIntroDone(true);
+      }
+    }, 100);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [roundNumber, skipIntro, scheduledStartAt, serverNowMs]);
+
+  /**
+   * 설명(intro)이 끝난 뒤에만 3·2·1·GO를 고정 박자로 진행하고, 그 다음에 플레이 시작.
+   * 서버 전원 동기: BE의 실제 시작 시각(playAnchor) 이전이면 GO 직후까지 대기.
+   */
+  useEffect(() => {
+    if (!introDone) return;
+    let cancelled = false;
+    setCountdownLabel(null);
+
+    const run = async () => {
+      if (!skipIntro) {
+        await sleep(260);
+        if (cancelled) return;
+      }
+
+      const playAnchorMs = scheduledStartAt + BE_PLAY_START_AFTER_SCHEDULED_MS;
+
+      for (const label of COUNTDOWN_LABELS) {
         if (cancelled) return;
         setCountdownLabel(label);
-        await new Promise((r) => setTimeout(r, 850));
+        await sleep(COUNTDOWN_STEP_MS);
       }
       if (cancelled) return;
       setCountdownLabel(null);
-      const t = serverNowMs();
+
+      const drift = playAnchorMs - serverNowMs();
+      // 2라운드는 3-2-1-GO 직후 바로 입력 시작(추가 '대기' 체감 제거)
+      if (!skipIntro && drift > 0) await sleep(drift);
+      if (cancelled) return;
+
+      const t = Date.now();
       setMusicAnchor(t);
       playStartMsRef.current = t;
-      roundEndMsRef.current = t + durationMs;
+      roundEndMsRef.current = playAnchorMs + durationMs;
       setPlayActive(true);
+      setTimeLeft(durationMs / 1000);
       wordStartRef.current = Date.now();
-    })();
+    };
+
+    void run();
     return () => {
       cancelled = true;
     };
-  }, [roundNumber, durationMs, serverNowMs]);
+  }, [
+    introDone,
+    roundNumber,
+    durationMs,
+    scheduledStartAt,
+    serverNowMs,
+    skipIntro,
+  ]);
 
   const handleFinalSubmit = useCallback(
     (timeLeftOnSubmit: number) => {
       if (submitRef.current) return;
       submitRef.current = true;
       setSubmitted(true);
-      const serverElapsed = serverNowMs() - playStartMsRef.current;
+      const serverElapsed = Date.now() - playStartMsRef.current;
       const payload = buildPayload(
         resultsRef.current,
         timeLeftOnSubmit,
@@ -171,35 +348,65 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
     [durationMs, serverNowMs],
   );
 
+  const finalizeAtTimeout = useCallback(() => {
+    if (submitRef.current) return;
+    const w = words;
+    const out: WordResult[] = [...resultsRef.current];
+    if (out.length < w.length) {
+      const already = out.length;
+      out.push({
+        original: w[already]!,
+        typed: inputValueRef.current,
+        elapsedMs: Math.max(0, Date.now() - wordStartRef.current),
+      });
+      for (let i = already + 1; i < w.length; i++) {
+        out.push({ original: w[i]!, typed: "", elapsedMs: 0 });
+      }
+      resultsRef.current = out;
+    }
+    handleFinalSubmit(0);
+  }, [handleFinalSubmit, words]);
+
   useEffect(() => {
     if (!playActive || submitted) return;
     const id = window.setInterval(() => {
       const end = roundEndMsRef.current;
       if (!end) return;
-      const sec = Math.max(0, (end - serverNowMs()) / 1000);
+      const sec = Math.max(0, (end - Date.now()) / 1000);
       setTimeLeft(sec);
-      if (sec <= 0) {
+      if (sec * 1000 <= SUBMIT_EARLY_MS) {
         window.clearInterval(id);
-        if (submitRef.current) return;
-        const w = words;
-        const out: WordResult[] = [...resultsRef.current];
-        if (out.length < w.length) {
-          const already = out.length;
-          out.push({
-            original: w[already]!,
-            typed: inputValueRef.current,
-            elapsedMs: Math.max(0, Date.now() - wordStartRef.current),
-          });
-          for (let i = already + 1; i < w.length; i++) {
-            out.push({ original: w[i]!, typed: "", elapsedMs: 0 });
-          }
-          resultsRef.current = out;
-        }
-        handleFinalSubmit(0);
+        finalizeAtTimeout();
       }
-    }, 100);
+    }, 50);
     return () => window.clearInterval(id);
-  }, [playActive, submitted, handleFinalSubmit, words, serverNowMs]);
+  }, [playActive, submitted, finalizeAtTimeout, serverNowMs]);
+
+  // 모든 단어를 먼저 끝낸 경우 라운드 종료를 기다리지 않고 즉시 제출한다.
+  useEffect(() => {
+    if (!playActive || submitted) return;
+    if (words.length === 0) return;
+    if (wordIndex < words.length) return;
+    handleFinalSubmit(Math.max(0, timeLeft));
+  }, [playActive, submitted, words.length, wordIndex, handleFinalSubmit, timeLeft]);
+
+  // 서버 절대시각 기반 하드 fallback: interval/상태 전이가 꼬여도 제출은 1회 보장.
+  useEffect(() => {
+    if (submitted) return;
+    const hardEndAt = scheduledStartAt + BE_PLAY_START_AFTER_SCHEDULED_MS + durationMs;
+    const remainMs = Math.max(0, hardEndAt - Date.now() - SUBMIT_EARLY_MS);
+    const t = window.setTimeout(() => {
+      finalizeAtTimeout();
+    }, remainMs);
+    return () => window.clearTimeout(t);
+  }, [
+    submitted,
+    scheduledStartAt,
+    durationMs,
+    serverNowMs,
+    finalizeAtTimeout,
+    roundNumber,
+  ]);
 
   const beatPhase = useBeatPhase(
     serverNowMs,
@@ -234,11 +441,12 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
 
   useEffect(() => {
     if (!playActive || submitted) return;
+    if (words.length > 0 && wordIndex >= words.length) return;
     const id = window.setInterval(() => {
       inputElRef.current?.focus({ preventScroll: true });
     }, 400);
     return () => window.clearInterval(id);
-  }, [playActive, submitted]);
+  }, [playActive, submitted, wordIndex, words.length]);
 
   const pushWordResult = useCallback(
     (typed: string) => {
@@ -258,9 +466,8 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
       setComboWords(nextStreak);
       setInput("");
       if (wordIndex >= words.length - 1) {
-        handleFinalSubmit(
-          Math.max(0, (roundEndMsRef.current - serverNowMs()) / 1000),
-        );
+        setWordIndex(words.length);
+        wordStartRef.current = Date.now();
         return;
       }
       setWordIndex((i) => i + 1);
@@ -270,7 +477,6 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
       wordIndex,
       words.length,
       pushWordResult,
-      handleFinalSubmit,
       serverNowMs,
       comboWords,
       playWordComplete,
@@ -282,47 +488,80 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
     void resume();
     playBuzzer();
     setComboWords(0);
-    setInput("");
     setBadInput(true);
     setRedPulse((n) => n + 1);
     window.setTimeout(() => setBadInput(false), 320);
   }, [playBuzzer, resume]);
 
+  const flushCommittedInput = useCallback(
+    (val: string) => {
+      if (!playActive || submitted) return;
+      const w = currentWord;
+      if (!w) {
+        setInput(val);
+        return;
+      }
+      const prevLen = inputValueRef.current.length;
+
+      if (val === w) {
+        advanceWord(val);
+        return;
+      }
+
+      if (val.length > 0 && !w.startsWith(val)) {
+        if (wordHasHangul(w) && isAsciiPrintableOnly(val)) {
+          setInput(val);
+          return;
+        }
+        // 오타가 나도 입력을 지우지 않고 유지 (백스페이스로 직접 수정)
+        const wasValidPrefix = w.startsWith(inputValueRef.current);
+        if (wasValidPrefix) onTypo();
+        setInput(val);
+        return;
+      }
+
+      if (val.length > prevLen) {
+        const idx = val.length - 1;
+        if (val[idx] === w[idx]) {
+          setKeysTyped((k) => k + 1);
+          playHiHatClick();
+        }
+      }
+
+      setInput(val);
+    },
+    [
+      playActive,
+      submitted,
+      currentWord,
+      advanceWord,
+      onTypo,
+      playHiHatClick,
+    ],
+  );
+
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!playActive || submitted) return;
     void resume();
     const val = e.target.value;
-    const w = currentWord;
-
-    if (val === w) {
-      advanceWord(val);
+    const ne = e.nativeEvent as InputEvent;
+    if (composingRef.current || ne.isComposing) {
+      setInput(val);
       return;
     }
-
-    if (val.length > 0 && !w.startsWith(val)) {
-      onTypo();
-      return;
-    }
-
-    if (val.length > input.length) {
-      const idx = val.length - 1;
-      if (val[idx] === w[idx]) {
-        setKeysTyped((k) => k + 1);
-        playHiHatClick();
-      }
-    }
-
-    setInput(val);
+    flushCommittedInput(val);
   };
 
   const playElapsedMs =
     playActive && playStartMsRef.current > 0
-      ? Math.max(0, serverNowMs() - playStartMsRef.current)
+      ? Math.max(0, Date.now() - playStartMsRef.current)
       : 0;
-  const progress =
-    playActive && durationMs > 0
-      ? Math.min(1, playElapsedMs / durationMs)
-      : 0;
+  /** 남은 시간 비율 — 오른쪽 고정·왼쪽으로 줄어드는 타이머 바용 */
+  const remainingProgress = submitted
+    ? 0
+    : playActive && durationMs > 0
+      ? Math.max(0, Math.min(1, (timeLeft * 1000) / durationMs))
+      : 1;
   const kpm =
     playElapsedMs > 2000
       ? Math.round((keysTyped * 60000) / playElapsedMs)
@@ -336,19 +575,43 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
       : 0;
 
   const dangerTime = playActive && timeLeft <= 10;
+  const timeDisplaySec =
+    playActive && !submitted
+      ? Math.max(0, Math.floor(timeLeft))
+      : null;
+  const waitingRoundEnd =
+    playActive &&
+    !submitted &&
+    words.length > 0 &&
+    wordIndex >= words.length;
 
-  const wordStageStyle = useMemo(() => {
-    const ox = (Math.sin(wordIndex * 1.7) * 12).toFixed(1);
-    const oy = (Math.cos(wordIndex * 2.1) * 10).toFixed(1);
-    return {
-      transform: `translate(${ox}%, ${oy}%)`,
-    } as React.CSSProperties;
-  }, [wordIndex]);
+  const wordStageStyle = useMemo(
+    () => wordStageAnchorStyle(wordIndex, roundNumber, matchId),
+    [wordIndex, roundNumber, matchId],
+  );
 
   const pulseScale =
     wordMotion === "PULSE_BEAT"
-      ? 1 + 0.12 * Math.sin(beatPhase * Math.PI * 2)
+      ? 1 + 0.22 * Math.sin(beatPhase * Math.PI * 2)
       : 1;
+
+  const motionClassFor = (wm: WordMotion) =>
+    wm === "SPIN_360"
+      ? "mz-word-fx-spin"
+      : wm === "WOBBLE"
+        ? "mz-word-fx-wobble"
+        : wm === "SIDE_SLIDE"
+          ? "mz-word-fx-side"
+          : wm === "VERT_BOUNCE"
+            ? "mz-word-fx-vert"
+            : wm === "GHOST_FADE"
+              ? "mz-word-fx-ghost"
+              : wm === "SHRINK_GROW"
+                ? "mz-word-fx-shrink"
+                : "";
+
+  const wordMotionClass =
+    wordMotion === "PULSE_BEAT" ? "" : motionClassFor(wordMotion);
 
   const renderWordInner = () => {
     if (wordMotion === "LETTER_DANCE") {
@@ -363,20 +626,26 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
     return <span className="mz-ko-word">{currentWord}</span>;
   };
 
-  const wordMotionClass =
-    wordMotion === "SPIN_360"
-      ? "mz-word-fx-spin"
-      : wordMotion === "WOBBLE"
-        ? "mz-word-fx-wobble"
-        : wordMotion === "SIDE_SLIDE"
-          ? "mz-word-fx-side"
-          : wordMotion === "VERT_BOUNCE"
-            ? "mz-word-fx-vert"
-            : wordMotion === "GHOST_FADE"
-              ? "mz-word-fx-ghost"
-              : wordMotion === "SHRINK_GROW"
-                ? "mz-word-fx-shrink"
-                : "";
+  const renderSpeakerEqStrip = (side: "L" | "R", strip: "in" | "out") =>
+    Array.from({ length: SPEAKER_EQ_BAR_COUNT }, (_, i) => {
+      const phase = strip === "out" ? i : SPEAKER_EQ_BAR_COUNT - 1 - i;
+      const baseDur = 0.34 + (phase % 6) * 0.052;
+      const dur = beatBurst ? Math.max(0.2, baseDur * 0.55) : baseDur;
+      const delayMs =
+        side === "L"
+          ? (strip === "out" ? i * 42 : phase * 55) + (strip === "in" ? 80 : 0)
+          : (strip === "out" ? phase * 48 : i * 51) + (strip === "in" ? 60 : 0);
+      return (
+        <div
+          key={`${side}-${strip}-${i}`}
+          className="mz-eq-bar"
+          style={{
+            animationDuration: `${dur}s`,
+            animationDelay: `${delayMs}ms`,
+          }}
+        />
+      );
+    });
 
   return (
     <div className="relative h-full w-full overflow-hidden text-white">
@@ -386,6 +655,24 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
       </div>
       <div className="mz-club-crt" />
       <div className="mz-club-vignette" />
+      <div
+        className={`mz-club-eq-rig mz-club-eq-rig--l ${
+          beatBurst ? "mz-club-eq-rig--kick" : ""
+        }`}
+        aria-hidden
+      >
+        <div className="mz-eq-strip">{renderSpeakerEqStrip("L", "out")}</div>
+        <div className="mz-eq-strip">{renderSpeakerEqStrip("L", "in")}</div>
+      </div>
+      <div
+        className={`mz-club-eq-rig mz-club-eq-rig--r ${
+          beatBurst ? "mz-club-eq-rig--kick" : ""
+        }`}
+        aria-hidden
+      >
+        <div className="mz-eq-strip">{renderSpeakerEqStrip("R", "in")}</div>
+        <div className="mz-eq-strip">{renderSpeakerEqStrip("R", "out")}</div>
+      </div>
       <div className={`mz-beat-burst ${beatBurst ? "mz-beat-burst--on" : ""}`} />
       <AnimatePresence initial={false}>
         {strobeKey > 0 && (
@@ -399,31 +686,6 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
         )}
       </AnimatePresence>
 
-      <div className="mz-eq-col mz-eq-col--l" aria-hidden>
-        {Array.from({ length: 6 }, (_, i) => (
-          <div
-            key={i}
-            className={`mz-eq-bar ${beatBurst ? "mz-eq-bar--pop" : ""}`}
-            style={{ animationDelay: `${i * 40}ms` }}
-          />
-        ))}
-      </div>
-      <div className="mz-eq-col mz-eq-col--r" aria-hidden>
-        {Array.from({ length: 6 }, (_, i) => (
-          <div
-            key={i}
-            className={`mz-eq-bar ${beatBurst ? "mz-eq-bar--pop" : ""}`}
-            style={{ animationDelay: `${(5 - i) * 40}ms` }}
-          />
-        ))}
-      </div>
-
-      {comboWords >= 2 && playActive && !submitted && (
-        <div className="mz-combo-mega" aria-hidden>
-          ×{comboWords}
-        </div>
-      )}
-
       <AnimatePresence>
         {redPulse > 0 && (
           <motion.div
@@ -436,42 +698,48 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
         )}
       </AnimatePresence>
 
-      <header className="absolute top-0 left-0 right-0 z-20 px-3 pt-2 pb-1 flex flex-col gap-2">
-        <div className="flex justify-between items-end mz-hud-pill text-[11px] text-white/70 uppercase">
-          <div>
-            <span className="text-[#1AFFFF]/90">KPM</span>
-            <span className="ml-2 text-white tabular-nums text-sm">
-              {kpm}
+      <header className="absolute top-0 left-0 right-0 z-20 px-3 pt-3 pb-1 flex flex-col gap-2">
+        <div className="flex justify-center items-baseline gap-1 mz-font-mono">
+          <span
+            className={`tabular-nums text-4xl md:text-5xl font-black tracking-tight ${
+              dangerTime ? "text-red-400 [text-shadow:0_0_14px_rgba(255,60,60,0.55)]" : "text-white"
+            }`}
+          >
+            {timeDisplaySec !== null ? timeDisplaySec : "—"}
+          </span>
+          {timeDisplaySec !== null && (
+            <span className="text-sm md:text-base text-white/50 font-bold pb-1">
+              초
             </span>
-          </div>
-          <div className="text-center">
-            <span className="text-[#1AFFFF]/90">Time</span>
-            <span
-              className={`ml-2 text-sm tabular-nums ${
-                dangerTime ? "text-red-400 [text-shadow:0_0_12px_red]" : "text-white"
-              }`}
-            >
-              {playActive ? timeLeft.toFixed(1) : "—"}
-            </span>
-          </div>
-          <div className="text-right">
-            <span className="text-[#1AFFFF]/90">Words</span>
-            <span className="ml-2 text-white tabular-nums text-sm">
-              {wordIndex + 1}/{words.length}
-            </span>
-          </div>
+          )}
         </div>
 
-        <div className="h-1 rounded-full bg-white/10 overflow-hidden">
+        <div
+          className="relative h-3.5 md:h-4 rounded-full overflow-hidden bg-black/50 ring-1 ring-white/15 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(remainingProgress * 100)}
+          aria-label="남은 라운드 시간(오른쪽이 전체, 왼쪽으로 줄어듦)"
+        >
+          <div
+            className="absolute inset-y-0 left-0 rounded-full bg-white/[0.07]"
+            style={{ width: `${Math.max(0, 100 - remainingProgress * 100)}%` }}
+            aria-hidden
+          />
           <motion.div
-            className="h-full rounded-full"
+            className="absolute inset-y-0 right-0 z-[1] rounded-full"
             style={{
-              width: `${progress * 100}%`,
+              width: `${remainingProgress * 100}%`,
               background: dangerTime
-                ? "linear-gradient(90deg,#FF1F8F,#ff2b2b)"
-                : "#FF1F8F",
+                ? "linear-gradient(270deg,#ff2b2b 0%,#FF1F8F 100%)"
+                : "linear-gradient(270deg,#1AFFFF 0%,#FF1F8F 50%,#c4006e 100%)",
+              boxShadow:
+                remainingProgress > 0.05
+                  ? "0 0 18px color-mix(in srgb, #FF1F8F 60%, transparent), inset 0 0 0 1px rgba(255,255,255,0.12)"
+                  : "none",
             }}
-            transition={{ duration: 0.08 }}
+            transition={{ duration: 0.04, ease: "linear" }}
           />
         </div>
 
@@ -483,49 +751,59 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
             />
           ))}
         </div>
-
-        <p className="text-center text-[10px] mz-font-mono text-white/40 tracking-[0.25em]">
-          SET {roundNumber}/{totalRounds} · {RAVE_BPM} BPM · 1마디{" "}
-          {MEASURE_SEC.toFixed(2)}s · 4/4
-        </p>
       </header>
 
-      <div
-        className="absolute inset-x-0 top-20 bottom-44 flex items-center justify-center z-10 px-6"
-        style={{ containerType: "size" }}
-      >
-        <div className="relative w-full max-w-3xl flex items-center justify-center min-h-[8rem]">
-          <div style={wordStageStyle} className="text-center">
-            <motion.div
-              key={`${wordIndex}-${wordMotion}`}
-              className="inline-block"
-              initial={{ opacity: 0, scale: 0.92 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ type: "spring", stiffness: 420, damping: 22 }}
-            >
-              <div
-                className={`inline-block text-4xl md:text-5xl leading-tight px-4 py-3 rounded-2xl border border-white/10 bg-black/25 backdrop-blur-sm ${wordMotion === "PULSE_BEAT" ? "" : wordMotionClass}`}
-                style={{
-                  boxShadow: `0 0 40px color-mix(in srgb, #FF1F8F 25%, transparent)`,
-                  transform:
-                    wordMotion === "PULSE_BEAT"
-                      ? `scale(${pulseScale})`
-                      : undefined,
-                }}
+      {/* 헤더(큰 타이머+풀폭 바+도트)는 기기별로 9rem 초과할 수 있어 여유 크게 둠 */}
+      <div className="pointer-events-none absolute inset-x-0 top-[11rem] md:top-[11.5rem] bottom-44 z-10 px-3 md:px-4">
+        <div
+          className="relative h-full w-full min-h-0 pt-3"
+          style={{ containerType: "size" }}
+        >
+          {introDone && (
+            <div style={wordStageStyle} className="text-center">
+              <motion.div
+                key={`${wordIndex}-${wordMotion}`}
+                className="inline-block"
+                initial={{ opacity: 0, scale: 0.92 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ type: "spring", stiffness: 420, damping: 22 }}
               >
-                {renderWordInner()}
-              </div>
-            </motion.div>
-          </div>
+                <div
+                  className={`inline-block text-2xl md:text-3xl leading-tight px-2 py-1 ${wordMotionClass}`}
+                  style={{
+                    transform:
+                      wordMotion === "PULSE_BEAT"
+                        ? `scale(${pulseScale})`
+                        : undefined,
+                  }}
+                >
+                  {currentWord ? renderWordInner() : null}
+                </div>
+              </motion.div>
+            </div>
+          )}
         </div>
       </div>
 
       <footer className="absolute bottom-0 left-0 right-0 z-30 px-4 pb-4 pt-2 bg-gradient-to-t from-black/80 to-transparent">
-        <div className="flex justify-between text-[10px] mz-font-mono uppercase tracking-widest text-[#1AFFFF]/80 mb-2">
-          <span>{wordMotion}</span>
-          <span>
-            Combo <span className="text-[#1AFFFF]">×{comboWords}</span>
-          </span>
+        {waitingRoundEnd && (
+          <p className="text-center text-[11px] mz-font-mono text-[#1AFFFF]/85 mb-2 tracking-wide">
+            모든 단어 입력 완료 · 라운드 종료까지 대기 중입니다
+          </p>
+        )}
+        <div className="flex justify-between items-end mz-hud-pill text-[11px] text-white/70 uppercase mb-2 px-0.5">
+          <div>
+            <span className="text-[#1AFFFF]/90">KPM</span>
+            <span className="ml-2 text-white tabular-nums text-sm">
+              {kpm}
+            </span>
+          </div>
+          <div className="text-right">
+            <span className="text-[#1AFFFF]/90">Words</span>
+            <span className="ml-2 text-white tabular-nums text-sm">
+              {wordIndex + 1}/{words.length}
+            </span>
+          </div>
         </div>
         <motion.div
           className={badInput ? "mz-shake" : ""}
@@ -534,24 +812,67 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
           <input
             ref={inputElRef}
             type="text"
+            inputMode="text"
+            enterKeyHint="done"
             value={input}
             onChange={handleInputChange}
-            disabled={submitted || !playActive}
+            onCompositionStart={() => {
+              composingRef.current = true;
+            }}
+            onCompositionEnd={(e) => {
+              composingRef.current = false;
+              if (!playActive || submitted) return;
+              void resume();
+              flushCommittedInput(e.currentTarget.value);
+            }}
+            disabled={submitted || !playActive || waitingRoundEnd}
             className={`w-full rounded-xl px-4 py-4 text-center text-2xl mz-font-mono bg-[#0F081A]/90 text-white placeholder:text-white/25 ${
               badInput ? "mz-input-neon--bad" : "mz-input-neon"
             } disabled:opacity-50`}
-            placeholder={playActive ? "타이핑…" : "대기"}
+            placeholder={
+              waitingRoundEnd
+                ? "라운드 종료 대기…"
+                : playActive
+                  ? "타이핑…"
+                  : "대기"
+            }
             autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="off"
             spellCheck={false}
           />
         </motion.div>
       </footer>
 
       <AnimatePresence>
+        {!introDone && (
+          <motion.div
+            key="mz-intro"
+            className="absolute inset-0 z-[38] flex flex-col items-center justify-center gap-5 bg-black/70 px-6 text-center backdrop-blur-[3px]"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.25 }}
+          >
+            <p className="text-[#1AFFFF] text-xs mz-font-mono uppercase tracking-[0.35em]">
+              MZ Typing
+            </p>
+            <h2 className="text-xl md:text-2xl font-black text-white leading-snug">
+              리듬에 맞춰 단어를 정확히 입력하세요
+            </h2>
+            <div className="text-sm md:text-base text-white/65 max-w-md leading-relaxed space-y-2">
+              <p>화면에 보이는 단어를 순서대로 타이핑합니다.</p>
+              <p>최대한 많이, 정확하게 치는 것이 목표입니다</p>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
         {countdownLabel && (
           <motion.div
             key={countdownLabel}
-            className="absolute inset-0 z-40 flex items-center justify-center bg-black/55 backdrop-blur-[2px]"
+            className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center bg-black/55 backdrop-blur-[2px]"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -579,8 +900,31 @@ export function GameScreen({ roundData, onSubmit }: GameScreenProps) {
       )}
 
       {submitted && (
-        <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/50 text-sm mz-font-mono text-white/70">
-          전송 완료 — 결과 대기
+        <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-[2px]">
+          <div className="w-[min(92%,28rem)] rounded-2xl border border-[#1AFFFF]/35 bg-[#12081f]/92 px-6 py-6 text-center shadow-[0_0_30px_rgba(26,255,255,0.14)]">
+            <p className="mz-typing-on-air-badge inline-block mb-3">SYNC</p>
+            <h3 className="text-xl md:text-2xl font-black text-white tracking-tight">
+              전송 완료
+            </h3>
+            <p className="mt-2 text-sm text-[#1AFFFF]/85 mz-font-mono tracking-wide">
+              결과 집계 중...
+            </p>
+            <div className="mt-4 flex justify-center gap-2">
+              {[0, 1, 2].map((i) => (
+                <motion.span
+                  key={i}
+                  className="h-2.5 w-2.5 rounded-full bg-[#1AFFFF]"
+                  animate={{ opacity: [0.25, 1, 0.25], scale: [0.85, 1.12, 0.85] }}
+                  transition={{
+                    duration: 0.85,
+                    repeat: Infinity,
+                    ease: "easeInOut",
+                    delay: i * 0.14,
+                  }}
+                />
+              ))}
+            </div>
+          </div>
         </div>
       )}
     </div>

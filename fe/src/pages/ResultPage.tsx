@@ -78,9 +78,11 @@ export default function ResultPage() {
             <span className="text-purple-200/50 text-[0.9rem] tracking-[0.35em] uppercase">
               최종 결과
             </span>
-            <p className="text-6xl leading-none drop-shadow-[0_2px_18px_rgba(168,85,247,0.4)]">
-              {MEDAL[result.rank] ?? `#${result.rank}`}
-            </p>
+            {result.rank <= 3 && (
+              <p className="text-6xl leading-none drop-shadow-[0_2px_18px_rgba(168,85,247,0.4)]">
+                {MEDAL[result.rank]}
+              </p>
+            )}
             <div className="mt-1 flex items-baseline gap-2">
               <span className="text-6xl font-extralight text-white tabular-nums [text-shadow:0_2px_24px_rgba(168,85,247,0.45)]">
                 {result.rank}

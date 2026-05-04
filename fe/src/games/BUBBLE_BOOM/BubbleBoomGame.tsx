@@ -6,7 +6,7 @@ import {
   TSUNAMI_DURATION_MS,
   TSUNAMI_PREP_MS,
   npcLines,
-  rounds
+  rounds,
 } from "./game/config";
 import bubblePopSoundUrl from "./assets/sounds/bubble_pop.mp3";
 import errorSoundUrl from "./assets/sounds/error.mp3";
@@ -22,12 +22,24 @@ import npc1ImgUrl from "./assets/img/npc/npc1.gif";
 import npc2ImgUrl from "./assets/img/npc/npc2.gif";
 import scenePreviewUrl from "./assets/img/underwater-fantasy-files/underwater-fantasy-preview.png";
 import type { Bubble, GameState, NpcSpeaker, OverlayState } from "./game/types";
-import { calculateClearBonus, calculateHitGain, isRound1 } from "./game/rounds/round1";
-import { applyRound2DynamicModifiers, assignFixedFastBubblesForRound2, isRound2, pickRound2DecoyTargetWeighted } from "./game/rounds/round2";
+import {
+  calculateClearBonus,
+  calculateHitGain,
+  isRound1,
+} from "./game/rounds/round1";
+import {
+  applyRound2DynamicModifiers,
+  assignFixedFastBubblesForRound2,
+  isRound2,
+  pickRound2DecoyTargetWeighted,
+} from "./game/rounds/round2";
 import { updateGameEngineTick } from "./game/engine/update";
 import { renderGameFrame } from "./game/renderer/canvasRenderer";
 import { GameOverlay } from "./game/ui/GameOverlay";
-import { registerRoomListener, unregisterRoomListener } from "../../lib/roomEvents";
+import {
+  registerRoomListener,
+  unregisterRoomListener,
+} from "../../lib/roomEvents";
 import {
   useMinigameSync,
   useScheduledFlowStart,
@@ -51,14 +63,17 @@ function normalizeBubbleStart(raw: unknown): BubbleBoomMatchInfo | null {
   return { matchId, serverNow, scheduledStartAt };
 }
 import MinigameResultRanking, {
-  type RankingParticipant
+  type RankingParticipant,
 } from "../../components/MinigameResultRanking";
 
 type LiveParticipant = RankingParticipant;
 
-const random = (min: number, max: number): number => Math.random() * (max - min) + min;
-const randomInt = (min: number, max: number): number => Math.floor(random(min, max + 1));
-const pickOne = (arr: string[]): string => arr[Math.floor(Math.random() * arr.length)] ?? "";
+const random = (min: number, max: number): number =>
+  Math.random() * (max - min) + min;
+const randomInt = (min: number, max: number): number =>
+  Math.floor(random(min, max + 1));
+const pickOne = (arr: string[]): string =>
+  arr[Math.floor(Math.random() * arr.length)] ?? "";
 
 const img = (src: string): HTMLImageElement => {
   const i = new Image();
@@ -114,7 +129,8 @@ const initialState = (): GameState => ({
   tsunamiPopupText: "",
   missFlashUntil: 0,
   missShakeUntil: 0,
-  floatingId: 0
+  floatingId: 0,
+  cleared: false,
 });
 
 // 1280×720 디자인 기준 고정 캔버스. 시각적 크기는 부모(.bubble-boom-game)의 transform: scale이 처리.
@@ -126,22 +142,22 @@ const DESIGN_H = 720;
    플로팅 모달(NPC/랭킹/HUD)과 CSS 값을 동기화해야 함
    ────────────────────────────────────────────── */
 type ExclusionZones = {
-  hudTop: number;             // 위쪽 HUD 하단 선 (y < 이 값이면 HUD 구역)
-  npc: { right: number; top: number };   // 좌하단 NPC: x < right AND y > top 이면 겹침
-  rank: { left: number; top: number };   // 우하단 랭킹: x > left AND y > top 이면 겹침
+  hudTop: number; // 위쪽 HUD 하단 선 (y < 이 값이면 HUD 구역)
+  npc: { right: number; top: number }; // 좌하단 NPC: x < right AND y > top 이면 겹침
+  rank: { left: number; top: number }; // 우하단 랭킹: x > left AND y > top 이면 겹침
 };
 
 const computeUIExclusion = (viewW: number, viewH: number): ExclusionZones => {
   // CSS 대응 근사치 (여유 padding 포함)
-  const HUD_BOTTOM = 112;                 // 상단 HUD 끝 y
-  const NPC_W = 320 + 22 + 12;            // 패널 폭 + left 오프셋 + 여백
-  const NPC_H = 440 + 22 + 12;            // 패널 높이 + bottom 오프셋 + 여백
+  const HUD_BOTTOM = 112; // 상단 HUD 끝 y
+  const NPC_W = 320 + 22 + 12; // 패널 폭 + left 오프셋 + 여백
+  const NPC_H = 440 + 22 + 12; // 패널 높이 + bottom 오프셋 + 여백
   const RANK_W = 240 + 22 + 12;
   const RANK_H = 320 + 22 + 12;
   return {
     hudTop: HUD_BOTTOM,
     npc: { right: NPC_W, top: viewH - NPC_H },
-    rank: { left: viewW - RANK_W, top: viewH - RANK_H }
+    rank: { left: viewW - RANK_W, top: viewH - RANK_H },
   };
 };
 
@@ -153,7 +169,7 @@ const getPanelOverlap = (
   x: number,
   y: number,
   zones: ExclusionZones,
-  pad = 0
+  pad = 0,
 ): "hud" | "npc" | "rank" | null => {
   if (y < zones.hudTop + pad) return "hud";
   if (x < zones.npc.right + pad && y > zones.npc.top - pad) return "npc";
@@ -168,14 +184,35 @@ type BubbleBoomGameProps = {
   onEnd: (score: number) => void;
 };
 
-export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoomGameProps) {
+export function BubbleBoomGame({
+  roomId,
+  myNickname,
+  socket,
+  onEnd,
+}: BubbleBoomGameProps) {
   // 공용 START/READY 라이프사이클: buffer consume + 구독 + READY publish.
-  const matchInfo = useMinigameSync<BubbleBoomMatchInfo>({
+  const matchInfoFromSync = useMinigameSync<BubbleBoomMatchInfo>({
     startEvent: "BUBBLE_START",
     socket,
     roomId,
     normalize: normalizeBubbleStart,
   });
+  // DEV 시뮬: 소켓이 없을 때 mock matchInfo 주입 → gate 열기.
+  const [devMatchInfo, setDevMatchInfo] = useState<BubbleBoomMatchInfo | null>(
+    null,
+  );
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    if (socket?.connected) return;
+    if (matchInfoFromSync || devMatchInfo) return;
+    const now = Date.now();
+    setDevMatchInfo({
+      matchId: "dev-bubble",
+      serverNow: now,
+      scheduledStartAt: now + 2000,
+    });
+  }, [socket, matchInfoFromSync, devMatchInfo]);
+  const matchInfo = matchInfoFromSync ?? devMatchInfo;
   const flowStarted = useScheduledFlowStart(matchInfo);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -266,11 +303,11 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
         destination: `/app/room/${roomId}`,
         body: JSON.stringify({
           eventType: "BUBBLE_SCORE_UPDATE",
-          payload: { delta }
-        })
+          payload: { delta },
+        }),
       });
     },
-    [socket, roomId]
+    [socket, roomId],
   );
 
   const sendGameEndOnceRef = useRef(false);
@@ -288,13 +325,13 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
           destination: `/app/room/${roomId}`,
           body: JSON.stringify({
             eventType: "BUBBLE_END_MINIGAME",
-            payload: { finalScore, maxCombo, cleared }
-          })
+            payload: { finalScore, maxCombo, cleared },
+          }),
         });
       }
       setShowResultOverlay(true);
     },
-    [socket, roomId]
+    [socket, roomId],
   );
 
   const handleResultComplete = useCallback(() => {
@@ -323,9 +360,9 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
       fg1: img(fg1ImgUrl),
       fg2: img(fg2ImgUrl),
       bubble: img(bubbleImgUrl),
-      bubbleSheet: img(bubbleSheetImgUrl)
+      bubbleSheet: img(bubbleSheetImgUrl),
     }),
-    []
+    [],
   );
 
   const [roundDisplay, setRoundDisplay] = useState(0);
@@ -335,27 +372,37 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
   const [timeDisplay, setTimeDisplay] = useState(rounds[0].timeLimitSec);
   const [scoreDisplay, setScoreDisplay] = useState(0);
   const [comboDisplay, setComboDisplay] = useState(0);
+  const [clearedDisplay, setClearedDisplay] = useState(false);
   const [scorePulse, setScorePulse] = useState(false);
   // NPC 무드: 게임 상태에 따라 자동 감지되어 표정/톤이 바뀐다
-  const [npcMood, setNpcMood] = useState<"idle" | "warn" | "cheer" | "tsunami">("idle");
+  const [npcMood, setNpcMood] = useState<"idle" | "warn" | "cheer" | "tsunami">(
+    "idle",
+  );
   // 라운드 시작 인트로 배너 (중앙에 크게 노출 후 자동 소멸)
   const [roundIntro, setRoundIntro] = useState<string | null>(null);
   const roundIntroTimerRef = useRef<number | null>(null);
   // 방울 스폰 지연 타이머 — 인트로 배너가 먼저 뜨고 방울은 1.5초 뒤 등장
   const roundSpawnDelayRef = useRef<number | null>(null);
   // 해마 선생(npc2): 라운드 전환/콤보 달성 시만 잠깐 등장
-  const [eventNpc, setEventNpc] = useState<{ id: number; line: string } | null>(null);
+  const [eventNpc, setEventNpc] = useState<{ id: number; line: string } | null>(
+    null,
+  );
   const eventNpcTimerRef = useRef<number | null>(null);
   const prevComboForEventRef = useRef<number>(0);
   // 해일 경고: 엔진의 tsunamiPendingUntil/tsunamiUntil을 구독해 상단 배너 표시
   const [tsunamiWarning, setTsunamiWarning] = useState(false);
-  const [tsunamiPopup, setTsunamiPopup] = useState<{ key: number; text: string } | null>(null);
+  const [tsunamiPopup, setTsunamiPopup] = useState<{
+    key: number;
+    text: string;
+  } | null>(null);
   const tsunamiPopupSeenRef = useRef(0);
   const [hint, setHint] = useState("");
   const [isTutorialPlaying, setIsTutorialPlaying] = useState(false);
   // 튜토리얼 자동 시작까지 남은 초수 (5 → 0)
   const [tutorialCountdown, setTutorialCountdown] = useState(5);
-  const [phase, setPhase] = useState<"idle" | "tutorial" | "playing" | "between" | "ended">("idle");
+  const [phase, setPhase] = useState<
+    "idle" | "tutorial" | "playing" | "between" | "ended"
+  >("idle");
   const [resultScore, setResultScore] = useState(0);
   const [resultSuccess, setResultSuccess] = useState(false);
   const [npcToast, setNpcToast] = useState("");
@@ -365,7 +412,7 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
     title: "방울 터뜨리기",
     text: "튜토리얼을 확인하고 시작 버튼을 눌러 주세요.",
     button: "시작",
-    kind: "default"
+    kind: "default",
   });
 
   const syncHud = useCallback(() => {
@@ -377,14 +424,19 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
     setNextNumberDisplay(s.nextNumber);
     setScoreDisplay(s.score);
     setComboDisplay(s.correctStreak);
-    const remainSec = s.roundIdx >= 0 ? Math.max(0, Math.ceil(s.remainMs / 1000)) : rounds[0].timeLimitSec;
+    setClearedDisplay(s.cleared);
+    const remainSec =
+      s.roundIdx >= 0
+        ? Math.max(0, Math.ceil(s.remainMs / 1000))
+        : rounds[0].timeLimitSec;
     setTimeDisplay(remainSec);
   }, []);
 
   const npcSay = useCallback((_side: NpcSpeaker, line: string) => {
     const text = line.trim();
     setNpcToast(text);
-    if (npcToastTimerRef.current !== null) window.clearTimeout(npcToastTimerRef.current);
+    if (npcToastTimerRef.current !== null)
+      window.clearTimeout(npcToastTimerRef.current);
     // 2.8초 노출 — 기존 1초는 읽기 전에 사라짐
     npcToastTimerRef.current = window.setTimeout(() => setNpcToast(""), 2800);
   }, []);
@@ -398,12 +450,20 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
       s.npcCooldownUntil = now + gapMs;
       npcSay(side, line);
     },
-    [npcSay]
+    [npcSay],
   );
 
-  const showOverlay = useCallback((title: string, text: string, button: string, kind: OverlayState["kind"] = "default") => {
-    setOverlay({ visible: true, title, text, button, kind });
-  }, []);
+  const showOverlay = useCallback(
+    (
+      title: string,
+      text: string,
+      button: string,
+      kind: OverlayState["kind"] = "default",
+    ) => {
+      setOverlay({ visible: true, title, text, button, kind });
+    },
+    [],
+  );
 
   const hideOverlay = useCallback(() => {
     setOverlay((prev) => ({ ...prev, visible: false }));
@@ -433,7 +493,8 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
   const triggerEventNpc = useCallback((line: string) => {
     const id = performance.now();
     setEventNpc({ id, line });
-    if (eventNpcTimerRef.current !== null) window.clearTimeout(eventNpcTimerRef.current);
+    if (eventNpcTimerRef.current !== null)
+      window.clearTimeout(eventNpcTimerRef.current);
     eventNpcTimerRef.current = window.setTimeout(() => {
       setEventNpc((cur) => (cur && cur.id === id ? null : cur));
       eventNpcTimerRef.current = null;
@@ -454,7 +515,8 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
   useEffect(() => {
     const ocean = oceanAudioRef.current;
     if (!ocean) return;
-    const shouldPlay = phase === "tutorial" || phase === "playing" || phase === "between";
+    const shouldPlay =
+      phase === "tutorial" || phase === "playing" || phase === "between";
     if (shouldPlay) {
       if (ocean.paused) {
         const promise = ocean.play();
@@ -481,13 +543,16 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
       else if (tsunamiActive) next = "tsunami";
       else if (s.correctStreak >= 5) next = "cheer";
       setNpcMood((prev) => (prev === next ? prev : next));
-      setTsunamiWarning((prev) => (prev === tsunamiActive ? prev : tsunamiActive));
+      setTsunamiWarning((prev) =>
+        prev === tsunamiActive ? prev : tsunamiActive,
+      );
 
       // 해일 발동 2초 전부터 효과음 재생 (사이클당 1회)
       if (s.running && !tsunamiActive && !waveSoundFiredRef.current) {
         const config = rounds[s.roundIdx];
         if (config && config.shuffleEverySec > 0 && s.roundStartMs > 0) {
-          const nextTsunamiAt = s.roundStartMs + s.lastShuffleAt + config.shuffleEverySec * 1000;
+          const nextTsunamiAt =
+            s.roundStartMs + s.lastShuffleAt + config.shuffleEverySec * 1000;
           const msUntilNext = nextTsunamiAt - now;
           if (msUntilNext > 0 && msUntilNext <= 1000) {
             playWaveSound();
@@ -505,7 +570,10 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
       const popupActive = s.tsunamiPopupUntil > now;
       if (popupActive && s.tsunamiPopupUntil !== tsunamiPopupSeenRef.current) {
         tsunamiPopupSeenRef.current = s.tsunamiPopupUntil;
-        setTsunamiPopup({ key: s.tsunamiPopupUntil, text: s.tsunamiPopupText || "WAVE!" });
+        setTsunamiPopup({
+          key: s.tsunamiPopupUntil,
+          text: s.tsunamiPopupText || "WAVE!",
+        });
       } else if (!popupActive && tsunamiPopupSeenRef.current !== 0) {
         tsunamiPopupSeenRef.current = 0;
         setTsunamiPopup(null);
@@ -548,8 +616,10 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
 
     for (let n = 1; n <= r.targetCount; n += 1) {
       const cell = cells[n - 1];
-      let x = marginX + (cell.c + 0.5) * cellW + random(-cellW * 0.16, cellW * 0.16);
-      let y = marginY + (cell.rr + 0.5) * cellH + random(-cellH * 0.18, cellH * 0.18);
+      let x =
+        marginX + (cell.c + 0.5) * cellW + random(-cellW * 0.16, cellW * 0.16);
+      let y =
+        marginY + (cell.rr + 0.5) * cellH + random(-cellH * 0.18, cellH * 0.18);
 
       // UI 패널과 겹치면 경계 바깥으로 밀어내기 (최대 6회 반복)
       for (let attempt = 0; attempt < 6; attempt += 1) {
@@ -575,15 +645,19 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
         isDecoy: false,
         speedMultiplier: 1,
         isPopped: false,
-        poppedAt: 0
+        poppedAt: 0,
       });
     }
     return out;
   }, []);
 
   const pickRound2DecoyTarget = useCallback(
-    (): number => pickRound2DecoyTargetWeighted(rounds[1]?.decoyRange ?? [2, 3], Math.random),
-    []
+    (): number =>
+      pickRound2DecoyTargetWeighted(
+        rounds[1]?.decoyRange ?? [2, 3],
+        Math.random,
+      ),
+    [],
   );
 
   const assignRound2FastBubbles = useCallback(() => {
@@ -594,7 +668,15 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
 
   const applyRound2Modifiers = useCallback((now: number) => {
     const { w, h } = canvasSizeRef.current;
-    applyRound2DynamicModifiers(stateRef.current, rounds[1], now, { width: w, height: h }, random, randomInt, Math.random);
+    applyRound2DynamicModifiers(
+      stateRef.current,
+      rounds[1],
+      now,
+      { width: w, height: h },
+      random,
+      randomInt,
+      Math.random,
+    );
   }, []);
 
   const startRound = useCallback(
@@ -610,6 +692,7 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
       s.running = false;
       s.nextNumber = 1;
       s.popped = 0;
+      s.cleared = false;
       s.remainMs = rounds[idx].timeLimitSec * 1000;
       s.penaltyUntil = 0;
       s.shakeUntil = 0;
@@ -639,7 +722,8 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
       // 인트로 배너: 중앙 크게 "N라운드 시작!" — 1.5초간 집중 노출
       const INTRO_MS = 1500;
       setRoundIntro(`${idx + 1}라운드 시작!`);
-      if (roundIntroTimerRef.current !== null) window.clearTimeout(roundIntroTimerRef.current);
+      if (roundIntroTimerRef.current !== null)
+        window.clearTimeout(roundIntroTimerRef.current);
       roundIntroTimerRef.current = window.setTimeout(() => {
         setRoundIntro(null);
         roundIntroTimerRef.current = null;
@@ -649,7 +733,8 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
       triggerEventNpc(isRound2(idx) ? "해일·가짜 방울 조심!" : "자, 시작이야!");
 
       // 1.5초 뒤 실제 방울 스폰 + 타이머 시작
-      if (roundSpawnDelayRef.current !== null) window.clearTimeout(roundSpawnDelayRef.current);
+      if (roundSpawnDelayRef.current !== null)
+        window.clearTimeout(roundSpawnDelayRef.current);
       roundSpawnDelayRef.current = window.setTimeout(() => {
         const st = stateRef.current;
         // 라운드 중간에 게임이 재시작됐을 수 있으니 roundIdx 일치 확인
@@ -670,7 +755,9 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
         // 중앙 인트로 배너가 이미 "N라운드 시작!"을 크게 보여주므로 NPC는 짧은 응원만
         npcSay(
           startSide,
-          isRound2(idx) ? pickOne(npcLines.round2Entry) : pickOne(npcLines.roundStart)
+          isRound2(idx)
+            ? pickOne(npcLines.round2Entry)
+            : pickOne(npcLines.roundStart),
         );
         syncHud();
         roundSpawnDelayRef.current = null;
@@ -678,7 +765,15 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
 
       syncHud();
     },
-    [assignRound2FastBubbles, hideOverlay, npcSay, pickRound2DecoyTarget, spawnBubbles, syncHud, triggerEventNpc]
+    [
+      assignRound2FastBubbles,
+      hideOverlay,
+      npcSay,
+      pickRound2DecoyTarget,
+      spawnBubbles,
+      syncHud,
+      triggerEventNpc,
+    ],
   );
 
   const startGame = useCallback(() => {
@@ -722,31 +817,43 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
     startTutorial();
   }, [matchInfo, flowStarted, startTutorial]);
 
+  // 라운드 timer 만료 또는 마지막 라운드 종료 시 호출.
+  // success: 모든 방울 다 누른 상태에서 timer 만료 (s.cleared) 또는 마지막 라운드까지 완수
+  // !success: timer 만료 시 cleared 아님 (시간 소진)
   const endGame = useCallback(
     (success: boolean, reason = "") => {
       const s = stateRef.current;
       s.running = false;
 
-      // 실패했지만 남은 라운드가 있으면 게임오버 대신 3초 뒤 자동으로 다음 라운드
-      if (!success && s.roundIdx < rounds.length - 1) {
+      // 라운드 남아있으면 게임 종료가 아니라 다음 라운드로 전환 (success/fail 모두)
+      if (s.roundIdx < rounds.length - 1) {
         setPhase("between");
-        const failedRound = s.roundIdx + 1;
-        const nextRound = s.roundIdx + 2;
+        const currentRound = s.roundIdx + 1;
+        const nextRound = currentRound + 1;
         const goingToR2 = nextRound === 2;
-        const warning = goingToR2 ? " 2라운드부터 가짜 방울·빠른 방울 주의!" : "";
+        const warning = goingToR2
+          ? " 2라운드부터 가짜 방울·빠른 방울 주의!"
+          : "";
         showOverlay(
-          `${failedRound}라운드 시간 종료`,
+          success
+            ? `${currentRound}라운드 클리어!`
+            : `${currentRound}라운드 시간 종료`,
           `${nextRound}라운드는 3초 뒤 자동 시작됩니다.${warning}`,
           "",
-          "default"
+          "default",
         );
         npcSay(
-          "left",
-          goingToR2
-            ? `시간 부족했지만 괜찮아! 2라운드부터 가짜 방울과 빠른 방울이 나와, 정신 차리자.`
-            : `시간 부족했어. ${nextRound}라운드에서 만회하자!`
+          success ? "right" : "left",
+          success
+            ? goingToR2
+              ? `${pickOne(npcLines.roundClear)} 2라운드부터 가짜 방울과 빠른 방울이 나와, 조심해!`
+              : `${pickOne(npcLines.roundClear)} ${nextRound}라운드 준비!`
+            : goingToR2
+              ? `시간 부족했지만 괜찮아! 2라운드부터 가짜 방울과 빠른 방울이 나와, 정신 차리자.`
+              : `시간 부족했어. ${nextRound}라운드에서 만회하자!`,
         );
-        if (autoStartTimerRef.current !== null) window.clearTimeout(autoStartTimerRef.current);
+        if (autoStartTimerRef.current !== null)
+          window.clearTimeout(autoStartTimerRef.current);
         autoStartTimerRef.current = window.setTimeout(() => {
           const latest = stateRef.current;
           if (!latest.started || latest.running) return;
@@ -766,49 +873,18 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
           ? "모든 라운드를 완료했습니다. 최고 점수를 노려보세요."
           : `${reason || "시간이 모두 소진됐습니다."} 다시 도전해 기록을 갱신해보세요.`,
         "다시 시작",
-        "result"
+        "result",
       );
       setHint("다음 숫자를 정확히 누르며 콤보를 유지하세요.");
-      npcSay(success ? "right" : "left", success ? pickOne(npcLines.endSuccess) : pickOne(npcLines.endFail));
+      npcSay(
+        success ? "right" : "left",
+        success ? pickOne(npcLines.endSuccess) : pickOne(npcLines.endFail),
+      );
       syncHud();
       sendGameEnd(s.score, s.correctStreak, success);
     },
-    [npcSay, sendGameEnd, showOverlay, startRound, syncHud]
+    [npcSay, sendGameEnd, showOverlay, startRound, syncHud],
   );
-
-  const clearRound = useCallback(() => {
-    const s = stateRef.current;
-    if (s.roundIdx >= rounds.length - 1) {
-      endGame(true);
-      return;
-    }
-
-    s.running = false;
-    setPhase("between");
-    const nextRound = s.roundIdx + 2;
-    const goingToR2 = nextRound === 2;
-    const warning = goingToR2 ? " 2라운드부터 가짜·빠른 방울 주의!" : "";
-    showOverlay(
-      `${s.roundIdx + 1}라운드 클리어!`,
-      `${nextRound}라운드는 3초 뒤 자동 시작됩니다.${warning}`,
-      ""
-    );
-    npcSay(
-      "right",
-      goingToR2
-        ? `${pickOne(npcLines.roundClear)} 2라운드부터 가짜 방울과 빠른 방울이 나와, 조심해!`
-        : `${pickOne(npcLines.roundClear)} ${nextRound}라운드 준비!`
-    );
-
-    autoStartTimerRef.current = window.setTimeout(() => {
-      const latest = stateRef.current;
-      if (!latest.started || latest.running) return;
-      if (latest.roundIdx !== nextRound - 2) return;
-      startRound(nextRound - 1);
-    }, 3000);
-
-    syncHud();
-  }, [endGame, npcSay, showOverlay, startRound, syncHud]);
 
   const separateOverlapping = useCallback(() => {
     const s = stateRef.current;
@@ -821,8 +897,16 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
       const speed = Math.hypot(bubble.vx, bubble.vy);
       if (speed <= 0.0001) return;
 
-      const maxSpeed = bubble.isDecoy ? config.speed * 1.15 : bubble.speedMultiplier > 1 ? config.speed * 0.95 : config.speed * 1.35;
-      const minSpeed = bubble.isDecoy ? config.speed * 0.3 : bubble.speedMultiplier > 1 ? config.speed * 0.45 : config.speed * 0.35;
+      const maxSpeed = bubble.isDecoy
+        ? config.speed * 1.15
+        : bubble.speedMultiplier > 1
+          ? config.speed * 0.95
+          : config.speed * 1.35;
+      const minSpeed = bubble.isDecoy
+        ? config.speed * 0.3
+        : bubble.speedMultiplier > 1
+          ? config.speed * 0.45
+          : config.speed * 0.35;
 
       if (speed > maxSpeed) {
         const ratio = maxSpeed / speed;
@@ -951,7 +1035,7 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
           y: my - 12,
           text: `MISS! ${lockSec}s LOCK`,
           createdAt: now,
-          ttl: 740
+          ttl: 740,
         });
 
         for (let i = 0; i < 12; i += 1) {
@@ -966,12 +1050,15 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
             vy: Math.sin(angle) * random(-22, -7),
             radius: random(6, 13),
             createdAt: now,
-            ttl: 520
+            ttl: 520,
           });
         }
 
         setHint("");
-        npcSay("left", hit.isDecoy ? pickOne(npcLines.decoyHit) : pickOne(npcLines.bad));
+        npcSay(
+          "left",
+          hit.isDecoy ? pickOne(npcLines.decoyHit) : pickOne(npcLines.bad),
+        );
         return;
       }
 
@@ -989,7 +1076,12 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
       sendScoreDelta(gainedScore);
 
       // 플로팅 점수: "+N"만 간결히 — 콤보 강조색은 청록 계열로 통일
-      const comboColor = s.correctStreak >= 7 ? "#7bf0ff" : s.correctStreak >= 4 ? "#a7f3ff" : "#d9fbff";
+      const comboColor =
+        s.correctStreak >= 7
+          ? "#7bf0ff"
+          : s.correctStreak >= 4
+            ? "#a7f3ff"
+            : "#d9fbff";
       s.floatingId += 1;
       s.floatingScores.push({
         id: s.floatingId,
@@ -998,7 +1090,7 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
         value: `+${gainedScore}`,
         color: isFastBubble ? "#ffe28a" : comboColor,
         createdAt: now,
-        ttl: isFastBubble ? 600 : 520
+        ttl: isFastBubble ? 600 : 520,
       });
 
       if (isFastBubble || s.correctStreak >= 5) {
@@ -1007,18 +1099,28 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
         npcSayMaybe("right", pickOne(npcLines.good), 1800);
       }
 
-      if (s.popped >= rounds[s.roundIdx].targetCount) {
+      if (s.popped >= rounds[s.roundIdx].targetCount && !s.cleared) {
+        // 모든 방울 다 누름 — 보너스만 즉시 부여하고 라운드 종료는 timer 만료까지 대기.
+        // 다른 참가자가 끝낼 때까지 기다리면서 ranking board 노출.
         const clearBonus = calculateClearBonus(s.roundIdx, s.remainMs);
         s.score += clearBonus;
         sendScoreDelta(clearBonus);
+        s.cleared = true;
+        npcSay("right", pickOne(npcLines.roundClear));
         syncHud();
-        clearRound();
         return;
       }
 
       syncHud();
     },
-    [clearRound, npcSay, npcSayMaybe, playErrorSound, playPopSound, sendScoreDelta, syncHud]
+    [
+      npcSay,
+      npcSayMaybe,
+      playErrorSound,
+      playPopSound,
+      sendScoreDelta,
+      syncHud,
+    ],
   );
 
   const handleCanvasHover = useCallback((event: MouseEvent) => {
@@ -1088,7 +1190,7 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
         endGame,
         applyRound2Modifiers,
         separateOverlapping,
-        syncHud
+        syncHud,
       });
     };
 
@@ -1102,7 +1204,7 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
         rounds,
         canvasW: cw,
         canvasH: ch,
-        tsunamiDurationMs: TSUNAMI_DURATION_MS
+        tsunamiDurationMs: TSUNAMI_DURATION_MS,
       });
     };
 
@@ -1124,15 +1226,33 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
       canvas.removeEventListener("click", handleCanvasClick);
       canvas.removeEventListener("mousemove", handleCanvasHover);
       canvas.removeEventListener("mouseleave", handleCanvasLeave);
-      if (autoStartTimerRef.current !== null) window.clearTimeout(autoStartTimerRef.current);
-      if (npcToastTimerRef.current !== null) window.clearTimeout(npcToastTimerRef.current);
-      if (roundIntroTimerRef.current !== null) window.clearTimeout(roundIntroTimerRef.current);
-      if (roundSpawnDelayRef.current !== null) window.clearTimeout(roundSpawnDelayRef.current);
-      if (eventNpcTimerRef.current !== null) window.clearTimeout(eventNpcTimerRef.current);
+      if (autoStartTimerRef.current !== null)
+        window.clearTimeout(autoStartTimerRef.current);
+      if (npcToastTimerRef.current !== null)
+        window.clearTimeout(npcToastTimerRef.current);
+      if (roundIntroTimerRef.current !== null)
+        window.clearTimeout(roundIntroTimerRef.current);
+      if (roundSpawnDelayRef.current !== null)
+        window.clearTimeout(roundSpawnDelayRef.current);
+      if (eventNpcTimerRef.current !== null)
+        window.clearTimeout(eventNpcTimerRef.current);
       clearTutorialTimers();
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
     };
-  }, [flowStarted, applyRound2Modifiers, assets, clearTutorialTimers, endGame, handleCanvasClick, handleCanvasHover, handleCanvasLeave, npcSay, npcSayMaybe, separateOverlapping, syncHud]);
+  }, [
+    flowStarted,
+    applyRound2Modifiers,
+    assets,
+    clearTutorialTimers,
+    endGame,
+    handleCanvasClick,
+    handleCanvasHover,
+    handleCanvasLeave,
+    npcSay,
+    npcSayMaybe,
+    separateOverlapping,
+    syncHud,
+  ]);
 
   const onMainButtonClick = useCallback(() => {
     if (isTutorialPlaying) return;
@@ -1156,14 +1276,19 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
 
   // 시간 임계값: 5초 이하만 위험 강조 (숫자 커지고 붉게). 그 외엔 바가 정보를 주므로 숫자는 작게 유지.
   const timeCritical = phase === "playing" && timeDisplay <= 5;
-  const safeNext = nextNumberDisplay <= targetDisplay ? nextNumberDisplay : targetDisplay;
+  const safeNext =
+    nextNumberDisplay <= targetDisplay ? nextNumberDisplay : targetDisplay;
 
   // 서버 BUBBLE_SCORE_UPDATE broadcast로 받은 실시간 참가자 점수
-  const [liveParticipants, setLiveParticipants] = useState<LiveParticipant[]>([]);
+  const [liveParticipants, setLiveParticipants] = useState<LiveParticipant[]>(
+    [],
+  );
   useEffect(() => {
     const onEvent = (event: SocketEvent) => {
       if (event.eventType !== "BUBBLE_SCORE_UPDATE") return;
-      const payload = event.payload as { participants?: LiveParticipant[] } | undefined;
+      const payload = event.payload as
+        | { participants?: LiveParticipant[] }
+        | undefined;
       if (!Array.isArray(payload?.participants)) return;
       setLiveParticipants(payload.participants);
     };
@@ -1172,7 +1297,9 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
   }, []);
 
   // 실시간 ranking: 서버가 보내온 참가자 + 본인은 내 점수(scoreDisplay)로 덮어 (서버 200~300ms 지연 보정)
-  const ranking = useMemo<Array<{ name: string; score: number; isMe: boolean }>>(() => {
+  const ranking = useMemo<
+    Array<{ name: string; score: number; isMe: boolean }>
+  >(() => {
     const myKey = (myNickname ?? "").trim();
     const others = liveParticipants
       .filter((p) => p.nickname !== myKey)
@@ -1187,9 +1314,15 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
 
   const isRound2Active = roundDisplay >= 2;
   const activeRoundTag = isRound2Active ? 2 : 1;
-  const activeRoundConfig = rounds[Math.max(0, Math.min(rounds.length - 1, activeRoundTag - 1))];
-  const timeRatio = activeRoundConfig ? Math.max(0, Math.min(1, timeDisplay / activeRoundConfig.timeLimitSec)) : 0;
-  const progressRatio = targetDisplay > 0 ? Math.max(0, Math.min(1, poppedDisplay / targetDisplay)) : 0;
+  const activeRoundConfig =
+    rounds[Math.max(0, Math.min(rounds.length - 1, activeRoundTag - 1))];
+  const timeRatio = activeRoundConfig
+    ? Math.max(0, Math.min(1, timeDisplay / activeRoundConfig.timeLimitSec))
+    : 0;
+  const progressRatio =
+    targetDisplay > 0
+      ? Math.max(0, Math.min(1, poppedDisplay / targetDisplay))
+      : 0;
 
   // 상시 NPC는 항상 산호 요정(npc1). 해마 선생(npc2)은 이벤트 시만 등장
   const npcPortraitSrc = npc1ImgUrl;
@@ -1219,7 +1352,13 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
       {/* ─── 게임 플레이 레이어: 화면 전체 = 방울이 노는 장 ─── */}
       <div className="canvas-shell">
         <div className="canvas-inner">
-          <canvas ref={canvasRef} width={canvasSize.w} height={canvasSize.h} className="game-canvas" aria-label="버블 게임 캔버스" />
+          <canvas
+            ref={canvasRef}
+            width={canvasSize.w}
+            height={canvasSize.h}
+            className="game-canvas"
+            aria-label="버블 게임 캔버스"
+          />
           <div className="canvas-vignette" />
         </div>
 
@@ -1230,7 +1369,9 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
           </div>
         ) : null}
 
-        {hint && phase === "playing" ? <div className="hint-toast">{hint}</div> : null}
+        {hint && phase === "playing" ? (
+          <div className="hint-toast">{hint}</div>
+        ) : null}
 
         <GameOverlay
           overlay={overlay}
@@ -1243,11 +1384,20 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
       </div>
 
       {/* ─── 해일 경고: 얇은 상단 배너(붉은 톤 펄싱) ─── */}
-      {tsunamiWarning ? <div className="tsunami-banner" role="status" aria-label="해일 경고" /> : null}
+      {tsunamiWarning ? (
+        <div className="tsunami-banner" role="status" aria-label="해일 경고" />
+      ) : null}
 
       {tsunamiPopup ? (
         <div key={tsunamiPopup.key} className="tsunami-popup" aria-hidden>
           {tsunamiPopup.text}
+        </div>
+      ) : null}
+
+      {clearedDisplay && phase === "playing" ? (
+        <div className="bubble-clear-banner" role="status" aria-live="polite">
+          <div className="bubble-clear-banner-title">클리어!</div>
+          <div className="bubble-clear-banner-sub">너무 빨리 끝냈는 걸?</div>
         </div>
       ) : null}
 
@@ -1257,19 +1407,34 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
           <div className="hud-sub-row">
             <span className="hud-sub-label">ROUND</span>
             <div className="hud-round-dots">
-              <span className={`hud-round-dot ${roundDisplay >= 1 ? "is-active" : ""}`} />
-              <span className={`hud-round-dot ${roundDisplay >= 2 ? "is-active" : ""}`} />
+              <span
+                className={`hud-round-dot ${roundDisplay >= 1 ? "is-active" : ""}`}
+              />
+              <span
+                className={`hud-round-dot ${roundDisplay >= 2 ? "is-active" : ""}`}
+              />
             </div>
           </div>
           <div className="hud-round-progress">
-            <div className="hud-round-progress-fill" style={{ width: `${progressRatio * 100}%` }} />
+            <div
+              className="hud-round-progress-fill"
+              style={{ width: `${progressRatio * 100}%` }}
+            />
           </div>
-          <span className="hud-sub-caption">{poppedDisplay}/{targetDisplay}</span>
+          <span className="hud-sub-caption">
+            {poppedDisplay}/{targetDisplay}
+          </span>
         </div>
 
-        <div className={`hud-floating-dock hud-floating-dock-center hud-primary ${timeCritical ? "is-critical" : ""}`} aria-label="남은 시간">
+        <div
+          className={`hud-floating-dock hud-floating-dock-center hud-primary ${timeCritical ? "is-critical" : ""}`}
+          aria-label="남은 시간"
+        >
           <div className="hud-primary-bar">
-            <div className="hud-primary-bar-fill" style={{ width: `${timeRatio * 100}%` }} />
+            <div
+              className="hud-primary-bar-fill"
+              style={{ width: `${timeRatio * 100}%` }}
+            />
           </div>
           <div className="hud-primary-value">
             <span className="hud-primary-number">{timeDisplay}</span>
@@ -1280,9 +1445,13 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
         <div className="hud-floating-dock hud-floating-dock-right">
           <div className="hud-score-block">
             <span className="hud-sub-label">SCORE</span>
-            <span className={`hud-score-value ${scorePulse ? "is-pulse" : ""}`}>{scoreDisplay.toLocaleString()}</span>
+            <span className={`hud-score-value ${scorePulse ? "is-pulse" : ""}`}>
+              {scoreDisplay.toLocaleString()}
+            </span>
           </div>
-          <div className={`hud-combo-block ${comboDisplay >= 3 ? "is-hot" : ""}`}>
+          <div
+            className={`hud-combo-block ${comboDisplay >= 3 ? "is-hot" : ""}`}
+          >
             <span className="hud-sub-label">COMBO</span>
             <span className="hud-combo-value">×{comboDisplay}</span>
           </div>
@@ -1290,7 +1459,9 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
       </section>
 
       {/* ─── NPC 모달: 좌측 하단 플로팅. 말풍선이 캐릭터에서 튀어나오는 구조 유지 ─── */}
-      <aside className={`npc-floating npc-panel-round-${activeRoundTag} npc-mood-${npcMood}`}>
+      <aside
+        className={`npc-floating npc-panel-round-${activeRoundTag} npc-mood-${npcMood}`}
+      >
         <div className={`npc-speech ${npcToast ? "is-live" : ""}`}>
           <div className="npc-speech-next-row">
             <span className="npc-speech-next-label">다음은</span>
@@ -1317,7 +1488,9 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
       {/* ─── 랭킹 모달: 우측 하단 플로팅, TOP3 + 내 순위 ─── */}
       <aside className="ranking-floating">
         <header className="ranking-compact-head">
-          <span className="ranking-compact-icon" aria-hidden>🏆</span>
+          <span className="ranking-compact-icon" aria-hidden>
+            🏆
+          </span>
           <span className="ranking-compact-title">랭킹</span>
           <span className="ranking-compact-subtitle">TOP 3</span>
         </header>
@@ -1329,7 +1502,9 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
             >
               <span className="ranking-compact-rank">{idx + 1}</span>
               <span className="ranking-compact-name">{entry.name}</span>
-              <span className="ranking-compact-score">{entry.score.toLocaleString()}</span>
+              <span className="ranking-compact-score">
+                {entry.score.toLocaleString()}
+              </span>
             </li>
           ))}
         </ol>
@@ -1339,7 +1514,9 @@ export function BubbleBoomGame({ roomId, myNickname, socket, onEnd }: BubbleBoom
           <div className="ranking-compact-me-row">
             <span className="ranking-compact-rank">{myRank}</span>
             <span className="ranking-compact-name">나</span>
-            <span className="ranking-compact-score">{scoreDisplay.toLocaleString()}</span>
+            <span className="ranking-compact-score">
+              {scoreDisplay.toLocaleString()}
+            </span>
           </div>
         </div>
       </aside>

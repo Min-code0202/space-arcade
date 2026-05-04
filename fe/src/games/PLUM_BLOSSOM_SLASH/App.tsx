@@ -12,6 +12,7 @@ import type {
   PlumBlossomSlashResult,
   RankingParticipant,
 } from "./types";
+import type { RankEntry } from "../../types/game";
 
 const ERROR_QUEUE = "/user/queue/errors";
 const ROOM_DEST = (roomId: string) => `/app/room/${roomId}`;
@@ -70,7 +71,8 @@ export interface PlumBlossomSlashAppProps {
   roomId: string;
   myNickname: string;
   socket: Client;
-  onEnd: (score: number) => void;
+  // GameModuleProps와 일치 — finalRanking 전달 시 GamePage minigame-result phase에서 게임 자체 ranking 노출.
+  onEnd: (score: number, finalRanking?: RankEntry[]) => void;
 }
 
 function parseEnvelope(body: string): {
@@ -103,10 +105,26 @@ export default function PlumBlossomSlashApp({
   const playerName = myNickname?.trim() || "나";
   const [serverRanking, setServerRanking] =
     useState<BlossomRankingUpdatePayload | null>(null);
+  // handleFinish에서 onEnd로 최신 ranking을 넘기기 위한 ref (deps 안 늘림).
+  const serverRankingRef = useRef<BlossomRankingUpdatePayload | null>(null);
+  useEffect(() => {
+    serverRankingRef.current = serverRanking;
+  }, [serverRanking]);
 
   const pendingScoreRef = useRef<ScorePayload | null>(null);
   const lastSentScoreRef = useRef<ScorePayload | null>(null);
   const endSentRef = useRef(false);
+  // 자체 ResultCard 7초 노출 후 onEnd → GamePage minigame-result 전환.
+  // unmount 시 정리해서 GamePage 재진입 후 잘못된 onEnd 호출 방지.
+  const onEndTimerRef = useRef<number | null>(null);
+  useEffect(() => {
+    return () => {
+      if (onEndTimerRef.current !== null) {
+        window.clearTimeout(onEndTimerRef.current);
+        onEndTimerRef.current = null;
+      }
+    };
+  }, []);
 
   // 공용 START/JOIN 라이프사이클: buffer consume + 구독 + JOIN publish.
   const matchInfoFromSync = useMinigameSync<BlossomMatchInfo>({
@@ -193,8 +211,7 @@ export default function PlumBlossomSlashApp({
     (payload: EndPayload) => {
       if (endSentRef.current) return;
       endSentRef.current = true;
-      // 점수만 즉시 publish. onEnd는 호출하지 않음 → BE의 GAME_INTERMEDIATE_RANK가 GamePage를 자동 전환.
-      // (BE 수정 필요: BlossomSlashHandler.end()에서 finalizeMatch 후 GameEndedEvent를 7초 지연)
+      // 점수만 publish. onEnd 호출은 handleFinish의 7초 setTimeout이 담당 (자체 ResultCard 노출 후).
       if (socket?.connected && roomId) {
         socket.publish({
           destination: ROOM_DEST(roomId),
@@ -203,12 +220,9 @@ export default function PlumBlossomSlashApp({
             payload,
           }),
         });
-      } else {
-        // DEV: 소켓이 없으면 BE 응답이 오지 않으므로 7초 후 fallback으로 onEnd 호출.
-        window.setTimeout(() => onEnd?.(payload.score), 7000);
       }
     },
-    [socket, roomId, onEnd],
+    [socket, roomId],
   );
 
   const liveRanking: RankingParticipant[] | null = serverRanking
@@ -224,10 +238,23 @@ export default function PlumBlossomSlashApp({
 
   const handleFinish = useCallback(
     (result: PlumBlossomSlashResult) => {
-      // sendEnd가 publish + (DEV에선 7초 fallback onEnd)까지 처리하므로 여기서 직접 onEnd 호출 안 함.
       sendEnd({ score: result.score });
+      // 자체 ResultCard(snapshot.status === "result")가 7초간 노출된 뒤 GamePage minigame-result로 전환.
+      // BLOSSOM은 다른 게임과 달리 게임 내부에 자체 결과 화면이 있어, 이 시간 동안 onEnd를 미룬다.
+      if (onEndTimerRef.current !== null) return;
+      onEndTimerRef.current = window.setTimeout(() => {
+        onEndTimerRef.current = null;
+        const finalParticipants = serverRankingRef.current?.participants?.map(
+          (entry) => ({
+            nickname: entry.nickname,
+            rank: entry.rank,
+            score: entry.score,
+          }),
+        );
+        onEnd?.(result.score, finalParticipants);
+      }, 7000);
     },
-    [sendEnd],
+    [sendEnd, onEnd],
   );
 
   if (!matchInfo || !flowStarted) {

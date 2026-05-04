@@ -7,6 +7,7 @@ type ReflectionLayerProps = {
   distorted?: boolean;
   flipped?: boolean;
   enterDelayMs?: number;
+  dimmed?: boolean;
 };
 
 export function ReflectionLayer({
@@ -17,7 +18,8 @@ export function ReflectionLayer({
   side,
   distorted = false,
   flipped = true,
-  enterDelayMs = 0
+  enterDelayMs = 0,
+  dimmed = false
 }: ReflectionLayerProps) {
   if (!visible) return null;
 
@@ -30,7 +32,15 @@ export function ReflectionLayer({
   const ghostStyle = enterDelayMs > 0 ? { animationDelay: `${enterDelayMs}ms` } : undefined;
 
   return (
-    <div className={anchorClass} style={{ left: `${wordPosition}%`, top: anchorStyle }}>
+    <div
+      className={anchorClass}
+      style={{
+        left: `${wordPosition}%`,
+        top: anchorStyle,
+        opacity: dimmed ? 0.32 : undefined,
+        transition: "opacity 220ms ease-out"
+      }}
+    >
       <span key={`reflect-${side}-${text}`} className={reflectionClass} style={reflectionStyle}>
         {text}
       </span>
