@@ -102,7 +102,6 @@ export default function WaitingRoomPage() {
   const handleStart = () => {
     const client = useSocketStore.getState().client;
     if (!client?.connected || !roomId) return;
-    console.log(`[SEND ${new Date().toISOString()}] GAME_START`);
     client.publish({
       destination: `/app/room/${roomId}`,
       body: JSON.stringify({ eventType: "GAME_START", payload: null }),

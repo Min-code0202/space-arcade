@@ -138,11 +138,9 @@ export function BulletDodge({
     const game = new BulletDodgeGame({
       ...(seed !== undefined && { seed }),
       onResult: (r: BulletDodgeResult) => {
-        console.log('[BulletDodge] game.onResult fired:', r)  // 진단용
         onResultRef.current?.(r)
       },
       onEvent: (e: BulletDodgeEvent) => {
-        console.log('[BulletDodge] game.onEvent:', e)  // 진단용
         // 사망: BGM 즉시 페이드아웃 + hit/explode SFX
         // 클리어: BGM 길게 페이드아웃 (성공 여운)
         if (e.type === 'died') {
