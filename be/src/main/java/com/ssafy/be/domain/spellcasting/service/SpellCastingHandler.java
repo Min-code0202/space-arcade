@@ -75,6 +75,13 @@ public class SpellCastingHandler implements GameHandler {
     private static final int SEQUENCE_LENGTH_MAX = 12;
     private static final int SEQUENCE_LENGTH_STEP_DIVISOR = 2;
 
+    /**
+     * 게임 종료 후 자체 RoundResultBoard 노출 시간(초). 다른 게임(BULLET/WORD/HEXAGON 등)과 통일.
+     * GameEndedEvent 발행을 이 시간만큼 지연시키면 GAME_INTERMEDIATE_RANK 도착 전까지
+     * 게임 자체 결과 화면이 그대로 노출됨.
+     */
+    private static final int FINAL_RESULT_HOLD_SECONDS = 7;
+
     private final SpellCastingScoreService scoreService;
     private final SpellCastingLeaderboardBroadcaster broadcaster;
     private final SpellCastingSessionRegistry sessionRegistry;
@@ -271,7 +278,13 @@ public class SpellCastingHandler implements GameHandler {
                 entries.isEmpty() ? "없음"
                         : entries.get(0).nickname() + "(" + entries.get(0).score() + "점)");
 
-        eventPublisher.publishEvent(new GameEndedEvent(roomId));
+        // 게임 자체 결과 카드(RoundResultBoard)를 7초 보여준 뒤 누적 점수 화면(GAME_INTERMEDIATE_RANK)으로 진행.
+        // BULLET/WORD/HEXAGON 등과 동일 패턴 — FE의 FinalResultBoard 7초 hold와 정확히 매칭.
+        roomScheduler.scheduleTask(
+                roomId,
+                FINAL_RESULT_HOLD_SECONDS,
+                () -> eventPublisher.publishEvent(new GameEndedEvent(roomId))
+        );
     }
 
     /**
