@@ -48,6 +48,10 @@ export interface TypingStartPayload {
   matchId: string;
   serverNow: number;
   scheduledStartAt: number;
+  /** BE: GO 직후 타이핑 시작 epoch ms — 없으면 FE가 scheduledStartAt+4s로 추정. */
+  playStartsAtEpochMs?: number;
+  /** BE: 플레이 종료 epoch ms(TYPING_END 타이밍과 동일) — 없으면 play 시작+duration. */
+  playEndsAtEpochMs?: number;
   durationSeconds: number;
   roundNumber: number;
   totalRounds: number;

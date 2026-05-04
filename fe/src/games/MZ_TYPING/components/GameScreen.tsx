@@ -228,6 +228,8 @@ export function GameScreen({
     serverNow,
     durationSeconds,
     scheduledStartAt,
+    playStartsAtEpochMs,
+    playEndsAtEpochMs,
   } = roundData;
 
   const durationMs = durationSeconds * 1000;
@@ -319,8 +321,8 @@ export function GameScreen({
 
   /**
    * 설명(intro)이 끝난 뒤에만 3·2·1·GO를 고정 박자로 진행하고, 그 다음 바로 입력 가능.
-   * 서버 라운드 시작 시각(playAnchor)은 BE와 동일(scheduledStartAt + GO 구간) — 제출 경과·타이머 끝은 이 앵커 기준.
-   * (GO 이후 playAnchor까지 sleep 하면 카운트다운 길이와 맞지 않아 빈 대기가 생겼음.)
+   * 플레이 구간 종료 시각은 BE `playEndsAtEpochMs`와 동일(없으면 scheduledStartAt+GO+duration).
+   * GO 직후 `localOffsetRef`를 playStartsAt에 스냅해 타이머가 TYPING_END보다 느리게 남는 현상을 줄인다.
    */
   useEffect(() => {
     if (!introDone) return;
@@ -333,7 +335,15 @@ export function GameScreen({
         if (cancelled) return;
       }
 
-      const playAnchorMs = scheduledStartAt + BE_PLAY_START_AFTER_SCHEDULED_MS;
+      const playStartsAtMs =
+        typeof playStartsAtEpochMs === "number" &&
+        Number.isFinite(playStartsAtEpochMs)
+          ? Math.trunc(playStartsAtEpochMs)
+          : scheduledStartAt + BE_PLAY_START_AFTER_SCHEDULED_MS;
+      const playEndsAtMs =
+        typeof playEndsAtEpochMs === "number" && Number.isFinite(playEndsAtEpochMs)
+          ? Math.trunc(playEndsAtEpochMs)
+          : playStartsAtMs + durationMs;
 
       for (const label of COUNTDOWN_LABELS) {
         if (cancelled) return;
@@ -345,9 +355,11 @@ export function GameScreen({
 
       if (cancelled) return;
 
-      playStartMsRef.current = playAnchorMs;
-      roundEndMsRef.current = playAnchorMs + durationMs;
-      setMusicAnchor(playAnchorMs);
+      // 키보드 해제 순간에 서버 절대시각을 스냅 — intro/카운트다운 동안 누적된 오프셋 오차로 타이머가 TYPING_END보다 느리게 가는 현상 완화
+      localOffsetRef.current = Date.now() - playStartsAtMs;
+      playStartMsRef.current = playStartsAtMs;
+      roundEndMsRef.current = playEndsAtMs;
+      setMusicAnchor(playStartsAtMs);
       setPlayActive(true);
       setTimeLeft(
         Math.max(0, (roundEndMsRef.current - serverNowMs()) / 1000),
@@ -358,7 +370,7 @@ export function GameScreen({
       if (roundHardEndTimerRef.current != null) {
         window.clearTimeout(roundHardEndTimerRef.current);
       }
-      const endMs = playAnchorMs + durationMs;
+      const endMs = playEndsAtMs;
       roundHardEndTimerRef.current = window.setTimeout(() => {
         roundHardEndTimerRef.current = null;
         if (cancelled || submitRef.current) return;
@@ -381,6 +393,8 @@ export function GameScreen({
     scheduledStartAt,
     serverNowMs,
     skipIntro,
+    playStartsAtEpochMs,
+    playEndsAtEpochMs,
   ]);
 
   const handleFinalSubmit = useCallback(

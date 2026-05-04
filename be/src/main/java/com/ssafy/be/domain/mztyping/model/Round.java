@@ -34,6 +34,7 @@ public record Round(
 
     public boolean isWithinTimeLimit(LocalDateTime submittedAt) {
         LocalDateTime deadline = startedAt.plusSeconds(timeLimitSec);
-        return submittedAt.isBefore(deadline);
+        // isBefore는 deadline 시각과 같으면 false → 네트워크 지연·타이머 정각 제출이 전부 0점 처리되는 경우 방지
+        return !submittedAt.isAfter(deadline);
     }
 }
