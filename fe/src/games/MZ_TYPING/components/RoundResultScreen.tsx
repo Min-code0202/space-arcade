@@ -1,23 +1,42 @@
 import { motion } from "framer-motion";
-import type { TypingEndEntry, TypingResultPayload } from "../socket/types";
+import type { TypingEndEntry } from "../socket/types";
 
 interface RoundResultScreenProps {
   nickname: string;
-  personalResult: TypingResultPayload | null;
   leaderboard: TypingEndEntry[];
   roundNumber: number;
   totalRounds: number;
-  sentenceLength: number;
+  /** 라운드 제시 단어를 공백 없이 이었을 때의 총 글자 수(코드포인트). */
+  targetCharCount: number;
 }
 
-function calcTypingSpeed(
-  sentenceLength: number,
+/** 분당 정타 글자 수(한글·혼합 공통: 대상 글자 수 × 정확도% / 경과 분). */
+function calcTypingSpeedPerMinute(
+  targetCharCount: number,
   elapsedMs: number,
-  accuracy: number,
+  accuracyPercent: number,
 ): number {
-  if (elapsedMs <= 0 || sentenceLength <= 0) return 0;
-  const correctChars = Math.round((sentenceLength * accuracy) / 100);
-  return Math.round((correctChars * 60000) / elapsedMs);
+  if (elapsedMs <= 0 || targetCharCount <= 0) return 0;
+  const correctChars = Math.round((targetCharCount * accuracyPercent) / 100);
+  const clamped = Math.min(targetCharCount, Math.max(0, correctChars));
+  return Math.round((clamped * 60000) / elapsedMs);
+}
+
+/** 리더보드에 올라온 인원 기준 분당 타수 산술 평균(라운드 공통 표시값). */
+function averageRoundTypingSpeed(
+  targetCharCount: number,
+  entries: TypingEndEntry[],
+): number {
+  if (entries.length === 0) return 0;
+  let sum = 0;
+  for (const e of entries) {
+    sum += calcTypingSpeedPerMinute(
+      targetCharCount,
+      e.elapsedMs,
+      e.accuracy,
+    );
+  }
+  return Math.round(sum / entries.length);
 }
 
 function rowStyle(isMe: boolean) {
@@ -39,25 +58,17 @@ function rowStyle(isMe: boolean) {
   };
 }
 
-/** Typing-Battle.zip `RoundResultScreen` 점수 카드 + 멀티플레이 리더보드. */
+/** 라운드 종료 후 멀티플레이 순위(리더보드만). */
 export function RoundResultScreen({
   nickname,
-  personalResult,
   leaderboard,
   roundNumber,
   totalRounds,
-  sentenceLength,
+  targetCharCount,
 }: RoundResultScreenProps) {
-  const acc = personalResult?.accuracy ?? 0;
-  const isSuccess = acc >= 80;
-  const roundScore = personalResult?.score ?? 0;
-  const combo = personalResult?.combo ?? 0;
-
-  const baseScore = Math.round(acc * 100);
-  const comboBonus = combo >= 2 ? (combo - 1) * 20 : 0;
-  const timeBonus = Math.max(
-    0,
-    Math.round(roundScore - baseScore - comboBonus),
+  const roundAverageSpeed = averageRoundTypingSpeed(
+    targetCharCount,
+    leaderboard,
   );
 
   return (
@@ -67,64 +78,6 @@ export function RoundResultScreen({
       exit={{ opacity: 0, scale: 1.2 }}
       className="flex flex-col items-center h-full w-full max-w-2xl mx-auto px-6 pt-8 pb-12 gap-8 overflow-y-auto"
     >
-      {personalResult && (
-        <motion.div
-          initial={{ y: -50, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          className="w-full max-w-md"
-        >
-          <motion.h2
-            className={`text-6xl font-bold mb-8 text-center ${
-              isSuccess ? "text-accent" : "text-destructive"
-            }`}
-          >
-            {isSuccess ? "성공!" : "실패..."}
-          </motion.h2>
-
-          <div className="bg-card p-8 rounded-2xl border border-border shadow-2xl w-full space-y-6">
-            <div className="text-center mb-6">
-              <p className="text-muted-foreground mb-1">정확도</p>
-              <p className="text-5xl font-mono font-bold text-primary">
-                {Math.round(acc)}%
-              </p>
-            </div>
-
-            <div className="space-y-3 text-lg">
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">기본 점수</span>
-                <span className="font-mono">{baseScore}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">스피드 보너스</span>
-                <span className="font-mono text-secondary">+{timeBonus}</span>
-              </div>
-              {combo >= 2 && (
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">
-                    콤보 보너스 ({combo}연속)
-                  </span>
-                  <span className="font-mono text-primary">+{comboBonus}</span>
-                </div>
-              )}
-            </div>
-
-            <div className="pt-6 border-t border-border mt-6">
-              <div className="flex justify-between items-center">
-                <span className="text-xl font-bold">라운드 합계</span>
-                <motion.span
-                  initial={{ scale: 1 }}
-                  animate={{ scale: [1, 1.2, 1] }}
-                  transition={{ delay: 0.5 }}
-                  className="text-4xl font-mono font-bold text-accent"
-                >
-                  {roundScore}
-                </motion.span>
-              </div>
-            </div>
-          </div>
-        </motion.div>
-      )}
-
       <div className="w-full flex flex-col items-center gap-2">
         <p className="text-2xl md:text-3xl font-black text-primary tracking-tight">
           라운드 {roundNumber} / {totalRounds} 순위
@@ -139,11 +92,6 @@ export function RoundResultScreen({
         ) : (
           leaderboard.map((entry, idx) => {
             const isMe = entry.nickname === nickname;
-            const speed = calcTypingSpeed(
-              sentenceLength,
-              entry.elapsedMs,
-              entry.accuracy,
-            );
             const s = rowStyle(isMe);
 
             return (
@@ -167,7 +115,7 @@ export function RoundResultScreen({
                 <span
                   className={`text-lg font-mono tabular-nums shrink-0 ${s.speedColor}`}
                 >
-                  {speed}타
+                  {roundAverageSpeed}타
                 </span>
               </motion.div>
             );

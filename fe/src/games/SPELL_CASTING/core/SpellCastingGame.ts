@@ -3,6 +3,7 @@ import {
   MISS_LOCKOUT_SEC,
   ROUND_DURATION_SEC,
   SEQUENCE_PREVIEW_COUNT,
+  TUTORIAL_DURATION_SEC,
 } from './constants';
 import { SequenceGenerator } from './SequenceGenerator';
 import { ComboSystem } from './systems/ComboSystem';
@@ -35,7 +36,7 @@ export interface SpellCastingOptions {
  *
  * [라이프사이클]
  *   const game = new SpellCastingGame({ seed, onResult, onEvent });
- *   game.startCountdown();
+ *   // 생성 직후 TUTORIAL phase로 시작 — 외부에서 별도 start 호출 불필요.
  *   // 매 프레임:
  *   game.tick(dt);
  *   const snap = game.getSnapshot();
@@ -43,7 +44,7 @@ export interface SpellCastingOptions {
  *   game.dispose();
  *
  * [상태 전이]
- *   IDLE(생성 직후) → COUNTDOWN(startCountdown 호출) → PLAYING(카운트 0)
+ *   TUTORIAL(생성 직후) → COUNTDOWN(튜토리얼 끝) → PLAYING(카운트 0)
  *   → ENDED(타임아웃 또는 명시 종료)
  *
  * [틀림 처리 정책 — 사용자 확정]
@@ -56,7 +57,8 @@ export class SpellCastingGame {
   private readonly combo = new ComboSystem();
   private readonly score = new ScoreSystem();
 
-  private phase: GamePhase = 'COUNTDOWN';
+  private phase: GamePhase = 'TUTORIAL';
+  private tutorialRemainingSec = TUTORIAL_DURATION_SEC;
   private countdownRemainingSec = COUNTDOWN_START;
   private elapsedPlayingSec = 0;
   /** 미스 패널티 lockout 남은 시간(초). 0보다 크면 모든 입력 무시. */
@@ -77,21 +79,28 @@ export class SpellCastingGame {
     this.loadNextSequence();
   }
 
-  /** 외부에서 명시적으로 카운트다운 시작 — 현재 phase가 자동 COUNTDOWN이라 noop. */
-  startCountdown(): void {
-    this.phase = 'COUNTDOWN';
-    this.countdownRemainingSec = COUNTDOWN_START;
-  }
-
   /**
    * 매 프레임 호출. dt 는 초 단위.
    *
+   * TUTORIAL: 시간 누적 후 0 이하가 되면 COUNTDOWN으로 전이.
    * COUNTDOWN: 시간 누적 후 0 이하가 되면 PLAYING으로 전이.
    * PLAYING: 입력 큐 처리 + 라운드 시간 누적, ROUND_DURATION_SEC 도달하면 ENDED.
    * ENDED: noop.
    */
   tick(dtSec: number): void {
     if (this.phase === 'ENDED') return;
+
+    if (this.phase === 'TUTORIAL') {
+      this.tutorialRemainingSec -= dtSec;
+      if (this.tutorialRemainingSec <= 0) {
+        this.phase = 'COUNTDOWN';
+        this.tutorialRemainingSec = 0;
+        this.countdownRemainingSec = COUNTDOWN_START;
+      }
+      // 튜토리얼 중 입력은 무시(큐만 비움)
+      this.input.consumeEvents();
+      return;
+    }
 
     if (this.phase === 'COUNTDOWN') {
       this.countdownRemainingSec -= dtSec;
@@ -127,27 +136,37 @@ export class SpellCastingGame {
 
   /**
    * 외부(컴포넌트)에서 절대 wall-clock 기준으로 phase를 catch-up.
-   * 늦게 mount된 클라이언트가 이 함수로 카운트다운/PLAYING phase 진행도를 점프시켜
+   * 늦게 mount된 클라이언트가 이 함수로 튜토리얼/카운트다운/PLAYING phase 진행도를 점프시켜
    * 모든 클라이언트가 동일 시각에 라운드 종료하도록 정렬.
+   *
+   * scheduledStartAtMs는 TUTORIAL phase 시작 시각 (= BE의 scheduledStartAt).
+   * BE 입장에서는 같은 시각에 COUNTDOWN이 시작된다고 보지만, FE는 그 앞에 5초 튜토리얼을 둔다.
    */
   catchUpToScheduledStart(scheduledStartAtMs: number): void {
     if (this.phase === 'ENDED') return;
     const elapsedSec = (Date.now() - scheduledStartAtMs) / 1000;
     if (elapsedSec <= 0) return;
-    if (elapsedSec < COUNTDOWN_START) {
-      // 아직 카운트다운 중. 남은 카운트다운 = COUNTDOWN_START - elapsed
-      this.phase = 'COUNTDOWN';
-      this.countdownRemainingSec = Math.max(0, COUNTDOWN_START - elapsedSec);
+    if (elapsedSec < TUTORIAL_DURATION_SEC) {
+      // 튜토리얼 중간 진입
+      this.phase = 'TUTORIAL';
+      this.tutorialRemainingSec = Math.max(0, TUTORIAL_DURATION_SEC - elapsedSec);
       return;
     }
-    if (elapsedSec < COUNTDOWN_START + ROUND_DURATION_SEC) {
+    const postTutorial = elapsedSec - TUTORIAL_DURATION_SEC;
+    if (postTutorial < COUNTDOWN_START) {
+      // 카운트다운 중간 진입
+      this.phase = 'COUNTDOWN';
+      this.tutorialRemainingSec = 0;
+      this.countdownRemainingSec = Math.max(0, COUNTDOWN_START - postTutorial);
+      return;
+    }
+    const playingElapsed = postTutorial - COUNTDOWN_START;
+    if (playingElapsed < ROUND_DURATION_SEC) {
       // PLAYING 중간 진입
       this.phase = 'PLAYING';
+      this.tutorialRemainingSec = 0;
       this.countdownRemainingSec = 0;
-      this.elapsedPlayingSec = Math.max(
-        this.elapsedPlayingSec,
-        elapsedSec - COUNTDOWN_START,
-      );
+      this.elapsedPlayingSec = Math.max(this.elapsedPlayingSec, playingElapsed);
       return;
     }
     // 이미 종료 시각 지남 — 즉시 종료
@@ -163,6 +182,8 @@ export class SpellCastingGame {
 
     return {
       phase: this.phase,
+      tutorialRemainingSec:
+        this.phase === 'TUTORIAL' ? Math.max(0, this.tutorialRemainingSec) : 0,
       countdownNumber:
         this.phase === 'COUNTDOWN' ? Math.ceil(this.countdownRemainingSec) : 0,
       remainingSec,

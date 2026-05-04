@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Client, IMessage } from "@stomp/stompjs";
 
 import { useMinigameSync } from "../../../lib/minigameSync";
+import type { RankEntry } from "../../../types/game";
+import { mzRoundTargetCodePointCount } from "../mzRoundCharCount";
 import type {
   SocketErrorPayload,
   TypingEndPayload,
@@ -38,6 +40,24 @@ function normalizeTypingEndPayload(raw: unknown): TypingEndPayload {
     }
   }
   return [];
+}
+
+/** BE RoomTotalScoreResponse[] (GAME_INTERMEDIATE_RANK / GAME_END). */
+function parseRoomTotalRankPayload(raw: unknown): RankEntry[] {
+  if (!Array.isArray(raw)) return [];
+  const out: RankEntry[] = [];
+  for (const row of raw) {
+    if (!row || typeof row !== "object") continue;
+    const o = row as Record<string, unknown>;
+    if (
+      typeof o.nickname === "string" &&
+      typeof o.rank === "number" &&
+      typeof o.score === "number"
+    ) {
+      out.push({ nickname: o.nickname, rank: o.rank, score: o.score });
+    }
+  }
+  return out;
 }
 
 /** BE TypingStartResponse → 클라이언트 페이로드 (필수 필드 누락 시 null). */
@@ -81,7 +101,7 @@ function normalizeMzTypingStart(raw: unknown): TypingStartPayload | null {
 export interface UseMzTypingSocketOptions {
   socket: Client;
   roomId: string;
-  onEnd?: (score: number) => void;
+  nickname: string;
 }
 
 export interface UseMzTypingSocketResult {
@@ -89,8 +109,8 @@ export interface UseMzTypingSocketResult {
   currentRound: TypingStartPayload | null;
   roundLeaderboard: TypingEndPayload | null;
   personalResult: TypingResultPayload | null;
-  /** TYPING_END 직전 라운드의 단어 총 길이(타 속도 표시용). 다음 START 전까지 유지. */
-  endedRoundSentenceLength: number;
+  /** TYPING_END 직전 라운드의 제시 단어 총 글자 수(공백 없이 이어 침, 타/분 계산용). 다음 START 전까지 유지. */
+  endedRoundTargetCharCount: number;
   /**
    * TYPING_END가 올 때마다 갱신( tick 증가 + 해당 라운드 번호 ).
    * RESULT는 제출 시에만 오므로, 결과 화면 전환은 이 신호 + 리더보드로만 해도 된다.
@@ -105,7 +125,7 @@ export interface UseMzTypingSocketResult {
 export function useMzTypingSocket({
   socket,
   roomId,
-  onEnd,
+  nickname,
 }: UseMzTypingSocketOptions): UseMzTypingSocketResult {
   const [connected, setConnected] = useState(socket.connected);
   const [roundLeaderboard, setRoundLeaderboard] =
@@ -115,7 +135,7 @@ export function useMzTypingSocket({
   const [totalScore, setTotalScore] = useState(0);
   const [isGameOver, setIsGameOver] = useState(false);
   const [lastError, setLastError] = useState<SocketErrorPayload | null>(null);
-  const [endedRoundSentenceLength, setEndedRoundSentenceLength] = useState(0);
+  const [endedRoundTargetCharCount, setEndedRoundTargetCharCount] = useState(0);
   const [typingEndStamp, setTypingEndStamp] = useState<{
     tick: number;
     roundNumber: number;
@@ -124,10 +144,8 @@ export function useMzTypingSocket({
   const submittedRef = useRef(false);
   const currentRoundRef = useRef<TypingStartPayload | null>(null);
   const totalScoreRef = useRef(0);
-  const onEndRef = useRef(onEnd);
-  useEffect(() => {
-    onEndRef.current = onEnd;
-  }, [onEnd]);
+  const nicknameRef = useRef(nickname);
+  nicknameRef.current = nickname;
 
   const currentRound = useMinigameSync<TypingStartPayload>(
     {
@@ -139,7 +157,7 @@ export function useMzTypingSocket({
       extraEvents: {
         TYPING_END: (payload) => {
           const words = currentRoundRef.current?.words ?? [];
-          setEndedRoundSentenceLength(words.join(" ").length);
+          setEndedRoundTargetCharCount(mzRoundTargetCodePointCount(words));
           setRoundLeaderboard(normalizeTypingEndPayload(payload));
           const rn = currentRoundRef.current?.roundNumber ?? 0;
           setTypingEndStamp((s) => ({
@@ -149,12 +167,24 @@ export function useMzTypingSocket({
         },
         TYPING_RESULT: (payload) => {
           const result = payload as TypingResultPayload;
-          totalScoreRef.current += result.score;
-          setTotalScore((prev) => prev + result.score);
           setPersonalResult(result);
         },
-        GAME_END: () => {
-          onEndRef.current?.(totalScoreRef.current);
+        GAME_INTERMEDIATE_RANK: (payload) => {
+          const rows = parseRoomTotalRankPayload(payload);
+          const mine = rows.find((r) => r.nickname === nicknameRef.current);
+          if (mine != null) {
+            totalScoreRef.current = mine.score;
+            setTotalScore(mine.score);
+          }
+        },
+        GAME_END: (payload) => {
+          const rows = parseRoomTotalRankPayload(payload);
+          const mine = rows.find((r) => r.nickname === nicknameRef.current);
+          if (mine != null) {
+            totalScoreRef.current = mine.score;
+            setTotalScore(mine.score);
+          }
+          // END_MINIGAME은 TypingBattleGame에서 최종 화면 진입 후 발행(GamePage는 건드리지 않음).
           setIsGameOver(true);
         },
       },
@@ -224,7 +254,7 @@ export function useMzTypingSocket({
     currentRound,
     roundLeaderboard,
     personalResult,
-    endedRoundSentenceLength,
+    endedRoundTargetCharCount,
     typingEndStamp,
     totalScore,
     isGameOver,

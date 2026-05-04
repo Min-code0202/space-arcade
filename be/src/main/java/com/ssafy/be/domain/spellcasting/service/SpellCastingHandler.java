@@ -5,6 +5,7 @@ import com.ssafy.be.domain.game.event.GameEndedEvent;
 import com.ssafy.be.domain.game.service.GameHandler;
 import com.ssafy.be.domain.room.exception.RoomErrorType;
 import com.ssafy.be.domain.room.model.Room;
+import com.ssafy.be.domain.room.repository.RoomParticipantRepository;
 import com.ssafy.be.domain.room.repository.RoomRepository;
 import com.ssafy.be.domain.room.repository.RoomTotalScoreRepository;
 import com.ssafy.be.domain.room.scheduler.RoomScheduler;
@@ -81,6 +82,7 @@ public class SpellCastingHandler implements GameHandler {
     private final RoomPublisher roomPublisher;
     private final RoomRepository roomRepository;
     private final RoomTotalScoreRepository totalScoreRepository;
+    private final RoomParticipantRepository roomParticipantRepository;
     private final GuestRepository guestRepository;
     private final ApplicationEventPublisher eventPublisher;
 
@@ -240,8 +242,9 @@ public class SpellCastingHandler implements GameHandler {
         List<SpellCastingEndResponse.RankEntry> entries = computeRankings(raw, nicknames);
 
         // 누적 점수: raw score 무시 — RankBasedScoreCalculator.convert(rank, n).
+        // n은 라이브 룸 참가자 수 (다른 게임 핸들러와 일관) — 1등이 n점, n등이 1점.
         // 1224 ranking은 computeRankings에서 계산된 entries.rank()를 그대로 활용.
-        int n = room.participantCount();
+        int n = roomParticipantRepository.findAll(room.roomId()).size();
         for (SpellCastingEndResponse.RankEntry e : entries) {
             try {
                 Long userId = Long.parseLong(e.userId());

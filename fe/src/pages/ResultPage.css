@@ -1,0 +1,326 @@
+/* =============================================================
+   ResultPage — 차원 종료 그랜드 결과 화면.
+   between-games(누적 순위)와 시각적으로 확실히 구분: 포디움 + 황금톤 + 트로피.
+   CSS 비용: transform/opacity 위주, paint 트리거 회피.
+   ============================================================= */
+
+/* 페이지 전체 황금 후광 — 정적 radial gradient (paint 1회) */
+.result-page {
+  position: relative;
+}
+.result-grand-halo {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  background:
+    radial-gradient(
+      ellipse 60% 50% at 50% 35%,
+      rgba(255, 215, 106, 0.18) 0%,
+      rgba(255, 215, 106, 0.05) 35%,
+      transparent 65%
+    ),
+    radial-gradient(
+      ellipse 80% 60% at 50% 100%,
+      rgba(168, 85, 247, 0.15) 0%,
+      transparent 60%
+    );
+  animation: result-halo-breath 4s ease-in-out infinite;
+}
+@keyframes result-halo-breath {
+  0%, 100% { opacity: 0.85; }
+  50%      { opacity: 1; }
+}
+
+/* 별가루 트윙클 — CSS @keyframes (16개) */
+.result-twinkles {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+.result-twinkle {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: rgba(255, 240, 200, 0.9);
+  box-shadow: 0 0 5px rgba(255, 215, 106, 0.8);
+  animation: result-twinkle-pulse 3s ease-in-out infinite;
+  transform: translateZ(0);
+}
+@keyframes result-twinkle-pulse {
+  0%, 100% { opacity: 0.2; transform: translateZ(0) scale(0.6); }
+  50%      { opacity: 1;   transform: translateZ(0) scale(1.3); }
+}
+
+/* ---------- 그랜드 헤더 ---------- */
+.result-eyebrow {
+  font-size: 0.75rem;
+  letter-spacing: 0.5em;
+  font-weight: 600;
+  color: #ffd76a;
+  text-shadow: 0 0 12px rgba(255, 215, 106, 0.5);
+  margin-bottom: 0.5rem;
+}
+
+.result-title {
+  font-size: 4rem;
+  font-weight: 200;
+  letter-spacing: 0.4em;
+  color: #fff7d8;
+  text-shadow:
+    0 0 24px rgba(255, 215, 106, 0.55),
+    0 0 48px rgba(255, 215, 106, 0.25),
+    0 4px 12px rgba(0, 0, 0, 0.5);
+  background: linear-gradient(
+    180deg,
+    #fff7d8 0%,
+    #ffd76a 60%,
+    #d4974a 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  margin: 0;
+}
+
+/* ---------- 티어 카드 (1·2·3등) ----------
+   동점자 N명 stacked. 1등 카드만 크고 강조. */
+.result-tier {
+  position: relative;
+  border-radius: 16px;
+  padding: 0.9rem 1.4rem 1.1rem;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.05) 0%,
+    rgba(0, 0, 0, 0.25) 100%
+  );
+  border: 1px solid var(--tier-color, #ffd76a);
+  box-shadow:
+    0 0 28px var(--tier-glow, rgba(255, 215, 106, 0.4)),
+    inset 0 1px 0 rgba(255, 255, 255, 0.15);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+}
+/* 위 가로선 — 골드/실버/브론즈 빛 줄기 */
+.result-tier::before {
+  content: "";
+  position: absolute;
+  inset-inline: 10%;
+  top: 0;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--tier-color) 50%,
+    transparent 100%
+  );
+  opacity: 0.85;
+}
+
+/* 1등 — 골드 글로우 강함 (패딩은 base와 동일) */
+.result-tier--rank-1 {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 215, 106, 0.14) 0%,
+    rgba(255, 215, 106, 0.04) 100%
+  );
+  box-shadow:
+    0 0 36px var(--tier-glow),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+/* 본인이 그룹 안에 있으면 한 단계 더 강조 */
+.result-tier.is-me-in-group {
+  border-width: 2px;
+}
+
+/* 카드 헤더 — 메달 + 점수 */
+.result-tier-header {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  margin-bottom: 0.5rem;
+}
+.result-tier-medal {
+  font-size: 2.2rem;
+  filter: drop-shadow(0 0 10px var(--tier-glow));
+  flex-shrink: 0;
+}
+.result-tier--rank-1 .result-tier-medal {
+  font-size: 2.6rem;
+}
+.result-tier--rank-3 .result-tier-medal {
+  font-size: 1.9rem;
+}
+
+.result-tier-meta {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+.result-tier-score {
+  font-size: 1.3rem;
+  font-weight: 700;
+  color: #fff7d8;
+  text-shadow: 0 0 12px var(--tier-glow);
+}
+.result-tier--rank-1 .result-tier-score {
+  font-size: 1.6rem;
+}
+.result-tier--rank-3 .result-tier-score {
+  font-size: 1.1rem;
+}
+.result-tier-score-unit {
+  font-size: 0.78rem;
+  color: rgba(255, 247, 216, 0.55);
+  margin-left: 0.25rem;
+  font-weight: 400;
+}
+
+/* 크라운 — 1등 헤더 오른쪽 */
+.result-tier-crown {
+  font-size: 1.8rem;
+  filter: drop-shadow(0 0 10px rgba(255, 215, 106, 0.6));
+  animation: result-crown-float 2.4s ease-in-out infinite;
+  transform: translateZ(0);
+}
+@keyframes result-crown-float {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50%      { transform: translate3d(0, -4px, 0); }
+}
+
+/* 동점자 이름 — 인라인 chip 스타일 */
+.result-tier-names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.result-tier-name {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.32rem 0.7rem;
+  border: 1px solid rgba(255, 247, 216, 0.18);
+  border-radius: 999px;
+  background: rgba(255, 247, 216, 0.05);
+  font-size: 0.85rem;
+  color: rgba(255, 247, 216, 0.85);
+  max-width: 14rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.result-tier--rank-1 .result-tier-name {
+  font-size: 0.92rem;
+  padding: 0.38rem 0.85rem;
+}
+.result-tier-name.is-me {
+  color: var(--tier-color);
+  border-color: var(--tier-color);
+  background: color-mix(in srgb, var(--tier-color) 14%, transparent);
+  font-weight: 700;
+  box-shadow: 0 0 10px var(--tier-glow);
+}
+.result-tier-more {
+  font-size: 0.78rem;
+  color: rgba(255, 247, 216, 0.55);
+  align-self: center;
+  padding: 0 0.4rem;
+}
+
+/* ---------- 4-10등 사이드 패널 ---------- */
+.result-rest {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 1rem 0.9rem;
+  border: 1px solid rgba(255, 215, 106, 0.18);
+  border-radius: 14px;
+  background:
+    linear-gradient(180deg,
+      rgba(255, 247, 216, 0.05) 0%,
+      rgba(168, 85, 247, 0.04) 100%);
+  box-shadow:
+    0 0 24px rgba(255, 215, 106, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+/* 사이드 패널 최상단 — 본인 순위 강조 (4등 이하일 때만 노출). 10등 밖이면 여기만 표시. */
+.result-rest-yours {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.85rem 0.7rem;
+  margin-bottom: 0.4rem;
+  border-radius: 10px;
+  background:
+    linear-gradient(180deg,
+      rgba(255, 215, 106, 0.18) 0%,
+      rgba(255, 215, 106, 0.06) 100%);
+  border: 1px solid rgba(255, 215, 106, 0.5);
+  box-shadow: inset 0 0 14px rgba(255, 215, 106, 0.12);
+  font-variant-numeric: tabular-nums;
+}
+.result-rest-yours-label {
+  font-size: 0.65rem;
+  letter-spacing: 0.4em;
+  font-weight: 700;
+  color: rgba(255, 215, 106, 0.85);
+}
+.result-rest-yours-rank {
+  font-size: 1.8rem;
+  font-weight: 200;
+  color: #ffd76a;
+  text-shadow: 0 0 12px rgba(255, 215, 106, 0.55);
+  line-height: 1;
+}
+.result-rest-yours-rank-unit {
+  font-size: 0.95rem;
+  color: rgba(255, 215, 106, 0.75);
+  font-weight: 400;
+}
+.result-rest-yours-score {
+  font-size: 0.85rem;
+  color: rgba(255, 247, 216, 0.8);
+}
+
+.result-rest-row {
+  display: grid;
+  grid-template-columns: 36px 1fr auto;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid rgba(255, 247, 216, 0.06);
+  border-radius: 8px;
+  background: rgba(255, 247, 216, 0.025);
+  font-size: 0.8rem;
+  color: rgba(255, 247, 216, 0.72);
+  font-variant-numeric: tabular-nums;
+}
+.result-rest-row.is-me {
+  border-color: rgba(255, 215, 106, 0.55);
+  background: rgba(255, 215, 106, 0.1);
+  box-shadow: inset 0 0 10px rgba(255, 215, 106, 0.14);
+  color: #fff7d8;
+  font-weight: 600;
+}
+
+.result-rest-rank {
+  font-weight: 700;
+  color: rgba(255, 215, 106, 0.85);
+  text-align: center;
+  font-size: 0.78rem;
+}
+.result-rest-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.result-rest-score {
+  font-weight: 600;
+}
+

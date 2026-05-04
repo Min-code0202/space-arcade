@@ -8,7 +8,7 @@
 
 export type RuneKey = 'D' | 'F' | 'J' | 'K';
 
-export type GamePhase = 'COUNTDOWN' | 'PLAYING' | 'ENDED';
+export type GamePhase = 'TUTORIAL' | 'COUNTDOWN' | 'PLAYING' | 'ENDED';
 
 export interface SequenceSpec {
   /** 시드 기준 0번째부터 단조 증가하는 인덱스. 길이 곡선 계산에 쓰임. */
@@ -25,6 +25,8 @@ export interface CurrentSequenceState {
 
 export interface GameSnapshot {
   phase: GamePhase;
+  /** TUTORIAL 단계에서 남은 시간(초). 다른 phase에선 0. */
+  tutorialRemainingSec: number;
   /** COUNTDOWN 단계에서 표시할 수: 3 → 2 → 1 → 0(=시작). 다른 phase에선 0. */
   countdownNumber: number;
   /** PLAYING 단계의 남은 시간(초). 다른 phase에선 ROUND_DURATION_SEC. */

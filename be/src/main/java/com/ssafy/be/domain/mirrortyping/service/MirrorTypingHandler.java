@@ -60,6 +60,8 @@ public class MirrorTypingHandler implements GameHandler {
      * scheduledStartAt 기준이므로 handler.start 시점부터의 잔여 offset은 계산 시점에 별도 가산.
      */
     private static final int POST_SCHEDULED_START_TIMEOUT_SEC = GAME_TIME_LIMIT_SECONDS + 5;
+    /** 게임 자체 최종 결과 카드(MinigameResultRanking)를 보여주는 시간. 이 후에 GAME_INTERMEDIATE_RANK로 진행. */
+    private static final int FINAL_RESULT_HOLD_SECONDS = 7;
     private static final long RANK_BROADCAST_INTERVAL_MS = 500L;
 
     private final RoomScheduler roomScheduler;
@@ -172,8 +174,14 @@ public class MirrorTypingHandler implements GameHandler {
         submittedRepository.delete(roomId);
         scoreRepository.delete(roomId);
 
-        // 다음 게임으로 자동 진행
-        eventPublisher.publishEvent(new GameEndedEvent(roomId));
+        // 게임 자체 최종 결과 카드를 7초 보여준 뒤 누적 점수 화면(GAME_INTERMEDIATE_RANK)으로 진행.
+        // 즉시 GameEndedEvent를 발행하면 FE의 MinigameResultRanking 오버레이가 보일 새도 없이
+        // GamePage가 between-games로 전환되어 사라짐 (CarrotRaid와 동일 패턴 적용).
+        roomScheduler.scheduleTask(
+                roomId,
+                FINAL_RESULT_HOLD_SECONDS,
+                () -> eventPublisher.publishEvent(new GameEndedEvent(roomId))
+        );
     }
 
     public void applyScoreDelta(String roomId, Long userId, int delta) {

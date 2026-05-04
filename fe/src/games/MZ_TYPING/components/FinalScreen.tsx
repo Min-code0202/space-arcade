@@ -11,15 +11,16 @@ export function FinalScreen({ totalScore, nickname }: FinalScreenProps) {
   let rankTitle = "어르신이세요?";
   let rankColor = "text-destructive";
 
-  if (totalScore >= 2000) {
+  // 누적 점수는 방 Redis 합산(미니게임별 순위 환산 N−rank+1 등) — raw 타이핑 만점과 스케일이 다름.
+  if (totalScore >= 40) {
     rank = "S";
     rankTitle = "전설의 MZ인";
     rankColor = "text-primary drop-shadow-[0_0_15px_rgba(124,58,237,0.8)]";
-  } else if (totalScore >= 1500) {
+  } else if (totalScore >= 24) {
     rank = "A";
     rankTitle = "MZ 고인물";
     rankColor = "text-secondary";
-  } else if (totalScore >= 1000) {
+  } else if (totalScore >= 12) {
     rank = "B";
     rankTitle = "MZ 입문자";
     rankColor = "text-accent";

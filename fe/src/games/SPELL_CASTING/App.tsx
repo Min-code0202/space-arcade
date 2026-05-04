@@ -7,6 +7,7 @@ import {
   useScheduledFlowStart,
   type MinigameStartCommon,
 } from '../../lib/minigameSync';
+import type { RankEntry } from '../../types/game';
 import type {
   SpellCastingEndPayload,
   SpellCastingLeaderboardPayload,
@@ -17,11 +18,11 @@ import type {
  *
  * [책임]
  *   - STOMP 구독: /topic/room/{roomId}, /user/queue/private
- *   - SPELL_CASTING_JOIN 송신 (BE.start()이 GAME_LOAD 후 3초 뒤 실행되므로 3.5초 대기 후 송신)
- *   - SPELL_CASTING_START 수신 → seed 추출 → SpellCasting 마운트
+ *   - SPELL_CASTING_START 수신 → seed 추출 → SpellCasting 마운트 + SPELL_CASTING_JOIN 송신
+ *     (JOIN은 세션이 생성된 START 이후에 보내야 BE onJoin이 실제로 처리됨)
  *   - SpellCasting.onProgress → SPELL_CASTING_PROGRESS 송신
- *   - SPELL_CASTING_LEADERBOARD 수신 → (현재는 최신 데이터만 보관, UI는 후속)
- *   - SPELL_CASTING_END 수신 → 결과 화면 + 셸에 onEnd 알림
+ *   - SPELL_CASTING_LEADERBOARD 수신 → 라이브 랭킹 보드 데이터로 사용
+ *   - SPELL_CASTING_END 수신 → finalRanking 포함해 셸에 onEnd 알림
  *
  * [BE 프로토콜]
  *   서버→클라: SPELL_CASTING_START / SPELL_CASTING_LEADERBOARD / SPELL_CASTING_END
@@ -36,7 +37,7 @@ interface AppProps {
   roomId: string;
   myNickname: string;
   socket: Client;
-  onEnd: (score: number) => void;
+  onEnd: (score: number, finalRanking?: RankEntry[]) => void;
 }
 
 interface SpellCastingMatchInfo extends MinigameStartCommon {
@@ -99,9 +100,13 @@ export default function App({ roomId, myNickname, socket, onEnd }: AppProps): Re
 
   // 가장 최근 score 보관 — END 신호가 와도 onEnd에 점수 넘겨주기 위함
   const lastScoreRef = useRef(0);
+  // 매치당 1회만 onEnd 호출하도록 가드 (중복 phase 전환 방지)
+  const onEndSentRef = useRef(false);
+  // 매치당 1회만 JOIN publish하도록 가드
+  const joinSentRef = useRef<string | null>(null);
 
   // 공용 START 라이프사이클: buffer consume + ROOM/PRIVATE 구독.
-  // BE가 scheduledStartAt 절대시각에 broadcast하므로 FE가 READY/JOIN 보낼 필요 없음.
+  // BE가 scheduledStartAt 절대시각에 broadcast. JOIN은 별도 useEffect로 송신.
   const matchInfo = useMinigameSync<SpellCastingMatchInfo>({
     startEvent: 'SPELL_CASTING_START',
     socket,
@@ -119,7 +124,21 @@ export default function App({ roomId, myNickname, socket, onEnd }: AppProps): Re
   useEffect(() => {
     if (!matchInfo) return;
     setEndResult(null);
+    onEndSentRef.current = false;
   }, [matchInfo?.matchId]);
+
+  // 매치 도착 후 JOIN publish — BE LeaderboardBroadcaster가 addParticipant된 사용자에게만
+  // PRIVATE push 하고, ScoreService.registerPlayer로 ZSET 등록도 JOIN 시점에 일어남.
+  // BE 세션이 생성된 뒤(=START 수신 후) 보내야 onJoin이 실제로 처리됨.
+  useEffect(() => {
+    if (!matchInfo || !socket || !roomId) return;
+    if (joinSentRef.current === matchInfo.matchId) return;
+    joinSentRef.current = matchInfo.matchId;
+    socket.publish({
+      destination: `/app/room/${roomId}`,
+      body: JSON.stringify({ eventType: 'SPELL_CASTING_JOIN', payload: null }),
+    });
+  }, [matchInfo, socket, roomId]);
 
   const handleProgress = useCallback(
     (progress: { score: number }) => {
@@ -135,11 +154,18 @@ export default function App({ roomId, myNickname, socket, onEnd }: AppProps): Re
     [socket, roomId],
   );
 
-  // 라운드 종료 신호 수신 → 결과 보여주고 셸에 onEnd 알림
+  // 라운드 종료 신호 수신 → finalRanking과 함께 셸에 onEnd 알림.
+  // finalRanking이 있어야 GamePage가 minigame-result phase로 전환되어 점수·순위가 노출됨.
   useEffect(() => {
-    if (!endResult) return;
+    if (!endResult || onEndSentRef.current) return;
+    onEndSentRef.current = true;
     const myRow = endResult.rankings.find((r) => r.nickname === myNickname);
-    onEnd(myRow?.score ?? lastScoreRef.current);
+    const finalRanking: RankEntry[] = endResult.rankings.map((r) => ({
+      nickname: r.nickname,
+      score: r.score,
+      rank: r.rank,
+    }));
+    onEnd(myRow?.score ?? lastScoreRef.current, finalRanking);
   }, [endResult, myNickname, onEnd]);
 
   // scheduledStartAt까지 대기 — 도달 후 SpellCasting 컴포넌트 mount.
