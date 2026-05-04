@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AUDIO_DEFAULT, AUDIO_SETTINGS_KEY } from "../constants/gameConfig";
+import { AUDIO_DEFAULT } from "../constants/gameConfig";
 import mirrorBgmUrl from "../../assets/sounds/mirror.mp3";
 
 export type SfxKey =
@@ -37,31 +37,6 @@ const BGM_SRC: Record<BgmKey, string> = {
   result: mirrorBgmUrl
 };
 
-const readSettings = (): AudioSettings => {
-  if (typeof window === "undefined") return { ...AUDIO_DEFAULT };
-  try {
-    const raw = window.localStorage.getItem(AUDIO_SETTINGS_KEY);
-    if (!raw) return { ...AUDIO_DEFAULT };
-    const parsed = JSON.parse(raw);
-    return {
-      bgmVolume: typeof parsed.bgmVolume === "number" ? parsed.bgmVolume : AUDIO_DEFAULT.bgmVolume,
-      sfxVolume: typeof parsed.sfxVolume === "number" ? parsed.sfxVolume : AUDIO_DEFAULT.sfxVolume,
-      muted: Boolean(parsed.muted)
-    };
-  } catch {
-    return { ...AUDIO_DEFAULT };
-  }
-};
-
-const writeSettings = (settings: AudioSettings): void => {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(AUDIO_SETTINGS_KEY, JSON.stringify(settings));
-  } catch {
-    /* noop */
-  }
-};
-
 const safePlay = (audio: HTMLAudioElement): void => {
   const promise = audio.play();
   if (promise && typeof promise.catch === "function") {
@@ -88,13 +63,13 @@ const releaseAudio = (audio: HTMLAudioElement): void => {
 };
 
 export function useAudio() {
-  const [settings, setSettings] = useState<AudioSettings>(() => readSettings());
+  // 다른 게임들과 동일하게 매 마운트마다 기본값으로 시작 (localStorage 영속화 안 함).
+  const [settings, setSettings] = useState<AudioSettings>(() => ({ ...AUDIO_DEFAULT }));
   const bgmRef = useRef<HTMLAudioElement | null>(null);
   const currentBgmKey = useRef<BgmKey | null>(null);
   const sfxCache = useRef<Map<SfxKey, HTMLAudioElement>>(new Map());
 
   useEffect(() => {
-    writeSettings(settings);
     if (bgmRef.current) {
       bgmRef.current.volume = settings.muted ? 0 : settings.bgmVolume;
     }

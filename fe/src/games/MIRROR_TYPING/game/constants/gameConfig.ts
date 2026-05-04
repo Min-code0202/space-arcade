@@ -16,8 +16,6 @@ export const GAME_CONFIG = {
   ]
 } as const;
 
-export const AUDIO_SETTINGS_KEY = "mirror-typing:audio-settings";
-
 export const AUDIO_DEFAULT = {
   bgmVolume: 0.4,
   sfxVolume: 0.6,
