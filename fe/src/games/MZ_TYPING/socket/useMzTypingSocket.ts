@@ -15,31 +15,71 @@ import type {
 
 const ERROR_QUEUE = "/user/queue/errors";
 
-function isTypingEndEntry(raw: unknown): raw is TypingEndEntry {
-  if (!raw || typeof raw !== "object") return false;
+/** BE는 guest 미조회 시 nickname을 null로 내려보낼 수 있음 — 기존 typeof === "string" 가드면 행 전체가 탈락해 리더보드가 비었음. */
+function toFiniteNumber(v: unknown): number | null {
+  if (typeof v === "number" && Number.isFinite(v)) return v;
+  if (typeof v === "string" && v.trim() !== "") {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
+}
+
+function normalizeTypingNickname(v: unknown): string {
+  if (typeof v === "string") return v.trim() || "익명";
+  if (v == null) return "익명";
+  const s = String(v).trim();
+  return s || "익명";
+}
+
+function rawRowToTypingEndEntry(raw: unknown): TypingEndEntry | null {
+  if (!raw || typeof raw !== "object") return null;
   const o = raw as Record<string, unknown>;
-  return (
-    typeof o.nickname === "string" &&
-    typeof o.rank === "number" &&
-    typeof o.score === "number" &&
-    typeof o.elapsedMs === "number" &&
-    typeof o.accuracy === "number"
-  );
+  const rank = toFiniteNumber(o.rank);
+  const score = toFiniteNumber(o.score);
+  if (rank === null || score === null) return null;
+  const elapsedMs = toFiniteNumber(o.elapsedMs) ?? 0;
+  const accuracy = toFiniteNumber(o.accuracy) ?? 0;
+  return {
+    nickname: normalizeTypingNickname(o.nickname),
+    rank,
+    score,
+    elapsedMs,
+    accuracy,
+  };
+}
+
+/** TYPING_END payload: 배열 본문 또는 흔한 래핑 키에서 리더보드 배열 추출. */
+function extractTypingEndRows(raw: unknown, depth = 0): unknown[] {
+  if (depth > 6) return [];
+  if (Array.isArray(raw)) return raw;
+  if (!raw || typeof raw !== "object") return [];
+  const o = raw as Record<string, unknown>;
+  const keys = [
+    "leaderboard",
+    "rankings",
+    "entries",
+    "data",
+    "items",
+    "list",
+    "results",
+    "payload",
+  ];
+  for (const k of keys) {
+    const v = o[k];
+    if (Array.isArray(v)) return v;
+  }
+  const nested = o.payload;
+  if (nested && typeof nested === "object" && !Array.isArray(nested)) {
+    return extractTypingEndRows(nested, depth + 1);
+  }
+  return [];
 }
 
 function normalizeTypingEndPayload(raw: unknown): TypingEndPayload {
-  if (Array.isArray(raw)) {
-    return raw.filter(isTypingEndEntry);
-  }
-  if (!raw || typeof raw !== "object") return [];
-  const o = raw as Record<string, unknown>;
-  const candidates = [o.leaderboard, o.rankings, o.entries, o.data];
-  for (const candidate of candidates) {
-    if (Array.isArray(candidate)) {
-      return candidate.filter(isTypingEndEntry);
-    }
-  }
-  return [];
+  return extractTypingEndRows(raw)
+    .map(rawRowToTypingEndEntry)
+    .filter((e): e is TypingEndEntry => e !== null);
 }
 
 /** BE RoomTotalScoreResponse[] (GAME_INTERMEDIATE_RANK / GAME_END). */
@@ -49,13 +89,14 @@ function parseRoomTotalRankPayload(raw: unknown): RankEntry[] {
   for (const row of raw) {
     if (!row || typeof row !== "object") continue;
     const o = row as Record<string, unknown>;
-    if (
-      typeof o.nickname === "string" &&
-      typeof o.rank === "number" &&
-      typeof o.score === "number"
-    ) {
-      out.push({ nickname: o.nickname, rank: o.rank, score: o.score });
-    }
+    const rank = toFiniteNumber(o.rank);
+    const score = toFiniteNumber(o.score);
+    if (rank === null || score === null) continue;
+    out.push({
+      nickname: normalizeTypingNickname(o.nickname),
+      rank,
+      score,
+    });
   }
   return out;
 }

@@ -280,8 +280,9 @@ export function GameScreen({
   }, [roundNumber, skipIntro, scheduledStartAt, serverNowMs]);
 
   /**
-   * 설명(intro)이 끝난 뒤에만 3·2·1·GO를 고정 박자로 진행하고, 그 다음에 플레이 시작.
-   * 서버 전원 동기: BE의 실제 시작 시각(playAnchor) 이전이면 GO 직후까지 대기.
+   * 설명(intro)이 끝난 뒤에만 3·2·1·GO를 고정 박자로 진행하고, 그 다음 바로 입력 가능.
+   * 서버 라운드 시작 시각(playAnchor)은 BE와 동일(scheduledStartAt + GO 구간) — 제출 경과·타이머 끝은 이 앵커 기준.
+   * (GO 이후 playAnchor까지 sleep 하면 카운트다운 길이와 맞지 않아 빈 대기가 생겼음.)
    */
   useEffect(() => {
     if (!introDone) return;
@@ -304,18 +305,15 @@ export function GameScreen({
       if (cancelled) return;
       setCountdownLabel(null);
 
-      const drift = playAnchorMs - serverNowMs();
-      // 모든 라운드: 서버와 동일한 입력 시작 시각(playAnchor)까지 대기해야 타이핑 구간이 정확히 durationSeconds.
-      // skipIntro에서만 생략하면 2라운드가 playAnchor 이전에 시작해 30초 초과로 보인다.
-      if (drift > 0) await sleep(drift);
       if (cancelled) return;
 
-      const t = serverNowMs();
-      setMusicAnchor(t);
-      playStartMsRef.current = t;
+      playStartMsRef.current = playAnchorMs;
       roundEndMsRef.current = playAnchorMs + durationMs;
+      setMusicAnchor(playAnchorMs);
       setPlayActive(true);
-      setTimeLeft(durationMs / 1000);
+      setTimeLeft(
+        Math.max(0, (roundEndMsRef.current - serverNowMs()) / 1000),
+      );
       wordStartRef.current = Date.now();
     };
 
