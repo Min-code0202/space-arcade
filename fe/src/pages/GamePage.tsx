@@ -67,6 +67,21 @@ function getGameLogo(gameType: string): string {
   return `https://d2org2i71ujebd.cloudfront.net/common/slot_asset/${gameType.toLowerCase()}.png`;
 }
 
+// 점수 기준 내림차순 정렬 후 1224 (competition) 랭킹 부여 — 동점은 같은 등수, 다음 등수는 인원수만큼 건너뜀.
+// BE가 보내는 rank가 sequential(1,2,3,4,5)인 경우에도 FE에서 동점 보정.
+function computeRanks1224(entries: RankEntry[]): RankEntry[] {
+  const sorted = [...entries].sort((a, b) => b.score - a.score);
+  let currentRank = 0;
+  let prevScore = Number.POSITIVE_INFINITY;
+  return sorted.map((e, i) => {
+    if (e.score < prevScore) {
+      currentRank = i + 1;
+      prevScore = e.score;
+    }
+    return { ...e, rank: currentRank };
+  });
+}
+
 function PlaceholderGame({ timer, onEnd }: GameModuleProps) {
   const elapsed = Date.now() - new Date(timer.serverStartedAt).getTime();
   const remaining = Math.max(0, timer.durationSeconds * 1000 - elapsed);
@@ -228,7 +243,8 @@ export default function GamePage() {
   const handlerRef = useRef<(event: SocketEvent) => void>(() => {});
   handlerRef.current = (event) => {
     if (event.eventType === "GAME_INTERMEDIATE_RANK") {
-      const ranks = event.payload as RankEntry[];
+      // BE가 sequential rank(1,2,3,4,5)로 보낼 수 있어 FE에서 1224 보정 — 동점은 같은 등수.
+      const ranks = computeRanks1224(event.payload as RankEntry[]);
       setLiveRanking(ranks);
       // 마지막 게임이면 곧 GAME_END으로 ResultPage 직행 → 누적 집계 화면 생략
       const order = lastGameOrderRef.current;
@@ -246,7 +262,7 @@ export default function GamePage() {
     }
 
     if (event.eventType === "GAME_END") {
-      const ranks = event.payload as RankEntry[];
+      const ranks = computeRanks1224(event.payload as RankEntry[]);
       const me = ranks.find((r) => r.nickname === (nickname ?? ""));
       const payload: EndRoomPayload = {
         title: useRoomStore.getState().title ?? "",
