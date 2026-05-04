@@ -4,12 +4,10 @@ import { ActiveGame } from './components/ActiveGame';
 import { LoadingView } from './components/LoadingView';
 import { LeaderboardSidebar } from './components/LeaderboardSidebar';
 import type { LeaderboardSnapshot } from './App';
+// 배경 이미지/사운드는 CloudFront(s3://space-arcade-assets/word/)에서 직접 로드.
+// 번들 base64 인라인을 피해 첫 화면 진입 속도 확보.
+import { RUIN_BACKGROUND_URL } from './assets/cdn';
 import './WordMemoryGame.css';
-
-// 배경 이미지를 모듈 내부 에셋으로 import.
-//   라이브러리 모드에서는 base64 인라인되어 단일 번들로 배포됨 (소비자 편의).
-//   별도 파일 추출은 vite lib mode에서 잘 동작하지 않아 의도된 인라인 유지.
-import ruinBackground from './assets/ruin-background.png';
 
 /**
  * 단어 외우기 게임 모듈 진입점.
@@ -48,7 +46,7 @@ export function WordMemoryGame({
 }: WordMemoryGameProps) {
   // 배경 이미지 프리로드가 완료돼야 Shell에 ready 신호를 보낸다.
   // LoadingView/ActiveGame 어느 쪽이든 한 번만 발화.
-  useAssetPreload(ruinBackground, onReady);
+  useAssetPreload(RUIN_BACKGROUND_URL, onReady);
 
   const words = config.payload?.words;
   const serverStartAt = config.serverStartAt;
@@ -64,7 +62,7 @@ export function WordMemoryGame({
     <div className="wm-stage">
       <div
         className="wm-background"
-        style={{ backgroundImage: `url(${ruinBackground})` }}
+        style={{ backgroundImage: `url(${RUIN_BACKGROUND_URL})` }}
       />
 
       {isStartReady ? (
