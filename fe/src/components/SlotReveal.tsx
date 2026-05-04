@@ -7,6 +7,8 @@ import {
   reveal as slotReveal,
 } from "./slotSounds";
 import { useVisibilityAwareTimeout } from "../lib/useVisibilityAwareTimeout";
+import { GAME_META } from "./gameMeta";
+import "./SlotReveal.css";
 
 // Vite는 public/* 경로를 그대로 서빙 → BASE_URL 접두 (sub-path 배포 호환).
 // 1254×1254 PNG → 256×256 WebP lossless로 사전 변환됨 (scripts/optimize_slot_icons.mjs).
@@ -36,79 +38,8 @@ const GAME_FILES: Record<string, string> = {
   PLAGUE_APOTHECARY: "plague_apothecary",
 };
 
-// 슬롯 결과물 제목/부제목/제작자 — 노션 게임 공식 명칭 + 한 줄 간단 설명 + 작성자.
-// 영문 표기는 모두 한글로 통일.
-const GAME_META: Record<
-  string,
-  { color: string; ko: string; desc: string; author: string }
-> = {
-  BULLET_DODGE: {
-    color: "#ff6b6b",
-    ko: "총알 피하기",
-    desc: "사방에서 날아오는 총알을 피해 60초간 살아남기",
-    author: "김민재",
-  },
-  MZ_TYPING: {
-    color: "#a0d8f0",
-    ko: "MZ 타자 배틀",
-    desc: "제시된 MZ 문장을 빠르고 정확하게 따라치는 타자 배틀",
-    author: "김채윤",
-  },
-  WORD_MEMORY: {
-    color: "#c0a8ff",
-    ko: "단어 외우기",
-    desc: "비석에 새겨진 30개 단어를 외우고 양피지에 쓰기",
-    author: "김민재",
-  },
-  CARROT_RAID: {
-    color: "#ffa040",
-    ko: "당근을 지켜라!",
-    desc: "당근 훔치는 토끼를 잡는 뿅망치 게임",
-    author: "이효은",
-  },
-  PLUM_BLOSSOM_SLASH: {
-    color: "#ff80c0",
-    ko: "매화일섬",
-    desc: "이십사수매화검법으로 수련목을 정확히 베어 쌓아 올리기",
-    author: "이효은",
-  },
-  DASH_DASH: {
-    color: "#ffe080",
-    ko: "대쉬 대쉬",
-    desc: "우주복 입은 오리너구리가 UFO로 60초 버티는 리듬 액션",
-    author: "배재유",
-  },
-  IN_THE_HEXAGON: {
-    color: "#80b0ff",
-    ko: "인 더 헥사곤",
-    desc: "회전하는 다각형 벽을 피해 60초 동안 생존하는 음악 서바이벌",
-    author: "배재유",
-  },
-  BUBBLE_BOOM: {
-    color: "#80ffd0",
-    ko: "버블 붐",
-    desc: "바닷속에서 숫자 방울을 1번부터 순서대로 클릭해 터뜨리기",
-    author: "정재민",
-  },
-  MIRROR_TYPING: {
-    color: "#d0d0d0",
-    ko: "미러 타자",
-    desc: "거울에 비친 단어를 정/역순으로 입력. 마지막은 거울이 깨진다",
-    author: "정재민",
-  },
-  SPELL_CASTING: {
-    color: "#a070ff",
-    ko: "스펠 캐스팅",
-    desc: "4원소 룬(D/F/J/K) 시퀀스를 정확히 입력해 마법사가 영창하는 게임",
-    author: "김민재",
-  },
-  PLAGUE_APOTHECARY: {
-    color: "#8a1818",
-    ko: "역병 약제사",
-    desc: "1665 런던 대역병 약방 — 20초마다 바뀌는 TARGET dram 합에 맞춰 약병 묶음을 골라 처방전을 완성하라",
-    author: "배재유",
-  },
-};
+// GAME_META는 별도 파일(gameMeta.ts)로 분리되어 다른 컴포넌트에서도 재사용.
+// (별도 import 위쪽으로 옮김)
 
 const POOL_TYPES = Object.keys(GAME_FILES);
 const FALLBACK_ICON = ""; // 등록 안 된 gameType은 빈 셀로 표시
@@ -222,49 +153,183 @@ export default function SlotReveal({
     };
   }, [deadlineMs, fireOnce]);
 
+  // 마지막 릴 착지 직후 reveal 글로우/스파클 폭발 타이밍 (motion delay에 사용)
+  const revealDelaySec = (durationMs + 900) / 1000;
+
   return (
     // viewport 전체에서 정중앙 — GamePage가 absolute로 띄우는 selecting motion.div와 협력.
-    <div className="absolute inset-0 flex flex-col items-center justify-center gap-10">
-      <p className="text-white/50 tracking-[0.4em] text-base uppercase">
-        다음 게임
-      </p>
+    <div className="absolute inset-0 flex flex-col items-center justify-center gap-10 overflow-hidden">
+      {/* 우주 배경 별 트윙클 — 12개 랜덤 위치에 작은 점이 깜빡임 */}
+      <CosmicTwinkles />
 
-      <div className="flex gap-6">
-        <Reel
-          finalIcon={finalIcon}
-          poolIcons={poolIcons}
-          delayMs={0}
-          durationMs={durationMs}
+      {/* 상단 라벨 — 양쪽 별 (CSS spin) */}
+      <motion.div
+        initial={{ opacity: 0, y: -8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.5 }}
+        className="flex items-center gap-4"
+      >
+        <span className="slot-label-star">✦</span>
+        <p className="text-purple-200/70 tracking-[0.5em] text-sm uppercase font-medium">
+          다음 차원은...
+        </p>
+        <span className="slot-label-star" style={{ animationDelay: "-2s" }}>
+          ✦
+        </span>
+      </motion.div>
+
+      {/* 슬롯 프레임: 보라 글로우 후광 + 슬롯 머신 LED 스트립 (CSS-only) */}
+      <div className="relative">
+        {/* 정적 후광 — opacity 호흡만 */}
+        <div className="slot-halo" />
+        {/* 슬롯 머신 LED 스트립 — 위/아래 LED 라이트가 좌→우로 흘러가는 마키 */}
+        <div className="slot-led-strip slot-led-strip--top" aria-hidden />
+        <div className="slot-led-strip slot-led-strip--bottom" aria-hidden />
+        {/* 코인 쏟아짐 — ✦이 슬롯 영역 위에서 떨어지듯 흘러내림 (10개, 랜덤 위치/딜레이) */}
+        {[
+          { left: "8%", delay: "-0.3s" },
+          { left: "20%", delay: "-1.5s" },
+          { left: "32%", delay: "-2.7s" },
+          { left: "45%", delay: "-0.9s" },
+          { left: "55%", delay: "-3.6s" },
+          { left: "65%", delay: "-2.1s" },
+          { left: "75%", delay: "-0.6s" },
+          { left: "88%", delay: "-3s" },
+          { left: "15%", delay: "-4.2s" },
+          { left: "70%", delay: "-1.2s" },
+        ].map((coin, i) => (
+          <span
+            key={`coin-${i}`}
+            className="slot-coin"
+            style={{
+              left: coin.left,
+              top: "-12px",
+              animationDelay: coin.delay,
+            }}
+          >
+            ✦
+          </span>
+        ))}
+        {/* 4모서리 ✦ 마크 — stagger 펄스 */}
+        <span
+          className="slot-corner-mark"
+          style={{ left: -10, top: -10, animationDelay: "0s" }}
+        >
+          ✦
+        </span>
+        <span
+          className="slot-corner-mark"
+          style={{ right: -10, top: -10, animationDelay: "-0.6s" }}
+        >
+          ✦
+        </span>
+        <span
+          className="slot-corner-mark"
+          style={{ left: -10, bottom: -10, animationDelay: "-1.2s" }}
+        >
+          ✦
+        </span>
+        <span
+          className="slot-corner-mark"
+          style={{ right: -10, bottom: -10, animationDelay: "-1.8s" }}
+        >
+          ✦
+        </span>
+        {/* 하단 라이트 바 — 호흡 */}
+        <div className="slot-underline" />
+        {/* 슬롯 주변 떠다니는 별가루 8개 (translate-only, GPU) */}
+        <span
+          className="slot-stardust"
+          style={{ left: "-30px", top: "60%", animationDelay: "0s" }}
         />
-        <Reel
-          finalIcon={finalIcon}
-          poolIcons={poolIcons}
-          delayMs={250}
-          durationMs={durationMs + 200}
+        <span
+          className="slot-stardust"
+          style={{ left: "-50px", top: "30%", animationDelay: "-2.5s" }}
         />
-        <Reel
-          finalIcon={finalIcon}
-          poolIcons={poolIcons}
-          delayMs={500}
-          durationMs={durationMs + 400}
+        <span
+          className="slot-stardust"
+          style={{ left: "10%", top: "-30px", animationDelay: "-1s" }}
         />
+        <span
+          className="slot-stardust"
+          style={{ left: "60%", top: "-50px", animationDelay: "-4s" }}
+        />
+        <span
+          className="slot-stardust"
+          style={{ right: "-40px", top: "20%", animationDelay: "-3s" }}
+        />
+        <span
+          className="slot-stardust"
+          style={{ right: "-30px", top: "70%", animationDelay: "-5.5s" }}
+        />
+        <span
+          className="slot-stardust"
+          style={{ left: "30%", bottom: "-40px", animationDelay: "-2s" }}
+        />
+        <span
+          className="slot-stardust"
+          style={{ left: "70%", bottom: "-30px", animationDelay: "-6s" }}
+        />
+        <div className="relative flex gap-6 p-4 rounded-[24px] bg-black/40 border border-purple-300/20">
+          <Reel
+            finalIcon={finalIcon}
+            poolIcons={poolIcons}
+            delayMs={0}
+            durationMs={durationMs}
+            landDelaySec={durationMs / 1000}
+          />
+          <Reel
+            finalIcon={finalIcon}
+            poolIcons={poolIcons}
+            delayMs={250}
+            durationMs={durationMs + 200}
+            landDelaySec={(250 + durationMs + 200) / 1000}
+          />
+          <Reel
+            finalIcon={finalIcon}
+            poolIcons={poolIcons}
+            delayMs={500}
+            durationMs={durationMs + 400}
+            landDelaySec={(500 + durationMs + 400) / 1000}
+          />
+        </div>
       </div>
 
+      {/* 결과 패널 reveal — 큰 스파클 펄스 + 글로우 텍스트 */}
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: (durationMs + 600) / 1000, duration: 0.4 }}
-        className="flex flex-col items-center gap-3"
+        transition={{ delay: revealDelaySec, duration: 0.4 }}
+        className="relative flex flex-col items-center gap-3"
       >
-        <p className="text-6xl font-bold" style={{ color: meta.color }}>
+        {/* 타이틀 뒤 스파클 — 4방향 작은 ✦ 펄스 */}
+        <SparkleBurst delaySec={revealDelaySec + 0.05} color={meta.color} />
+        <p
+          className="text-6xl font-bold relative"
+          style={{
+            color: meta.color,
+            textShadow: `0 0 24px ${meta.color}80, 0 0 48px ${meta.color}40, 0 2px 4px rgba(0,0,0,0.5)`,
+          }}
+        >
           {meta.ko}
         </p>
+        {/* 그라디언트 underline — 양쪽 페이드 */}
+        <motion.div
+          initial={{ scaleX: 0, opacity: 0 }}
+          animate={{ scaleX: 1, opacity: 1 }}
+          transition={{ delay: revealDelaySec + 0.15, duration: 0.5 }}
+          className="h-px w-64 origin-center"
+          style={{
+            background: `linear-gradient(to right, transparent 0%, ${meta.color} 50%, transparent 100%)`,
+            boxShadow: `0 0 8px ${meta.color}80`,
+          }}
+        />
         {/* 부제목 = 게임 한 줄 설명. 가능한 한 줄에 보이도록 max-w 넓히고, 좁아지면 word-break: keep-all로
             한국어 어절 단위 줄바꿈 (글자 중간에 끊기지 않도록). */}
         {meta.desc && (
           <p
             className="text-white/65 text-base text-center max-w-2xl px-4 leading-relaxed"
-            style={{ wordBreak: 'keep-all' }}
+            style={{ wordBreak: "keep-all" }}
           >
             {meta.desc}
           </p>
@@ -280,6 +345,108 @@ export default function SlotReveal({
   );
 }
 
+// ── 우주 트윙클 + 큰 ✦ 스파클 — 모두 CSS @keyframes (transform/opacity만, paint 없음) ─────
+// 작은 점 16개 (트윙클) + 중간 ✦ 별 6개 (큰 회전 스파클).
+// framer-motion 미사용 — 100명 동시 시청에도 부담 없음.
+const TWINKLE_POSITIONS: Array<{ left: string; top: string; delay: string }> = [
+  { left: "8%", top: "12%", delay: "0s" },
+  { left: "18%", top: "78%", delay: "-0.4s" },
+  { left: "28%", top: "32%", delay: "-0.8s" },
+  { left: "12%", top: "55%", delay: "-1.2s" },
+  { left: "76%", top: "18%", delay: "-0.2s" },
+  { left: "88%", top: "62%", delay: "-0.6s" },
+  { left: "82%", top: "38%", delay: "-1.0s" },
+  { left: "92%", top: "82%", delay: "-0.3s" },
+  { left: "5%", top: "88%", delay: "-0.9s" },
+  { left: "70%", top: "88%", delay: "-1.3s" },
+  { left: "52%", top: "8%", delay: "-0.5s" },
+  { left: "48%", top: "92%", delay: "-1.1s" },
+  { left: "32%", top: "65%", delay: "-1.5s" },
+  { left: "62%", top: "30%", delay: "-1.7s" },
+  { left: "20%", top: "20%", delay: "-2.0s" },
+  { left: "80%", top: "75%", delay: "-2.2s" },
+];
+const BIG_SPARKLE_POSITIONS: Array<{
+  left: string;
+  top: string;
+  delay: string;
+  size: number;
+}> = [
+  { left: "10%", top: "20%", delay: "0s", size: 18 },
+  { left: "85%", top: "15%", delay: "-1.2s", size: 22 },
+  { left: "92%", top: "55%", delay: "-2.0s", size: 16 },
+  { left: "6%", top: "70%", delay: "-0.8s", size: 20 },
+  { left: "78%", top: "85%", delay: "-2.6s", size: 18 },
+  { left: "22%", top: "88%", delay: "-1.6s", size: 14 },
+];
+
+function CosmicTwinkles() {
+  return (
+    <div aria-hidden className="slot-twinkles">
+      {TWINKLE_POSITIONS.map((pos, i) => (
+        <span
+          key={`tw-${i}`}
+          className="slot-twinkle"
+          style={{ left: pos.left, top: pos.top, animationDelay: pos.delay }}
+        />
+      ))}
+      {BIG_SPARKLE_POSITIONS.map((pos, i) => (
+        <span
+          key={`sp-${i}`}
+          className="slot-sparkle"
+          style={{
+            left: pos.left,
+            top: pos.top,
+            fontSize: pos.size,
+            animationDelay: pos.delay,
+          }}
+        >
+          ✦
+        </span>
+      ))}
+    </div>
+  );
+}
+
+// ── 타이틀 reveal 시 4방향 ✦ 폭발 — CSS @keyframes (1회만 실행) ─────────
+function SparkleBurst({
+  delaySec,
+  color,
+}: {
+  delaySec: number;
+  color: string;
+}) {
+  const positions: Array<React.CSSProperties & { id: string }> = [
+    { id: "tl", left: "-8%", top: "10%" },
+    { id: "tr", right: "-8%", top: "10%" },
+    { id: "bl", left: "-4%", bottom: "10%" },
+    { id: "br", right: "-4%", bottom: "10%" },
+    { id: "top", left: "50%", top: "-30%", transform: "translateX(-50%)" },
+  ];
+  return (
+    <>
+      {positions.map((pos, i) => {
+        const { id, ...style } = pos;
+        return (
+          <span
+            key={id}
+            className="slot-burst"
+            style={
+              {
+                ...style,
+                "--burst-color": color,
+                animationDelay: `${delaySec + i * 0.06}s`,
+              } as React.CSSProperties
+            }
+          >
+            ✦
+          </span>
+        );
+      })}
+    </>
+  );
+}
+
 // ── 단일 릴 (수직 strip 회전) ─────────────────────────────
 // 전체 슬롯이 화면 중앙에서 큼직하게 보이도록 셀 크기를 1.6배(96 → 160).
 const ITEM_HEIGHT = 160;
@@ -291,11 +458,13 @@ function Reel({
   poolIcons,
   delayMs,
   durationMs,
+  landDelaySec,
 }: {
   finalIcon: string;
   poolIcons: string[];
   delayMs: number;
   durationMs: number;
+  landDelaySec: number;
 }) {
   // 충분히 긴 strip + 마지막 칸을 finalIcon으로
   const strip = Array.from({ length: STRIP_REPEAT })
@@ -310,15 +479,30 @@ function Reel({
         width: 160,
         height: ITEM_HEIGHT,
         overflow: "hidden",
-        background:
-          "linear-gradient(180deg, rgba(40,30,60,0.95), rgba(20,16,32,0.98))",
-        border: "3px solid rgba(170,140,255,0.5)",
-        borderRadius: 18,
+        // 단색 우주 보라 — 그라디언트 다단 제거해서 아이콘이 깔끔하게 떠 보이게.
+        background: "rgba(28,18,52,0.92)",
+        border: "1px solid rgba(196,181,253,0.35)",
+        borderRadius: 26,
+        // 외부 글로우만 부드럽게 — 안쪽 inset 그림자/하이라이트는 빛이 잘려 보이는 원인이라 제거.
         boxShadow:
-          "inset 0 0 36px rgba(0,0,0,0.7), 0 0 32px rgba(120,80,255,0.45)",
+          "0 0 24px rgba(168,140,255,0.28), 0 4px 12px rgba(20,12,40,0.5)",
         position: "relative",
       }}
     >
+      {/* 릴 stop 시점 글로우 펄스 — radial-gradient + opacity 0→1→0 (CSS 1회) */}
+      <div
+        aria-hidden
+        className="slot-reel-landing-flash"
+        style={{ animationDelay: `${landDelaySec}s` }}
+      />
+      {/* 릴 stop 시점 ✦ 튀어오름 — CSS 1회 */}
+      <span
+        aria-hidden
+        className="slot-reel-pop"
+        style={{ animationDelay: `${landDelaySec}s` }}
+      >
+        ✦
+      </span>
       <motion.div
         initial={{ y: 0 }}
         animate={{ y: targetY }}
@@ -359,14 +543,16 @@ function Reel({
         ))}
       </motion.div>
 
-      {/* 가운데 강조 라인 (slot 윈도우 표시) */}
+      {/* 가운데 강조 — 위/아래는 부드럽게 어둡고 정중앙은 살짝 라일락 빛 (슬롯 윈도우 + 코스믹 비뇨트) */}
       <div
         style={{
           position: "absolute",
           inset: 0,
           background:
-            "linear-gradient(180deg, rgba(0,0,0,0.5) 0%, transparent 30%, transparent 70%, rgba(0,0,0,0.5) 100%)",
+            "linear-gradient(180deg, rgba(20,12,40,0.55) 0%, transparent 28%, transparent 72%, rgba(20,12,40,0.55) 100%), " +
+            "radial-gradient(ellipse at center, rgba(196,181,253,0.08) 0%, transparent 55%)",
           pointerEvents: "none",
+          borderRadius: 26,
         }}
       />
     </div>

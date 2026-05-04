@@ -2,10 +2,11 @@
 // 컨셉: 1665 런던 대역병 시기 약방 견습공 — 60초 안에 처방전(합 = 10 dram)을 가능한 많이 조제.
 // 약병(vial) 영역 선택 → 합 = 10 → 처방 완성 + 제거.
 //
-// 가로 17 × 세로 10으로 swap — 16:9 게임 박스에 자연스럽게 맞춤.
-export const GRID_COLS = 17
-export const GRID_ROWS = 10
-export const VIAL_COUNT = GRID_COLS * GRID_ROWS   // 170
+// 13 × 7 — 셀 사이즈를 충분히 키워 약병 자산 디테일이 살아나도록 (이전 17×10에선 셀이 작아
+// vial 본체가 흰 사각형처럼 보임). 16:9 박스에 13:7 ≈ 1.86:1로 자연 fit.
+export const GRID_COLS = 13
+export const GRID_ROWS = 7
+export const VIAL_COUNT = GRID_COLS * GRID_ROWS   // 91
 
 export const ROUND_DURATION_MS = 60_000
 

@@ -3,6 +3,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import SpaceBackground from "../components/SpaceBackground";
 import NicknameBadge from "../components/NicknameBadge";
+import WaitingRoomGuideModal from "../components/WaitingRoomGuideModal";
 import { useUserStore } from "../store/userStore";
 import { useRoomStore } from "../store/roomStore";
 import { useSocketStore } from "../store/socketStore";
@@ -31,6 +32,7 @@ export default function WaitingRoomPage() {
   } = useRoomStore();
 
   const [joined, setJoined] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const navigatingToGame = useRef(false);
 
   // 딥링크(/rooms/:roomId)로 직접 진입한 경우 RoomListPage를 안 거쳐 store.roomId가 비어 있다.
@@ -119,11 +121,13 @@ export default function WaitingRoomPage() {
       </header>
 
       <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-8 py-10 gap-8">
+        {/* 정거장 프레임 — 항상 viewport 가운데. 캐릭터는 absolute로 프레임 우측 빈공간에 배치. */}
+        <div className="relative w-full max-w-5xl">
         {/* 우주정거장 프레임 */}
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="relative w-full max-w-5xl rounded-3xl border border-purple-300/25 bg-linear-to-br from-indigo-950/30 via-purple-950/22 to-slate-950/35 p-10 flex flex-col gap-7 shadow-[0_0_40px_rgba(168,85,247,0.15),inset_0_0_40px_rgba(99,102,241,0.06)] backdrop-blur-md overflow-hidden"
+          className="relative w-full rounded-3xl border border-purple-300/25 bg-linear-to-br from-indigo-950/30 via-purple-950/22 to-slate-950/35 p-10 flex flex-col gap-7 shadow-[0_0_40px_rgba(168,85,247,0.15),inset_0_0_40px_rgba(99,102,241,0.06)] backdrop-blur-md overflow-hidden"
         >
           {/* 상단 — 차원이동 대기 라벨 + 차원수/탑승인원 인라인 표시 */}
           <div className="flex items-center justify-between gap-4 flex-wrap border-b border-purple-400/20 pb-4">
@@ -211,6 +215,40 @@ export default function WaitingRoomPage() {
           </div>
         </motion.div>
 
+        {/* 우측 가이드 캐릭터 — absolute로 띄워서 프레임 가운데 정렬에 영향 안 줌.
+            220px 폭에 1400px+ 뷰포트에서만 노출 (그 이하는 잘림 방지로 숨김).
+            프레임 하단에 가까이 두어 캐릭터가 정거장 옆에 서 있는 느낌. */}
+        <div className="hidden min-[1400px]:flex absolute left-full bottom-0 ml-5 flex-col items-center gap-3 w-[220px] pointer-events-none">
+          {/* 말풍선 버튼 — 클릭 시 안내 모달 오픈 */}
+          <button
+            type="button"
+            onClick={() => setGuideOpen(true)}
+            className="group relative px-5 py-2.5 rounded-2xl bg-purple-500/25 hover:bg-purple-500/45 border border-purple-300/55 hover:border-cyan-200/80 text-purple-50 text-sm font-semibold tracking-wider hover:shadow-[0_0_22px_rgba(168,85,247,0.5)] transition backdrop-blur-sm pointer-events-auto"
+          >
+            기다리는 동안 ?
+            {/* 말풍선 꼬리 — 아래로 향함 (캐릭터 가리킴) */}
+            <span className="absolute left-1/2 -translate-x-1/2 -bottom-1.5 w-3 h-3 bg-purple-500/25 group-hover:bg-purple-500/45 border-r border-b border-purple-300/55 group-hover:border-cyan-200/80 rotate-45 transition" />
+          </button>
+          {/* 가이드 캐릭터 GIF — 운영에서 public/character_assets/waiting_guide.gif에 파일 드롭. */}
+          <img
+            src={`${import.meta.env.BASE_URL}character_assets/waiting_guide.gif`}
+            alt="대기방 가이드 캐릭터"
+            className="w-full h-auto select-none"
+            draggable={false}
+            onError={(e) => {
+              // 아직 파일 안 올렸을 때 깨진 이미지 아이콘 대신 placeholder 텍스트 박스
+              const el = e.currentTarget;
+              el.style.display = "none";
+              const ph = el.nextElementSibling as HTMLElement | null;
+              if (ph) ph.style.display = "flex";
+            }}
+          />
+          <div className="hidden w-full aspect-square rounded-2xl border border-dashed border-purple-300/40 bg-purple-900/20 items-center justify-center text-purple-200/60 text-[10px] tracking-wide text-center px-3">
+            character_assets/<br />waiting_guide.gif
+          </div>
+        </div>
+        </div>
+
         {/* 버튼 */}
         <div className="flex gap-3 w-full max-w-5xl">
           <button
@@ -286,6 +324,12 @@ export default function WaitingRoomPage() {
           </div>
         )}
       </main>
+
+      {/* 서비스 컨셉 안내 모달 — 우측 가이드 캐릭터의 말풍선 버튼이 트리거 */}
+      <WaitingRoomGuideModal
+        open={guideOpen}
+        onClose={() => setGuideOpen(false)}
+      />
     </div>
   );
 }

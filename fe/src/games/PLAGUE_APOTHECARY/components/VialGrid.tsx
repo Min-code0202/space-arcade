@@ -142,11 +142,11 @@ export function VialGrid({ seed, currentTarget, onScoreChange, paused }: VialGri
           width: cellSize * GRID_COLS,
           height: cellSize * GRID_ROWS,
           maxWidth: '100%', maxHeight: '100%',
-          // 약방 작업대 표면 — solid 다크 패널 (단순/안정)
-          background: 'linear-gradient(135deg, #1a0f0a 0%, #0a0606 100%)',
+          // 약방 책상 위 작업 영역 — 배경 일러스트가 비치도록 반투명 다크 + 가벼운 amber 테두리
+          background: 'linear-gradient(135deg, rgba(26,15,10,0.58) 0%, rgba(10,6,6,0.72) 100%)',
           borderRadius: 8,
-          border: '1px solid rgba(120,80,40,0.35)',
-          boxShadow: 'inset 0 2px 14px rgba(0,0,0,0.75), 0 6px 28px rgba(0,0,0,0.75)',
+          border: '1px solid rgba(212,160,106,0.32)',
+          boxShadow: 'inset 0 2px 14px rgba(0,0,0,0.55), 0 8px 32px rgba(0,0,0,0.85)',
           cursor: paused ? 'default' : 'crosshair',
           userSelect: 'none',
         }}
@@ -163,24 +163,24 @@ export function VialGrid({ seed, currentTarget, onScoreChange, paused }: VialGri
           ))}
         </AnimatePresence>
 
-        {/* 드래그 중 — 양피지 톤 점선 사각형 + 부드러운 펄스 */}
+        {/* 드래그 중 — amber/gold 점선 + 따뜻한 글로우 (약방 등불 톤) */}
         {dragRect && (
           <div
             style={{
               position: 'absolute',
               left: dragRect.left, top: dragRect.top,
               width: dragRect.width, height: dragRect.height,
-              border: '2px dashed #d4a06a',
-              background: 'rgba(212,160,106,0.08)',
+              border: '2px dashed #ffd060',
+              background: 'rgba(255,208,96,0.10)',
               borderRadius: 4,
               pointerEvents: 'none',
-              boxShadow: '0 0 14px rgba(212,160,106,0.45), inset 0 0 12px rgba(212,160,106,0.12)',
+              boxShadow: '0 0 16px rgba(255,208,96,0.55), inset 0 0 14px rgba(212,160,106,0.18)',
               animation: 'vialDragPulse 1.6s ease-in-out infinite',
             }}
           />
         )}
 
-        {/* mouseup 결과 flash */}
+        {/* mouseup 결과 flash — success: 황금 (조제 완성), fail: 봉랍 빨강 */}
         {lastResult && (
           <div
             style={{
@@ -189,15 +189,15 @@ export function VialGrid({ seed, currentTarget, onScoreChange, paused }: VialGri
               top: lastResult.bounds.r1 * cellSize,
               width: (lastResult.bounds.c2 - lastResult.bounds.c1 + 1) * cellSize,
               height: (lastResult.bounds.r2 - lastResult.bounds.r1 + 1) * cellSize,
-              border: `4px solid ${lastResult.kind === 'success' ? '#80e89c' : '#c8302a'}`,
+              border: `4px solid ${lastResult.kind === 'success' ? '#ffd060' : '#8a1818'}`,
               background: lastResult.kind === 'success'
-                ? 'rgba(128,232,156,0.22)'
-                : 'rgba(200,48,42,0.20)',
+                ? 'rgba(255,208,96,0.28)'
+                : 'rgba(138,24,24,0.32)',
               borderRadius: 4,
               pointerEvents: 'none',
               boxShadow: lastResult.kind === 'success'
-                ? '0 0 28px rgba(128,232,156,0.7)'
-                : '0 0 22px rgba(200,48,42,0.6)',
+                ? '0 0 32px rgba(255,208,96,0.8), inset 0 0 18px rgba(212,160,106,0.4)'
+                : '0 0 24px rgba(138,24,24,0.7), inset 0 0 14px rgba(60,8,8,0.5)',
               animation: 'vialFlash 380ms ease-out forwards',
             }}
           />
@@ -210,10 +210,10 @@ export function VialGrid({ seed, currentTarget, onScoreChange, paused }: VialGri
           }
           @keyframes vialDragPulse {
             0%, 100% {
-              box-shadow: 0 0 14px rgba(212,160,106,0.45), inset 0 0 12px rgba(212,160,106,0.12);
+              box-shadow: 0 0 16px rgba(255,208,96,0.55), inset 0 0 14px rgba(212,160,106,0.18);
             }
             50% {
-              box-shadow: 0 0 22px rgba(212,160,106,0.7), inset 0 0 18px rgba(212,160,106,0.22);
+              box-shadow: 0 0 26px rgba(255,208,96,0.85), inset 0 0 20px rgba(212,160,106,0.30);
             }
           }
         `}</style>

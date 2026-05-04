@@ -1,5 +1,6 @@
 import { motion, AnimatePresence } from 'framer-motion'
 import type { LiveRankingEntry } from './LiveRanking'
+import { FONT_DISPLAY, FONT_NUMERIC, COLOR, PANEL_BORDER } from '../tokens'
 
 interface FinalRankingModalProps {
   open: boolean
@@ -9,11 +10,6 @@ interface FinalRankingModalProps {
   onClose?: () => void
 }
 
-/**
- * 게임 종료 후 — 최종 랭킹 모달.
- * 프로덕션 모드에선 BE의 GAME_INTERMEDIATE_RANK가 GamePage 전환을 처리하므로
- * 보통 짧게 노출 후 사라짐. DEV 모드에선 닫기 버튼으로 재시작 흐름.
- */
 export function FinalRankingModal({
   open, myNickname, participants, myScore, onClose,
 }: FinalRankingModalProps) {
@@ -44,34 +40,34 @@ export function FinalRankingModal({
               minWidth: 360, maxWidth: 460,
               background: 'radial-gradient(ellipse at top, rgba(60,30,20,0.55), rgba(8,4,4,0.95) 70%)',
               borderRadius: 12,
-              border: '1px solid rgba(212,160,106,0.3)',
+              border: `1px solid ${PANEL_BORDER}`,
               boxShadow: '0 20px 60px rgba(0,0,0,0.7)',
             }}
           >
             <div style={{
+              fontFamily: FONT_DISPLAY,
               color: 'rgba(212,160,106,0.78)',
               letterSpacing: '0.4em', fontSize: 12, fontWeight: 700,
               textTransform: 'uppercase',
-              fontFamily: "'Cinzel', Georgia, serif",
             }}>
               ◆ FINIS ◆
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
               <div style={{
-                fontSize: 56, fontWeight: 800,
-                color: '#ffd060',
+                fontFamily: FONT_NUMERIC,
+                fontSize: 56, fontWeight: 700,
+                color: COLOR.amberHi,
                 lineHeight: 1,
                 textShadow: '0 0 24px rgba(212,160,106,0.5)',
-                fontFamily: "'Cinzel', Georgia, serif",
               }}>
                 {myRank !== null ? `${myRank}위` : '—'}
               </div>
               <div style={{
+                fontFamily: FONT_DISPLAY,
                 fontSize: 16, color: 'rgba(245,230,200,0.78)',
-                fontFamily: 'Georgia, serif',
               }}>
-                {myScore.toLocaleString()}건 조제
+                <span style={{ fontFamily: FONT_NUMERIC }}>{myScore.toLocaleString()}</span>건 조제
               </div>
             </div>
 
@@ -98,19 +94,19 @@ export function FinalRankingModal({
                         ? 'linear-gradient(90deg, rgba(138,24,24,0.32), rgba(212,160,106,0.18))'
                         : 'rgba(0,0,0,0.4)',
                       color: mine ? '#fff' : 'rgba(245,230,200,0.7)',
-                      fontFamily: 'Georgia, serif',
                     }}>
                       <span style={{
-                        fontSize: 13, fontWeight: 800,
+                        fontFamily: FONT_NUMERIC,
+                        fontSize: 13, fontWeight: 700,
                         textAlign: 'center',
                       }}>
                         {p.rank === 1 ? '🥇' : p.rank === 2 ? '🥈' : p.rank === 3 ? '🥉' : `${p.rank}`}
                       </span>
-                      <span style={{ fontSize: 13 }}>{p.nickname}</span>
+                      <span style={{ fontFamily: FONT_DISPLAY, fontSize: 13 }}>{p.nickname}</span>
                       <span style={{
+                        fontFamily: FONT_NUMERIC,
                         fontSize: 13, fontWeight: 700,
-                        fontVariantNumeric: 'tabular-nums',
-                        color: mine ? '#ffd060' : '#d4a06a',
+                        color: mine ? COLOR.amberHi : COLOR.amber,
                       }}>
                         {p.score.toLocaleString()}
                       </span>
@@ -125,9 +121,9 @@ export function FinalRankingModal({
                 onClick={onClose}
                 style={{
                   padding: '10px 28px', borderRadius: 6,
-                  background: '#d4a06a', color: '#1a0e08', border: 'none',
+                  background: COLOR.amber, color: COLOR.shadow, border: 'none',
                   fontWeight: 800, fontSize: 14, cursor: 'pointer',
-                  fontFamily: "'Cinzel', Georgia, serif",
+                  fontFamily: FONT_DISPLAY,
                   letterSpacing: 2,
                 }}
               >

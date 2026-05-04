@@ -87,6 +87,14 @@ public enum RoomEventType {
     SPELL_CASTING_PROGRESS("마법 영창 진행도 (점수 throttle)"),
     SPELL_CASTING_LEADERBOARD("마법 영창 개인화 랭킹 (500ms 틱)"),
     SPELL_CASTING_END("마법 영창 라운드 종료"),
+
+    // PLAGUE APOTHECARY (역병 약제사 — 약병 합 = TARGET dram, 시드 기반 페이즈별 TARGET)
+    PLAGUE_APOTHECARY_JOIN("역병 약제사 입장"),
+    PLAGUE_APOTHECARY_SCORE_UPDATE("역병 약제사 점수 갱신"),
+    PLAGUE_APOTHECARY_END_MINIGAME("역병 약제사 종료"),
+    PLAGUE_APOTHECARY_START("역병 약제사 시작 (BROADCAST + 시드)"),
+    PLAGUE_APOTHECARY_RANKING_UPDATE("역병 약제사 라이브 랭킹"),
+    PLAGUE_APOTHECARY_FINAL_RANKING("역병 약제사 최종 랭킹 (PRIVATE)"),
     ;
 
     private final String description;

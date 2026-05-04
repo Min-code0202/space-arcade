@@ -1,3 +1,5 @@
+import { FONT_DISPLAY, FONT_NUMERIC, COLOR, PANEL_BORDER } from '../tokens'
+
 interface LiveRankingEntry {
   nickname: string
   score: number
@@ -9,10 +11,6 @@ interface LiveRankingProps {
   myNickname: string
 }
 
-/**
- * 좌측 사이드 패널 — 실시간 랭킹.
- * BE의 PLAGUE_APOTHECARY_RANKING_UPDATE 페이로드(participants)를 받아 표시.
- */
 export function LiveRanking({ entries, myNickname }: LiveRankingProps) {
   if (!entries || entries.length === 0) return null
 
@@ -24,17 +22,17 @@ export function LiveRanking({ entries, myNickname }: LiveRankingProps) {
       width: 180,
       padding: '14px 12px',
       background: 'linear-gradient(180deg, rgba(38,22,16,0.88), rgba(16,8,6,0.94))',
-      border: '1px solid rgba(212,160,106,0.4)',
+      border: `1px solid ${PANEL_BORDER}`,
       borderRadius: 10,
       boxShadow: '0 6px 22px rgba(0,0,0,0.6), inset 0 0 0 1px rgba(212,160,106,0.1)',
       zIndex: 15,
       pointerEvents: 'none',
-      fontFamily: "'Cinzel', Georgia, serif",
     }}>
       <div style={{
         textAlign: 'center',
+        fontFamily: FONT_DISPLAY,
         fontSize: 12, letterSpacing: 4,
-        color: '#d4a06a',
+        color: COLOR.amber,
         marginBottom: 10,
         paddingBottom: 8,
         borderBottom: '1px solid rgba(212,160,106,0.2)',
@@ -61,22 +59,23 @@ export function LiveRanking({ entries, myNickname }: LiveRankingProps) {
               border: mine
                 ? '1px solid rgba(212,160,106,0.55)'
                 : '1px solid rgba(212,160,106,0.08)',
-              fontFamily: 'Georgia, serif',
             }}>
               <span style={{
-                fontSize: 13, fontWeight: 800,
-                color: e.rank === 1 ? '#ffd060' : e.rank === 2 ? '#e0d0a8' : e.rank === 3 ? '#c8956a' : '#a08868',
+                fontFamily: FONT_NUMERIC,
+                fontSize: 13, fontWeight: 700,
+                color: e.rank === 1 ? COLOR.amberHi : e.rank === 2 ? '#e0d0a8' : e.rank === 3 ? '#c8956a' : '#a08868',
                 textAlign: 'center',
               }}>{e.rank}</span>
               <span style={{
+                fontFamily: FONT_DISPLAY,
                 fontSize: 12,
                 color: mine ? '#fff' : 'rgba(245,230,200,0.78)',
                 whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
               }}>{e.nickname}</span>
               <span style={{
-                fontSize: 12, fontWeight: 700,
-                color: mine ? '#ffd060' : '#d4a06a',
-                fontVariantNumeric: 'tabular-nums',
+                fontFamily: FONT_NUMERIC,
+                fontSize: 13, fontWeight: 700,
+                color: mine ? COLOR.amberHi : COLOR.amber,
               }}>{e.score}</span>
             </li>
           )

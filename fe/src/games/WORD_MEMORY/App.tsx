@@ -14,7 +14,7 @@ import {
   type MinigameStartCommon,
 } from "../../lib/minigameSync";
 import type { RankEntry } from "../../types/game";
-import ruinBackground from "./assets/ruin-background.png";
+import { RUIN_BACKGROUND_URL } from "./assets/cdn";
 import "./WordMemoryGame.css";
 
 /**
@@ -456,7 +456,7 @@ function IntroOverlay({
     <div className="wm-intro-stage">
       <div
         className="wm-intro-bg"
-        style={{ backgroundImage: `url(${ruinBackground})` }}
+        style={{ backgroundImage: `url(${RUIN_BACKGROUND_URL})` }}
       />
       <div className="wm-intro-panel">
         <div className="wm-intro-eyebrow">고대 비석의 시험</div>
@@ -517,7 +517,7 @@ function FinalResultBoard({
     <div className="wm-intro-stage">
       <div
         className="wm-intro-bg"
-        style={{ backgroundImage: `url(${ruinBackground})` }}
+        style={{ backgroundImage: `url(${RUIN_BACKGROUND_URL})` }}
       />
       <div className="wm-result-panel">
         <div className="wm-intro-eyebrow">고대 비석의 결과</div>

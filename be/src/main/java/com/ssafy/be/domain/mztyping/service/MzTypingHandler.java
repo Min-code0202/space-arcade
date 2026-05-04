@@ -14,7 +14,9 @@ import com.ssafy.be.domain.mztyping.repository.MZTypingRoundRepository;
 import com.ssafy.be.domain.mztyping.repository.MZTypingSubmissionRepository;
 import com.ssafy.be.domain.mztyping.repository.MZTypingSubmittedRepository;
 import com.ssafy.be.domain.mztyping.support.MzTypingWordBank;
+import com.ssafy.be.domain.room.model.Participant;
 import com.ssafy.be.domain.room.model.Room;
+import com.ssafy.be.domain.room.repository.RoomParticipantRepository;
 import com.ssafy.be.domain.room.repository.RoomTotalScoreRepository;
 import com.ssafy.be.domain.room.scheduler.RoomScheduler;
 import com.ssafy.be.domain.room.util.RankBasedScoreCalculator;
@@ -33,7 +35,11 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.IntStream;
 
 import static com.ssafy.be.global.websocket.publisher.type.DestType.BROADCAST;
@@ -60,6 +66,7 @@ public class MzTypingHandler implements GameHandler {
     private final MZTypingSubmissionRepository submissionRepository;
     private final MzTypingSessionRegistry sessionRegistry;
     private final GuestRepository guestRepository;
+    private final RoomParticipantRepository roomParticipantRepository;
     private final RoomTotalScoreRepository roomTotalScoreRepository;
     private final RoomScheduler roomScheduler;
     private final RoomPublisher roomPublisher;
@@ -164,11 +171,29 @@ public class MzTypingHandler implements GameHandler {
         end(room);
     }
 
+    /**
+     * 방 전원 기준 N — DASH/BULLET과 동일하게 {@code N − rank + 1} 환산.
+     * 미제출·0점은 동일 점수군으로 묶어 1224 순위 적용 후 전원에게 zIncrBy.
+     */
     private void increaseTotalScore(List<Submission> allSubmissions, String roomId) {
-        if (allSubmissions.isEmpty()) return;
-        // 제출자 수 기준으로 역순 환산: 1등도 제출자 1명일 땐 1점.
-        int n = allSubmissions.size();
-        RankBasedScoreCalculator.compute(allSubmissions, Submission::score, n)
+        List<Participant> participants = roomParticipantRepository.findAll(roomId);
+        if (participants.isEmpty()) {
+            return;
+        }
+        int n = participants.size();
+        Map<Long, Submission> byUserId = new HashMap<>();
+        for (Submission s : allSubmissions) {
+            byUserId.put(s.userId(), s);
+        }
+        List<Submission> ranked = new ArrayList<>(participants.size());
+        for (Participant p : participants) {
+            ranked.add(byUserId.getOrDefault(p.userId(), Submission.of(p.userId(), 0, 0, 0, 0)));
+        }
+        ranked.sort(Comparator.comparingInt(Submission::score)
+                .reversed()
+                .thenComparingLong(Submission::userId));
+
+        RankBasedScoreCalculator.compute(ranked, Submission::score, n)
                 .forEach(r -> roomTotalScoreRepository.save(roomId, r.entry().userId(), r.rankBasedScore()));
     }
 

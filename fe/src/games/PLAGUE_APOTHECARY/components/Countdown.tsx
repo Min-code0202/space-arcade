@@ -1,3 +1,5 @@
+import { FONT_DISPLAY, FONT_NUMERIC, COLOR } from '../tokens'
+
 interface CountdownProps {
   label: string | null
 }
@@ -10,11 +12,11 @@ export function Countdown({ label }: CountdownProps) {
     <div key={label} style={{
       position: 'absolute', top: '20%', left: '50%',
       transform: 'translate(-50%, -50%)',
-      fontFamily: "'Cinzel', Georgia, serif",
+      fontFamily: isGo ? FONT_DISPLAY : FONT_NUMERIC,
       fontSize: isGo ? 84 : 120,
-      fontWeight: 900,
+      fontWeight: isGo ? 900 : 700,
       letterSpacing: isGo ? 8 : 0,
-      color: isGo ? '#d4a06a' : '#e53e3e',
+      color: isGo ? COLOR.amber : COLOR.bloodHi,
       background: 'rgba(8,4,4,0.7)',
       padding: '8px 36px',
       borderRadius: 4,

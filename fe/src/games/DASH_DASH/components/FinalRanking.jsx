@@ -22,10 +22,12 @@ const RANK_ACCENT = {
   3: { color: "#ff9d5c", border: "rgba(255,157,92,0.45)", label: "3RD" },
 };
 
+// hold time을 다른 게임 BE 패턴(7s)과 정합 + 사용자 피드백 반영해 약간 여유(10s).
+// FE-only 타이머라 BE GameEndedEvent와 race 가능성 있어 길이를 늘림.
 export default function FinalRanking({
   participants,
   myNickname,
-  durationMs = 7000,
+  durationMs = 10000,
   onComplete,
 }) {
   const [secondsLeft, setSecondsLeft] = useState(Math.ceil(durationMs / 1000));

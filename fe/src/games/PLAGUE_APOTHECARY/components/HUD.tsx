@@ -1,13 +1,14 @@
 import { PHASE_COUNT } from '../game/targetSequence'
+import { FONT_DISPLAY, FONT_NUMERIC, COLOR, SHADOW_TEXT } from '../tokens'
 
 interface HUDProps {
   remainingMs: number
   removedCount: number
   totalCount: number
   currentTarget: number
-  currentPhase: number          // 0-based
-  phaseRemainingMs: number      // 현 페이즈 종료까지
-  totalElapsedMs: number        // 게임 시작 후 경과
+  currentPhase: number
+  phaseRemainingMs: number
+  totalElapsedMs: number
   totalDurationMs: number
 }
 
@@ -18,7 +19,7 @@ export function HUD({
   currentTarget,
   currentPhase,
   phaseRemainingMs,
-  totalElapsedMs,
+  totalElapsedMs: _totalElapsedMs,
   totalDurationMs,
 }: HUDProps) {
   const sec = Math.max(0, Math.ceil(remainingMs / 1000))
@@ -40,13 +41,16 @@ export function HUD({
       {/* 좌: TEMPUS (시간) */}
       <div style={{
         display: 'flex', alignItems: 'baseline', gap: 8,
-        fontFamily: "'Cinzel', Georgia, serif",
-        color: isUrgent ? '#e53e3e' : '#d4a06a',
-        textShadow: '0 2px 4px rgba(0,0,0,0.8)',
+        color: isUrgent ? COLOR.bloodHi : COLOR.amber,
+        textShadow: SHADOW_TEXT,
       }}>
-        <span style={{ fontSize: 11, opacity: 0.7, letterSpacing: 4 }}>TEMPUS</span>
         <span style={{
-          fontSize: 32, fontWeight: 800,
+          fontFamily: FONT_DISPLAY,
+          fontSize: 11, opacity: 0.75, letterSpacing: 4,
+        }}>TEMPUS</span>
+        <span style={{
+          fontFamily: FONT_NUMERIC,
+          fontSize: 32, fontWeight: 700,
           animation: isUrgent ? 'vialPulse 0.8s ease-in-out infinite' : 'none',
         }}>{sec}s</span>
       </div>
@@ -58,17 +62,23 @@ export function HUD({
         {/* TARGET 큼직 표시 */}
         <div style={{
           display: 'flex', alignItems: 'baseline', gap: 10,
-          fontFamily: "'Cinzel', Georgia, serif",
-          color: '#fde8c0',
+          color: COLOR.parchment,
           textShadow: '0 0 12px rgba(212,160,106,0.6), 0 2px 4px rgba(0,0,0,0.9)',
           animation: phaseTransitionWarn ? 'targetWarn 0.5s ease-in-out infinite' : 'none',
         }}>
-          <span style={{ fontSize: 12, opacity: 0.7, letterSpacing: 3 }}>SUMMA</span>
           <span style={{
-            fontSize: 38, fontWeight: 900,
-            color: '#ffd060',
+            fontFamily: FONT_DISPLAY,
+            fontSize: 12, opacity: 0.75, letterSpacing: 3,
+          }}>SUMMA</span>
+          <span style={{
+            fontFamily: FONT_NUMERIC,
+            fontSize: 38, fontWeight: 700,
+            color: COLOR.amberHi,
           }}>{currentTarget}</span>
-          <span style={{ fontSize: 11, opacity: 0.6 }}>dram</span>
+          <span style={{
+            fontFamily: FONT_DISPLAY,
+            fontSize: 11, opacity: 0.65,
+          }}>dram</span>
         </div>
 
         {/* 페이즈 진행도 — 3 chunk + 현재 페이즈만 채워짐 */}
@@ -107,13 +117,22 @@ export function HUD({
       {/* 우: REMEDIA (조제 수) */}
       <div style={{
         display: 'flex', alignItems: 'baseline', gap: 8,
-        fontFamily: "'Cinzel', Georgia, serif",
-        color: '#f5e6c8',
-        textShadow: '0 2px 4px rgba(0,0,0,0.8)',
+        color: COLOR.cream,
+        textShadow: SHADOW_TEXT,
       }}>
-        <span style={{ fontSize: 11, opacity: 0.7, letterSpacing: 4 }}>REMEDIA</span>
-        <span style={{ fontSize: 32, fontWeight: 800, color: '#d4a06a' }}>{removedCount}</span>
-        <span style={{ fontSize: 12, opacity: 0.55 }}>/ {totalCount}</span>
+        <span style={{
+          fontFamily: FONT_DISPLAY,
+          fontSize: 11, opacity: 0.75, letterSpacing: 4,
+        }}>REMEDIA</span>
+        <span style={{
+          fontFamily: FONT_NUMERIC,
+          fontSize: 32, fontWeight: 700,
+          color: COLOR.amber,
+        }}>{removedCount}</span>
+        <span style={{
+          fontFamily: FONT_NUMERIC,
+          fontSize: 12, opacity: 0.55,
+        }}>/ {totalCount}</span>
       </div>
 
       <style>{`
@@ -126,8 +145,6 @@ export function HUD({
           50%      { transform: scale(1.06); color: #ff6060; }
         }
       `}</style>
-      {/* totalElapsedMs는 향후 페이즈 전환 트리거 등 확장용 — 현재는 unused parameter */}
-      {totalElapsedMs < 0 ? null : null}
     </div>
   )
 }
