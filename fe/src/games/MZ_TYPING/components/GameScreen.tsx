@@ -305,11 +305,12 @@ export function GameScreen({
       setCountdownLabel(null);
 
       const drift = playAnchorMs - serverNowMs();
-      // 2라운드는 3-2-1-GO 직후 바로 입력 시작(추가 '대기' 체감 제거)
-      if (!skipIntro && drift > 0) await sleep(drift);
+      // 모든 라운드: 서버와 동일한 입력 시작 시각(playAnchor)까지 대기해야 타이핑 구간이 정확히 durationSeconds.
+      // skipIntro에서만 생략하면 2라운드가 playAnchor 이전에 시작해 30초 초과로 보인다.
+      if (drift > 0) await sleep(drift);
       if (cancelled) return;
 
-      const t = Date.now();
+      const t = serverNowMs();
       setMusicAnchor(t);
       playStartMsRef.current = t;
       roundEndMsRef.current = playAnchorMs + durationMs;
@@ -336,7 +337,7 @@ export function GameScreen({
       if (submitRef.current) return;
       submitRef.current = true;
       setSubmitted(true);
-      const serverElapsed = Date.now() - playStartMsRef.current;
+      const serverElapsed = serverNowMs() - playStartMsRef.current;
       const payload = buildPayload(
         resultsRef.current,
         timeLeftOnSubmit,
@@ -372,7 +373,7 @@ export function GameScreen({
     const id = window.setInterval(() => {
       const end = roundEndMsRef.current;
       if (!end) return;
-      const sec = Math.max(0, (end - Date.now()) / 1000);
+      const sec = Math.max(0, (end - serverNowMs()) / 1000);
       setTimeLeft(sec);
       if (sec * 1000 <= SUBMIT_EARLY_MS) {
         window.clearInterval(id);
@@ -394,7 +395,7 @@ export function GameScreen({
   useEffect(() => {
     if (submitted) return;
     const hardEndAt = scheduledStartAt + BE_PLAY_START_AFTER_SCHEDULED_MS + durationMs;
-    const remainMs = Math.max(0, hardEndAt - Date.now() - SUBMIT_EARLY_MS);
+    const remainMs = Math.max(0, hardEndAt - serverNowMs() - SUBMIT_EARLY_MS);
     const t = window.setTimeout(() => {
       finalizeAtTimeout();
     }, remainMs);
@@ -554,7 +555,7 @@ export function GameScreen({
 
   const playElapsedMs =
     playActive && playStartMsRef.current > 0
-      ? Math.max(0, Date.now() - playStartMsRef.current)
+      ? Math.max(0, serverNowMs() - playStartMsRef.current)
       : 0;
   /** 남은 시간 비율 — 오른쪽 고정·왼쪽으로 줄어드는 타이머 바용 */
   const remainingProgress = submitted
