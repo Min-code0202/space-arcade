@@ -77,7 +77,11 @@ export function RoundResultScreen({
           </p>
         ) : (
           leaderboard.map((entry, idx) => {
-            const isMe = entry.nickname === nickname;
+            const isMe =
+              entry.nickname === nickname ||
+              (nickname.trim() !== "" &&
+                entry.nickname === "익명" &&
+                leaderboard.length === 1);
             const s = rowStyle(isMe);
             const correctChars = estimatedCorrectCharCount(
               targetCharCount,
@@ -86,7 +90,7 @@ export function RoundResultScreen({
 
             return (
               <motion.div
-                key={`${entry.nickname}-${idx}`}
+                key={`lb-${entry.rank}-${idx}`}
                 initial={{ x: -16, opacity: 0 }}
                 animate={{ x: 0, opacity: 1 }}
                 transition={{ delay: 0.06 + idx * 0.05 }}
