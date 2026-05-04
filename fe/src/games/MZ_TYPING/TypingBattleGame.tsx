@@ -25,7 +25,7 @@ export function TypingBattleGame({
   nickname,
   roomId,
   socket,
-  onEnd,
+  onEnd: _onEnd,
 }: TypingBattleGameProps) {
   const {
     connected,
@@ -36,7 +36,7 @@ export function TypingBattleGame({
     totalScore,
     isGameOver,
     submitTyping,
-  } = useMzTypingSocket({ socket, roomId, nickname, onEnd });
+  } = useMzTypingSocket({ socket, roomId, nickname });
 
   const [phase, setPhase] = useState<GamePhase>("waiting");
   const [snapshotLeaderboard, setSnapshotLeaderboard] = useState<TypingEndEntry[]>([]);
@@ -49,6 +49,26 @@ export function TypingBattleGame({
   const lastShownResultRoundRef = useRef(0);
   const roundResultEnterTimerRef = useRef<number | null>(null);
   const gameOverRequestedAtRef = useRef<number | null>(null);
+  const endMinigameSentRef = useRef(false);
+
+  /** GamePage.handleGameEnd 대신 MZ 모듈에서만 END_MINIGAME 발행(셸 phase 변경 없음). */
+  useEffect(() => {
+    if (phase !== "gameOver") return;
+    if (!roomId || !socket.connected) return;
+    if (endMinigameSentRef.current) return;
+    endMinigameSentRef.current = true;
+    try {
+      socket.publish({
+        destination: `/app/room/${roomId}`,
+        body: JSON.stringify({
+          eventType: "END_MINIGAME",
+          payload: { score: Math.round(totalScore) },
+        }),
+      });
+    } catch {
+      endMinigameSentRef.current = false;
+    }
+  }, [phase, roomId, socket, totalScore]);
 
   // DASH_DASH와 동일: scheduledStartAt까지 대기 후 입력 화면 (동시 시작).
   const flowStarted = useScheduledFlowStart(currentRound);

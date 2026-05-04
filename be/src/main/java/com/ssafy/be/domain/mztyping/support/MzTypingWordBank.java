@@ -66,7 +66,6 @@ public final class MzTypingWordBank {
             "귀하게자란내가",
             "할래말래",
             "왼얼사",
-            "낋여오거라",
             "허거덩거덩스",
             "넘어갈게요",
             "버터떡"
