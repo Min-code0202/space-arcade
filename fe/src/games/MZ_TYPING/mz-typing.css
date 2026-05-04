@@ -110,6 +110,9 @@
   -webkit-text-stroke: 0 transparent;
   paint-order: normal;
   color: #fff;
+  /* 기본 white-space:normal 이면 연속 공백이 한 칸으로 접힘 — 제시 문장과 입력 검증(공백 포함) 불일치 */
+  white-space: pre-wrap;
+  word-break: break-word;
   /* 회색 테두리 느낌 줄이기: 얇은 글로우만 */
   text-shadow:
     0 0 10px color-mix(in srgb, var(--mz-magenta) 45%, transparent),
@@ -733,6 +736,11 @@
   animation: mz-letter-jump calc(var(--mz-measure) / 1.95) ease-in-out infinite;
 }
 
+/* 공백(U+0020)만 있는 inline-block은 폭 0으로 붕괴하는 경우가 있어 NBSP 표시와 함께 최소 폭 보장 */
+.mz-letter-dance span.mz-letter-space {
+  min-width: 0.45em;
+}
+
 .mz-letter-dance span:nth-child(1) {
   animation-delay: 0s;
 }
@@ -806,6 +814,7 @@
 .mz-input-neon {
   border: 2px solid var(--mz-magenta);
   box-shadow: 0 0 18px color-mix(in srgb, var(--mz-magenta) 45%, transparent);
+  white-space: pre-wrap;
 }
 
 .mz-input-neon:focus {
@@ -818,6 +827,7 @@
 .mz-input-neon--bad {
   border-color: #ff3b3b !important;
   box-shadow: 0 0 24px rgba(255, 60, 60, 0.65) !important;
+  white-space: pre-wrap;
 }
 
 .mz-shake {
