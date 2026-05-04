@@ -104,7 +104,7 @@ export default function WaitingRoomGuideModal({
                   매 게임 순위 →{" "}
                   <strong className="text-cyan-200">누적 점수</strong>로
                   환산됩니다.
-                  <br /> 모든 차원 끝나면 누적 1위가{" "}
+                  <br /> 모든 차원이 끝난 후 누적 1위가{" "}
                   <strong className="text-amber-300">차원 챔피언</strong>!
                 </p>
               </li>

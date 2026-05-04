@@ -1,4 +1,5 @@
 import { motion } from "framer-motion";
+import "./WaitingForOthers.css";
 
 /**
  * 미니게임 모듈이 mount된 후 scheduledStartAt까지 대기하는 동안 표시하는 공용 화면.
@@ -6,7 +7,7 @@ import { motion } from "framer-motion";
  */
 export default function WaitingForOthers() {
   return (
-    <div className="absolute inset-0 flex flex-col items-center justify-center gap-8 bg-black/40 backdrop-blur-sm pointer-events-none">
+    <div className="waiting-for-others-root absolute inset-0 flex flex-col items-center justify-center gap-8 bg-black/40 backdrop-blur-sm pointer-events-none">
       {/* 회전 링 */}
       <div className="relative w-24 h-24">
         <motion.div
