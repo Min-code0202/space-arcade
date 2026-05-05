@@ -53,6 +53,8 @@ export function TypingBattleGame({
 
   /** 결과 화면에 대응하는 라운드 번호(TYPING_END 기준). */
   const lastShownResultRoundRef = useRef(0);
+  /** currentRound가 잠깐 없을 때도 pendingGameOver에서 totalRounds가 0으로 떨어지지 않게 */
+  const stableTotalRoundsRef = useRef(0);
   const roundResultEnterTimerRef = useRef<number | null>(null);
   const gameOverRequestedAtRef = useRef<number | null>(null);
   const endMinigameSentRef = useRef(false);
@@ -80,6 +82,13 @@ export function TypingBattleGame({
   const flowStarted = useScheduledFlowStart(currentRound);
 
   useEffect(() => {
+    const tr = currentRound?.totalRounds;
+    if (typeof tr === "number" && tr > 0) {
+      stableTotalRoundsRef.current = tr;
+    }
+  }, [currentRound?.totalRounds]);
+
+  useEffect(() => {
     if (!currentRound) return;
     if (phase === "roundResult" || phase === "gameOver") return;
     setPhase("playing");
@@ -95,7 +104,7 @@ export function TypingBattleGame({
 
     setSnapshotLeaderboard(list);
     setSnapshotRound(typingEndStamp.roundNumber);
-    setSnapshotTotalRounds(currentRound?.totalRounds ?? 0);
+    setSnapshotTotalRounds((prev) => currentRound?.totalRounds ?? prev);
     setSnapshotTargetCharCount(endedRoundTargetCharCount);
     lastShownResultRoundRef.current = typingEndStamp.roundNumber;
     lastEndedRoundFromServerRef.current = typingEndStamp.roundNumber;
@@ -155,7 +164,10 @@ export function TypingBattleGame({
     const requestedAt = gameOverRequestedAtRef.current ?? Date.now();
     const waitedMs = Date.now() - requestedAt;
     const totalRounds =
-      currentRound?.totalRounds ?? snapshotTotalRounds ?? 0;
+      currentRound?.totalRounds ??
+      snapshotTotalRounds ??
+      stableTotalRoundsRef.current ??
+      0;
     /** snapshot은 같은 틱에서 아직 1일 수 있음; typingEndStamp·직전 TYPING_END ref와 max */
     const endedRound = Math.max(
       snapshotRound,
