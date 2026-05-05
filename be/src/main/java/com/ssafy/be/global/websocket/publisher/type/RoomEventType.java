@@ -19,6 +19,8 @@ public enum RoomEventType {
 
     // MZ TYPING
     TYPING_START("타이핑 시작"),
+    /** playEndsAt 도달 — 클라이언트 즉시 SUBMIT 유도(TYPING_END보다 항상 먼저 나감) */
+    TYPING_ROUND_CLOSE("MZ 타이핑 라운드 입력 종료"),
     TYPING_END("타이핑 종료"),
     /** 라운드 사이 방 Redis 누적 랭킹 — GAME_INTERMEDIATE_RANK와 동일 페이로드, 셸은 무시 */
     TYPING_ROOM_CUMULATIVE("MZ 타자 방 누적(라운드 간)"),

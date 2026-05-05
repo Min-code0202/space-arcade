@@ -21,6 +21,8 @@ interface GameScreenProps {
   onSubmit: (payload: TypingSubmitPayload) => void;
   /** true면 설명(7초) 생략 — 2라운드부터 플레이만 바로 진행 */
   skipIntro?: boolean;
+  /** 서버 TYPING_ROUND_CLOSE(playEnds) — 수신 시 즉시 SUBMIT(TYPING_END보다 항상 먼저 옴) */
+  roundCloseStamp?: { tick: number; roundNumber: number } | null;
 }
 
 function countFullyMatchedWords(results: WordResult[]): number {
@@ -204,6 +206,7 @@ export function GameScreen({
   roundData,
   onSubmit,
   skipIntro = false,
+  roundCloseStamp = null,
 }: GameScreenProps) {
   const {
     matchId,
@@ -512,6 +515,14 @@ export function GameScreen({
       flushSubmitOnUnmountRef.current();
     };
   }, []);
+
+  /** 서버 playEnds 시점 TYPING_ROUND_CLOSE → 클라 로컬 타이머 전에 제출 */
+  useEffect(() => {
+    if (roundCloseStamp == null) return;
+    if (roundCloseStamp.roundNumber !== roundNumber) return;
+    if (submitRef.current || submitted) return;
+    flushSubmitOnUnmountRef.current();
+  }, [roundCloseStamp, roundNumber, submitted]);
 
   finalizeAtTimeoutRef.current = finalizeAtTimeout;
 
