@@ -39,10 +39,19 @@ export type RoomEventType =
   | "GAME_INTERMEDIATE_RANK"
   | "GAME_END"
   | "TYPING_START"
+  | "TYPING_ROUND_CLOSE"
   | "TYPING_END"
   | "TYPING_ROOM_CUMULATIVE"
   | "TYPING_SUBMIT"
   | "TYPING_RESULT";
+
+// ─── TYPING_ROUND_CLOSE (서버 → 클라, playEnds 시각) ───────────────────────
+
+/** 서버가 플레이 종료 시각에 브로드캐스트 — 클라는 즉시 TYPING_SUBMIT */
+export interface TypingRoundClosePayload {
+  roundNumber: number;
+  playEndsAtEpochMs: number;
+}
 
 // ─── TYPING_START payload (TypingStartResponse) ────────────────────────────
 

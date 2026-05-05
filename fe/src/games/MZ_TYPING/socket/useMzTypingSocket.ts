@@ -205,6 +205,11 @@ export interface UseMzTypingSocketResult {
    * RESULT는 제출 시에만 오므로, 결과 화면 전환은 이 신호 + 리더보드로만 해도 된다.
    */
   typingEndStamp: { tick: number; roundNumber: number } | null;
+  /**
+   * 서버 playEnds 시각에 올라오는 신호 — 같은 라운드 GameScreen에서 즉시 SUBMIT.
+   * TYPING_END(리더보드)보다 항상 먼저 브로드캐스트된다.
+   */
+  roundCloseStamp: { tick: number; roundNumber: number } | null;
   totalScore: number;
   isGameOver: boolean;
   lastError: SocketErrorPayload | null;
@@ -226,6 +231,10 @@ export function useMzTypingSocket({
   const [lastError, setLastError] = useState<SocketErrorPayload | null>(null);
   const [endedRoundTargetCharCount, setEndedRoundTargetCharCount] = useState(0);
   const [typingEndStamp, setTypingEndStamp] = useState<{
+    tick: number;
+    roundNumber: number;
+  } | null>(null);
+  const [roundCloseStamp, setRoundCloseStamp] = useState<{
     tick: number;
     roundNumber: number;
   } | null>(null);
@@ -253,6 +262,17 @@ export function useMzTypingSocket({
       roomId,
       normalize: normalizeMzTypingStart,
       extraEvents: {
+        TYPING_ROUND_CLOSE: (payload) => {
+          const o = payload as Record<string, unknown>;
+          const rn = toFiniteNumber(
+            o.roundNumber ?? o.round_number,
+          );
+          if (rn === null) return;
+          setRoundCloseStamp((s) => ({
+            tick: (s?.tick ?? 0) + 1,
+            roundNumber: Math.trunc(rn),
+          }));
+        },
         TYPING_END: (payload) => {
           const parsed = parseTypingEndInbound(payload);
           const words = currentRoundRef.current?.words ?? [];
@@ -298,6 +318,7 @@ export function useMzTypingSocket({
   useEffect(() => {
     if (!currentRound) return;
     submittedRef.current = false;
+    setRoundCloseStamp(null);
   }, [currentRound?.matchId, currentRound?.roundNumber]);
 
   useEffect(() => {
@@ -357,6 +378,7 @@ export function useMzTypingSocket({
     personalResult,
     endedRoundTargetCharCount,
     typingEndStamp,
+    roundCloseStamp,
     totalScore,
     isGameOver,
     lastError,

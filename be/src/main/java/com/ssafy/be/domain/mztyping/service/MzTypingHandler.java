@@ -7,6 +7,7 @@ import com.ssafy.be.domain.mztyping.dto.request.TypingSubmitRequest;
 import com.ssafy.be.domain.mztyping.dto.request.WordResult;
 import com.ssafy.be.domain.mztyping.dto.response.TypingEndBroadcast;
 import com.ssafy.be.domain.mztyping.dto.response.TypingEndResponse;
+import com.ssafy.be.domain.mztyping.dto.response.TypingRoundCloseBroadcast;
 import com.ssafy.be.domain.mztyping.dto.response.TypingStartResponse;
 import com.ssafy.be.domain.mztyping.dto.response.TypingSubmitResponse;
 import com.ssafy.be.domain.mztyping.exception.MZTypingErrorType;
@@ -53,6 +54,7 @@ import java.util.stream.IntStream;
 import static com.ssafy.be.global.websocket.publisher.type.DestType.BROADCAST;
 import static com.ssafy.be.global.websocket.publisher.type.DestType.PRIVATE;
 import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.TYPING_END;
+import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.TYPING_ROUND_CLOSE;
 import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.TYPING_ROOM_CUMULATIVE;
 import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.TYPING_RESULT;
 import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.TYPING_START;
@@ -151,10 +153,21 @@ public class MzTypingHandler implements GameHandler {
         );
         roomPublisher.publish(RoomPublishTask.of(BROADCAST, TYPING_START, roomId, null, response));
 
-        // RoomScheduler는 초 단위만 지원해 endRound가 클라보다 일찍 도는 경우가 있어, 라운드 종료만 MZ 전용 ms 타이머로 예약.
-        long delayUntilLeaderboardMs =
-                Math.max(0L, playEndsAtEpochMs - System.currentTimeMillis()) + ROUND_END_SUBMIT_GRACE_MS;
-        scheduleMzRoundEnd(roomId, delayUntilLeaderboardMs, () -> endRound(room, roundNumber));
+        /*
+         * 1) playEndsAt 에 맞춰 TYPING_ROUND_CLOSE 브로드캐스트 → 클라가 즉시 SUBMIT (클라 시계와 무관).
+         * 2) 그 후 ROUND_END_SUBMIT_GRACE_MS 동안 STOMP 수신을 기다린 뒤 endRound → TYPING_END.
+         */
+        long delayUntilPlayEndMs = Math.max(0L, playEndsAtEpochMs - System.currentTimeMillis());
+        scheduleMzRoundEnd(roomId, delayUntilPlayEndMs, () -> {
+            TypingRoundCloseBroadcast closePayload =
+                    TypingRoundCloseBroadcast.of(roundNumber, playEndsAtEpochMs);
+            roomPublisher.publish(
+                    RoomPublishTask.of(BROADCAST, TYPING_ROUND_CLOSE, roomId, null, closePayload));
+            scheduleMzRoundEnd(
+                    roomId,
+                    ROUND_END_SUBMIT_GRACE_MS,
+                    () -> endRound(room, roundNumber));
+        });
     }
 
     private void scheduleMzRoundEnd(String roomId, long delayMs, Runnable task) {

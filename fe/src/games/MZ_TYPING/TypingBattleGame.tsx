@@ -33,6 +33,7 @@ export function TypingBattleGame({
     roundLeaderboard,
     endedRoundTargetCharCount,
     typingEndStamp,
+    roundCloseStamp,
     totalScore,
     isGameOver,
     submitTyping,
@@ -235,6 +236,7 @@ export function TypingBattleGame({
             roundData={currentRound}
             onSubmit={onGameSubmit}
             skipIntro={currentRound.roundNumber > 1}
+            roundCloseStamp={roundCloseStamp}
           />
         )}
 
