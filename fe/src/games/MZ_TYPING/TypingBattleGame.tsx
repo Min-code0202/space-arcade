@@ -97,6 +97,7 @@ export function TypingBattleGame({
   /**
    * BE는 라운드 종료 시 TYPING_END(리더보드)만 브로드캐스트한다.
    * END 수신으로 랭킹 화면으로 전환한다(TYPING_RESULT는 UI에 사용하지 않음).
+   * 마지막 라운드만 지연 없이 바로 roundResult로 넘긴다.
    */
   useEffect(() => {
     if (typingEndStamp === null || roundLeaderboard === null) return;
@@ -111,14 +112,30 @@ export function TypingBattleGame({
 
     if (roundResultEnterTimerRef.current !== null) {
       window.clearTimeout(roundResultEnterTimerRef.current);
+      roundResultEnterTimerRef.current = null;
     }
-    roundResultEnterTimerRef.current = window.setTimeout(() => {
+
+    const totalRoundsForEnd =
+      currentRound?.totalRounds ?? stableTotalRoundsRef.current ?? 0;
+    const isFinalTypingEnd =
+      totalRoundsForEnd > 0 &&
+      typingEndStamp.roundNumber >= totalRoundsForEnd;
+
+    const goRoundResult = () => {
       setPhase((p) => {
         if (p === "playing" || p === "waiting") return "roundResult";
         return p;
       });
-      roundResultEnterTimerRef.current = null;
-    }, ROUND_RESULT_ENTER_DELAY_MS);
+    };
+
+    if (isFinalTypingEnd) {
+      goRoundResult();
+    } else {
+      roundResultEnterTimerRef.current = window.setTimeout(() => {
+        goRoundResult();
+        roundResultEnterTimerRef.current = null;
+      }, ROUND_RESULT_ENTER_DELAY_MS);
+    }
 
     return () => {
       if (roundResultEnterTimerRef.current !== null) {
@@ -212,7 +229,7 @@ export function TypingBattleGame({
 
     /*
      * GAME_END가 마지막 라운드 TYPING_END보다 먼저 오면 endedRound가 아직 totalRounds-1 인 채로
-     * 아래 setPhase("gameOver")가 실행되어 roundResult 타이머(ROUND_RESULT_ENTER_DELAY_MS)와 레이스한다.
+     * 아래 setPhase("gameOver")가 실행되어 roundResult 진입(비마지막은 ROUND_RESULT_ENTER_DELAY_MS)과 레이스한다.
      * 최종 라운드 리더보드가 반영될 때까지 gameOver로 넘기지 않는다.
      */
     if (
