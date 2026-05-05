@@ -13,6 +13,8 @@ type GamePhase = "waiting" | "playing" | "roundResult" | "gameOver";
 const FINAL_RESULT_HOLD_MS = 2200;
 const ROUND_RESULT_ENTER_DELAY_MS = 1100;
 const FINAL_RESULT_WAIT_MAX_MS = 1800;
+/** 마지막 라운드 TYPING_END보다 GAME_END가 먼저 오면 pendingGameOver가 바로 gameOver로 가며 라운드 결과가 스킵됨 — 그때까지 대기(ms) */
+const GAME_END_BEFORE_FINAL_TYPING_END_MAX_WAIT_MS = 12_000;
 
 interface TypingBattleGameProps {
   nickname: string;
@@ -192,6 +194,19 @@ export function TypingBattleGame({
       currentRound != null &&
       currentRound.roundNumber === totalRounds &&
       endedRound < totalRounds
+    ) {
+      return;
+    }
+
+    /*
+     * GAME_END가 마지막 라운드 TYPING_END보다 먼저 오면 endedRound가 아직 totalRounds-1 인 채로
+     * 아래 setPhase("gameOver")가 실행되어 roundResult 타이머(ROUND_RESULT_ENTER_DELAY_MS)와 레이스한다.
+     * 최종 라운드 리더보드가 반영될 때까지 gameOver로 넘기지 않는다.
+     */
+    if (
+      totalRounds > 0 &&
+      endedRound < totalRounds &&
+      waitedMs < GAME_END_BEFORE_FINAL_TYPING_END_MAX_WAIT_MS
     ) {
       return;
     }
