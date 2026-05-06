@@ -49,15 +49,16 @@ export default function RoomListPage() {
   const [refreshCooldown, setRefreshCooldown] = useState(false);
   const [pageIndex, setPageIndex] = useState(0);
 
-  const fetchRooms = async () => {
-    setLoading(true);
+  // silent=true면 로딩 스피너 없이 백그라운드 갱신 (auto polling용).
+  const fetchRooms = async (options: { silent?: boolean } = {}) => {
+    if (!options.silent) setLoading(true);
     try {
       const real = await listRooms();
       setRooms(import.meta.env.DEV ? [...real, ...DUMMY_ROOMS] : real);
     } catch {
       setRooms(import.meta.env.DEV ? DUMMY_ROOMS : []);
     } finally {
-      setLoading(false);
+      if (!options.silent) setLoading(false);
     }
   };
 
@@ -70,6 +71,45 @@ export default function RoomListPage() {
 
   useEffect(() => {
     fetchRooms();
+  }, []);
+
+  // 자동 새로고침 — 5초마다 silent하게 방 목록 갱신.
+  // 탭이 백그라운드면 polling 멈추고 (불필요한 트래픽/배터리 절약), 복귀 시 즉시 1회 + 재개.
+  useEffect(() => {
+    const POLL_INTERVAL_MS = 5000;
+    let intervalId: number | null = null;
+
+    const start = () => {
+      if (intervalId !== null) return;
+      intervalId = window.setInterval(() => {
+        fetchRooms({ silent: true });
+      }, POLL_INTERVAL_MS);
+    };
+
+    const stop = () => {
+      if (intervalId !== null) {
+        window.clearInterval(intervalId);
+        intervalId = null;
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        stop();
+      } else {
+        // 백그라운드 → foreground 복귀 시 즉시 한 번 갱신 후 polling 재개.
+        fetchRooms({ silent: true });
+        start();
+      }
+    };
+
+    if (!document.hidden) start();
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      stop();
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
   }, []);
 
   const handleCreate = async (e: React.FormEvent) => {
