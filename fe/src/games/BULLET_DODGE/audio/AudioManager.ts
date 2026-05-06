@@ -34,15 +34,20 @@ export class AudioManager {
     this.bgm.volume = 0.35;
     // BGM은 미리 로드 시작 (시작 버튼 누를 때 즉시 재생되도록)
     this.bgm.preload = 'auto';
+    // 자산이 다른 origin(CloudFront)에 있으므로 anonymous CORS 모드로 로드.
+    // 작은 SFX 파일이 cross-origin opaque 응답에서 디코드 실패하는 Chrome 이슈 우회.
+    this.bgm.crossOrigin = 'anonymous';
 
     // SFX: 짧고 또렷하게
     this.hit = new Audio(hitUrl);
     this.hit.volume = 0.7;
     this.hit.preload = 'auto';
+    this.hit.crossOrigin = 'anonymous';
 
     this.explode = new Audio(explodeUrl);
     this.explode.volume = 0.7;
     this.explode.preload = 'auto';
+    this.explode.crossOrigin = 'anonymous';
   }
 
   /** BGM 재생 시작. 이미 재생 중이면 무시. */
