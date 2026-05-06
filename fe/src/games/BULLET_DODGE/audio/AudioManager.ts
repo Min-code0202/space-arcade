@@ -28,26 +28,29 @@ export class AudioManager {
    * @param explodeUrl Vite import로 받은 explode URL
    */
   constructor(bgmUrl: string, hitUrl: string, explodeUrl: string) {
-    // BGM: 루프 재생, 음량 낮게
-    this.bgm = new Audio(bgmUrl);
+    // [중요] crossOrigin은 반드시 src 할당 *전*에 설정해야 한다.
+    //   `new Audio(url)`은 생성자에서 src 설정 + 즉시 fetch를 시작하므로,
+    //   그 후에 crossOrigin을 주면 이미 non-CORS opaque 모드로 로드된 응답이
+    //   캐시에 들어가 있고 효과가 없다 (작은 SFX가 NotSupportedError로 디코드 실패).
+    //   따라서 빈 Audio() → crossOrigin → preload → src 순으로 설정한다.
+    this.bgm = new Audio();
+    this.bgm.crossOrigin = 'anonymous';
     this.bgm.loop = true;
     this.bgm.volume = 0.35;
-    // BGM은 미리 로드 시작 (시작 버튼 누를 때 즉시 재생되도록)
     this.bgm.preload = 'auto';
-    // 자산이 다른 origin(CloudFront)에 있으므로 anonymous CORS 모드로 로드.
-    // 작은 SFX 파일이 cross-origin opaque 응답에서 디코드 실패하는 Chrome 이슈 우회.
-    this.bgm.crossOrigin = 'anonymous';
+    this.bgm.src = bgmUrl;
 
-    // SFX: 짧고 또렷하게
-    this.hit = new Audio(hitUrl);
+    this.hit = new Audio();
+    this.hit.crossOrigin = 'anonymous';
     this.hit.volume = 0.7;
     this.hit.preload = 'auto';
-    this.hit.crossOrigin = 'anonymous';
+    this.hit.src = hitUrl;
 
-    this.explode = new Audio(explodeUrl);
+    this.explode = new Audio();
+    this.explode.crossOrigin = 'anonymous';
     this.explode.volume = 0.7;
     this.explode.preload = 'auto';
-    this.explode.crossOrigin = 'anonymous';
+    this.explode.src = explodeUrl;
   }
 
   /** BGM 재생 시작. 이미 재생 중이면 무시. */
