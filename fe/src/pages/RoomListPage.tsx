@@ -91,7 +91,16 @@ export default function RoomListPage() {
       setRoom(roomId, trimmedTitle, createGameCount);
       setIsHost(true);
       navigate(`/rooms/${roomId}`);
-    } catch {
+    } catch (e) {
+      // ROOM_011: 방 제목 중복 — BE가 명확한 이유 알려주는 케이스라 DEV 폴백 우회하고 사용자에게 직접 노출.
+      const code =
+        e && typeof e === "object" && "code" in e
+          ? (e as { code?: string }).code
+          : undefined;
+      if (code === "ROOM_011") {
+        setCreateError("이미 존재하는 방 이름입니다.");
+        return;
+      }
       if (import.meta.env.DEV) {
         const fakeRoomId = `dev-${Date.now()}`;
         setRoom(fakeRoomId, trimmedTitle, createGameCount);
