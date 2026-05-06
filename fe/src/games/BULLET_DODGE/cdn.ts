@@ -14,8 +14,8 @@ const CDN_BASE = 'https://d2org2i71ujebd.cloudfront.net/bullet';
 
 export const AUDIO_URLS = {
   bgm: `${CDN_BASE}/bgm.mp3`,
-  hit: `${CDN_BASE}/hit.wav`,
-  explode: `${CDN_BASE}/explode.wav`,
+  hit: `${CDN_BASE}/hit.mp3`,
+  explode: `${CDN_BASE}/explode.mp3`,
 } as const;
 
 export const IMAGE_URLS = {
