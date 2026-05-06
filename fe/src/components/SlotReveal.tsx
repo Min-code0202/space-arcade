@@ -36,6 +36,7 @@ const GAME_FILES: Record<string, string> = {
   MIRROR_TYPING: "mirror_typing",
   SPELL_CASTING: "spell_casting",
   PLAGUE_APOTHECARY: "plague_apothecary",
+  RA_FALL: "ra_fall",
 };
 
 // GAME_META는 별도 파일(gameMeta.ts)로 분리되어 다른 컴포넌트에서도 재사용.

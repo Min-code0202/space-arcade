@@ -99,6 +99,14 @@ public enum RoomEventType {
     PLAGUE_APOTHECARY_START("역병 약제사 시작 (BROADCAST + 시드)"),
     PLAGUE_APOTHECARY_RANKING_UPDATE("역병 약제사 라이브 랭킹"),
     PLAGUE_APOTHECARY_FINAL_RANKING("역병 약제사 최종 랭킹 (PRIVATE)"),
+
+    // RA FALL (라 떨구기 — 이집트 벽화 톤, 활쏘기로 태양 표적 명중. 시드 기반 spawn 시퀀스)
+    RA_FALL_JOIN("라 떨구기 입장"),
+    RA_FALL_SCORE_UPDATE("라 떨구기 점수 갱신"),
+    RA_FALL_END_MINIGAME("라 떨구기 종료"),
+    RA_FALL_START("라 떨구기 시작 (BROADCAST + 시드)"),
+    RA_FALL_RANKING_UPDATE("라 떨구기 라이브 랭킹"),
+    RA_FALL_FINAL_RANKING("라 떨구기 최종 랭킹 (PRIVATE)"),
     ;
 
     private final String description;

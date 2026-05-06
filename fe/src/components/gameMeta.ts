@@ -71,4 +71,10 @@ export const GAME_META: Record<
     desc: "역병 약방에서 합이 TARGET dram인 약병 묶음을 사각형으로 골라 처방하는 게임",
     author: "배재유",
   },
+  RA_FALL: {
+    color: "#d4a857",
+    ko: "라 떨구기",
+    desc: "이집트 사수가 60초간 활을 당겨 양궁 표적을 맞춰 태양을 떨구는 게임",
+    author: "배재유",
+  },
 };
