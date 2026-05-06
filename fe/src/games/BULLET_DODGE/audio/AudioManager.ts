@@ -28,29 +28,47 @@ export class AudioManager {
    * @param explodeUrl Vite import로 받은 explode URL
    */
   constructor(bgmUrl: string, hitUrl: string, explodeUrl: string) {
-    // [중요] crossOrigin은 반드시 src 할당 *전*에 설정해야 한다.
-    //   `new Audio(url)`은 생성자에서 src 설정 + 즉시 fetch를 시작하므로,
-    //   그 후에 crossOrigin을 주면 이미 non-CORS opaque 모드로 로드된 응답이
-    //   캐시에 들어가 있고 효과가 없다 (작은 SFX가 NotSupportedError로 디코드 실패).
-    //   따라서 빈 Audio() → crossOrigin → preload → src 순으로 설정한다.
+    // <audio>의 cross-origin streaming이 작은 SFX 파일에서 NotSupportedError로
+    // 디코드 실패하는 Chrome 이슈를 우회하기 위해, fetch로 받아 Blob URL을 만든 뒤
+    // <audio>에 주입한다. blob: URL은 항상 same-origin이라 CORS 복잡성이 사라지고
+    // Chrome의 표준 same-origin 디코드 경로를 탄다.
+    //   1) AudioElement는 빈 상태로 생성 (구조만 잡음)
+    //   2) fetch()가 끝나면 src에 blob URL 할당 + load()
+    //   3) 그동안 사망하면 그 한 번은 무음 (preload는 best-effort)
+
     this.bgm = new Audio();
-    this.bgm.crossOrigin = 'anonymous';
     this.bgm.loop = true;
     this.bgm.volume = 0.35;
     this.bgm.preload = 'auto';
-    this.bgm.src = bgmUrl;
+    this.preloadAsBlob(bgmUrl, this.bgm);
 
     this.hit = new Audio();
-    this.hit.crossOrigin = 'anonymous';
     this.hit.volume = 0.7;
     this.hit.preload = 'auto';
-    this.hit.src = hitUrl;
+    this.preloadAsBlob(hitUrl, this.hit);
 
     this.explode = new Audio();
-    this.explode.crossOrigin = 'anonymous';
     this.explode.volume = 0.7;
     this.explode.preload = 'auto';
-    this.explode.src = explodeUrl;
+    this.preloadAsBlob(explodeUrl, this.explode);
+  }
+
+  /**
+   * 원격 오디오를 fetch로 받아 Blob URL로 변환 후 audio.src에 주입.
+   * CORS 검증은 fetch가 처리하고, 이후 audio는 same-origin 디코드 경로 사용.
+   */
+  private async preloadAsBlob(url: string, audio: HTMLAudioElement): Promise<void> {
+    try {
+      const response = await fetch(url, { mode: 'cors' });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const blob = await response.blob();
+      audio.src = URL.createObjectURL(blob);
+      audio.load();
+    } catch (err) {
+      console.warn('[AudioManager] preload 실패:', url, err);
+    }
   }
 
   /** BGM 재생 시작. 이미 재생 중이면 무시. */
@@ -120,14 +138,20 @@ export class AudioManager {
     return this.muted;
   }
 
-  /** 컴포넌트 언마운트 시 호출. 모든 오디오 정리. */
+  /** 컴포넌트 언마운트 시 호출. 모든 오디오 정리 + blob: URL 메모리 해제. */
   dispose(): void {
-    this.bgm.pause();
-    this.bgm.src = '';
-    this.hit.pause();
-    this.hit.src = '';
-    this.explode.pause();
-    this.explode.src = '';
+    this.cleanupAudio(this.bgm);
+    this.cleanupAudio(this.hit);
+    this.cleanupAudio(this.explode);
+  }
+
+  private cleanupAudio(audio: HTMLAudioElement): void {
+    audio.pause();
+    // preloadAsBlob가 만든 blob: URL이면 revoke해서 메모리 해제 (그 외엔 no-op).
+    if (audio.src.startsWith('blob:')) {
+      URL.revokeObjectURL(audio.src);
+    }
+    audio.src = '';
   }
 
   /**
