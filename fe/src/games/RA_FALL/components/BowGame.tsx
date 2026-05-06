@@ -26,10 +26,14 @@ interface Arrow {
   vx: number; vy: number
   life: number
   hitTargetId: number | null
+  /** 비행 trail — 마지막 N 위치 (가독성 + 잔상) */
+  trail: { x: number; y: number }[]
   /** 명중 시 점수 popup용 — 화면에 잠깐 떠오름 */
   popupScore?: number
-  popupT?: number    // popup 잔여 시간 (s)
+  popupT?: number
 }
+
+const ARROW_TRAIL_LEN = 14
 
 // 카메라 — 카메라가 화살 따라가는 cinematic.
 // stage = ('idle': 대기, 'flying': 화살 추적, 'hit-pause': 명중 정지, 'return': 복귀)
@@ -143,6 +147,7 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
       vy: Math.sin(angle) * speed,
       life: ARROW_LIFETIME,
       hitTargetId: null,
+      trail: [],
     })
     // 시위 진동 + 카메라 follow 개시
     stringSnapTRef.current = 0.18
@@ -179,7 +184,6 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
 
   function updateArrows(dt: number) {
     const cam = camRef.current
-    // 카메라 hit-pause 동안 화살 정지 (cinematic)
     const dtArrow = cam.stage === 'hit' ? 0 : dt
     const arr = arrowsRef.current
     for (const a of arr) {
@@ -187,6 +191,9 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
         if (a.popupT !== undefined) a.popupT = Math.max(0, a.popupT - dt)
         continue
       }
+      // trail 갱신 (비행 잔상)
+      a.trail.push({ x: a.x, y: a.y })
+      if (a.trail.length > ARROW_TRAIL_LEN) a.trail.shift()
       a.vy += ARROW_GRAVITY * dtArrow
       a.x += a.vx * dtArrow
       a.y += a.vy * dtArrow
@@ -196,6 +203,36 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
       if (a.hitTargetId !== null) return (a.popupT ?? 0) > -0.3 && a.life > -1.2
       return a.life > 0 && a.x > -100 && a.x < CANVAS_W + 200 && a.y < CANVAS_H + 200
     })
+  }
+
+  // segment(p0 → p1) vs circle(c, r) 충돌 — 화살이 한 프레임에 표적 통과해도 잡힘.
+  // 반환: 충돌점까지 a → b 간 비율 t∈[0,1] 또는 -1 (미충돌).
+  // 충돌점에서 표적 중심까지 거리도 같이 반환해 ring 점수 계산.
+  function segCircleHit(
+    ax: number, ay: number, bx: number, by: number,
+    cx: number, cy: number, r: number,
+  ): { t: number; dist: number } | null {
+    const dx = bx - ax, dy = by - ay
+    const fx = ax - cx, fy = ay - cy
+    const A = dx * dx + dy * dy
+    if (A === 0) {
+      const d0 = Math.hypot(fx, fy)
+      return d0 <= r ? { t: 0, dist: d0 } : null
+    }
+    const B = 2 * (fx * dx + fy * dy)
+    const C = fx * fx + fy * fy - r * r
+    const disc = B * B - 4 * A * C
+    if (disc < 0) return null
+    const sq = Math.sqrt(disc)
+    const t1 = (-B - sq) / (2 * A)
+    const t2 = (-B + sq) / (2 * A)
+    // 가장 빠른 진입점 (segment 내 0~1)
+    const t = t1 >= 0 && t1 <= 1 ? t1 : t2 >= 0 && t2 <= 1 ? t2 : -1
+    if (t < 0) return null
+    const hx = ax + dx * t
+    const hy = ay + dy * t
+    const dist = Math.hypot(hx - cx, hy - cy)
+    return { t, dist }
   }
 
   function activeTargets(): TargetSpawn[] {
@@ -208,33 +245,41 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
     const targets = activeTargets()
     for (const a of arrowsRef.current) {
       if (a.hitTargetId !== null) continue
+      // 이전 위치 (trail 마지막 직전) → 현재 위치 segment로 swept collision.
+      // 이 프레임에 표적을 통과해도 잡힘.
+      const prev = a.trail[a.trail.length - 1] ?? { x: a.x, y: a.y }
+      let bestT = Infinity
+      let bestTarget: TargetSpawn | null = null
+      let bestDist = 0
+      let bestHX = a.x, bestHY = a.y
       for (const t of targets) {
         const tx = targetCurrentX(t, elapsedMs)
-        const dx = a.x - tx
-        const dy = a.y - t.cy
-        const d = Math.hypot(dx, dy)
-        if (d <= t.radius) {
-          const ringIdx = Math.min(TARGET_RING_COUNT - 1, Math.floor((d / t.radius) * TARGET_RING_COUNT))
-          const score = ringScore(ringIdx)
-          comboRef.current += 1
-          const mult = Math.min(COMBO_MULTIPLIER_CAP, 1 + (comboRef.current - 1) * COMBO_MULTIPLIER_STEP)
-          const gained = Math.round(score * mult)
-          totalScoreRef.current += gained
-          consumedRef.current.add(t.id)
-          a.hitTargetId = t.id
-          a.life = 0
-          a.popupScore = gained
-          a.popupT = 0.9
-          playHitSfx()
-          onScoreChange(totalScoreRef.current, comboRef.current)
-          // 카메라: 명중 → hit-pause → return
-          camRef.current = {
-            ...camRef.current,
-            stage: 'hit',
-            pauseT: HIT_PAUSE_S,
-          }
-          break
+        const hit = segCircleHit(prev.x, prev.y, a.x, a.y, tx, t.cy, t.radius)
+        if (hit && hit.t < bestT) {
+          bestT = hit.t
+          bestTarget = t
+          bestDist = hit.dist
+          bestHX = prev.x + (a.x - prev.x) * hit.t
+          bestHY = prev.y + (a.y - prev.y) * hit.t
         }
+      }
+      if (bestTarget) {
+        const ringIdx = Math.min(TARGET_RING_COUNT - 1, Math.floor((bestDist / bestTarget.radius) * TARGET_RING_COUNT))
+        const score = ringScore(ringIdx)
+        comboRef.current += 1
+        const mult = Math.min(COMBO_MULTIPLIER_CAP, 1 + (comboRef.current - 1) * COMBO_MULTIPLIER_STEP)
+        const gained = Math.round(score * mult)
+        totalScoreRef.current += gained
+        consumedRef.current.add(bestTarget.id)
+        a.hitTargetId = bestTarget.id
+        // 화살을 충돌점에 박힘 (지나친 위치 X)
+        a.x = bestHX; a.y = bestHY
+        a.life = 0
+        a.popupScore = gained
+        a.popupT = 0.9
+        playHitSfx()
+        onScoreChange(totalScoreRef.current, comboRef.current)
+        camRef.current = { ...camRef.current, stage: 'hit', pauseT: HIT_PAUSE_S }
       }
     }
     for (const t of sequence) {
@@ -356,10 +401,33 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
 
   function drawArrows(ctx: CanvasRenderingContext2D) {
     const arrowImg = imgsRef.current.arrow
+    // trail (비행 잔상) — 비행 중 화살만, 옅은 골드 라인.
+    ctx.save()
+    ctx.lineCap = 'round'
     for (const a of arrowsRef.current) {
-      const angle = a.hitTargetId !== null
-        ? Math.atan2(a.vy, a.vx) // 박힌 각도 유지
-        : Math.atan2(a.vy, a.vx)
+      if (a.hitTargetId !== null || a.trail.length < 2) continue
+      for (let i = 1; i < a.trail.length; i++) {
+        const p0 = a.trail[i - 1]
+        const p1 = a.trail[i]
+        const t = i / a.trail.length
+        ctx.strokeStyle = `rgba(255,216,107,${t * 0.55})`
+        ctx.lineWidth = 1 + t * 2.2
+        ctx.beginPath()
+        ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y)
+        ctx.stroke()
+      }
+      // trail 끝 → 현재 위치
+      const last = a.trail[a.trail.length - 1]
+      ctx.strokeStyle = 'rgba(255,216,107,0.7)'
+      ctx.lineWidth = 3
+      ctx.beginPath()
+      ctx.moveTo(last.x, last.y); ctx.lineTo(a.x, a.y)
+      ctx.stroke()
+    }
+    ctx.restore()
+
+    for (const a of arrowsRef.current) {
+      const angle = Math.atan2(a.vy, a.vx)
       ctx.save()
       ctx.translate(a.x, a.y)
       ctx.rotate(angle)
@@ -386,38 +454,55 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
   function drawBow(ctx: CanvasRenderingContext2D) {
     const bowImg = imgsRef.current.bow
     const arrowImg = imgsRef.current.arrow
-    // 활 본체
+    // 활 본체 — fallback도 또렷하게 (큰 호 + 두 nock 점)
     if (bowImg.complete && bowImg.naturalWidth > 0) {
       ctx.drawImage(bowImg, BOW_X - BOW_RADIUS, BOW_Y - BOW_RADIUS * 1.6, BOW_RADIUS * 2, BOW_RADIUS * 3.2)
     } else {
-      ctx.strokeStyle = COLOR.gold
-      ctx.lineWidth = 4
+      // 외곽 그림자
+      ctx.strokeStyle = 'rgba(0,0,0,0.5)'
+      ctx.lineWidth = 8
+      ctx.lineCap = 'round'
       ctx.beginPath()
-      ctx.arc(BOW_X, BOW_Y, BOW_RADIUS * 1.4, -Math.PI * 0.45, Math.PI * 0.45, false)
+      ctx.arc(BOW_X, BOW_Y, BOW_RADIUS * 1.5, -Math.PI * 0.5, Math.PI * 0.5, false)
       ctx.stroke()
+      // 본체
+      ctx.strokeStyle = COLOR.gold
+      ctx.lineWidth = 5
+      ctx.beginPath()
+      ctx.arc(BOW_X, BOW_Y, BOW_RADIUS * 1.5, -Math.PI * 0.5, Math.PI * 0.5, false)
+      ctx.stroke()
+      // 노크 점 (위/아래 끝)
+      ctx.fillStyle = COLOR.ink
+      ctx.beginPath(); ctx.arc(BOW_X, BOW_Y - BOW_RADIUS * 1.5, 3, 0, Math.PI * 2); ctx.fill()
+      ctx.beginPath(); ctx.arc(BOW_X, BOW_Y + BOW_RADIUS * 1.5, 3, 0, Math.PI * 2); ctx.fill()
     }
 
-    // 활시위 — bow 자산과 별개로 항상 그림. drag 중이면 V자, 아니면 직선 + 진동 잔존.
-    const nockTopY = BOW_Y - BOW_RADIUS
-    const nockBotY = BOW_Y + BOW_RADIUS
-    let pullX = BOW_X + 4
+    // 활시위 — 또렷하게 (line width 2.8 + glow)
+    const nockTopY = BOW_Y - BOW_RADIUS * 1.5
+    const nockBotY = BOW_Y + BOW_RADIUS * 1.5
+    let pullX = BOW_X + 2
     let pullY = BOW_Y
     if (drag) {
       pullX = drag.x; pullY = drag.y
     } else if (stringSnapTRef.current > 0) {
-      // 발사 직후 시위 진동 — 약간 좌우 흔들림
       const t = stringSnapTRef.current
       const wobble = Math.sin(t * 80) * 4 * (t / 0.18)
       pullX = BOW_X + wobble
       pullY = BOW_Y
     }
     ctx.save()
-    ctx.strokeStyle = 'rgba(245,223,166,0.95)'
-    ctx.lineWidth = 1.8
+    // 시위 glow (어두운 외곽)
+    ctx.strokeStyle = 'rgba(0,0,0,0.45)'
+    ctx.lineWidth = 4
+    ctx.lineCap = 'round'
     ctx.beginPath()
-    ctx.moveTo(BOW_X, nockTopY)
-    ctx.lineTo(pullX, pullY)
-    ctx.lineTo(BOW_X, nockBotY)
+    ctx.moveTo(BOW_X, nockTopY); ctx.lineTo(pullX, pullY); ctx.lineTo(BOW_X, nockBotY)
+    ctx.stroke()
+    // 시위 본선 (밝은 papyrus)
+    ctx.strokeStyle = '#f5dfa6'
+    ctx.lineWidth = 2.2
+    ctx.beginPath()
+    ctx.moveTo(BOW_X, nockTopY); ctx.lineTo(pullX, pullY); ctx.lineTo(BOW_X, nockBotY)
     ctx.stroke()
     ctx.restore()
 
@@ -457,48 +542,65 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
     const dist = Math.min(MAX_DRAG_DIST, Math.hypot(dx, dy))
     const power = dist / MAX_DRAG_DIST
     const angle = Math.atan2(-dy, -dx)
-    const speed = ARROW_SPEED_MAX * power
 
-    // 발사 궤적 미리보기 — 0.5초 분량 점선 (약 8개 점)
+    // ── 1. 드래그 직선 (활 → 마우스, 시위 당김 표시) ──
+    // 굵은 골드 라인 + 외곽 그림자 → 또렷이 보이게.
     ctx.save()
-    ctx.fillStyle = `rgba(255,216,107,${0.45 + power * 0.45})`
-    let px = BOW_X, py = BOW_Y
-    let pvx = Math.cos(angle) * speed
-    let pvy = Math.sin(angle) * speed
-    const stepDt = 0.06
-    for (let i = 0; i < 12; i++) {
-      pvy += ARROW_GRAVITY * stepDt
-      px += pvx * stepDt
-      py += pvy * stepDt
-      const dotR = 3 - i * 0.18
-      if (dotR <= 0) break
-      ctx.beginPath()
-      ctx.arc(px, py, dotR, 0, Math.PI * 2)
-      ctx.fill()
-    }
+    ctx.lineCap = 'round'
+    ctx.strokeStyle = 'rgba(0,0,0,0.55)'
+    ctx.lineWidth = 6
+    ctx.beginPath(); ctx.moveTo(BOW_X, BOW_Y); ctx.lineTo(drag.x, drag.y); ctx.stroke()
+    ctx.strokeStyle = COLOR.goldHi
+    ctx.lineWidth = 3
+    ctx.beginPath(); ctx.moveTo(BOW_X, BOW_Y); ctx.lineTo(drag.x, drag.y); ctx.stroke()
     ctx.restore()
 
-    // 발사 방향 직선 (활 → 짧은 화살표)
-    const len = 60 + power * 80
+    // ── 2. 마우스 커서 위치 marker (당김 끝 점) ──
+    ctx.save()
+    ctx.fillStyle = COLOR.goldHi
+    ctx.strokeStyle = 'rgba(0,0,0,0.7)'
+    ctx.lineWidth = 2
+    ctx.beginPath(); ctx.arc(drag.x, drag.y, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
+    ctx.restore()
+
+    // ── 3. 발사 방향 화살표 (반대 방향, 짧은 직선 — 출발 지점만 보여줌. 곡선 미사용) ──
+    const len = 90 + power * 60
     const ex = BOW_X + Math.cos(angle) * len
     const ey = BOW_Y + Math.sin(angle) * len
     ctx.save()
-    ctx.strokeStyle = `rgba(255,216,107,${0.5 + power * 0.4})`
-    ctx.lineWidth = 2
-    ctx.setLineDash([6, 6])
+    // 발사 직선 (굵게)
+    ctx.strokeStyle = `rgba(255,216,107,${0.7 + power * 0.3})`
+    ctx.lineWidth = 3
+    ctx.lineCap = 'round'
+    ctx.beginPath(); ctx.moveTo(BOW_X, BOW_Y); ctx.lineTo(ex, ey); ctx.stroke()
+    // 화살촉 (방향)
+    ctx.fillStyle = COLOR.goldHi
+    ctx.translate(ex, ey)
+    ctx.rotate(angle)
     ctx.beginPath()
-    ctx.moveTo(BOW_X, BOW_Y); ctx.lineTo(ex, ey)
-    ctx.stroke()
-    ctx.setLineDash([])
+    ctx.moveTo(0, 0); ctx.lineTo(-12, -6); ctx.lineTo(-12, 6); ctx.closePath()
+    ctx.fill()
     ctx.restore()
 
-    // 각도 호 (활 주변 작게)
-    const angleDeg = Math.round((-angle * 180) / Math.PI)   // -180~180, 위로 양수가 자연스럽게
+    // ── 4. 출발 지점 marker (활 위치 — 화살이 여기서 발사됨) ──
     ctx.save()
-    ctx.strokeStyle = 'rgba(255,216,107,0.5)'
+    ctx.strokeStyle = 'rgba(255,216,107,0.85)'
     ctx.lineWidth = 1.5
+    ctx.beginPath(); ctx.arc(BOW_X, BOW_Y, 9, 0, Math.PI * 2); ctx.stroke()
+    ctx.fillStyle = COLOR.goldHi
+    ctx.beginPath(); ctx.arc(BOW_X, BOW_Y, 3, 0, Math.PI * 2); ctx.fill()
+    ctx.restore()
+
+    // ── 5. 각도 표시 (수평 기준 호) ──
+    const angleDeg = Math.round((-angle * 180) / Math.PI)
+    ctx.save()
+    ctx.strokeStyle = 'rgba(255,216,107,0.55)'
+    ctx.lineWidth = 1.5
+    ctx.setLineDash([3, 3])
+    ctx.beginPath(); ctx.moveTo(BOW_X, BOW_Y); ctx.lineTo(BOW_X + 40, BOW_Y); ctx.stroke()
+    ctx.setLineDash([])
     ctx.beginPath()
-    ctx.arc(BOW_X, BOW_Y, 30, 0, -angle, angle < 0)
+    ctx.arc(BOW_X, BOW_Y, 26, 0, -angle, angle < 0)
     ctx.stroke()
     ctx.restore()
 
