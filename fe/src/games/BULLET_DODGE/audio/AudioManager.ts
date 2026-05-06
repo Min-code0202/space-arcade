@@ -142,20 +142,45 @@ export class AudioManager {
     return this.muted;
   }
 
-  /** 컴포넌트 언마운트 시 호출. 모든 오디오 정리 + blob: URL 메모리 해제. */
+  /**
+   * 컴포넌트 언마운트 시 호출.
+   *
+   * BGM은 즉시 정지(루프 재생이라 안 끊으면 다음 게임에 겹침).
+   * SFX(hit/explode)는 사망 직후 언마운트 타이밍과 play() Promise가 race를 일으켜
+   * AbortError로 거의 무음 재생되는 문제가 있어, 자연 종료될 때까지 두고
+   * 'ended' 이벤트로 사후 정리. SFX는 1초 이내라 메모리 leak 영향 미미.
+   */
   dispose(): void {
     this.cleanupAudio(this.bgm);
-    this.cleanupAudio(this.hit);
-    this.cleanupAudio(this.explode);
+    this.scheduleSfxCleanup(this.hit);
+    this.scheduleSfxCleanup(this.explode);
   }
 
+  /** 즉시 pause + blob: URL revoke + src 비움. BGM/일반 cleanup 용도. */
   private cleanupAudio(audio: HTMLAudioElement): void {
     audio.pause();
-    // preloadAsBlob가 만든 blob: URL이면 revoke해서 메모리 해제 (그 외엔 no-op).
     if (audio.src.startsWith('blob:')) {
       URL.revokeObjectURL(audio.src);
     }
     audio.src = '';
+  }
+
+  /** SFX는 끝까지 재생시키고 'ended' 이벤트로 정리. 진행 중인 play() Promise를 안 끊음. */
+  private scheduleSfxCleanup(audio: HTMLAudioElement): void {
+    if (audio.paused || audio.ended) {
+      this.cleanupAudio(audio);
+      return;
+    }
+    const onEnded = () => {
+      audio.removeEventListener('ended', onEnded);
+      this.cleanupAudio(audio);
+    };
+    audio.addEventListener('ended', onEnded);
+    // 안전망: 2초 내에 ended 안 오면 강제 정리 (SFX는 1초 이내라 충분).
+    setTimeout(() => {
+      audio.removeEventListener('ended', onEnded);
+      this.cleanupAudio(audio);
+    }, 2000);
   }
 
   /**
