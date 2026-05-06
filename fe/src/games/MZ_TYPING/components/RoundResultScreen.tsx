@@ -45,7 +45,7 @@ export function RoundResultScreen({
       initial={{ opacity: 0, scale: 0.8 }}
       animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0, scale: 1.2 }}
-      className="flex flex-col items-center h-full w-full max-w-2xl mx-auto px-6 pt-8 pb-12 gap-8 overflow-y-auto"
+      className="flex flex-col items-center h-full w-full max-w-2xl mx-auto px-6 pt-8 pb-12 gap-8"
     >
       <div className="w-full flex flex-col items-center gap-2">
         <p className="text-2xl md:text-3xl font-black text-primary tracking-tight">
@@ -71,7 +71,7 @@ export function RoundResultScreen({
             아직 집계된 순위가 없습니다.
           </p>
         ) : (
-          leaderboard.map((entry, idx) => {
+          leaderboard.slice(0, 10).map((entry, idx) => {
             const isMe =
               entry.nickname === nickname ||
               (nickname.trim() !== "" &&

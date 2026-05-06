@@ -289,7 +289,7 @@ function FinalResultBoard({ rankings, myNickname, onComplete }) {
           </div>
         ) : null}
         <ol style={LIST_STYLE}>
-          {rankings.map((r, i) => {
+          {rankings.slice(0, 10).map((r, i) => {
             const isMe = r.nickname === myNickname;
             return (
               <li
@@ -399,8 +399,6 @@ const LIST_STYLE = {
   display: "flex",
   flexDirection: "column",
   gap: "0.5cqw",
-  maxHeight: "26cqh",
-  overflowY: "auto",
 };
 const ROW_STYLE = {
   display: "grid",

@@ -126,7 +126,7 @@ export const PlumBlossomSlashRanking = memo(
           <span className="text-sm font-medium text-[#cbb88e]">위</span>
         </div>
         <ol className="flex list-none flex-col gap-1.5 p-0">
-          {rankingBoard.map((participant) => (
+          {rankingBoard.slice(0, 10).map((participant) => (
             <RankingRow
               key={`${participant.nickname}-${participant.rank}`}
               participant={participant}
