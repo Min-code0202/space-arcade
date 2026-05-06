@@ -82,6 +82,10 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
     followId: null, pauseT: 0,
   })
 
+  // drag 시작점 ref + 현재 가상 위치 state. 화면 어디서든 mousedown 가능 — 시작점을
+  // BOW_X/Y로 매핑하고 이후 마우스 이동 delta를 활 기준으로 가상 마우스 위치 계산.
+  // (Stickman Archer 스타일: 활은 가만히, drag delta가 가이드의 발사 vector를 결정)
+  const dragStartRef = useRef<{ mx: number; my: number } | null>(null)
   const [drag, setDrag] = useState<{ x: number; y: number } | null>(null)
 
   const imgsRef = useRef<{ bg: HTMLImageElement; bow: HTMLImageElement; arrow: HTMLImageElement; target: HTMLImageElement }>({
@@ -105,27 +109,30 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
     }
   }
 
-  // 입력
+  // 입력 — 화면 어디서든 mousedown 가능. 시작점을 ref에 저장하고
+  // 이후 delta를 활 기준으로 가상 마우스 위치 계산 (활은 가만히).
   const onPointerDown = (e: React.PointerEvent) => {
-    if (paused || camRef.current.stage !== 'idle') return  // 카메라 추적 중엔 새 발사 X
+    if (paused || camRef.current.stage !== 'idle') return
     const p = cssToCanvas(e)
     if (!p) return
-    const dx = p.x - BOW_X, dy = p.y - BOW_Y
-    if (Math.sqrt(dx * dx + dy * dy) > BOW_RADIUS * 2.4) return
     e.currentTarget.setPointerCapture(e.pointerId)
-    setDrag(p)
+    dragStartRef.current = { mx: p.x, my: p.y }
+    setDrag({ x: BOW_X, y: BOW_Y })   // 초기 delta=0 → 시위 안 당김 상태
   }
 
   const onPointerMove = (e: React.PointerEvent) => {
-    if (!drag || paused) return
+    if (!drag || paused || !dragStartRef.current) return
     const p = cssToCanvas(e)
     if (!p) return
-    setDrag(p)
+    const dx = p.x - dragStartRef.current.mx
+    const dy = p.y - dragStartRef.current.my
+    setDrag({ x: BOW_X + dx, y: BOW_Y + dy })
   }
 
   const onPointerUp = (e: React.PointerEvent) => {
     if (!drag || paused) {
       setDrag(null)
+      dragStartRef.current = null
       return
     }
     e.currentTarget.releasePointerCapture(e.pointerId)
@@ -134,6 +141,7 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
     const dist = Math.hypot(dx, dy)
     if (dist < MIN_DRAG_DIST) {
       setDrag(null)
+      dragStartRef.current = null
       return
     }
     const power = Math.min(MAX_DRAG_DIST, dist) / MAX_DRAG_DIST
@@ -159,6 +167,7 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
     }
     playReleaseSfx()
     setDrag(null)
+    dragStartRef.current = null
   }
 
   // RAF 루프
@@ -563,23 +572,30 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
     ctx.beginPath(); ctx.arc(drag.x, drag.y, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
     ctx.restore()
 
-    // ── 3. 발사 방향 화살표 (반대 방향, 짧은 직선 — 출발 지점만 보여줌. 곡선 미사용) ──
-    const len = 90 + power * 60
+    // ── 3. 발사 방향 직선 (Stickman Archer 스타일 — 화면 가로지르는 긴 직선) ──
+    // 파워에 따라 길이 240~640px → 화면(960×540)에서 또렷이 보임.
+    const len = 240 + power * 400
     const ex = BOW_X + Math.cos(angle) * len
     const ey = BOW_Y + Math.sin(angle) * len
     ctx.save()
-    // 발사 직선 (굵게)
-    ctx.strokeStyle = `rgba(255,216,107,${0.7 + power * 0.3})`
-    ctx.lineWidth = 3
     ctx.lineCap = 'round'
+    // 직선 그림자 (어두운 외곽)
+    ctx.strokeStyle = 'rgba(0,0,0,0.55)'
+    ctx.lineWidth = 6
+    ctx.beginPath(); ctx.moveTo(BOW_X, BOW_Y); ctx.lineTo(ex, ey); ctx.stroke()
+    // 직선 본선 (골드)
+    ctx.strokeStyle = `rgba(255,216,107,${0.8 + power * 0.2})`
+    ctx.lineWidth = 3.5
     ctx.beginPath(); ctx.moveTo(BOW_X, BOW_Y); ctx.lineTo(ex, ey); ctx.stroke()
     // 화살촉 (방향)
     ctx.fillStyle = COLOR.goldHi
+    ctx.strokeStyle = 'rgba(0,0,0,0.7)'
+    ctx.lineWidth = 1.5
     ctx.translate(ex, ey)
     ctx.rotate(angle)
     ctx.beginPath()
-    ctx.moveTo(0, 0); ctx.lineTo(-12, -6); ctx.lineTo(-12, 6); ctx.closePath()
-    ctx.fill()
+    ctx.moveTo(0, 0); ctx.lineTo(-18, -9); ctx.lineTo(-18, 9); ctx.closePath()
+    ctx.fill(); ctx.stroke()
     ctx.restore()
 
     // ── 4. 출발 지점 marker (활 위치 — 화살이 여기서 발사됨) ──
