@@ -16,10 +16,10 @@ import type { RankEntry } from "../../types/game";
 import type { TypingEndEntry, TypingSubmitPayload } from "./socket/types";
 
 type GamePhase = "waiting" | "playing" | "roundResult" | "gameOver";
-/** 마지막 라운드 라운드 랭킹 → 최종 화면 전 유지 시간(약 2초) */
-const FINAL_RESULT_HOLD_MS = 2000;
-/** 비마지막 라운드: TYPING_END 후 roundResult 진입까지 짧은 버퍼 */
-const ROUND_RESULT_ENTER_DELAY_MS = 350;
+/** 마지막 라운드 라운드 랭킹 → 최종 화면 전 유지 시간(enteredAt 차감 없이 전 구간 보장) */
+const FINAL_RESULT_HOLD_MS = 2200;
+/** 비마지막 라운드: TYPING_END 직후 거의 바로 roundResult */
+const ROUND_RESULT_ENTER_DELAY_MS = 0;
 /** 라운드 랭킹을 최소 이 시간은 보여 준 뒤에만 다음 라운드 플레이 화면으로 (BE가 START를 빨리 보내도) */
 const MIN_ROUND_RESULT_DWELL_MS = 3000;
 const FINAL_RESULT_WAIT_MAX_MS = 1800;
@@ -205,7 +205,8 @@ export function TypingBattleGame({
     setPendingGameOver(true);
   }, [isGameOver]);
 
-  /** 마지막 라운드: 랭킹 진입 시각 기준 FINAL_RESULT_HOLD_MS(약 2초) 후 최종 화면 — deps를 pendingGameOver·phase만 써서 타이머가 roundLeaderboard 등으로 계속 리셋되지 않게 함 */
+  /** 마지막 라운드: 랭킹 진입 후 고정 FINAL_RESULT_HOLD_MS 동안 유지 후 최종 화면.
+   * (enteredAt 기준 잔여 시간은 이펙트 지연 시 0에 가까워져 플래시처럼 보이므로 쓰지 않음) */
   useEffect(() => {
     if (!pendingGameOver) return;
     if (phase !== "roundResult") return;
@@ -214,22 +215,14 @@ export function TypingBattleGame({
     const endedRound = lastEndedRoundFromServerRef.current;
     if (totalRounds <= 0 || endedRound < totalRounds) return;
 
-    const enteredAt = roundResultEnteredAtRef.current;
-    if (enteredAt == null) return;
-
-    const delayMs = Math.max(
-      0,
-      FINAL_RESULT_HOLD_MS - (Date.now() - enteredAt),
-    );
-
     const id = window.setTimeout(() => {
       setPhase("gameOver");
       setPendingGameOver(false);
       gameOverRequestedAtRef.current = null;
-    }, delayMs);
+    }, FINAL_RESULT_HOLD_MS);
 
     return () => window.clearTimeout(id);
-  }, [pendingGameOver, phase]);
+  }, [pendingGameOver, phase, typingEndStamp?.tick]);
 
   useEffect(() => {
     if (!pendingGameOver) return;

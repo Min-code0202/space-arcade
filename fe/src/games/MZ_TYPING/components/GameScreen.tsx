@@ -108,6 +108,8 @@ const COUNTDOWN_LABELS = ["3", "2", "1", "GO"] as const;
 const SUBMIT_BEFORE_PLAY_END_MS = 450;
 /** 틱·부동소수 누락 방지 — 위 창과 함께 쓰는 최소 마진 */
 const ROUND_END_EPSILON_MS = 8;
+/** 전송 직후 전체 화면 '집계 중' 오버레이 최대 시간 — 이후 하단만 안내 */
+const SUBMIT_FULLSCREEN_OVERLAY_MAX_MS = 380;
 
 /** 스피커 리그 한쪽에 세우는 EQ 막대 개수 */
 const SPEAKER_EQ_BAR_COUNT = 9;
@@ -243,6 +245,7 @@ export function GameScreen({
   const [timeLeft, setTimeLeft] = useState(0);
   const [badInput, setBadInput] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [submitHeavyOverlay, setSubmitHeavyOverlay] = useState(true);
   const [wordIndex, setWordIndex] = useState(0);
   const [comboWords, setComboWords] = useState(0);
   const [keysTyped, setKeysTyped] = useState(0);
@@ -277,6 +280,18 @@ export function GameScreen({
   useEffect(() => {
     inputValueRef.current = input;
   }, [input]);
+
+  useEffect(() => {
+    if (!submitted) {
+      setSubmitHeavyOverlay(true);
+      return;
+    }
+    setSubmitHeavyOverlay(true);
+    const id = window.setTimeout(() => {
+      setSubmitHeavyOverlay(false);
+    }, SUBMIT_FULLSCREEN_OVERLAY_MAX_MS);
+    return () => window.clearTimeout(id);
+  }, [submitted]);
 
   const onSubmitRef = useRef(onSubmit);
   useEffect(() => {
@@ -1071,7 +1086,7 @@ export function GameScreen({
         />
       )}
 
-      {submitted && (
+      {submitted && submitHeavyOverlay && (
         <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-[2px]">
           <div className="w-[min(92%,28rem)] rounded-2xl border border-[#1AFFFF]/35 bg-[#12081f]/92 px-6 py-6 text-center shadow-[0_0_30px_rgba(26,255,255,0.14)]">
             <p className="mz-typing-on-air-badge inline-block mb-3">SYNC</p>
@@ -1097,6 +1112,13 @@ export function GameScreen({
               ))}
             </div>
           </div>
+        </div>
+      )}
+      {submitted && !submitHeavyOverlay && (
+        <div className="pointer-events-none absolute bottom-24 inset-x-0 z-40 flex justify-center px-4">
+          <p className="rounded-full border border-[#1AFFFF]/25 bg-black/40 px-4 py-2 text-xs mz-font-mono tracking-wide text-[#1AFFFF]/90 backdrop-blur-sm">
+            순위 불러오는 중…
+          </p>
         </div>
       )}
     </div>
