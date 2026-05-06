@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { AnimatePresence } from "framer-motion";
 import type { Client } from "@stomp/stompjs";
 import { useScheduledFlowStart } from "../../lib/minigameSync";
@@ -88,18 +94,26 @@ export function TypingBattleGame({
     }
   }, [currentRound?.totalRounds]);
 
-  useEffect(() => {
+  /**
+   * 새 라운드 TYPING_START 이후 playing. 아래 TYPING_END layout보다 위에서 먼저 실행되며,
+   * setPhase는 함수형으로 해서 나중에 실행되는 TYPING_END의 roundResult를 직접 setPhase("playing")으로 덮어쓰지 않게 한다.
+   */
+  useLayoutEffect(() => {
     if (!currentRound) return;
     if (phase === "roundResult" || phase === "gameOver") return;
-    setPhase("playing");
+    setPhase((p) =>
+      p === "roundResult" || p === "gameOver" ? p : "playing",
+    );
   }, [currentRound, phase]);
 
   /**
    * BE는 라운드 종료 시 TYPING_END(리더보드)만 브로드캐스트한다.
    * END 수신으로 랭킹 화면으로 전환한다(TYPING_RESULT는 UI에 사용하지 않음).
    * 마지막 라운드만 지연 없이 바로 roundResult로 넘긴다.
+   *
+   * useLayoutEffect + tick 기반 deps: 페인트 전에 phase 전환, 의존성 재실행으로 타이머/전환이 깨지지 않게 함.
    */
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (typingEndStamp === null || roundLeaderboard === null) return;
     const list = Array.isArray(roundLeaderboard) ? roundLeaderboard : [];
 
@@ -143,12 +157,7 @@ export function TypingBattleGame({
         roundResultEnterTimerRef.current = null;
       }
     };
-  }, [
-    typingEndStamp,
-    roundLeaderboard,
-    currentRound?.totalRounds,
-    endedRoundTargetCharCount,
-  ]);
+  }, [typingEndStamp?.tick, typingEndStamp?.roundNumber, roundLeaderboard]);
 
   useEffect(
     () => () => {
@@ -235,6 +244,21 @@ export function TypingBattleGame({
     if (
       totalRounds > 0 &&
       endedRound < totalRounds &&
+      waitedMs < GAME_END_BEFORE_FINAL_TYPING_END_MAX_WAIT_MS
+    ) {
+      return;
+    }
+
+    /*
+     * snapshot/totalRounds가 잠깐 0이어도 stableTotalRoundsRef는 유지됨.
+     * 마지막 라운드 TYPING_END 직후에는 endedRound >= 총 라운드인데 아직 phase가 playing이면 gameOver로 가면 안 됨.
+     */
+    const stableTr = stableTotalRoundsRef.current;
+    if (
+      stableTr > 0 &&
+      endedRound >= stableTr &&
+      phase !== "roundResult" &&
+      phase !== "gameOver" &&
       waitedMs < GAME_END_BEFORE_FINAL_TYPING_END_MAX_WAIT_MS
     ) {
       return;
