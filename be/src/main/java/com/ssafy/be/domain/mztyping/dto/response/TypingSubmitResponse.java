@@ -6,18 +6,13 @@ import lombok.Builder;
 @Builder
 public record TypingSubmitResponse(
         int roundNumber,
-        double accuracy,
-        long elapsedMs,
-        int score,
-        int combo
+        /** 랭킹과 동일: 맞춘 완전 일치 단어 수 */
+        int matchedWordCount
 ) {
     public static TypingSubmitResponse of(int roundNumber, Submission submission) {
         return TypingSubmitResponse.builder()
                 .roundNumber(roundNumber)
-                .accuracy(submission.accuracy())
-                .elapsedMs(submission.elapsedMs())
-                .score(submission.score())
-                .combo(submission.combo())
+                .matchedWordCount(submission.matchedWordCount())
                 .build();
     }
 }

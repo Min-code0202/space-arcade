@@ -47,6 +47,8 @@ public class RoomService {
         // 방 길이 검증
         validateRoomTitleLength(request);
 
+        validateDuplicateRoomTitle(request.title());
+
         // 게임 개수 검증
         validateGameCount(request, gameIds);
 
@@ -173,6 +175,19 @@ public class RoomService {
         roomRepository.delete(roomId);
     }
 
+    private void validateDuplicateRoomTitle(String title) {
+        String normalized = title.trim();
+        if (normalized.isEmpty()) {
+            return;
+        }
+        for (String existingRoomId : roomListRepository.findAll()) {
+            Optional<Room> existing = roomRepository.findById(existingRoomId);
+            if (existing.isPresent() && normalized.equals(existing.get().title().trim())) {
+                throw new BusinessException(RoomErrorType.ROOM_TITLE_DUPLICATE);
+            }
+        }
+    }
+
     private void validateRoomTitleLength(RoomCreateRequest request) {
         if(request.title().length()>25){
             throw new BusinessException(RoomErrorType.ROOM_TITLE_LENGTH_LONG);
@@ -180,7 +195,7 @@ public class RoomService {
     }
 
     private void validateGameCount(RoomCreateRequest request, List<Long> gameIds) {
-        if (request.gameCount() <= 0 || request.gameCount() > gameIds.size()) {
+        if (request.gameCount() <= 0 || request.gameCount() > 10) {
             throw new BusinessException(RoomErrorType.INVALID_GAME_COUNT);
         }
     }

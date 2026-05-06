@@ -19,7 +19,11 @@ public enum RoomEventType {
 
     // MZ TYPING
     TYPING_START("타이핑 시작"),
+    /** playEndsAt 도달 — 클라이언트 즉시 SUBMIT 유도(TYPING_END보다 항상 먼저 나감) */
+    TYPING_ROUND_CLOSE("MZ 타이핑 라운드 입력 종료"),
     TYPING_END("타이핑 종료"),
+    /** 라운드 사이 방 Redis 누적 랭킹 — GAME_INTERMEDIATE_RANK와 동일 페이로드, 셸은 무시 */
+    TYPING_ROOM_CUMULATIVE("MZ 타자 방 누적(라운드 간)"),
     TYPING_SUBMIT("타이핑 제출"),
     TYPING_RESULT("타이핑 결과"),
 
@@ -87,6 +91,14 @@ public enum RoomEventType {
     SPELL_CASTING_PROGRESS("마법 영창 진행도 (점수 throttle)"),
     SPELL_CASTING_LEADERBOARD("마법 영창 개인화 랭킹 (500ms 틱)"),
     SPELL_CASTING_END("마법 영창 라운드 종료"),
+
+    // PLAGUE APOTHECARY (역병 약제사 — 약병 합 = TARGET dram, 시드 기반 페이즈별 TARGET)
+    PLAGUE_APOTHECARY_JOIN("역병 약제사 입장"),
+    PLAGUE_APOTHECARY_SCORE_UPDATE("역병 약제사 점수 갱신"),
+    PLAGUE_APOTHECARY_END_MINIGAME("역병 약제사 종료"),
+    PLAGUE_APOTHECARY_START("역병 약제사 시작 (BROADCAST + 시드)"),
+    PLAGUE_APOTHECARY_RANKING_UPDATE("역병 약제사 라이브 랭킹"),
+    PLAGUE_APOTHECARY_FINAL_RANKING("역병 약제사 최종 랭킹 (PRIVATE)"),
     ;
 
     private final String description;

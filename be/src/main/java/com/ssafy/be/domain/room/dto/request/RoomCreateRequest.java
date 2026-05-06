@@ -28,7 +28,9 @@ public record RoomCreateRequest(
                 .gameCount(gameCount)
                 .currentGameIndex(-1)
                 .status(RoomStatus.WAITING)
-                .participantCount(1)
+                // 호스트는 create 시 participant Redis에 넣지 않음. 대기실 진입 시 joinRoom에서 +1 하므로
+                // 여기서 1로 두면 호스트 첫 join 시 2로 중복 표시됨 → 0부터 시작.
+                .participantCount(0)
                 .createdAt(LocalDateTime.now())
                 .build();
     }

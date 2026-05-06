@@ -91,8 +91,8 @@ export const RankingBoard = memo(
 const styles = {
   root: {
     position: 'absolute' as const,
-    top: 16,
-    right: 16,
+    bottom: 16,
+    left: 16,
     width: 220,
     padding: '12px 14px',
     background: 'rgba(15, 10, 35, 0.78)',

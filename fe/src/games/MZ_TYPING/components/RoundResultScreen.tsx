@@ -8,19 +8,8 @@ interface RoundResultScreenProps {
   totalRounds: number;
   /** 라운드 제시 단어를 공백 없이 이었을 때의 총 글자 수(코드포인트). */
   targetCharCount: number;
-}
-
-/**
- * 라운드 제시 글자 수 × 정확도%로 추정한 맞힌 글자 수.
- * (서버는 단어별 결과를 내려주지 않아, 리더보드는 이 근사값으로 표시.)
- */
-function estimatedCorrectCharCount(
-  targetCharCount: number,
-  accuracyPercent: number,
-): number {
-  if (targetCharCount <= 0) return 0;
-  const raw = Math.round((targetCharCount * accuracyPercent) / 100);
-  return Math.min(targetCharCount, Math.max(0, raw));
+  /** GAME_INTERMEDIATE_RANK 기준 방 Redis 누적(순위 환산 합). */
+  roomCumulativeScore: number;
 }
 
 function rowStyle(isMe: boolean) {
@@ -48,7 +37,8 @@ export function RoundResultScreen({
   leaderboard,
   roundNumber,
   totalRounds,
-  targetCharCount,
+  targetCharCount: _targetCharCount,
+  roomCumulativeScore,
 }: RoundResultScreenProps) {
   return (
     <motion.div
@@ -61,6 +51,11 @@ export function RoundResultScreen({
         <p className="text-2xl md:text-3xl font-black text-primary tracking-tight">
           라운드 {roundNumber} / {totalRounds} 순위
         </p>
+        {roomCumulativeScore > 0 && (
+          <p className="text-sm font-medium text-muted-foreground tabular-nums">
+            방 누적 점수 {Math.round(roomCumulativeScore)}점
+          </p>
+        )}
       </div>
 
       <div className="w-full flex flex-col gap-3">
@@ -77,16 +72,23 @@ export function RoundResultScreen({
           </p>
         ) : (
           leaderboard.map((entry, idx) => {
-            const isMe = entry.nickname === nickname;
+            const isMe =
+              entry.nickname === nickname ||
+              (nickname.trim() !== "" &&
+                entry.nickname === "익명" &&
+                leaderboard.length === 1);
             const s = rowStyle(isMe);
-            const correctChars = estimatedCorrectCharCount(
-              targetCharCount,
-              entry.accuracy,
-            );
+            const matchedWords =
+              typeof entry.matchedWordCount === "number" &&
+              Number.isFinite(entry.matchedWordCount)
+                ? Math.max(0, Math.round(entry.matchedWordCount))
+                : typeof entry.score === "number" && Number.isFinite(entry.score)
+                  ? Math.max(0, Math.round(entry.score))
+                  : 0;
 
             return (
               <motion.div
-                key={`${entry.nickname}-${idx}`}
+                key={`lb-${entry.rank}-${idx}`}
                 initial={{ x: -16, opacity: 0 }}
                 animate={{ x: 0, opacity: 1 }}
                 transition={{ delay: 0.06 + idx * 0.05 }}
@@ -105,7 +107,7 @@ export function RoundResultScreen({
                 <span
                   className={`text-lg font-mono tabular-nums shrink-0 ${s.statColor}`}
                 >
-                  {correctChars}개
+                  {matchedWords}개
                 </span>
               </motion.div>
             );

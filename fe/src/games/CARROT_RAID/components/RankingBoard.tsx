@@ -10,20 +10,10 @@ function RankingBoardComponent({ ranking }: { ranking: RankingBoardState }) {
 
   return (
     <div className="flex flex-col gap-3 rounded-[28px] border-2 border-[#ffe6ba]/15 bg-[linear-gradient(180deg,rgba(120,72,23,0.88),rgba(76,45,14,0.9))] px-3 pb-4 pt-4 text-[#fff4cf]">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex items-center gap-3">
         <p className="m-0 text-[0.72rem] tracking-[0.14em] text-[#ffd87c]/85">
           실시간 랭킹
         </p>
-        <span
-          className={[
-            "rounded-full px-2 py-1 text-[0.62rem] tracking-[0.14em]",
-            ranking.isLive
-              ? "bg-[#fff1cf]/18 text-[#fff1cf]"
-              : "bg-white/10 text-[#ffe3b4]/82",
-          ].join(" ")}
-        >
-          {ranking.isLive ? "" : "예시"}
-        </span>
       </div>
 
       <div className="flex items-end justify-between gap-2.5 rounded-[18px] border border-[#ffebc4]/15 bg-white/10 px-2.5 py-[10px]">

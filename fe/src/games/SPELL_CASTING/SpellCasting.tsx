@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
 import { useVisibilitySync } from '../../hooks/useVisibilitySync';
 import { type SpriteAnimSpec, WIZARD_ANIM } from './assetRegistry';
+import { AudioManager } from './audio/AudioManager';
 import { CountdownOverlay } from './components/CountdownOverlay';
 import { HUD } from './components/HUD';
 import { RankingBoard } from './components/RankingBoard';
@@ -8,7 +9,7 @@ import { RoundResultView } from './components/RoundResultView';
 import { SequenceTrack } from './components/SequenceTrack';
 import { TutorialOverlay } from './components/TutorialOverlay';
 import { SpellCastingGame } from './core/SpellCastingGame';
-import type { GameEvent, GameResult, GameSnapshot } from './core/types';
+import type { GameEvent, GamePhase, GameResult, GameSnapshot } from './core/types';
 import { CasterFigure } from './scene/CasterFigure';
 import { EnemyFigure } from './scene/EnemyFigure';
 import { ProjectileLayer, type Projectile } from './scene/ProjectileLayer';
@@ -85,6 +86,30 @@ export function SpellCasting({
   const [projectiles, setProjectiles] = useState<Projectile[]>([]);
   const nextProjectileIdRef = useRef(1);
 
+  // 오디오 매니저 — 컴포넌트 lifetime 동안 1개. seed 바뀌어 game이 재생성돼도 유지.
+  const audioRef = useRef<AudioManager | null>(null);
+  useEffect(() => {
+    audioRef.current = new AudioManager();
+    return () => {
+      audioRef.current?.dispose();
+      audioRef.current = null;
+    };
+  }, []);
+
+  // phase 전환 감지 → BGM start/stop. PLAYING 진입 시 BGM, ENDED 진입 시 페이드아웃.
+  // (TUTORIAL/COUNTDOWN 동안에는 BGM 없음 — 안내 보면서 음악 깔리면 산만)
+  const prevPhaseRef = useRef<GamePhase | null>(null);
+  useEffect(() => {
+    if (!snapshot) return;
+    const prev = prevPhaseRef.current;
+    const cur = snapshot.phase;
+    if (prev !== cur) {
+      if (cur === 'PLAYING') audioRef.current?.playBgm();
+      else if (cur === 'ENDED') audioRef.current?.stopBgm();
+      prevPhaseRef.current = cur;
+    }
+  }, [snapshot?.phase]);
+
   // 게임 인스턴스 생성/파괴 (seed가 바뀌면 재생성)
   useEffect(() => {
     const game = new SpellCastingGame({
@@ -94,8 +119,13 @@ export function SpellCasting({
         onResultRef.current?.(r);
       },
       onEvent: (e) => {
-        // 정답 룬 입력 → 짧은 cast (룬별 다른 row)
+        // 정답 룬 입력 → 짧은 cast (룬별 다른 row) + 룬별 음정 벨
+        // 단, 시퀀스를 완성시키는 마지막 룬이면 곧 sequence-completed의 옥타브 위 벨이
+        // 따라 들어오므로 이중 발화 회피 — 시각 모션은 그대로 (final cast가 덮어씀).
         if (e.type === 'rune-correct') {
+          if (!e.isFinal) {
+            audioRef.current?.playRuneCorrect(e.rune);
+          }
           setWizardSpec(WIZARD_ANIM.castByRune[e.rune]);
           setCastIntensity('normal');
           setWizardRetrigger((k) => k + 1);
@@ -107,8 +137,13 @@ export function SpellCasting({
             casterTimeoutRef.current = null;
           }, SHORT_CAST_MS);
         }
-        // 시퀀스 완성 → 강한 cast + 적 피격 + 마법 투사체
+        // 오답 → wrong 사운드
+        if (e.type === 'rune-wrong') {
+          audioRef.current?.playWrong();
+        }
+        // 시퀀스 완성 → 강한 cast + 적 피격 + 마법 투사체 + 옥타브 위 벨
         if (e.type === 'sequence-completed') {
+          audioRef.current?.playSequenceCompleted();
           setWizardSpec(WIZARD_ANIM.castFinal);
           setCastIntensity('strong');
           setWizardRetrigger((k) => k + 1);
@@ -318,7 +353,7 @@ const styles = {
   figuresRow: {
     display: 'flex',
     width: '100%',
-    maxWidth: 800,
+    maxWidth: 600,
     justifyContent: 'space-between',
     alignItems: 'flex-end',
     paddingInline: 24,

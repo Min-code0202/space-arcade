@@ -7,9 +7,10 @@ import {
   reveal as slotReveal,
 } from "./slotSounds";
 import { useVisibilityAwareTimeout } from "../lib/useVisibilityAwareTimeout";
+import { GAME_META } from "./gameMeta";
 import "./SlotReveal.css";
 
-// Vite는 public/* 경로를 그대로 서빙 → BASE_URL 접두 (sub-path 배포 호환).
+// 슬롯 아이콘은 CloudFront(common/slot_asset/)에서 서빙.
 // 1254×1254 PNG → 256×256 WebP lossless로 사전 변환됨 (scripts/optimize_slot_icons.mjs).
 // variant: 'default'(원본 dark purple bg) | 'nuki'(투명 배경)
 export type SlotIconVariant = "default" | "nuki";
@@ -18,7 +19,7 @@ export function slotIconUrl(
   variant: SlotIconVariant = "default",
 ): string {
   const suffix = variant === "nuki" ? "_nuki" : "";
-  return `${import.meta.env.BASE_URL}slot_asset/${name}${suffix}.webp`;
+  return `https://d2org2i71ujebd.cloudfront.net/common/slot_asset/${name}${suffix}.webp`;
 }
 
 // 게임별 메타 — GAME_LOAD payload의 gameType과 1:1.
@@ -34,9 +35,11 @@ const GAME_FILES: Record<string, string> = {
   BUBBLE_BOOM: "bubble_boom",
   MIRROR_TYPING: "mirror_typing",
   SPELL_CASTING: "spell_casting",
+  PLAGUE_APOTHECARY: "plague_apothecary",
 };
 
-import { GAME_META } from "./gameMeta";
+// GAME_META는 별도 파일(gameMeta.ts)로 분리되어 다른 컴포넌트에서도 재사용.
+// (별도 import 위쪽으로 옮김)
 
 const POOL_TYPES = Object.keys(GAME_FILES);
 const FALLBACK_ICON = ""; // 등록 안 된 gameType은 빈 셀로 표시

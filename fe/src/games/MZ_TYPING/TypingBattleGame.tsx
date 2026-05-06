@@ -13,6 +13,8 @@ type GamePhase = "waiting" | "playing" | "roundResult" | "gameOver";
 const FINAL_RESULT_HOLD_MS = 2200;
 const ROUND_RESULT_ENTER_DELAY_MS = 1100;
 const FINAL_RESULT_WAIT_MAX_MS = 1800;
+/** 마지막 라운드 TYPING_END보다 GAME_END가 먼저 오면 pendingGameOver가 바로 gameOver로 가며 라운드 결과가 스킵됨 — 그때까지 대기(ms) */
+const GAME_END_BEFORE_FINAL_TYPING_END_MAX_WAIT_MS = 12_000;
 
 interface TypingBattleGameProps {
   nickname: string;
@@ -33,10 +35,14 @@ export function TypingBattleGame({
     roundLeaderboard,
     endedRoundTargetCharCount,
     typingEndStamp,
+    roundCloseStamp,
     totalScore,
     isGameOver,
     submitTyping,
   } = useMzTypingSocket({ socket, roomId, nickname });
+
+  /** TYPING_END effect에서 갱신 — 라운드 N 플레이 중엔 typingEndStamp가 여전히 N-1일 수 있음 */
+  const lastEndedRoundFromServerRef = useRef(0);
 
   const [phase, setPhase] = useState<GamePhase>("waiting");
   const [snapshotLeaderboard, setSnapshotLeaderboard] = useState<TypingEndEntry[]>([]);
@@ -47,6 +53,8 @@ export function TypingBattleGame({
 
   /** 결과 화면에 대응하는 라운드 번호(TYPING_END 기준). */
   const lastShownResultRoundRef = useRef(0);
+  /** currentRound가 잠깐 없을 때도 pendingGameOver에서 totalRounds가 0으로 떨어지지 않게 */
+  const stableTotalRoundsRef = useRef(0);
   const roundResultEnterTimerRef = useRef<number | null>(null);
   const gameOverRequestedAtRef = useRef<number | null>(null);
   const endMinigameSentRef = useRef(false);
@@ -74,6 +82,13 @@ export function TypingBattleGame({
   const flowStarted = useScheduledFlowStart(currentRound);
 
   useEffect(() => {
+    const tr = currentRound?.totalRounds;
+    if (typeof tr === "number" && tr > 0) {
+      stableTotalRoundsRef.current = tr;
+    }
+  }, [currentRound?.totalRounds]);
+
+  useEffect(() => {
     if (!currentRound) return;
     if (phase === "roundResult" || phase === "gameOver") return;
     setPhase("playing");
@@ -82,6 +97,7 @@ export function TypingBattleGame({
   /**
    * BE는 라운드 종료 시 TYPING_END(리더보드)만 브로드캐스트한다.
    * END 수신으로 랭킹 화면으로 전환한다(TYPING_RESULT는 UI에 사용하지 않음).
+   * 마지막 라운드만 지연 없이 바로 roundResult로 넘긴다.
    */
   useEffect(() => {
     if (typingEndStamp === null || roundLeaderboard === null) return;
@@ -89,20 +105,37 @@ export function TypingBattleGame({
 
     setSnapshotLeaderboard(list);
     setSnapshotRound(typingEndStamp.roundNumber);
-    setSnapshotTotalRounds(currentRound?.totalRounds ?? 0);
+    setSnapshotTotalRounds((prev) => currentRound?.totalRounds ?? prev);
     setSnapshotTargetCharCount(endedRoundTargetCharCount);
     lastShownResultRoundRef.current = typingEndStamp.roundNumber;
+    lastEndedRoundFromServerRef.current = typingEndStamp.roundNumber;
 
     if (roundResultEnterTimerRef.current !== null) {
       window.clearTimeout(roundResultEnterTimerRef.current);
+      roundResultEnterTimerRef.current = null;
     }
-    roundResultEnterTimerRef.current = window.setTimeout(() => {
+
+    const totalRoundsForEnd =
+      currentRound?.totalRounds ?? stableTotalRoundsRef.current ?? 0;
+    const isFinalTypingEnd =
+      totalRoundsForEnd > 0 &&
+      typingEndStamp.roundNumber >= totalRoundsForEnd;
+
+    const goRoundResult = () => {
       setPhase((p) => {
         if (p === "playing" || p === "waiting") return "roundResult";
         return p;
       });
-      roundResultEnterTimerRef.current = null;
-    }, ROUND_RESULT_ENTER_DELAY_MS);
+    };
+
+    if (isFinalTypingEnd) {
+      goRoundResult();
+    } else {
+      roundResultEnterTimerRef.current = window.setTimeout(() => {
+        goRoundResult();
+        roundResultEnterTimerRef.current = null;
+      }, ROUND_RESULT_ENTER_DELAY_MS);
+    }
 
     return () => {
       if (roundResultEnterTimerRef.current !== null) {
@@ -147,13 +180,25 @@ export function TypingBattleGame({
     if (!pendingGameOver) return;
     const requestedAt = gameOverRequestedAtRef.current ?? Date.now();
     const waitedMs = Date.now() - requestedAt;
-    const hasRoundSnapshot = snapshotRound > 0 && snapshotTotalRounds > 0;
+    const totalRounds =
+      currentRound?.totalRounds ??
+      snapshotTotalRounds ??
+      stableTotalRoundsRef.current ??
+      0;
+    /** snapshot은 같은 틱에서 아직 1일 수 있음; typingEndStamp·직전 TYPING_END ref와 max */
+    const endedRound = Math.max(
+      snapshotRound,
+      typingEndStamp?.roundNumber ?? 0,
+      lastEndedRoundFromServerRef.current,
+    );
+    const hasRoundSnapshot =
+      endedRound > 0 && totalRounds > 0 && roundLeaderboard != null;
     // GAME_END가 TYPING_END보다 먼저 오면 잠깐 대기해서 라운드 결과를 우선 노출한다.
     if (!hasRoundSnapshot && waitedMs < FINAL_RESULT_WAIT_MAX_MS) {
       return;
     }
     const isFinalRoundResult =
-      snapshotRound > 0 && snapshotTotalRounds > 0 && snapshotRound >= snapshotTotalRounds;
+      totalRounds > 0 && endedRound > 0 && endedRound >= totalRounds;
 
     // 마지막 라운드는 결과 화면이 실제로 뜬 뒤에만 일정 시간 유지하고 gameOver로 이동.
     if (isFinalRoundResult && phase === "roundResult") {
@@ -170,10 +215,44 @@ export function TypingBattleGame({
       return;
     }
 
+    // 마지막 라운드 플레이 중인데 해당 라운드 TYPING_END가 아직 반영되지 않았으면 GAME_END만으로 gameOver 하지 않음
+    if (
+      waitedMs < FINAL_RESULT_WAIT_MAX_MS &&
+      phase === "playing" &&
+      totalRounds > 0 &&
+      currentRound != null &&
+      currentRound.roundNumber === totalRounds &&
+      endedRound < totalRounds
+    ) {
+      return;
+    }
+
+    /*
+     * GAME_END가 마지막 라운드 TYPING_END보다 먼저 오면 endedRound가 아직 totalRounds-1 인 채로
+     * 아래 setPhase("gameOver")가 실행되어 roundResult 진입(비마지막은 ROUND_RESULT_ENTER_DELAY_MS)과 레이스한다.
+     * 최종 라운드 리더보드가 반영될 때까지 gameOver로 넘기지 않는다.
+     */
+    if (
+      totalRounds > 0 &&
+      endedRound < totalRounds &&
+      waitedMs < GAME_END_BEFORE_FINAL_TYPING_END_MAX_WAIT_MS
+    ) {
+      return;
+    }
+
     setPhase("gameOver");
     setPendingGameOver(false);
     gameOverRequestedAtRef.current = null;
-  }, [pendingGameOver, phase, snapshotRound, snapshotTotalRounds]);
+  }, [
+    pendingGameOver,
+    phase,
+    snapshotRound,
+    snapshotTotalRounds,
+    currentRound?.totalRounds,
+    currentRound?.roundNumber,
+    typingEndStamp?.roundNumber,
+    roundLeaderboard,
+  ]);
 
   /** 제출만 전송. 라운드 종료·결과 화면 전환은 서버 TYPING_END + TYPING_RESULT 수신 시점에 맞춘다(전원 동시). */
   const onGameSubmit = useCallback(
@@ -201,6 +280,7 @@ export function TypingBattleGame({
             roundData={currentRound}
             onSubmit={onGameSubmit}
             skipIntro={currentRound.roundNumber > 1}
+            roundCloseStamp={roundCloseStamp}
           />
         )}
 
@@ -212,6 +292,7 @@ export function TypingBattleGame({
             roundNumber={snapshotRound}
             totalRounds={snapshotTotalRounds}
             targetCharCount={snapshotTargetCharCount}
+            roomCumulativeScore={totalScore}
           />
         )}
 

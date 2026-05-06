@@ -7,7 +7,6 @@ import {
   useScheduledFlowStart,
   type MinigameStartCommon,
 } from '../../lib/minigameSync';
-import type { RankEntry } from '../../types/game';
 import type {
   SpellCastingEndPayload,
   SpellCastingLeaderboardPayload,
@@ -22,7 +21,9 @@ import type {
  *     (JOIN은 세션이 생성된 START 이후에 보내야 BE onJoin이 실제로 처리됨)
  *   - SpellCasting.onProgress → SPELL_CASTING_PROGRESS 송신
  *   - SPELL_CASTING_LEADERBOARD 수신 → 라이브 랭킹 보드 데이터로 사용
- *   - SPELL_CASTING_END 수신 → finalRanking 포함해 셸에 onEnd 알림
+ *   - SPELL_CASTING_END 수신 → RoundResultBoard 7초 노출 후 onEnd(score) 호출.
+ *     BE도 GameEndedEvent를 7초 지연 발행하므로 GAME_INTERMEDIATE_RANK가 그 사이에
+ *     도착해 between-games로 강제 전환되는 race를 회피. (BULLET/WORD 패턴과 동일)
  *
  * [BE 프로토콜]
  *   서버→클라: SPELL_CASTING_START / SPELL_CASTING_LEADERBOARD / SPELL_CASTING_END
@@ -37,7 +38,7 @@ interface AppProps {
   roomId: string;
   myNickname: string;
   socket: Client;
-  onEnd: (score: number, finalRanking?: RankEntry[]) => void;
+  onEnd: (score: number) => void;
 }
 
 interface SpellCastingMatchInfo extends MinigameStartCommon {
@@ -154,25 +155,26 @@ export default function App({ roomId, myNickname, socket, onEnd }: AppProps): Re
     [socket, roomId],
   );
 
-  // 라운드 종료 신호 수신 → finalRanking과 함께 셸에 onEnd 알림.
-  // finalRanking이 있어야 GamePage가 minigame-result phase로 전환되어 점수·순위가 노출됨.
-  useEffect(() => {
+  // RoundResultBoard 7초 hold 후 호출됨 — finalRanking은 게임 자체 보드에서 이미 노출했으니
+  // GamePage에 안 넘긴다. GamePage는 loading → between-games(GAME_INTERMEDIATE_RANK) 자연 진행.
+  const handleFinalBoardComplete = useCallback(() => {
     if (!endResult || onEndSentRef.current) return;
     onEndSentRef.current = true;
     const myRow = endResult.rankings.find((r) => r.nickname === myNickname);
-    const finalRanking: RankEntry[] = endResult.rankings.map((r) => ({
-      nickname: r.nickname,
-      score: r.score,
-      rank: r.rank,
-    }));
-    onEnd(myRow?.score ?? lastScoreRef.current, finalRanking);
+    onEnd(myRow?.score ?? lastScoreRef.current);
   }, [endResult, myNickname, onEnd]);
 
   // scheduledStartAt까지 대기 — 도달 후 SpellCasting 컴포넌트 mount.
   const flowStarted = useScheduledFlowStart(matchInfo);
 
   if (endResult) {
-    return <RoundResultBoard result={endResult} />;
+    return (
+      <RoundResultBoard
+        result={endResult}
+        myNickname={myNickname}
+        onComplete={handleFinalBoardComplete}
+      />
+    );
   }
   if (!matchInfo) {
     return <WaitingView />;
@@ -210,23 +212,189 @@ function WaitingView(): ReactElement {
   );
 }
 
-function RoundResultBoard({ result }: { result: SpellCastingEndPayload }): ReactElement {
+/**
+ * 게임 자체 최종 결과 보드 — BE SPELL_CASTING_END 도착 시 7초간 노출 후 onComplete 발화.
+ * onComplete가 fe Shell의 onEnd를 호출 → GamePage가 between-games(누적 랭킹) phase로 전환.
+ * BULLET_DODGE/WORD_MEMORY의 FinalResultBoard와 동일 시간(7s)·패턴으로 통일.
+ */
+function RoundResultBoard({
+  result,
+  myNickname,
+  onComplete,
+}: {
+  result: SpellCastingEndPayload;
+  myNickname: string;
+  onComplete: () => void;
+}): ReactElement {
+  const HOLD_MS = 7000;
+  const [secondsLeft, setSecondsLeft] = useState(Math.ceil(HOLD_MS / 1000));
+  const onCompleteRef = useRef(onComplete);
+  useEffect(() => {
+    onCompleteRef.current = onComplete;
+  }, [onComplete]);
+
+  useEffect(() => {
+    const completedAt = Date.now() + HOLD_MS;
+    const tick = setInterval(() => {
+      const remain = Math.max(0, completedAt - Date.now());
+      setSecondsLeft(Math.ceil(remain / 1000));
+    }, 250);
+    const timer = setTimeout(() => onCompleteRef.current?.(), HOLD_MS);
+    return () => {
+      clearInterval(tick);
+      clearTimeout(timer);
+    };
+  }, []);
+
+  const myRow = result.rankings.find((r) => r.nickname === myNickname);
+
   return (
-    <div style={overlayStyle}>
-      <div style={{ fontSize: 26, marginBottom: 20, fontWeight: 700, letterSpacing: '0.04em' }}>
-        영창 종료
-      </div>
-      <ol style={{ margin: 0, padding: 0, listStyle: 'none', textAlign: 'left' }}>
-        {result.rankings.map((r) => (
-          <li key={r.userId} style={{ padding: '6px 0', fontSize: 16 }}>
-            {r.rank}위 — <strong>{r.nickname}</strong>: {r.score.toLocaleString()}점{' '}
-            <span style={{ opacity: 0.7, fontSize: 13 }}>({r.detail})</span>
-          </li>
-        ))}
+    <div style={resultStyles.root}>
+      <div style={resultStyles.eyebrow}>영창 종료</div>
+      <h1 style={resultStyles.title}>마법진 봉인</h1>
+      {myRow && (
+        <div style={resultStyles.myRow}>
+          <span style={resultStyles.myRank}>{myRow.rank}위</span>
+          <span style={resultStyles.myScore}>{myRow.score.toLocaleString()}점</span>
+        </div>
+      )}
+      <div style={resultStyles.divider} />
+      <ol style={resultStyles.list}>
+        {result.rankings.map((r) => {
+          const isMe = r.nickname === myNickname;
+          return (
+            <li
+              key={r.userId}
+              style={{
+                ...resultStyles.row,
+                ...(isMe ? resultStyles.rowMe : null),
+              }}
+            >
+              <span style={resultStyles.rowRank}>{r.rank}</span>
+              <span style={resultStyles.rowName}>{r.nickname}</span>
+              <span style={resultStyles.rowScore}>{r.score.toLocaleString()}</span>
+              <span style={resultStyles.rowDetail}>{r.detail}</span>
+            </li>
+          );
+        })}
       </ol>
+      <div style={resultStyles.footer}>
+        <span style={resultStyles.countNum}>{secondsLeft}</span>
+        <span style={resultStyles.countUnit}>누적 점수 산출 중...</span>
+      </div>
     </div>
   );
 }
+
+const resultStyles: Record<string, React.CSSProperties> = {
+  root: {
+    width: '100%',
+    height: '100%',
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 18,
+    padding: '40px 60px',
+    background:
+      'radial-gradient(ellipse at 50% 30%, rgba(70, 50, 130, 0.85), rgba(8, 6, 20, 0.96) 75%)',
+    color: '#ffffff',
+    fontFamily: 'Pretendard, sans-serif',
+  },
+  eyebrow: {
+    fontSize: 12,
+    letterSpacing: '0.4em',
+    color: 'rgba(200, 180, 255, 0.7)',
+    textTransform: 'uppercase',
+  },
+  title: {
+    margin: 0,
+    fontSize: 38,
+    fontWeight: 800,
+    letterSpacing: '0.02em',
+    textShadow: '0 0 30px rgba(170, 140, 240, 0.5)',
+  },
+  myRow: {
+    display: 'flex',
+    alignItems: 'baseline',
+    gap: 16,
+    marginTop: 4,
+  },
+  myRank: {
+    fontSize: 44,
+    fontWeight: 800,
+    color: '#ffd166',
+    textShadow: '0 0 24px rgba(255, 209, 102, 0.45)',
+  },
+  myScore: {
+    fontSize: 18,
+    color: 'rgba(255, 233, 194, 0.85)',
+    fontVariantNumeric: 'tabular-nums',
+  },
+  divider: {
+    width: '60%',
+    height: 1,
+    background:
+      'linear-gradient(90deg, transparent, rgba(170, 140, 240, 0.4), transparent)',
+  },
+  list: {
+    margin: 0,
+    padding: 0,
+    listStyle: 'none',
+    width: 'min(560px, 90%)',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 4,
+  },
+  row: {
+    display: 'grid',
+    gridTemplateColumns: '32px 1fr auto auto',
+    alignItems: 'center',
+    gap: 12,
+    padding: '8px 12px',
+    borderRadius: 6,
+    background: 'rgba(255, 255, 255, 0.04)',
+    fontSize: 14,
+    fontVariantNumeric: 'tabular-nums',
+  },
+  rowMe: {
+    background: 'rgba(255, 170, 90, 0.18)',
+    color: '#ffd88a',
+  },
+  rowRank: {
+    fontWeight: 700,
+    textAlign: 'center',
+  },
+  rowName: {
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+  },
+  rowScore: {
+    fontWeight: 700,
+  },
+  rowDetail: {
+    fontSize: 12,
+    opacity: 0.6,
+  },
+  footer: {
+    marginTop: 8,
+    display: 'flex',
+    alignItems: 'baseline',
+    gap: 10,
+  },
+  countNum: {
+    fontSize: 22,
+    fontWeight: 800,
+    color: '#ffd166',
+    fontVariantNumeric: 'tabular-nums',
+  },
+  countUnit: {
+    fontSize: 13,
+    letterSpacing: '0.2em',
+    color: 'rgba(200, 180, 255, 0.7)',
+  },
+};
 
 const overlayStyle: React.CSSProperties = {
   width: '100%',

@@ -102,7 +102,6 @@ export default function WaitingRoomPage() {
   const handleStart = () => {
     const client = useSocketStore.getState().client;
     if (!client?.connected || !roomId) return;
-    console.log(`[SEND ${new Date().toISOString()}] GAME_START`);
     client.publish({
       destination: `/app/room/${roomId}`,
       body: JSON.stringify({ eventType: "GAME_START", payload: null }),
@@ -229,11 +228,11 @@ export default function WaitingRoomPage() {
             {/* 말풍선 꼬리 — 아래로 향함 (캐릭터 가리킴) */}
             <span className="absolute left-1/2 -translate-x-1/2 -bottom-1.5 w-3 h-3 bg-purple-500/25 group-hover:bg-purple-500/45 border-r border-b border-purple-300/55 group-hover:border-cyan-200/80 rotate-45 transition" />
           </button>
-          {/* 가이드 캐릭터 GIF — 운영에서 public/character_assets/waiting_guide.gif에 파일 드롭. */}
+          {/* 가이드 캐릭터 GIF — CDN의 common/character_assets/waiting_guide.gif 사용. */}
           <img
-            src={`${import.meta.env.BASE_URL}character_assets/waiting_guide.gif`}
+            src="https://d2org2i71ujebd.cloudfront.net/common/character_assets/waiting_guide.gif"
             alt="대기방 가이드 캐릭터"
-            className="w-full h-auto select-none"
+            className="w-[70%] h-auto select-none"
             draggable={false}
             onError={(e) => {
               // 아직 파일 안 올렸을 때 깨진 이미지 아이콘 대신 placeholder 텍스트 박스
@@ -245,6 +244,12 @@ export default function WaitingRoomPage() {
           />
           <div className="hidden w-full aspect-square rounded-2xl border border-dashed border-purple-300/40 bg-purple-900/20 items-center justify-center text-purple-200/60 text-[10px] tracking-wide text-center px-3">
             character_assets/<br />waiting_guide.gif
+          </div>
+          {/* 캐릭터 이름표 — 펭귄 '벤' */}
+          <div className="-mt-1 px-6 py-1 rounded-full border border-cyan-200/50 bg-purple-900/40 backdrop-blur-sm shadow-[0_0_12px_rgba(168,85,247,0.35)]">
+            <p className="text-cyan-100 text-sm font-semibold text-center [text-shadow:0_0_8px_rgba(103,232,249,0.6)]">
+              벤
+            </p>
           </div>
         </div>
         </div>

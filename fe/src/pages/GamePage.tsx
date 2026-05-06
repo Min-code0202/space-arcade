@@ -22,6 +22,7 @@ import {
   registerRoomListener,
   unregisterRoomListener,
 } from "../lib/roomEvents";
+import { preloadAllGameAssets } from "../lib/gameAssetPreload";
 import type {
   GameModuleProps,
   RankPayload,
@@ -64,7 +65,22 @@ function preloadGameModule(gameType: string): void {
 }
 
 function getGameLogo(gameType: string): string {
-  return `${import.meta.env.BASE_URL}slot_asset/${gameType.toLowerCase()}.png`;
+  return `https://d2org2i71ujebd.cloudfront.net/common/slot_asset/${gameType.toLowerCase()}.png`;
+}
+
+// 점수 기준 내림차순 정렬 후 1224 (competition) 랭킹 부여 — 동점은 같은 등수, 다음 등수는 인원수만큼 건너뜀.
+// BE가 보내는 rank가 sequential(1,2,3,4,5)인 경우에도 FE에서 동점 보정.
+function computeRanks1224(entries: RankEntry[]): RankEntry[] {
+  const sorted = [...entries].sort((a, b) => b.score - a.score);
+  let currentRank = 0;
+  let prevScore = Number.POSITIVE_INFINITY;
+  return sorted.map((e, i) => {
+    if (e.score < prevScore) {
+      currentRank = i + 1;
+      prevScore = e.score;
+    }
+    return { ...e, rank: currentRank };
+  });
 }
 
 function PlaceholderGame({ timer, onEnd }: GameModuleProps) {
@@ -202,9 +218,6 @@ export default function GamePage() {
     });
   }, []);
 
-  // store의 currentGameLoad가 채워질 때마다 진입 시도 (마운트 시 + GAME_LOAD 도착 시 모두 커버).
-  // useSocketLifecycle 전역 구독이 store에 보관해도 GamePage가 자동 반응.
-
   const currentGameLoad = useRoomStore((s) => s.currentGameLoad);
   // currentGameLoad는 advanceToNextGame에서 즉시 null로 비워지므로 마지막 게임 판정용으로 ref에 보존.
   const lastGameOrderRef = useRef<{ order: number; total: number } | null>(
@@ -221,6 +234,9 @@ export default function GamePage() {
     };
     // 다음 게임 chunk 미리 다운로드 — 슬롯+포탈(9.4s) 동안 백그라운드 적재. mount 시 Suspense fallback 회피.
     preloadGameModule(currentGameLoad.gameType);
+    // 모든 게임 + 공통(워프) 자산 일괄 prefetch — 첫 GAME_LOAD에 한꺼번에 받아두고 후속 라운드는 캐시 적중.
+    // idempotent라 매번 호출해도 첫 회만 실제 다운로드.
+    preloadAllGameAssets();
     // BE가 GAME_LOAD payload에 scheduledStartAt 포함 — 단일 소스. 슬롯/포탈 deadline으로 사용.
     setScheduledStartAt(currentGameLoad.scheduledStartAt ?? null);
     advanceToNextGame(true);
@@ -231,7 +247,8 @@ export default function GamePage() {
   const handlerRef = useRef<(event: SocketEvent) => void>(() => {});
   handlerRef.current = (event) => {
     if (event.eventType === "GAME_INTERMEDIATE_RANK") {
-      const ranks = event.payload as RankEntry[];
+      // BE가 sequential rank(1,2,3,4,5)로 보낼 수 있어 FE에서 1224 보정 — 동점은 같은 등수.
+      const ranks = computeRanks1224(event.payload as RankEntry[]);
       setLiveRanking(ranks);
       // 마지막 게임이면 곧 GAME_END으로 ResultPage 직행 → 누적 집계 화면 생략
       const order = lastGameOrderRef.current;
@@ -249,7 +266,7 @@ export default function GamePage() {
     }
 
     if (event.eventType === "GAME_END") {
-      const ranks = event.payload as RankEntry[];
+      const ranks = computeRanks1224(event.payload as RankEntry[]);
       const me = ranks.find((r) => r.nickname === (nickname ?? ""));
       const payload: EndRoomPayload = {
         title: useRoomStore.getState().title ?? "",
@@ -295,20 +312,11 @@ export default function GamePage() {
     <div className="relative flex flex-col min-h-screen text-white">
       <SpaceBackground />
 
-      {/* 상단 게임 진행 바: normal flow로 두어 main이 헤더 바로 아래에 자연스럽게 이어지게 한다.
-          차원이동(warping) 중에는 포탈 애니메이션이 화면 상단까지 꽉 채워야 몰입감이 살기 때문에 진행 바를 잠깐 빼낸다. */}
       {phase.kind !== "warping" && (
         <GameHistoryBar histories={gameHistories} total={gameCount} />
       )}
 
       <main className="relative z-10 flex-1 flex items-center justify-center px-6 pt-2 pb-6 min-h-0">
-        {/*
-          mode="wait"는 새 phase가 마운트되기 전 이전 phase를 unmount → flex 레이아웃에서 두 자식이
-          나란히 렌더되며 새 phase가 옆에서 들어오는 시각 버그 방지.
-          단 framer-motion의 RAF 기반 exit 애니메이션은 백그라운드 탭에서 정지되어 새 phase mount를
-          막을 수 있으므로 모든 motion.div에서 `exit` prop을 제거 — 즉시 unmount(애니메이션 없음)로
-          백그라운드 탭 정지 영향 차단. 시각 일관성 + 동기화 안정성 양립.
-        */}
         <AnimatePresence mode="wait">
           {/* ── 게임 로딩 중 ── */}
           {phase.kind === "loading" && (
@@ -360,19 +368,11 @@ export default function GamePage() {
           )}
 
           {/* ── 게임 플레이 (16:9) ── */}
-          {/*
-            게임 모듈 디자인 기준 해상도: 1280 × 720 (16:9).
-            모든 게임은 이 박스 안에서 width:100%/height:100%로 채우도록 작성한다.
-            viewport 단위(100vw/100vh)나 position: fixed는 사용 금지.
-          */}
+
           {phase.kind === "playing" && (
             <motion.div
               key="playing"
               className="relative aspect-video overflow-hidden"
-              // 디자인 기준 해상도 1280×720. 큰 화면에서는 박스를 1280까지 키우고,
-              // 작은 viewport에서는 width를 (1) 가로 viewport - padding, (2) 1280px(max),
-              // (3) 세로 viewport - 헤더/여유 기반 16/9 환산값 중 가장 작은 값으로 제한한다.
-              // height는 aspect-video로 자동 계산. 200px = main pt-44(176) + pb-6(24).
               style={{
                 width:
                   "min(calc(100vw - 48px), 1280px, calc((100vh - 200px) * 16 / 9))",
@@ -380,12 +380,6 @@ export default function GamePage() {
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
             >
-              {/*
-                게임 모듈 안의 position: fixed 요소(BUBBLE_BOOM의 .canvas-shell, HUD, NPC 등)를
-                이 박스 안에 가두기 위한 wrapper.
-                - transform/contain 둘 중 하나라도 걸리면 자식 fixed의 containing block이 viewport 대신 이 div가 됨.
-                - 두 가지를 함께 적용해 브라우저 호환성을 폭넓게 확보.
-              */}
               <div
                 className="absolute inset-0"
                 style={{ transform: "translateZ(0)", contain: "paint" }}
@@ -503,12 +497,9 @@ export default function GamePage() {
                 serverNow: new Date().toISOString(),
                 serverStartedAt: new Date().toISOString(),
               };
-              const targetGameType = "IN_THE_HEXAGON";
-              // 진행 바 UI 확인용 mock: 총 10게임 중 5번째 라운드
+              const targetGameType = "CARROT_RAID";
               const store = useRoomStore.getState();
               store.setRoom(store.roomId ?? "dev", store.title ?? "DEV", 10);
-              // currentGameLoad에 직접 주입 — useEffect[currentGameLoad]가 receive 받아
-              // preload + setScheduledStartAt + advanceToNextGame(true)로 풀 플로우(slot → portal → playing) 진행.
               store.setCurrentGameLoad({
                 currentGameOrder: 5,
                 totalGameCount: 10,

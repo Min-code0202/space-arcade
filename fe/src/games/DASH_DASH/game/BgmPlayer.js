@@ -3,10 +3,10 @@
 //
 // 트랙: sonican_wizard_rider.mp3 (Sonican - "Wizard Rider, Enchanted Fantasy Orchestral").
 // 판타지 RPG + 오리너구리 우주비행 컨셉에 매칭. 라이선스: Sonican (Pixabay 무료/Royalty-Free).
-// Vite ?url import 패턴 — DASH 게임 폴더 안에서 자기 에셋만 관리.
-import bgmUrl from '../assets/sonican_wizard_rider.mp3?url'
+// CDN(CloudFront) 호스팅 — DASH_DASH/cdn.ts 단일 출처.
+import { DASH_DASH_BGM } from '../cdn'
 
-const TRACK_SRC = bgmUrl
+const TRACK_SRC = DASH_DASH_BGM
 const FADE_MS   = 400;
 const VOLUME    = 0.42;
 

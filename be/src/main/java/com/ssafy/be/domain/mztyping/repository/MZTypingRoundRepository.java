@@ -8,6 +8,8 @@ import com.ssafy.be.global.util.JsonConverter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
@@ -23,12 +25,12 @@ public class MZTypingRoundRepository {
     public void save(String roomId, Round round) {
         String key = MZTypingRedisKeys.getRoundKey(roomId);
 
-        Map<String, String> roundData = Map.of(
-                "roundNumber", String.valueOf(round.roundNumber()),
-                "totalRounds", String.valueOf(round.totalRounds()),
-                "timeLimitSec", String.valueOf(round.timeLimitSec()),
-                "startedAt", round.startedAt().toString()
-        );
+        Map<String, String> roundData = new HashMap<>();
+        roundData.put("roundNumber", String.valueOf(round.roundNumber()));
+        roundData.put("totalRounds", String.valueOf(round.totalRounds()));
+        roundData.put("timeLimitSec", String.valueOf(round.timeLimitSec()));
+        roundData.put("startedAt", round.startedAt().toString());
+        roundData.put("words", jsonConverter.toJson(round.words()));
 
         redisOperator.putHashEntries(
                 key,
@@ -48,14 +50,24 @@ public class MZTypingRoundRepository {
         return Optional.ofNullable(redisOperator.getHashEntries(key))
                 .filter(map -> !map.isEmpty())
                 .map(map -> jsonConverter.convert(map, new TypeReference<Map<String, String>>() {}))
-                .map(round -> Round.builder()
-                        .roundNumber(Integer.parseInt(round.get("roundNumber")))
-                        .totalRounds(Integer.parseInt(round.get("totalRounds")))
-                        .words(java.util.List.of())
-                        .timeLimitSec(Integer.parseInt(round.get("timeLimitSec")))
-                        .startedAt(java.time.LocalDateTime.parse(round.get("startedAt")))
-                        .build()
-                );
+                .map(round -> {
+                    List<String> words = List.of();
+                    String wordsJson = round.get("words");
+                    if (wordsJson != null && !wordsJson.isBlank()) {
+                        try {
+                            words = jsonConverter.fromJson(wordsJson, new TypeReference<List<String>>() {});
+                        } catch (RuntimeException ignored) {
+                            words = List.of();
+                        }
+                    }
+                    return Round.builder()
+                            .roundNumber(Integer.parseInt(round.get("roundNumber")))
+                            .totalRounds(Integer.parseInt(round.get("totalRounds")))
+                            .words(words)
+                            .timeLimitSec(Integer.parseInt(round.get("timeLimitSec")))
+                            .startedAt(java.time.LocalDateTime.parse(round.get("startedAt")))
+                            .build();
+                });
     }
 
     public void delete(String roomId) {

@@ -122,11 +122,11 @@ const RUNE_BURST_COLOR: Record<RuneKey, string> = {
 };
 
 // 발사체 spawn / impact 위치 — 캐스터/적 도형의 위치에 맞춰 한 곳에서 조정.
-// figuresRow가 maxWidth 800px라 화면 너비에 따라 % 절댓값이 약간 다름 — 시각 보고 보정.
-const SPAWN_LEFT = 'calc(18% + 15px)'; // 캐스터 지팡이 끝 부근 (총 15px 오른쪽)
+// figuresRow maxWidth 600px 기준 — 800→600 좁힘에 맞춰 spawn은 우측, impact는 좌측으로 이동.
+const SPAWN_LEFT = 'calc(25% + 15px)'; // 캐스터 지팡이 끝 부근 (총 15px 오른쪽)
 const SPAWN_TOP = 'calc(72% - 8px)'; // 손/지팡이 위치 (3px 더 위)
 // 적(허수아비) 가운데 — 누적 90px 좌측 + 65px 위 (좌상단 방향)
-const IMPACT_LEFT = 'calc(76% - 90px)';
+const IMPACT_LEFT = 'calc(69% - 90px)';
 const IMPACT_TOP = 'calc(72% - 65px)';
 
 const styles = {

@@ -255,7 +255,7 @@ export function BubbleBoomGame({
     const ocean = new Audio(oceanSoundUrl);
     ocean.preload = "auto";
     ocean.loop = true;
-    ocean.volume = 0.25;
+    ocean.volume = 0.5;
     oceanAudioRef.current = ocean;
 
     return () => {
@@ -1210,12 +1210,36 @@ export function BubbleBoomGame({
       });
     };
 
+    // 탭 백그라운드에서는 requestAnimationFrame이 정지 → 복귀 시 raf가 큰 dt(수십초)를 들고 옴.
+    // 정상 dt(<=40ms)는 그대로 처리하고, 백그라운드 gap은 고정 step(16ms)으로 누적 catch-up하여
+    // 게임 상태를 wall-clock에 맞춤. 안 그러면 다른 클라이언트 대비 혼자 시간 안 흐른 효과 → 동기화 늦음.
+    // 상한 90s — 가장 긴 게임 길이 + 여유. 1분짜리 게임도 풀 catch-up 가능.
+    const FAST_FORWARD_GAP_MS = 100;
+    const FAST_FORWARD_STEP_MS = 16;
+    const FAST_FORWARD_MAX_MS = 90_000;
+
     const loop = (now: number) => {
       if (!lastFrameRef.current) lastFrameRef.current = now;
-      const dt = Math.min(40, now - lastFrameRef.current);
-      lastFrameRef.current = now;
-      update(dt, now);
-      render(now);
+      const rawDt = now - lastFrameRef.current;
+
+      if (rawDt > FAST_FORWARD_GAP_MS) {
+        // 백그라운드 복귀 — fast-forward로 시간 보정
+        let remaining = Math.min(rawDt, FAST_FORWARD_MAX_MS);
+        let virtualNow = lastFrameRef.current;
+        while (remaining > 0) {
+          const step = Math.min(FAST_FORWARD_STEP_MS, remaining);
+          virtualNow += step;
+          update(step, virtualNow);
+          remaining -= step;
+        }
+        lastFrameRef.current = now;
+        render(now);
+      } else {
+        const dt = Math.min(40, rawDt);
+        lastFrameRef.current = now;
+        update(dt, now);
+        render(now);
+      }
       rafRef.current = requestAnimationFrame(loop);
     };
 

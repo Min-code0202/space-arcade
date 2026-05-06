@@ -21,55 +21,64 @@ interface GameScreenProps {
   onSubmit: (payload: TypingSubmitPayload) => void;
   /** true면 설명(7초) 생략 — 2라운드부터 플레이만 바로 진행 */
   skipIntro?: boolean;
+  /** 서버 TYPING_ROUND_CLOSE(playEnds) — 수신 시 즉시 SUBMIT(TYPING_END보다 항상 먼저 옴) */
+  roundCloseStamp?: { tick: number; roundNumber: number } | null;
 }
 
-function wordAccuracyPercent(original: string, typed: string): number {
-  if (original.length === 0) return 100;
-  let correct = 0;
-  for (let i = 0; i < original.length; i++) {
-    if (typed[i] === original[i]) correct++;
-  }
-  return Math.min(100, Math.round((correct / original.length) * 100));
-}
-
-function maxComboStreak(results: WordResult[]): number {
-  let streak = 0;
-  let best = 0;
+function countFullyMatchedWords(results: WordResult[]): number {
+  let n = 0;
   for (const r of results) {
-    if (wordAccuracyPercent(r.original, r.typed) >= 80) {
-      streak += 1;
-      best = Math.max(best, streak);
-    } else {
-      streak = 0;
-    }
+    if (r.original === r.typed) n++;
   }
-  return best;
+  return n;
+}
+
+/** 라운드 종료 시각이 BE 값보다 앞서거나 깨진 경우 타이머가 즉시 발화해 전량 0 제출되는 것 방지 */
+function clampPlayEndsAtMs(
+  playStartsAtMs: number,
+  playEndsAtMs: number,
+  durationMs: number,
+): number {
+  const nominal = playStartsAtMs + durationMs;
+  if (!Number.isFinite(playEndsAtMs) || playEndsAtMs <= playStartsAtMs) {
+    return nominal;
+  }
+  if (playEndsAtMs < nominal - 500 || playEndsAtMs > nominal + 120_000) {
+    return nominal;
+  }
+  return playEndsAtMs;
 }
 
 function buildPayload(
   results: WordResult[],
-  timeLeftSec: number,
-  serverElapsedMs: number,
-  durationCapMs: number,
+  hudMatchedFallback: number,
+  verifiedMatchedFallback: number,
+  roundNumber: number,
+  _timeLeftSec: number,
+  _serverElapsedMs: number,
+  _durationCapMs: number,
+  _hudCorrectKeyStrokes: number,
 ): TypingSubmitPayload {
-  const accs = results.map((r) => wordAccuracyPercent(r.original, r.typed));
-  const accuracy =
-    accs.length > 0 ? accs.reduce((a, b) => a + b, 0) / accs.length : 0;
-  const timeBonus = Math.round(Math.max(0, timeLeftSec) * 10);
-  const baseScore = Math.round(accuracy * 100);
-  const combo = maxComboStreak(results);
-  const comboBonus = combo >= 2 ? (combo - 1) * 20 : 0;
-  const score = Math.min(1_000_000, baseScore + timeBonus + comboBonus);
-  const elapsedMs = Math.min(
-    Math.max(0, Math.round(serverElapsedMs)),
-    durationCapMs,
+  const matchedWordCount = Math.max(
+    countFullyMatchedWords(results),
+    Math.max(0, Math.floor(hudMatchedFallback)),
+    Math.max(0, Math.floor(verifiedMatchedFallback)),
   );
+  const score = matchedWordCount;
   return {
     score,
-    accuracy: Math.min(100, Math.max(0, Math.round(accuracy * 10) / 10)),
-    elapsedMs,
-    combo,
-    results,
+    accuracy: 0,
+    elapsedMs: 0,
+    combo: 0,
+    correctCharCount: 0,
+    matchedWordCount,
+    roundNumber,
+    /**
+     * BE는 max(서버가 세는 results 일치 수, matchedWordCount)를 쓴다.
+     * 대량 한글 results를 STOMP 본문에 실으면 프록시/직렬화에서 깨질 수 있어,
+     * 지표는 클라이언트가 이미 계산한 matchedWordCount·score만 신뢰하고 results는 비운다.
+     */
+    results: [],
   };
 }
 
@@ -92,7 +101,13 @@ const INTRO_HOLD_MS = 7000;
 const BE_PLAY_START_AFTER_SCHEDULED_MS = 4000;
 const COUNTDOWN_STEP_MS = 850;
 const COUNTDOWN_LABELS = ["3", "2", "1", "GO"] as const;
-const SUBMIT_EARLY_MS = 250;
+/**
+ * 서버 TYPING_END 집계(playEnds + grace) 전에 STOMP가 도착하도록 끝나기 전에 제출.
+ * serverNowMs 만 쓰면 OS 시계·드리프트로 늦게 끊길 수 있어 벽시계 앵커와 min(남은시간)으로 잡는다.
+ */
+const SUBMIT_BEFORE_PLAY_END_MS = 450;
+/** 틱·부동소수 누락 방지 — 위 창과 함께 쓰는 최소 마진 */
+const ROUND_END_EPSILON_MS = 8;
 
 /** 스피커 리그 한쪽에 세우는 EQ 막대 개수 */
 const SPEAKER_EQ_BAR_COUNT = 9;
@@ -191,6 +206,7 @@ export function GameScreen({
   roundData,
   onSubmit,
   skipIntro = false,
+  roundCloseStamp = null,
 }: GameScreenProps) {
   const {
     matchId,
@@ -199,6 +215,8 @@ export function GameScreen({
     serverNow,
     durationSeconds,
     scheduledStartAt,
+    playStartsAtEpochMs,
+    playEndsAtEpochMs,
   } = roundData;
 
   const durationMs = durationSeconds * 1000;
@@ -215,7 +233,11 @@ export function GameScreen({
   >(null);
   const [playActive, setPlayActive] = useState(false);
   const roundEndMsRef = useRef(0);
+  /** GO 시점 벽시계 기준 플레이 종료 예상 시각 — serverNowMs 드리프트 시에도 제출이 너무 늦지 않게 */
+  const roundEndWallClockMsRef = useRef(0);
   const playStartMsRef = useRef(0);
+  const roundHardEndTimerRef = useRef<number | null>(null);
+  const finalizeAtTimeoutRef = useRef<() => void>(() => {});
 
   const [input, setInput] = useState("");
   const [timeLeft, setTimeLeft] = useState(0);
@@ -224,6 +246,13 @@ export function GameScreen({
   const [wordIndex, setWordIndex] = useState(0);
   const [comboWords, setComboWords] = useState(0);
   const [keysTyped, setKeysTyped] = useState(0);
+  /** 제출·서버 전송용 — HUD keysTyped와 동일 시점 값(클로저 stale 방지). */
+  const keysTypedRef = useRef(0);
+  useEffect(() => {
+    keysTypedRef.current = keysTyped;
+  }, [keysTyped]);
+  /** resultsRef 변경 시 Words(완전 일치 단어 수) HUD 갱신 */
+  const [resultsTick, setResultsTick] = useState(0);
   const [strobeMag, setStrobeMag] = useState(true);
   const [beatBurst, setBeatBurst] = useState(false);
   const [strobeKey, setStrobeKey] = useState(0);
@@ -236,6 +265,13 @@ export function GameScreen({
   const inputElRef = useRef<HTMLInputElement>(null);
   const submitRef = useRef(false);
   const resultsRef = useRef<WordResult[]>([]);
+  /** Words HUD·제출 직전 백업 — resultsRef와 동기화해 타이밍 레이스 시 0 제출 완화 */
+  const hudMatchedWordsRef = useRef(0);
+  /**
+   * 전체 일치로 단어를 넘길 때마다 advanceWord에서만 증가. resultsRef/stale 클로저와 무관하게
+   * TYPING_SUBMIT의 matchedWordCount·score에 반영한다.
+   */
+  const verifiedMatchedWordCountRef = useRef(0);
   const inputValueRef = useRef(input);
   const composingRef = useRef(false);
   useEffect(() => {
@@ -280,8 +316,9 @@ export function GameScreen({
   }, [roundNumber, skipIntro, scheduledStartAt, serverNowMs]);
 
   /**
-   * 설명(intro)이 끝난 뒤에만 3·2·1·GO를 고정 박자로 진행하고, 그 다음에 플레이 시작.
-   * 서버 전원 동기: BE의 실제 시작 시각(playAnchor) 이전이면 GO 직후까지 대기.
+   * 설명(intro)이 끝난 뒤에만 3·2·1·GO를 고정 박자로 진행하고, 그 다음 바로 입력 가능.
+   * 플레이 구간 종료 시각은 BE `playEndsAtEpochMs`와 동일(없으면 scheduledStartAt+GO+duration).
+   * GO 직후 `localOffsetRef`를 playStartsAt에 스냅해 타이머가 TYPING_END보다 느리게 남는 현상을 줄인다.
    */
   useEffect(() => {
     if (!introDone) return;
@@ -294,7 +331,16 @@ export function GameScreen({
         if (cancelled) return;
       }
 
-      const playAnchorMs = scheduledStartAt + BE_PLAY_START_AFTER_SCHEDULED_MS;
+      const playStartsAtMs =
+        typeof playStartsAtEpochMs === "number" &&
+        Number.isFinite(playStartsAtEpochMs)
+          ? Math.trunc(playStartsAtEpochMs)
+          : scheduledStartAt + BE_PLAY_START_AFTER_SCHEDULED_MS;
+      let playEndsAtMs =
+        typeof playEndsAtEpochMs === "number" && Number.isFinite(playEndsAtEpochMs)
+          ? Math.trunc(playEndsAtEpochMs)
+          : playStartsAtMs + durationMs;
+      playEndsAtMs = clampPlayEndsAtMs(playStartsAtMs, playEndsAtMs, durationMs);
 
       for (const label of COUNTDOWN_LABELS) {
         if (cancelled) return;
@@ -304,24 +350,57 @@ export function GameScreen({
       if (cancelled) return;
       setCountdownLabel(null);
 
-      const drift = playAnchorMs - serverNowMs();
-      // 모든 라운드: 서버와 동일한 입력 시작 시각(playAnchor)까지 대기해야 타이핑 구간이 정확히 durationSeconds.
-      // skipIntro에서만 생략하면 2라운드가 playAnchor 이전에 시작해 30초 초과로 보인다.
-      if (drift > 0) await sleep(drift);
       if (cancelled) return;
 
-      const t = serverNowMs();
-      setMusicAnchor(t);
-      playStartMsRef.current = t;
-      roundEndMsRef.current = playAnchorMs + durationMs;
+      // 키보드 해제 순간에 서버 절대시각을 스냅 — intro/카운트다운 동안 누적된 오프셋 오차로 타이머가 TYPING_END보다 느리게 가는 현상 완화
+      localOffsetRef.current = Date.now() - playStartsAtMs;
+      playStartMsRef.current = playStartsAtMs;
+      roundEndMsRef.current = playEndsAtMs;
+      roundEndWallClockMsRef.current =
+        Date.now() + Math.max(0, playEndsAtMs - playStartsAtMs);
+      setMusicAnchor(playStartsAtMs);
       setPlayActive(true);
-      setTimeLeft(durationMs / 1000);
+      setTimeLeft(
+        Math.max(0, (roundEndMsRef.current - serverNowMs()) / 1000),
+      );
       wordStartRef.current = Date.now();
+
+      // 탭 백그라운드 등으로 50ms 인터벌이 멈출 때를 대비 — 플레이 시작 시점 기준으로 정확히 한 번만.
+      if (roundHardEndTimerRef.current != null) {
+        window.clearTimeout(roundHardEndTimerRef.current);
+      }
+      const endMs = playEndsAtMs;
+      const wallDelay = Math.max(
+        0,
+        roundEndWallClockMsRef.current -
+          Date.now() -
+          SUBMIT_BEFORE_PLAY_END_MS,
+      );
+      const serverDelay = Math.max(
+        0,
+        endMs - serverNowMs() - SUBMIT_BEFORE_PLAY_END_MS,
+      );
+      const delayMs = Math.min(wallDelay, serverDelay);
+      roundHardEndTimerRef.current = window.setTimeout(() => {
+        roundHardEndTimerRef.current = null;
+        if (cancelled || submitRef.current) return;
+        finalizeAtTimeoutRef.current();
+        if (!cancelled && !submitRef.current) {
+          window.setTimeout(() => {
+            if (cancelled || submitRef.current) return;
+            finalizeAtTimeoutRef.current();
+          }, 450);
+        }
+      }, delayMs);
     };
 
     void run();
     return () => {
       cancelled = true;
+      if (roundHardEndTimerRef.current != null) {
+        window.clearTimeout(roundHardEndTimerRef.current);
+        roundHardEndTimerRef.current = null;
+      }
     };
   }, [
     introDone,
@@ -330,6 +409,8 @@ export function GameScreen({
     scheduledStartAt,
     serverNowMs,
     skipIntro,
+    playStartsAtEpochMs,
+    playEndsAtEpochMs,
   ]);
 
   const handleFinalSubmit = useCallback(
@@ -338,46 +419,131 @@ export function GameScreen({
       submitRef.current = true;
       setSubmitted(true);
       const serverElapsed = serverNowMs() - playStartMsRef.current;
+      hudMatchedWordsRef.current = Math.max(
+        hudMatchedWordsRef.current,
+        countFullyMatchedWords(resultsRef.current),
+      );
+      verifiedMatchedWordCountRef.current = Math.max(
+        verifiedMatchedWordCountRef.current,
+        countFullyMatchedWords(resultsRef.current),
+      );
       const payload = buildPayload(
         resultsRef.current,
+        hudMatchedWordsRef.current,
+        verifiedMatchedWordCountRef.current,
+        roundNumber,
         timeLeftOnSubmit,
         serverElapsed,
         durationMs,
+        keysTypedRef.current,
       );
       onSubmitRef.current(payload);
     },
-    [durationMs, serverNowMs],
+    [durationMs, serverNowMs, roundNumber],
   );
+
+  /** 미제출 단어·현재 입력까지 resultsRef에 채워 넣고 HUD 카운트 동기화 */
+  const applyRoundEndPadding = useCallback(() => {
+    const w = words;
+    const out: WordResult[] = [...resultsRef.current];
+    if (out.length >= w.length) return;
+    const already = out.length;
+    out.push({
+      original: w[already]!,
+      typed: inputValueRef.current,
+      elapsedMs: Math.max(0, Date.now() - wordStartRef.current),
+    });
+    for (let i = already + 1; i < w.length; i++) {
+      out.push({ original: w[i]!, typed: "", elapsedMs: 0 });
+    }
+    resultsRef.current = out;
+    hudMatchedWordsRef.current = Math.max(
+      hudMatchedWordsRef.current,
+      countFullyMatchedWords(out),
+    );
+    verifiedMatchedWordCountRef.current = Math.max(
+      verifiedMatchedWordCountRef.current,
+      countFullyMatchedWords(out),
+    );
+    setResultsTick((x) => x + 1);
+  }, [words]);
 
   const finalizeAtTimeout = useCallback(() => {
     if (submitRef.current) return;
-    const w = words;
-    const out: WordResult[] = [...resultsRef.current];
-    if (out.length < w.length) {
-      const already = out.length;
-      out.push({
-        original: w[already]!,
-        typed: inputValueRef.current,
-        elapsedMs: Math.max(0, Date.now() - wordStartRef.current),
-      });
-      for (let i = already + 1; i < w.length; i++) {
-        out.push({ original: w[i]!, typed: "", elapsedMs: 0 });
-      }
-      resultsRef.current = out;
+    const start = playStartMsRef.current;
+    const end = roundEndMsRef.current;
+    const now = serverNowMs();
+    if (!end || !start || end <= start) return;
+    if (now < start) return;
+    const MIN_MS_BEFORE_EMPTY_TIMEOUT_SUBMIT = 400;
+    if (
+      now - start < MIN_MS_BEFORE_EMPTY_TIMEOUT_SUBMIT &&
+      resultsRef.current.length === 0 &&
+      wordIndex === 0
+    ) {
+      return;
     }
+    applyRoundEndPadding();
     handleFinalSubmit(0);
-  }, [handleFinalSubmit, words]);
+  }, [
+    applyRoundEndPadding,
+    handleFinalSubmit,
+    serverNowMs,
+    wordIndex,
+  ]);
+
+  /**
+   * 다음 라운드 TYPING_START가 먼저 오면 key가 바뀌며 이 인스턴스가 언마운트된다.
+   * 그때 타이머 기반 finalize가 아직 안 돌았으면 1라운드 TYPING_SUBMIT이 영원히 안 나감 → 플러시.
+   */
+  const flushSubmitOnUnmount = useCallback(() => {
+    if (submitRef.current) return;
+    const start = playStartMsRef.current;
+    const end = roundEndMsRef.current;
+    const now = serverNowMs();
+    if (!end || !start || end <= start) return;
+    if (now < start) return;
+    applyRoundEndPadding();
+    handleFinalSubmit(0);
+  }, [applyRoundEndPadding, handleFinalSubmit, serverNowMs]);
+
+  const flushSubmitOnUnmountRef = useRef(flushSubmitOnUnmount);
+  flushSubmitOnUnmountRef.current = flushSubmitOnUnmount;
+
+  useEffect(() => {
+    return () => {
+      flushSubmitOnUnmountRef.current();
+    };
+  }, []);
+
+  /** 서버 playEnds 시점 TYPING_ROUND_CLOSE → 클라 로컬 타이머 전에 제출 */
+  useEffect(() => {
+    if (roundCloseStamp == null) return;
+    if (roundCloseStamp.roundNumber !== roundNumber) return;
+    if (submitRef.current || submitted) return;
+    flushSubmitOnUnmountRef.current();
+  }, [roundCloseStamp, roundNumber, submitted]);
+
+  finalizeAtTimeoutRef.current = finalizeAtTimeout;
 
   useEffect(() => {
     if (!playActive || submitted) return;
     const id = window.setInterval(() => {
       const end = roundEndMsRef.current;
       if (!end) return;
-      const sec = Math.max(0, (end - serverNowMs()) / 1000);
+      const wallEnd = roundEndWallClockMsRef.current;
+      const serverRemaining = end - serverNowMs();
+      const wallRemaining =
+        wallEnd > 0 ? wallEnd - Date.now() : Number.POSITIVE_INFINITY;
+      /** 느린 OS 시계에서도 너무 늦게 끊기지 않게 더 짧게 남은 쪽 기준 */
+      const remainingMs = Math.min(serverRemaining, wallRemaining);
+      const sec = Math.max(0, remainingMs / 1000);
       setTimeLeft(sec);
-      if (sec * 1000 <= SUBMIT_EARLY_MS) {
-        window.clearInterval(id);
+      if (remainingMs <= SUBMIT_BEFORE_PLAY_END_MS + ROUND_END_EPSILON_MS) {
         finalizeAtTimeout();
+        if (submitRef.current) {
+          window.clearInterval(id);
+        }
       }
     }, 50);
     return () => window.clearInterval(id);
@@ -390,24 +556,6 @@ export function GameScreen({
     if (wordIndex < words.length) return;
     handleFinalSubmit(Math.max(0, timeLeft));
   }, [playActive, submitted, words.length, wordIndex, handleFinalSubmit, timeLeft]);
-
-  // 서버 절대시각 기반 하드 fallback: interval/상태 전이가 꼬여도 제출은 1회 보장.
-  useEffect(() => {
-    if (submitted) return;
-    const hardEndAt = scheduledStartAt + BE_PLAY_START_AFTER_SCHEDULED_MS + durationMs;
-    const remainMs = Math.max(0, hardEndAt - serverNowMs() - SUBMIT_EARLY_MS);
-    const t = window.setTimeout(() => {
-      finalizeAtTimeout();
-    }, remainMs);
-    return () => window.clearTimeout(t);
-  }, [
-    submitted,
-    scheduledStartAt,
-    durationMs,
-    serverNowMs,
-    finalizeAtTimeout,
-    roundNumber,
-  ]);
 
   const beatPhase = useBeatPhase(
     serverNowMs,
@@ -449,11 +597,21 @@ export function GameScreen({
     return () => window.clearInterval(id);
   }, [playActive, submitted, wordIndex, words.length]);
 
+  const matchedWordHud = useMemo(
+    () => countFullyMatchedWords(resultsRef.current),
+    [resultsTick],
+  );
+
   const pushWordResult = useCallback(
     (typed: string) => {
       const original = words[wordIndex]!;
       const elapsedMs = Math.max(0, Date.now() - wordStartRef.current);
       resultsRef.current = [...resultsRef.current, { original, typed, elapsedMs }];
+      hudMatchedWordsRef.current = Math.max(
+        hudMatchedWordsRef.current,
+        countFullyMatchedWords(resultsRef.current),
+      );
+      setResultsTick((x) => x + 1);
     },
     [words, wordIndex],
   );
@@ -461,6 +619,7 @@ export function GameScreen({
   const advanceWord = useCallback(
     (typed: string) => {
       void resume();
+      verifiedMatchedWordCountRef.current += 1;
       const nextStreak = comboWords + 1;
       playWordComplete(nextStreak);
       pushWordResult(typed);
@@ -524,7 +683,11 @@ export function GameScreen({
       if (val.length > prevLen) {
         const idx = val.length - 1;
         if (val[idx] === w[idx]) {
-          setKeysTyped((k) => k + 1);
+          setKeysTyped((k) => {
+            const n = k + 1;
+            keysTypedRef.current = n;
+            return n;
+          });
           playHiHatClick();
         }
       }
@@ -618,9 +781,17 @@ export function GameScreen({
     if (wordMotion === "LETTER_DANCE") {
       return (
         <span className="mz-letter-dance mz-ko-word">
-          {currentWord.split("").map((ch, i) => (
-            <span key={`${i}-${ch}`}>{ch}</span>
-          ))}
+          {currentWord.split("").map((ch, i) => {
+            const isSpace = ch === " ";
+            return (
+              <span
+                key={`${i}-${isSpace ? "sp" : ch}`}
+                className={isSpace ? "mz-letter-space" : undefined}
+              >
+                {isSpace ? "\u00A0" : ch}
+              </span>
+            );
+          })}
         </span>
       );
     }
@@ -800,9 +971,9 @@ export function GameScreen({
             </span>
           </div>
           <div className="text-right">
-            <span className="text-[#1AFFFF]/90">Words</span>
+            <span className="text-[#1AFFFF]/90 uppercase">Words</span>
             <span className="ml-2 text-white tabular-nums text-sm">
-              {wordIndex + 1}/{words.length}
+              {matchedWordHud}/{words.length}
             </span>
           </div>
         </div>

@@ -154,13 +154,15 @@ export default function App({
       liveRankingRef.current = mock;
     }
 
-    // FinalRanking 7초 노출 후 onComplete에서 onEnd → GamePage minigame-result 전환.
+    // FinalRanking 7초 노출 후 onComplete에서 onEnd 호출.
+    // 자체 결과 UI에서 이미 랭킹을 충분히 보여줬으므로 finalRanking은 전달 안 함 →
+    // GamePage minigame-result phase 스킵, INTERMEDIATE_RANK 도착 시 곧장 between-games로 진입.
     setShowFinalRanking(true);
   }, [socket, roomId, nickname]);
 
   const handleFinalRankingComplete = useCallback(() => {
     setShowFinalRanking(false);
-    onEnd?.(finalScoreRef.current, liveRankingRef.current?.participants);
+    onEnd?.(finalScoreRef.current);
   }, [onEnd]);
 
   const { ranking } = useMinigameRanking({
