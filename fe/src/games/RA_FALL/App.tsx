@@ -68,11 +68,13 @@ function parseEnvelope(body: string): { key: string; payload: unknown } | null {
 interface AppProps {
   roomId: string
   myNickname: string
-  socket: Client
+  socket: Client | null
   onEnd: (score: number, finalRanking?: RankEntry[]) => void
 }
 
-// onEnd는 GameModuleProps 호환 위해 받지만 직접 호출 안 함 — 화면 전환은 BE GAME_INTERMEDIATE_RANK 처리
+// socket nullable — 자산 도착 전 로컬 테스트(/test/ra-fall) 위해 socket=null 허용.
+// 검수 후 prod-only 변환 시 socket: Client (non-null)로 되돌리면 됨.
+// onEnd는 GameModuleProps 호환 위해 받지만 직접 호출 안 함 — 화면 전환은 BE GAME_INTERMEDIATE_RANK 처리.
 export default function App({ roomId, myNickname, socket, onEnd: _onEnd }: AppProps) {
   const playerName = myNickname?.trim() || '나'
 
@@ -91,7 +93,7 @@ export default function App({ roomId, myNickname, socket, onEnd: _onEnd }: AppPr
   const scoreRef = useRef(0)
   const bgmRef = useRef<HTMLAudioElement | null>(null)
 
-  const matchInfo = useMinigameSync<RaMatchInfo>({
+  const matchInfoFromSync = useMinigameSync<RaMatchInfo>({
     startEvent: RA_EVENTS.START,
     socket, roomId,
     normalize: normalizeStart,
@@ -105,6 +107,23 @@ export default function App({ roomId, myNickname, socket, onEnd: _onEnd }: AppPr
     },
   })
 
+  // DEV mock matchInfo — 자산 도착 전 로컬 테스트용. socket이 null/disconnected면 자동 mock 주입.
+  // PLUM_BLOSSOM/PLAGUE 초기 패턴. 검수 끝나면 이 블록 + AppProps의 socket nullable 둘 다 제거 → prod-only.
+  const [devMatchInfo, setDevMatchInfo] = useState<RaMatchInfo | null>(null)
+  useEffect(() => {
+    if (!import.meta.env.DEV) return
+    if (socket?.connected) return
+    if (matchInfoFromSync || devMatchInfo) return
+    const now = Date.now()
+    setDevMatchInfo({
+      matchId: 'dev-ra',
+      serverNow: now,
+      scheduledStartAt: now + 1500,
+      seed: Math.floor(Math.random() * 1_000_000) + 1,
+    })
+  }, [socket, matchInfoFromSync, devMatchInfo])
+
+  const matchInfo = matchInfoFromSync ?? devMatchInfo
   const seed = matchInfo?.seed ?? 0
   const flowStarted = useScheduledFlowStart(matchInfo)
 
@@ -151,7 +170,7 @@ export default function App({ roomId, myNickname, socket, onEnd: _onEnd }: AppPr
       setRemainingMs(left)
       if (left <= 0 && !endSentRef.current) {
         endSentRef.current = true
-        socket.publish({
+        socket?.publish({
           destination: ROOM_DEST(roomId),
           body: JSON.stringify({
             eventType: RA_EVENTS.END_MINIGAME,
