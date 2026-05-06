@@ -378,6 +378,7 @@ export default function App({
             "비석이 무너진 후 60초 동안",
             "기억나는 단어를 양피지에 적으면 됩니다.",
           ]}
+          notice="※ 캡처 방지를 위해 비석 글씨가 깜빡입니다"
           serverStartAt={introEndAt}
         />
       ) : endResult ? (
@@ -435,10 +436,13 @@ function WaitingView(): ReactElement {
 function IntroOverlay({
   title,
   lines,
+  notice,
   serverStartAt,
 }: {
   title: string;
   lines: string[];
+  /** 본문 아래에 작은 글씨로 별도 표시되는 안내. 없으면 미노출. */
+  notice?: string;
   serverStartAt: number;
 }): ReactElement {
   const [remainingSec, setRemainingSec] = useState(() =>
@@ -469,6 +473,7 @@ function IntroOverlay({
             <li key={i}>{line}</li>
           ))}
         </ul>
+        {notice && <p className="wm-intro-notice">{notice}</p>}
         <div className="wm-intro-footer">
           <span className="wm-intro-count-num">{remainingSec}</span>
           <span className="wm-intro-count-unit">초 후 시작</span>
