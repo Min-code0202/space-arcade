@@ -77,9 +77,10 @@ export function RoundResultScreen({
 
   return (
     <motion.div
-      initial={{ opacity: 0, scale: 0.8 }}
+      initial={{ opacity: 0, scale: 0.98 }}
       animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 1.2 }}
+      exit={{ opacity: 0, scale: 1.02 }}
+      transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
       className="flex flex-col items-center h-full w-full max-w-2xl mx-auto px-6 pt-8 pb-12 gap-6 overflow-hidden"
     >
       <div className="w-full flex flex-col items-center gap-2 shrink-0">
