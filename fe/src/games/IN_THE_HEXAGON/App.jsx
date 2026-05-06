@@ -110,6 +110,9 @@ export default function App({ roomId, myNickname, socket, onEnd }) {
 
   useEffect(() => {
     if (!socket || !roomId) return;
+    // 새 매치 시작 시 이전 dedup 상태 초기화 — 안 그러면 라운드 간 마지막 점수와 같은 값이 skip됨.
+    pendingScoreRef.current = null;
+    lastSentScoreRef.current = null;
     const interval = window.setInterval(() => {
       const pending = pendingScoreRef.current;
       if (!pending || !socket.connected) return;
@@ -289,7 +292,7 @@ function FinalResultBoard({ rankings, myNickname, onComplete }) {
           </div>
         ) : null}
         <ol style={LIST_STYLE}>
-          {rankings.map((r, i) => {
+          {rankings.slice(0, 10).map((r, i) => {
             const isMe = r.nickname === myNickname;
             return (
               <li
@@ -399,8 +402,6 @@ const LIST_STYLE = {
   display: "flex",
   flexDirection: "column",
   gap: "0.5cqw",
-  maxHeight: "26cqh",
-  overflowY: "auto",
 };
 const ROW_STYLE = {
   display: "grid",

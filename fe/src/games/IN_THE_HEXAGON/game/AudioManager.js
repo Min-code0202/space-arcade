@@ -14,7 +14,9 @@ export class AudioManager {
     this.current  = null; // active phase name
     this.muted    = false;
     this.volume   = 0.55;
-    this._fadeTimer = null;
+    // 각 element별 진행 중 fade interval 추적 — 단일 _fadeTimer로 두면 다른 element fade가 덮여
+    // clearInterval이 가짜 동작하고 BGM이 unmount 후에도 흐르는 leak.
+    this._fadeTimers = new Map(); // HTMLAudioElement -> intervalId
     // 음악 시계 — playPhase 시 seek된 currentTime을 anchor로 잡고
     // 이후 (audio.currentTime - anchor)을 페이즈 음악 경과로 사용.
     this._phaseAudioAnchor = null; // { phase, audioOffset }
@@ -75,15 +77,18 @@ export class AudioManager {
     return Math.max(0, el.currentTime - this._phaseAudioAnchor.audioOffset);
   }
 
-  /** 게임 종료 / 컴포넌트 언마운트 시 호출 */
+  /** 게임 종료 / 컴포넌트 언마운트 시 호출 — 모든 element 정리 + 메모리 해제 */
   stop() {
     for (const el of Object.values(this.elements)) {
       this._fadeTo(el, 0, () => {
         el.pause();
         el.currentTime = 0;
+        el.src = '';   // 디코드된 PCM 메모리 해제 (5트랙 × MB 단위 → 다중 게임 누수 방지)
+        try { el.load(); } catch { /* noop */ }
       });
     }
     this.current = null;
+    this._phaseAudioAnchor = null;
   }
 
   setVolume(v) {
@@ -102,12 +107,15 @@ export class AudioManager {
   }
 
   // ── 내부 ──
+  // element별 fade 추적 — 같은 element의 새 fade 시작 시 이전 것만 cancel.
   _fadeTo(el, target, onDone) {
-    if (this._fadeTimer) clearInterval(this._fadeTimer);
+    const prevId = this._fadeTimers.get(el);
+    if (prevId) clearInterval(prevId);
     const start = el.volume;
     const diff = target - start;
     if (Math.abs(diff) < 0.005) {
       el.volume = target;
+      this._fadeTimers.delete(el);
       onDone?.();
       return;
     }
@@ -119,8 +127,10 @@ export class AudioManager {
       el.volume = Math.max(0, Math.min(1, start + diff * t));
       if (step >= steps) {
         clearInterval(id);
+        this._fadeTimers.delete(el);
         onDone?.();
       }
     }, FADE_MS / steps);
+    this._fadeTimers.set(el, id);
   }
 }

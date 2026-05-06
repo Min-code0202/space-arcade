@@ -18,6 +18,7 @@ import com.ssafy.be.domain.room.repository.RoomParticipantRepository;
 import com.ssafy.be.domain.room.repository.RoomRepository;
 import com.ssafy.be.domain.room.repository.RoomTotalScoreRepository;
 import com.ssafy.be.domain.room.scheduler.RoomScheduler;
+import com.ssafy.be.domain.room.util.RankBasedScoreCalculator;
 import com.ssafy.be.domain.user.model.Guest;
 import com.ssafy.be.domain.user.repository.GuestRepository;
 import com.ssafy.be.global.exception.BusinessException;
@@ -31,7 +32,6 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
-import java.util.stream.IntStream;
 
 import static com.ssafy.be.global.websocket.publisher.type.DestType.BROADCAST;
 import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.*;
@@ -148,19 +148,26 @@ public class GameService {
 
     private void aggregateInterimResult(Room room) {
         List<TotalScore> result = roomTotalScoreRepository.findAllRanked(room.roomId());
+        List<RoomTotalScoreResponse> response = toRankedResponse(result);
+        roomPublisher.publish(RoomPublishTask.of(BROADCAST, GAME_INTERMEDIATE_RANK, room.roomId(), null, response));
+    }
 
-        List<RoomTotalScoreResponse> response = IntStream.range(0, result.size())
-                .mapToObj(i -> {
-                    TotalScore totalScore = result.get(i);
-
-                    String nickname = guestRepository.findById(totalScore.userId())
+    /**
+     * 누적 점수 순위 표시용 변환 — 1224 competition ranking 적용 (동점자 같은 rank, 다음은 동점자 수만큼 skip).
+     * 이전엔 단순 i+1로 매겨 동점자도 1,2,3,4가 됐던 버그 수정.
+     * (RankBasedScoreCalculator의 rankBasedScore는 N-rank+1 변환점수라 여기서 사용 X — raw score 표시.)
+     */
+    private List<RoomTotalScoreResponse> toRankedResponse(List<TotalScore> sorted) {
+        return RankBasedScoreCalculator.compute(sorted, TotalScore::score, sorted.size())
+                .stream()
+                .map(r -> {
+                    TotalScore ts = r.entry();
+                    String nickname = guestRepository.findById(ts.userId())
                             .map(Guest::nickname)
                             .orElse(null);
-
-                    return RoomTotalScoreResponse.of(nickname, i + 1, totalScore.score());
-                }).toList();
-
-        roomPublisher.publish(RoomPublishTask.of(BROADCAST, GAME_INTERMEDIATE_RANK, room.roomId(), null, response));
+                    return RoomTotalScoreResponse.of(nickname, r.rank(), ts.score());
+                })
+                .toList();
     }
 
     private void endGame(Room room) {
@@ -168,17 +175,7 @@ public class GameService {
 
         // TODO: 최종 결과 broadcast
         List<TotalScore> result = roomTotalScoreRepository.findAllRanked(room.roomId());
-
-        List<RoomTotalScoreResponse> response = IntStream.range(0, result.size())
-                .mapToObj(i -> {
-                    TotalScore totalScore = result.get(i);
-
-                    String nickname = guestRepository.findById(totalScore.userId())
-                            .map(Guest::nickname)
-                            .orElse(null);
-
-                    return RoomTotalScoreResponse.of(nickname, i + 1, totalScore.score());
-                }).toList();
+        List<RoomTotalScoreResponse> response = toRankedResponse(result);
 
         roomPublisher.publish(RoomPublishTask.of(BROADCAST, GAME_END, room.roomId(), null, response));
 

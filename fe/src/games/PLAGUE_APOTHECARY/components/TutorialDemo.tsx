@@ -16,8 +16,8 @@ import { PLAGUE_APOTHECARY_ASSETS } from '../assets'
 const LOOP_MS = 4000
 const COLS = 4
 const ROWS = 2
-const CELL = 36
-const GAP = 4
+const CELL = 28
+const GAP = 3
 
 // 합 = 12로 떨어지는 우측 상단 4셀 (값 5, 4, 1, 2)
 const VALUES = [

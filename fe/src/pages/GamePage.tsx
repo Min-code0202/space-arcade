@@ -781,9 +781,11 @@ function RankTable({
   entries: RankEntry[];
   myNickname: string;
 }) {
+  // 모든 랭킹 표시는 10명 cap + 스크롤 없음 — 사용자 피드백 통일.
+  const top10 = entries.slice(0, 10);
   return (
     <div className="w-full flex flex-col gap-1.5">
-      {entries.map((e) => {
+      {top10.map((e) => {
         const isMe = e.nickname === myNickname;
         const isTop3 = e.rank <= 3;
         return (

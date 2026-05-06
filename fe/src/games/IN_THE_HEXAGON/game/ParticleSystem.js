@@ -126,19 +126,19 @@ export class ParticleSystem {
       const sprite = spr[p.type];
       if (p.text) {
         // 텍스트 popup — additive 는 끄고 일반 blend
-        // 가독성: 8방향 black outline (stroke 2px) → 회전하는 컬러풀 배경 위에서도 또렷
+        // 가독성: outline을 폰트 크기에 비례(약 18%)해 작은 캔버스에서 글자 뭉개짐 방지.
         ctx.save();
         ctx.globalCompositeOperation = 'source-over';
         ctx.globalAlpha = alpha;
         ctx.font = `900 ${p.size}px 'DotGothic16', monospace`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.lineWidth = 4;
+        ctx.lineWidth = Math.max(2, p.size * 0.18);
         ctx.lineJoin = 'round';
         ctx.strokeStyle = 'rgba(0,0,0,0.92)';
         ctx.strokeText(p.text, p.x, p.y);
         ctx.shadowColor = 'rgba(0,0,0,0.7)';
-        ctx.shadowBlur = 6;
+        ctx.shadowBlur = Math.max(3, p.size * 0.27);
         ctx.shadowOffsetY = 2;
         ctx.fillStyle = p.color;
         ctx.fillText(p.text, p.x, p.y);

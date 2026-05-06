@@ -43,7 +43,7 @@ export function LiveRanking({ entries, myNickname }: LiveRankingProps) {
         listStyle: 'none', padding: 0, margin: 0,
         display: 'flex', flexDirection: 'column', gap: 4,
       }}>
-        {entries.map((e) => {
+        {entries.slice(0, 10).map((e) => {
           const mine = e.nickname === myNickname
           return (
             <li key={`${e.rank}-${e.nickname}`} style={{

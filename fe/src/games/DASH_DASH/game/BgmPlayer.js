@@ -48,12 +48,18 @@ export class BgmPlayer {
 
   /** 게임 종료/언마운트 시. */
   stop() {
-    if (!this.el) return;
+    if (!this.el) {
+      // 인스턴스 재사용/StrictMode 더블 mount 대비: el가 없어도 _started만 리셋해 다음 start() 허용.
+      this._started = false;
+      return;
+    }
+    const el = this.el;
     this._fadeTo(0, () => {
-      if (!this.el) return;
-      this.el.pause();
-      this.el.currentTime = 0;
-      this.el = null;
+      el.pause();
+      el.currentTime = 0;
+      el.src = '';   // 디코드된 PCM 메모리 해제 (다중 게임 세션 누수 방지)
+      if (this.el === el) this.el = null;
+      this._started = false;
     });
   }
 

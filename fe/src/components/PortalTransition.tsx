@@ -60,9 +60,14 @@ export default function PortalTransition({
     onCompleteRef.current?.()
   }, [])
   useVisibilityAwareTimeout(fireOnce, durationMs)
+  // deadlineMs가 durationMs보다 일찍 도래해도 워프 영상은 최소 durationMs(3s)는 보장 노출.
+  // (이전엔 deadline에 맞춰 컷 → 자산 로드 직후 사라짐. 사용자 피드백 반영)
+  const mountTimeRef = useRef(Date.now())
   useEffect(() => {
     if (deadlineMs == null) return
-    const compute = () => Math.max(0, deadlineMs - Date.now())
+    const minEndAt = mountTimeRef.current + durationMs
+    const effectiveDeadline = Math.max(deadlineMs, minEndAt)
+    const compute = () => Math.max(0, effectiveDeadline - Date.now())
     let timeoutId = window.setTimeout(tryFire, compute())
     function tryFire() {
       if (firedRef.current) return
@@ -82,7 +87,7 @@ export default function PortalTransition({
       window.clearTimeout(timeoutId)
       document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [deadlineMs, fireOnce])
+  }, [deadlineMs, fireOnce, durationMs])
 
   // <video>는 cross-origin 재생에 CORS 헤더 불필요 → 즉시 시도. 실패 시 onError가 CSS로 전환.
   const cancelledRef = useRef(false)

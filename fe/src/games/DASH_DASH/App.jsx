@@ -114,6 +114,9 @@ export default function App({
 
   useEffect(() => {
     if (!socket || !roomId) return;
+    // 새 매치 시작 시 이전 dedup 상태 초기화 — 안 그러면 라운드 간 마지막 점수와 같은 값이 skip됨.
+    pendingScoreRef.current = null;
+    lastSentScoreRef.current = null;
     const interval = window.setInterval(() => {
       const pending = pendingScoreRef.current;
       if (!pending || !socket.connected) return;
