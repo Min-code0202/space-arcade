@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Client } from "@stomp/stompjs";
 import {
   ROUND2_EVENT_LOCK_AFTER_TSUNAMI_MS,
