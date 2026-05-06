@@ -48,7 +48,7 @@ function RankingBoardComponent({ data }: RankingBoardProps): ReactElement {
             ⋮
           </li>
         )}
-        {neighbors.slice(0, 10).map((n) => (
+        {neighbors.map((n) => (
           <RankRow key={n.userId} entry={n} />
         ))}
       </ol>
