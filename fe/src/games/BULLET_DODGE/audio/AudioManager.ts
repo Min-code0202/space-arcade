@@ -189,8 +189,8 @@ export class AudioManager {
    */
   private playOneShot(audio: HTMLAudioElement): void {
     audio.currentTime = 0;
-    audio.play().catch((err) => {
-      console.warn('[AudioManager] SFX 재생 실패:', err);
-    });
+    // play() Promise는 컴포넌트 언마운트 race / 자동재생 정책 등으로 종종 reject되지만
+    // 게임 진행에는 영향 없고 실제 사운드는 대부분 정상 출력되므로 silent로 무시.
+    audio.play().catch(() => { /* silent */ });
   }
 }
