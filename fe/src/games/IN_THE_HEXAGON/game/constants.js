@@ -158,9 +158,11 @@ export const COUNTDOWN = {
 
 // ── 종료 연출 ───────────────────────────────────────
 // RESULT_DELAY: _finish 후 onFinish 콜백까지 지연 (s)
-// VictoryBanner + 축하 파티클 노출 시간. 셸이 GAME_INTERMEDIATE_RANK 받기 전 결과 보여줌
+// 게임 화면에 victoryActive=true 배너(약 1.4s)를 잠깐 보여준 뒤 FinalResultBoard로 전환.
+// FinalResultBoard 자체가 7초 hold하므로 여기서 또 7초를 기다리면 총 14s+ 지연 → 너무 김.
+// 배너만 보여주는 짧은 시간으로 단축 (BE GAME_INTERMEDIATE_RANK 흐름과 정합).
 export const FINISH = {
-  RESULT_DELAY: 7.0,
+  RESULT_DELAY: 2.0,
 };
 
 // ── 점수 ────────────────────────────────────────────

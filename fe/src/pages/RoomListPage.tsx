@@ -8,7 +8,6 @@ import DimensionLoader from "../components/DimensionLoader";
 import { useUserStore } from "../store/userStore";
 import { useRoomStore } from "../store/roomStore";
 import { listRooms, createRoom, type RoomSummary } from "../lib/api/rooms";
-import { listGames } from "../lib/api/games";
 import { validateName } from "../utils/inputValidation";
 
 const STATUS_LABEL: Record<RoomSummary["status"], string> = {
@@ -23,6 +22,7 @@ const STATUS_COLOR: Record<RoomSummary["status"], string> = {
   FINISHED: "text-gray-500",
 };
 const MAX_ROOM_TITLE_LENGTH = 25;
+const MAX_GAMES_PER_ROOM = 10;
 
 const DUMMY_ROOMS: RoomSummary[] = Array.from({ length: 25 }, (_, i) => ({
   roomId: `dummy-${i}`,
@@ -40,7 +40,6 @@ export default function RoomListPage() {
   const setIsHost = useRoomStore((s) => s.setIsHost);
 
   const [rooms, setRooms] = useState<RoomSummary[]>([]);
-  const [totalGameCount, setTotalGameCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
   const [createTitle, setCreateTitle] = useState("");
@@ -69,18 +68,8 @@ export default function RoomListPage() {
     window.setTimeout(() => setRefreshCooldown(false), 3000);
   };
 
-  const fetchGames = async () => {
-    try {
-      const games = await listGames();
-      setTotalGameCount(games.length);
-    } catch {
-      setTotalGameCount(0);
-    }
-  };
-
   useEffect(() => {
     fetchRooms();
-    fetchGames();
   }, []);
 
   const handleCreate = async (e: React.FormEvent) => {
@@ -326,18 +315,12 @@ export default function RoomListPage() {
                   <p className="text-xs text-white/40 -mt-1">
                     플레이할 차원 개수를 선택하세요
                   </p>
-                  {totalGameCount > 0 ? (
-                    <GameCountStepper
-                      value={createGameCount}
-                      onChange={setCreateGameCount}
-                      min={1}
-                      max={totalGameCount}
-                    />
-                  ) : (
-                    <div className="text-white/40 text-sm py-2 text-center">
-                      차원 정보를 불러오는 중...
-                    </div>
-                  )}
+                  <GameCountStepper
+                    value={createGameCount}
+                    onChange={setCreateGameCount}
+                    min={1}
+                    max={MAX_GAMES_PER_ROOM}
+                  />
                 </div>
                 {createError && (
                   <p className="text-red-400 text-sm">{createError}</p>

@@ -89,11 +89,12 @@ export class ParticleSystem {
   }
 
   // close-call / milestone 등 강조 — 텍스트가 살짝 위로 떠오르는 popup
-  emitTextPopup(x, y, text, color = '#ffe080', size = 16) {
+  // 가독성: 사용자 피드백 반영 (16 → 22), life ↑ (0.6 → 0.85)로 노출 시간 ↑
+  emitTextPopup(x, y, text, color = '#ffe080', size = 22) {
     this.particles.push({
       x, y,
-      vx: 0, vy: -55,
-      life: 0.6, maxLife: 0.6,
+      vx: 0, vy: -50,
+      life: 0.85, maxLife: 0.85,
       size,
       color,
       text,
@@ -125,16 +126,21 @@ export class ParticleSystem {
       const sprite = spr[p.type];
       if (p.text) {
         // 텍스트 popup — additive 는 끄고 일반 blend
+        // 가독성: 8방향 black outline (stroke 2px) → 회전하는 컬러풀 배경 위에서도 또렷
         ctx.save();
         ctx.globalCompositeOperation = 'source-over';
         ctx.globalAlpha = alpha;
         ctx.font = `900 ${p.size}px 'DotGothic16', monospace`;
-        ctx.fillStyle = p.color;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.shadowColor = 'rgba(0,0,0,0.9)';
-        ctx.shadowBlur = 4;
-        ctx.shadowOffsetY = 1;
+        ctx.lineWidth = 4;
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = 'rgba(0,0,0,0.92)';
+        ctx.strokeText(p.text, p.x, p.y);
+        ctx.shadowColor = 'rgba(0,0,0,0.7)';
+        ctx.shadowBlur = 6;
+        ctx.shadowOffsetY = 2;
+        ctx.fillStyle = p.color;
         ctx.fillText(p.text, p.x, p.y);
         ctx.restore();
       } else if (sprite?.complete && sprite.naturalWidth > 0) {

@@ -24,12 +24,21 @@ export function Tutorial() {
       <HexTutorialDemo />
 
       <div style={{
-        textAlign: 'center', fontFamily: FONT_NUMERIC, fontSize: fsize(13),
-        color: '#8aa8c0', letterSpacing: 1, textShadow: SHADOW_TEXT,
-        lineHeight: 1.5,
+        textAlign: 'center', fontFamily: FONT_NUMERIC, fontSize: fsize(14),
+        color: '#cad8e8', letterSpacing: 1, textShadow: SHADOW_TEXT,
+        lineHeight: 1.7,
       }}>
-        <b style={{ color: '#ffe080' }}>← →</b> 커서 회전 ·{' '}
-        <b style={{ color: '#ffe080' }}>Space</b> 가까운 틈으로 순간이동
+        <div>
+          <b style={{ color: '#ffe080' }}>← →</b> 커서 회전
+        </div>
+        <div>
+          <b style={{ color: '#ff80d0' }}>Shift</b> 회전 가속
+          <span style={{ opacity: 0.6 }}> (방향키와 함께 — 1.55× 빠르게)</span>
+        </div>
+        <div>
+          <b style={{ color: '#80d0ff' }}>Space</b> 대시
+          <span style={{ opacity: 0.6 }}> (가장 가까운 틈으로 순간이동, 2.8초 쿨다운)</span>
+        </div>
       </div>
     </div>
   );
