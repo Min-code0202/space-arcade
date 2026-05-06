@@ -5,9 +5,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { AnimatePresence } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import type { Client } from "@stomp/stompjs";
-import { useScheduledFlowStart } from "../../lib/minigameSync";
 import { useMzTypingSocket } from "./socket/useMzTypingSocket";
 import { GameScreen } from "./components/GameScreen";
 import { RoundResultScreen } from "./components/RoundResultScreen";
@@ -17,7 +16,7 @@ import type { TypingEndEntry, TypingSubmitPayload } from "./socket/types";
 
 type GamePhase = "waiting" | "playing" | "roundResult" | "gameOver";
 /** 마지막 라운드 라운드 랭킹 → 최종 화면 전 유지 시간(enteredAt 차감 없이 전 구간 보장) */
-const FINAL_RESULT_HOLD_MS = 2200;
+const FINAL_RESULT_HOLD_MS = 3200;
 /** 비마지막 라운드: TYPING_END 직후 거의 바로 roundResult */
 const ROUND_RESULT_ENTER_DELAY_MS = 0;
 /** 라운드 랭킹을 최소 이 시간은 보여 준 뒤에만 다음 라운드 플레이 화면으로 (BE가 START를 빨리 보내도) */
@@ -89,9 +88,6 @@ export function TypingBattleGame({
       endMinigameSentRef.current = false;
     }
   }, [phase, roomId, socket, totalScore]);
-
-  // DASH_DASH와 동일: scheduledStartAt까지 대기 후 입력 화면 (동시 시작).
-  const flowStarted = useScheduledFlowStart(currentRound);
 
   useEffect(() => {
     const tr = currentRound?.totalRounds;
@@ -176,10 +172,14 @@ export function TypingBattleGame({
     [],
   );
 
-  /** 라운드 결과 확인 후, 다음 라운드 START 이후 플레이로 — 단 랭킹은 최소 MIN_ROUND_RESULT_DWELL_MS 체류 */
+  /**
+   * 라운드 결과 확인 후 다음 라운드 START가 오면 플레이로 — 랭킹은 최소 MIN_ROUND_RESULT_DWELL_MS.
+   * 다음 라운드 scheduledStartAt 전에 flowStarted가 false인 동안 타이머를 걸지 않으면,
+   * flowStarted가 true가 되는 순간 경과 시간만큼 차감되어 waitMs≈0이 되어 랭킹이 깜빡임처럼 보일 수 있음.
+   */
   useEffect(() => {
     if (phase !== "roundResult") return;
-    if (!flowStarted || !currentRound) return;
+    if (!currentRound) return;
     if (currentRound.roundNumber <= lastShownResultRoundRef.current) return;
 
     const enteredAt = roundResultEnteredAtRef.current;
@@ -195,7 +195,7 @@ export function TypingBattleGame({
     }, waitMs);
 
     return () => window.clearTimeout(id);
-  }, [phase, flowStarted, currentRound]);
+  }, [phase, currentRound]);
 
   useEffect(() => {
     if (!isGameOver) return;
@@ -333,13 +333,20 @@ export function TypingBattleGame({
         )}
 
         {phase === "playing" && currentRound && (
-          <GameScreen
+          <motion.div
             key={`playing-${currentRound.roundNumber}`}
-            roundData={currentRound}
-            onSubmit={onGameSubmit}
-            skipIntro={currentRound.roundNumber > 1}
-            roundCloseStamp={roundCloseStamp}
-          />
+            className="h-full w-full"
+            initial={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.06, ease: "easeOut" }}
+          >
+            <GameScreen
+              roundData={currentRound}
+              onSubmit={onGameSubmit}
+              skipIntro={currentRound.roundNumber > 1}
+              roundCloseStamp={roundCloseStamp}
+            />
+          </motion.div>
         )}
 
         {phase === "roundResult" && (
