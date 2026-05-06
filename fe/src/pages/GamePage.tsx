@@ -139,7 +139,13 @@ type Phase =
       players: Player[];
     }
   | { kind: "minigame-result"; gameType: string; result: RankPayload }
-  | { kind: "between-games"; leaderboard: RankPayload };
+  | {
+      kind: "between-games";
+      leaderboard: RankPayload;
+      // 직전 between-games의 내 누적 rank — 이번 라운드와 다르면 내 row를 옛 위치에서 새 위치로 슬라이드 애니메이션.
+      // null = 첫 라운드(애니메이션 없음).
+      myRankAnimFrom: number | null;
+    };
 
 const PORTAL_DURATION_MS = 3000;
 
@@ -223,6 +229,8 @@ export default function GamePage() {
   const lastGameOrderRef = useRef<{ order: number; total: number } | null>(
     null,
   );
+  // 직전 between-games에서 본 내 누적 rank — between-games 진입 시 슬라이드 애니 기준.
+  const prevMyRankRef = useRef<number | null>(null);
   // 다음 게임이 실제 시작되는 절대 epoch ms — 슬롯/포탈 deadline + 게임 모듈 mount 시점 결정.
   // 1차 소스: GAME_LOAD payload (BE Option C 적용 시). 2차 fallback: *_START 이벤트 listener.
   const [scheduledStartAt, setScheduledStartAt] = useState<number | null>(null);
@@ -256,12 +264,16 @@ export default function GamePage() {
       if (isLastGame) return;
 
       const me = ranks.find((r) => r.nickname === (nickname ?? ""));
+      const myNewRank = me?.rank ?? 0;
       const leaderboard: RankPayload = {
-        rank: me?.rank ?? 0,
+        rank: myNewRank,
         score: me?.score ?? 0,
         participants: ranks,
       };
-      setPhase({ kind: "between-games", leaderboard });
+      // 직전 라운드 rank를 캡처해 슬라이드 애니메이션의 시작점으로 전달.
+      const myRankAnimFrom = prevMyRankRef.current;
+      prevMyRankRef.current = myNewRank;
+      setPhase({ kind: "between-games", leaderboard, myRankAnimFrom });
       // between-games 종료는 GAME_LOAD 도착(useEffect[currentGameLoad])이 트리거 — fixed timer 사용 안 함.
     }
 
@@ -451,9 +463,9 @@ export default function GamePage() {
                 </p>
               </div>
 
-              {/* 내 순위 강조 */}
+              {/* 내 순위 강조 — 순위 밖으로 밀려도 큰 숫자 옆 인디케이터로 변화 인지 가능. */}
               <div className="flex flex-col items-center gap-1">
-                <span className="text-purple-200/50 text-[0.7rem] tracking-[0.35em] uppercase">
+                <span className="text-purple-200/50 text-[0.9rem] tracking-[0.35em] uppercase">
                   누적 순위
                 </span>
                 <div className="flex items-baseline gap-2">
@@ -463,6 +475,28 @@ export default function GamePage() {
                   <span className="text-7xl font-extralight text-purple-200/70">
                     위
                   </span>
+                  {/* rank 변화 인디케이터 — 오르면 빨강 ▲, 내리면 파랑 ▼ */}
+                  {phase.myRankAnimFrom != null &&
+                    phase.myRankAnimFrom !== phase.leaderboard.rank && (
+                      <motion.span
+                        initial={{ opacity: 0, x: -8 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ delay: 0.3, duration: 0.45 }}
+                        className={[
+                          "inline-flex items-baseline text-2xl font-bold tabular-nums",
+                          phase.myRankAnimFrom > phase.leaderboard.rank
+                            ? "text-red-400 [text-shadow:0_0_14px_rgba(248,113,113,0.6)]"
+                            : "text-blue-400 [text-shadow:0_0_14px_rgba(96,165,250,0.6)]",
+                        ].join(" ")}
+                      >
+                        {phase.myRankAnimFrom > phase.leaderboard.rank
+                          ? "▲ "
+                          : "▼ "}
+                        {Math.abs(
+                          phase.myRankAnimFrom - phase.leaderboard.rank,
+                        )}
+                      </motion.span>
+                    )}
                 </div>
                 <span className="mt-1 text-base text-purple-200/80 tabular-nums tracking-wider">
                   {phase.leaderboard.score.toLocaleString()}
@@ -476,6 +510,7 @@ export default function GamePage() {
               <RankTable
                 entries={phase.leaderboard.participants}
                 myNickname={nickname ?? ""}
+                myRankAnimFrom={phase.myRankAnimFrom}
               />
 
               <p className="text-purple-300/40 text-[0.8rem] tracking-[0.35em] uppercase text-center">
@@ -526,24 +561,55 @@ export default function GamePage() {
           >
             GAME_LOAD 시뮬
           </button>
-          <button
-            onClick={() => {
-              const mockRank: RankPayload = {
-                rank: 1,
-                score: 1200,
-                participants: [
-                  { nickname: nickname ?? "나", rank: 1, score: 1200 },
-                  { nickname: "우주인#9999", rank: 2, score: 980 },
-                  { nickname: "플레이어#1234", rank: 3, score: 750 },
-                ],
-              };
-              setPhase({ kind: "between-games", leaderboard: mockRank });
-              setTimeout(() => setPhase({ kind: "loading" }), 5000);
-            }}
-            className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white/70 transition"
-          >
-            GAME_INTERMEDIATE_RANK 시뮬
-          </button>
+          {/* INTERMEDIATE_RANK 시뮬 — 내 rank를 다르게 두 버튼으로 분리해서 슬라이드 애니메이션 테스트 가능. */}
+          {[
+            { label: "1위", myRank: 1 },
+            { label: "3위", myRank: 3 },
+            { label: "5위", myRank: 5 },
+          ].map(({ label, myRank }) => (
+            <button
+              key={myRank}
+              onClick={() => {
+                const me = nickname ?? "나";
+                const others = [
+                  { nickname: "우주인#9999", baseScore: 1500 },
+                  { nickname: "플레이어#1234", baseScore: 1200 },
+                  { nickname: "은하수#42", baseScore: 1000 },
+                  { nickname: "별나라#777", baseScore: 800 },
+                ];
+                const myScore = 2000 - (myRank - 1) * 220;
+                // me를 myRank 위치에 끼워넣고 나머지 점수는 그대로
+                const allWithScore = [
+                  ...others.map((o) => ({
+                    nickname: o.nickname,
+                    score: o.baseScore,
+                  })),
+                  { nickname: me, score: myScore },
+                ].sort((a, b) => b.score - a.score);
+                const participants = allWithScore.map((p, i) => ({
+                  ...p,
+                  rank: i + 1,
+                }));
+                const meEntry = participants.find((p) => p.nickname === me);
+                const mockRank: RankPayload = {
+                  rank: meEntry?.rank ?? myRank,
+                  score: meEntry?.score ?? myScore,
+                  participants,
+                };
+                const myRankAnimFrom = prevMyRankRef.current;
+                prevMyRankRef.current = mockRank.rank;
+                setPhase({
+                  kind: "between-games",
+                  leaderboard: mockRank,
+                  myRankAnimFrom,
+                });
+                setTimeout(() => setPhase({ kind: "loading" }), 5000);
+              }}
+              className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white/70 transition text-left"
+            >
+              INTERMEDIATE_RANK ({label})
+            </button>
+          ))}
           <button
             onClick={() =>
               navigate(`/rooms/${roomId}/result`, {
@@ -774,12 +840,20 @@ function GameHistoryBar({
   );
 }
 
+// 한 row 높이 (px) — gap-1.5(6px) + py-2.5(20px) + content(~20px) = ~46-52px.
+// 정확히 측정하지 않고 시각적으로 자연스러운 슬라이드 거리 위해 고정값 사용.
+const RANK_ROW_HEIGHT_PX = 50;
+
 function RankTable({
   entries,
   myNickname,
+  myRankAnimFrom,
 }: {
   entries: RankEntry[];
   myNickname: string;
+  // 직전 between-games의 내 누적 rank — 이번 라운드와 다르면 내 row가 옛 위치 → 새 위치로 슬라이드.
+  // null/undefined = 첫 라운드 또는 비교 대상 없음 (애니메이션 생략).
+  myRankAnimFrom?: number | null;
 }) {
   // 모든 랭킹 표시는 10명 cap + 스크롤 없음 — 사용자 피드백 통일.
   const top10 = entries.slice(0, 10);
@@ -788,18 +862,21 @@ function RankTable({
       {top10.map((e) => {
         const isMe = e.nickname === myNickname;
         const isTop3 = e.rank <= 3;
-        return (
-          <div
-            key={e.nickname}
-            className={[
-              "grid grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-3 rounded-xl border px-4 py-2.5 transition",
-              isMe
-                ? "border-white/30 bg-white/8 shadow-[0_0_20px_rgba(216,180,254,0.18)]"
-                : isTop3
-                  ? "border-white/15 bg-white/3"
-                  : "border-white/8 bg-transparent",
-            ].join(" ")}
-          >
+        // delta = 옛 rank - 새 rank (양수=올라옴, 음수=내려감, 0=변동 없음 또는 비교 대상 없음)
+        const rankDelta =
+          isMe && myRankAnimFrom != null && myRankAnimFrom !== e.rank
+            ? myRankAnimFrom - e.rank
+            : 0;
+        const rowClassName = [
+          "grid grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-3 rounded-xl border px-4 py-2.5",
+          isMe
+            ? "border-white/30 bg-white/8 shadow-[0_0_20px_rgba(216,180,254,0.18)]"
+            : isTop3
+              ? "border-white/15 bg-white/3"
+              : "border-white/8 bg-transparent",
+        ].join(" ");
+        const rowContent = (
+          <>
             <span
               className={[
                 "text-center text-base font-bold tabular-nums",
@@ -823,14 +900,58 @@ function RankTable({
             >
               {e.nickname}
             </span>
-            <span
-              className={[
-                "text-base tabular-nums",
-                isMe ? "text-white font-semibold" : "text-purple-200/70",
-              ].join(" ")}
-            >
-              {e.score.toLocaleString()}
+            <span className="flex items-baseline gap-2">
+              <span
+                className={[
+                  "text-base tabular-nums",
+                  isMe ? "text-white font-semibold" : "text-purple-200/70",
+                ].join(" ")}
+              >
+                {e.score.toLocaleString()}
+              </span>
+              {/* 내 row의 rank 변화 인디케이터 — 오르면 빨강 ▲, 내리면 파랑 ▼ */}
+              {rankDelta !== 0 && (
+                <motion.span
+                  initial={{ opacity: 0, scale: 0.8 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={{ delay: 0.3, duration: 0.4 }}
+                  className={[
+                    "inline-flex items-center text-sm font-bold tabular-nums",
+                    rankDelta > 0
+                      ? "text-red-400 [text-shadow:0_0_10px_rgba(248,113,113,0.55)]"
+                      : "text-blue-400 [text-shadow:0_0_10px_rgba(96,165,250,0.55)]",
+                  ].join(" ")}
+                >
+                  {rankDelta > 0 ? "▲" : "▼"}
+                  {Math.abs(rankDelta)}
+                </motion.span>
+              )}
             </span>
+          </>
+        );
+
+        // 내 row이고 rank 변화가 있을 때만 슬라이드 애니메이션 — 다른 row는 일반 div로 즉시 새 위치 snap.
+        if (rankDelta !== 0) {
+          const initialY = rankDelta * RANK_ROW_HEIGHT_PX;
+          return (
+            <motion.div
+              key={e.nickname}
+              className={rowClassName}
+              initial={{ y: initialY }}
+              animate={{ y: 0 }}
+              transition={{
+                duration: 0.7,
+                ease: [0.16, 1, 0.3, 1],
+                delay: 0.3,
+              }}
+            >
+              {rowContent}
+            </motion.div>
+          );
+        }
+        return (
+          <div key={e.nickname} className={`${rowClassName} transition`}>
+            {rowContent}
           </div>
         );
       })}
