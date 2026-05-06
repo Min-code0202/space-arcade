@@ -4,6 +4,7 @@ import com.ssafy.be.domain.auth.dto.request.SignInRequest;
 import com.ssafy.be.domain.auth.dto.response.SignInDto;
 import com.ssafy.be.domain.user.model.Guest;
 import com.ssafy.be.domain.user.repository.GuestRepository;
+import com.ssafy.be.domain.user.util.NicknameNormalizer;
 import com.ssafy.be.global.auth.jwt.support.JwtHelper;
 import com.ssafy.be.global.auth.jwt.dto.JwtTokenDto;
 import lombok.RequiredArgsConstructor;
@@ -24,7 +25,10 @@ public class AuthService {
     public SignInDto signIn(SignInRequest request) {
         Long guestId = UUID.randomUUID().getMostSignificantBits() & Long.MAX_VALUE;
 
-        String nickname = generateUniqueNickname(request.nickname(), guestId);
+        String nickname = generateUniqueNickname(
+                NicknameNormalizer.withTrailingHash(request.nickname()),
+                guestId
+        );
         guestRepository.saveNickname(nickname, Duration.ofMillis(refreshExpiration));
 
         guestRepository.save(
@@ -41,19 +45,20 @@ public class AuthService {
         return jwtHelper.reissueToken(refreshToken);
     }
 
-    private String generateUniqueNickname(String baseNickname, Long guestId) {
-        String uniqueNickname = baseNickname;
-        boolean isNicknameExists = guestRepository.existsNickname(baseNickname);
-
-        if (isNicknameExists) {
-            uniqueNickname = createNicknameCandidate(baseNickname, guestId);
+    /**
+     * {@code primary}는 이미 {@link NicknameNormalizer#withTrailingHash}를 거친 값.
+     */
+    private String generateUniqueNickname(String primary, Long guestId) {
+        if (!guestRepository.existsNickname(primary)) {
+            return primary;
         }
-
-        return uniqueNickname;
+        return createNicknameCandidate(primary, guestId);
     }
 
-    private String createNicknameCandidate(String baseNickname, Long guestId) {
-        String suffix = guestId.toString().substring(0, 3);
-        return baseNickname + "#" + suffix;
+    private String createNicknameCandidate(String primaryWithHash, Long guestId) {
+        String stem = NicknameNormalizer.stemBeforeTrailingHash(primaryWithHash);
+        String gid = String.valueOf(guestId);
+        String suffix = gid.length() >= 3 ? gid.substring(0, 3) : gid;
+        return stem + "#" + suffix;
     }
 }
