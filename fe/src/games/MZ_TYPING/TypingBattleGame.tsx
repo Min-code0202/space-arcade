@@ -16,8 +16,12 @@ import type { RankEntry } from "../../types/game";
 import type { TypingEndEntry, TypingSubmitPayload } from "./socket/types";
 
 type GamePhase = "waiting" | "playing" | "roundResult" | "gameOver";
-const FINAL_RESULT_HOLD_MS = 2200;
-const ROUND_RESULT_ENTER_DELAY_MS = 1100;
+/** 마지막 라운드 라운드 랭킹 → 최종 화면 전 최소 유지 시간 */
+const FINAL_RESULT_HOLD_MS = 5000;
+/** 비마지막 라운드: TYPING_END 후 roundResult 진입까지 짧은 버퍼 */
+const ROUND_RESULT_ENTER_DELAY_MS = 350;
+/** 라운드 랭킹을 최소 이 시간은 보여 준 뒤에만 다음 라운드 플레이 화면으로 (BE가 START를 빨리 보내도) */
+const MIN_ROUND_RESULT_DWELL_MS = 3000;
 const FINAL_RESULT_WAIT_MAX_MS = 1800;
 /** 마지막 라운드 TYPING_END보다 GAME_END가 먼저 오면 pendingGameOver가 바로 gameOver로 가며 라운드 결과가 스킵됨 — 그때까지 대기(ms) */
 const GAME_END_BEFORE_FINAL_TYPING_END_MAX_WAIT_MS = 12_000;
@@ -64,6 +68,8 @@ export function TypingBattleGame({
   const roundResultEnterTimerRef = useRef<number | null>(null);
   const gameOverRequestedAtRef = useRef<number | null>(null);
   const endMinigameSentRef = useRef(false);
+  /** 라운드 랭킹(roundResult) 진입 시각 — 다음 라운드 전 최소 체류(MIN_ROUND_RESULT_DWELL_MS) */
+  const roundResultEnteredAtRef = useRef<number | null>(null);
 
   /** GamePage.handleGameEnd 대신 MZ 모듈에서만 END_MINIGAME 발행(셸 phase 변경 없음). */
   useEffect(() => {
@@ -136,6 +142,7 @@ export function TypingBattleGame({
       typingEndStamp.roundNumber >= totalRoundsForEnd;
 
     const goRoundResult = () => {
+      roundResultEnteredAtRef.current = Date.now();
       setPhase((p) => {
         if (p === "playing" || p === "waiting") return "roundResult";
         return p;
@@ -169,12 +176,25 @@ export function TypingBattleGame({
     [],
   );
 
-  /** 라운드 결과 확인 후, 다음 라운드 scheduledStartAt 이후에만 플레이 화면으로 전환 */
+  /** 라운드 결과 확인 후, 다음 라운드 START 이후 플레이로 — 단 랭킹은 최소 MIN_ROUND_RESULT_DWELL_MS 체류 */
   useEffect(() => {
     if (phase !== "roundResult") return;
     if (!flowStarted || !currentRound) return;
     if (currentRound.roundNumber <= lastShownResultRoundRef.current) return;
-    setPhase("playing");
+
+    const enteredAt = roundResultEnteredAtRef.current;
+    if (enteredAt == null) return;
+
+    const waitMs = Math.max(
+      0,
+      MIN_ROUND_RESULT_DWELL_MS - (Date.now() - enteredAt),
+    );
+
+    const id = window.setTimeout(() => {
+      setPhase("playing");
+    }, waitMs);
+
+    return () => window.clearTimeout(id);
   }, [phase, flowStarted, currentRound]);
 
   useEffect(() => {
