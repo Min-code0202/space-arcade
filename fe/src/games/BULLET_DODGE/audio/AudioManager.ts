@@ -56,6 +56,9 @@ export class AudioManager {
   /**
    * 원격 오디오를 fetch로 받아 Blob URL로 변환 후 audio.src에 주입.
    * CORS 검증은 fetch가 처리하고, 이후 audio는 same-origin 디코드 경로 사용.
+   *
+   * Blob 생성 시 type을 표준 'audio/mpeg'로 강제 — 일부 Chrome 버전이
+   * 응답 헤더의 'audio/mp3'(비표준)를 디코드 거부하는 케이스 회피.
    */
   private async preloadAsBlob(url: string, audio: HTMLAudioElement): Promise<void> {
     try {
@@ -63,7 +66,8 @@ export class AudioManager {
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
       }
-      const blob = await response.blob();
+      const buffer = await response.arrayBuffer();
+      const blob = new Blob([buffer], { type: 'audio/mpeg' });
       audio.src = URL.createObjectURL(blob);
       audio.load();
     } catch (err) {
