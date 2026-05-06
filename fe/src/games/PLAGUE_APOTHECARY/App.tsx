@@ -87,7 +87,10 @@ interface AppProps {
   onEnd: (score: number, finalRanking?: RankEntry[]) => void
 }
 
-export default function App({ roomId, myNickname, socket, onEnd }: AppProps) {
+// onEnd는 GameModuleProps 호환을 위해 받지만 직접 호출 안 함 — 화면 전환은 BE의
+// GAME_INTERMEDIATE_RANK 도착 시 GamePage가 GameModule을 unmount하면서 처리.
+// (PLUM_BLOSSOM/HEXA 등 다른 게임도 동일 패턴)
+export default function App({ roomId, myNickname, socket, onEnd: _onEnd }: AppProps) {
   const playerName = myNickname?.trim() || '나'
 
   const [removedCount, setRemovedCount] = useState(0)
