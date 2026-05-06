@@ -68,7 +68,7 @@ export const GAME_META: Record<
   PLAGUE_APOTHECARY: {
     color: "#8a1818",
     ko: "역병 약제사",
-    desc: "1665 런던 대역병 약방 — 20초마다 바뀌는 TARGET dram 합에 맞춰 약병 묶음을 골라 처방전을 완성하라",
+    desc: "역병 약방에서 합이 TARGET dram인 약병 묶음을 사각형으로 골라 처방하는 게임",
     author: "배재유",
   },
 };

@@ -484,8 +484,8 @@ export class GameEngine {
     this.shake.intensity = 12;
     // 파티클 위치 = 플레이어 현재 위치
     const ang = this.player.angle;
-    const px = CANVAS.CX + Math.cos(ang) * (90 /* PLAYER.R */);
-    const py = CANVAS.CY + Math.sin(ang) * 90;
+    const px = CANVAS.CX + Math.cos(ang) * PLAYER.R;
+    const py = CANVAS.CY + Math.sin(ang) * PLAYER.R;
     this.particles.emitHit(px, py, this.currentPhase);
 
     // C3: 피격 원인 벽의 가장 가까운 gap center 를 기억 → 0.6s 동안 하이라이트
@@ -517,8 +517,8 @@ export class GameEngine {
   _onPass(wall, closeCall) {
     const milestone = onWallPassed(this.score, closeCall);
     const ang = this.player.angle;
-    const px = CANVAS.CX + Math.cos(ang) * 90;
-    const py = CANVAS.CY + Math.sin(ang) * 90;
+    const px = CANVAS.CX + Math.cos(ang) * PLAYER.R;
+    const py = CANVAS.CY + Math.sin(ang) * PLAYER.R;
     this.particles.emitPass(px, py, this.currentPhase);
     if (closeCall) {
       // close-call — 엣지 스쳐 통과. 시각 보상을 명확하게

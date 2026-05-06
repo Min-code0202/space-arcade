@@ -22,12 +22,13 @@ const RANK_ACCENT = {
   3: { color: "#ff9d5c", border: "rgba(255,157,92,0.45)", label: "3RD" },
 };
 
-// hold time을 다른 게임 BE 패턴(7s)과 정합 + 사용자 피드백 반영해 약간 여유(10s).
-// FE-only 타이머라 BE GameEndedEvent와 race 가능성 있어 길이를 늘림.
+// hold time = 7s — BE DashDashHandler.FINAL_RESULT_HOLD_SECONDS(7)와 정확히 동기화.
+// BE가 7초 동안 GameEndedEvent를 보류해주므로 FE의 onComplete가 그 안에 발화 → race 없음.
+// (HEXA/PLAGUE/BLOSSOM 모두 BE 7s + FE 7s 일치 패턴)
 export default function FinalRanking({
   participants,
   myNickname,
-  durationMs = 10000,
+  durationMs = 7000,
   onComplete,
 }) {
   const [secondsLeft, setSecondsLeft] = useState(Math.ceil(durationMs / 1000));

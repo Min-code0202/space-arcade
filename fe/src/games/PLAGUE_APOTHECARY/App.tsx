@@ -102,8 +102,11 @@ export default function App({ roomId, myNickname, socket, onEnd }: AppProps) {
 
   const playStartRef = useRef<number | null>(null)
   const endSentRef = useRef(false)
-  const pendingScoreRef = useRef<number | null>(null)
+  // pendingScore = 0으로 시드 → BE 라이브 랭킹에 시작 시점부터 본인 entry 등록 (한 번도 매치 못 만들어도)
+  const pendingScoreRef = useRef<number>(0)
   const lastSentScoreRef = useRef<number | null>(null)
+  // END_MINIGAME closure-lag 방지용 — 항상 최신 점수 보장
+  const removedCountRef = useRef(0)
   const bgmRef = useRef<HTMLAudioElement | null>(null)
 
   // BE START + 라이프사이클
@@ -192,9 +195,10 @@ export default function App({ roomId, myNickname, socket, onEnd }: AppProps) {
     }
   }, [flowStarted])
 
-  // 게임 타이머
+  // 게임 타이머 — deps 최소화로 100ms interval 재생성 방지.
+  // 점수는 ref(removedCountRef)로 읽어 closure-lag 차단 → END_MINIGAME 시 항상 최신값.
   useEffect(() => {
-    if (!flowStarted || playStartRef.current === null) return
+    if (!flowStarted) return
     const tick = () => {
       if (playStartRef.current === null) return
       const elapsed = performance.now() - playStartRef.current
@@ -208,14 +212,14 @@ export default function App({ roomId, myNickname, socket, onEnd }: AppProps) {
           destination: ROOM_DEST(roomId),
           body: JSON.stringify({
             eventType: PLAGUE_EVENTS.END_MINIGAME,
-            payload: { score: removedCount },
+            payload: { score: removedCountRef.current },
           }),
         })
       }
     }
     const id = window.setInterval(tick, 100)
     return () => clearInterval(id)
-  }, [flowStarted, countdownLabel, removedCount, socket, roomId, onEnd, finalRanking, serverRanking])
+  }, [flowStarted, socket, roomId])
 
   // 점수 throttled broadcast (1s)
   useEffect(() => {
@@ -297,6 +301,7 @@ export default function App({ roomId, myNickname, socket, onEnd }: AppProps) {
   const onScoreChange = useCallback((newCount: number) => {
     setRemovedCount(newCount)
     pendingScoreRef.current = newCount
+    removedCountRef.current = newCount
   }, [])
 
   const liveRanking = serverRanking?.participants ?? null
