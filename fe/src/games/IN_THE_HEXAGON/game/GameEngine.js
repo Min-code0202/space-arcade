@@ -99,15 +99,34 @@ export class GameEngine {
     cancelAnimationFrame(this.rafId);
     this._unbindInput();
     this.audio?.stop();
+    if (this._finishTimer) {
+      clearTimeout(this._finishTimer);
+      this._finishTimer = null;
+    }
   }
 
   /**
    * 외부에서 절대 wall-clock 기준으로 elapsedMs를 catch-up.
    * 늦게 mount된 클라이언트가 호출 → 모든 클라이언트가 동일 시각에 게임 종료하도록 정렬.
+   *
+   * 점프된 페이즈는 _update의 단발 enter로는 누락되므로(phaseClears 카운트 + audio.playPhase 미호출),
+   * 점프 사이의 모든 페이즈를 walk하며 _enterPhase를 호출. BGM은 마지막 페이즈만 활성화됨.
    */
   catchUpElapsed(elapsedMs) {
     if (this.finished || elapsedMs <= 0) return;
-    this.elapsedMs = Math.max(this.elapsedMs, elapsedMs);
+    if (elapsedMs <= this.elapsedMs) return;
+    const targetPhase = getPhaseAt(elapsedMs);
+    if (targetPhase !== this.currentPhase) {
+      // 시간 점프 시점 직전까지 phase enter walk — phaseClears 정확 누적 + audio 마지막 페이즈로 전환.
+      const idx = PHASE_TIMELINE.findIndex((p) => p.name === targetPhase);
+      const startIdx = PHASE_TIMELINE.findIndex((p) => p.name === this.currentPhase);
+      if (idx > startIdx) {
+        for (let i = startIdx + 1; i <= idx; i++) {
+          this._enterPhase(PHASE_TIMELINE[i].name);
+        }
+      }
+    }
+    this.elapsedMs = elapsedMs;
   }
 
   _emitInitial() {
@@ -274,8 +293,11 @@ export class GameEngine {
     // 카메라 회전 (페이즈 config 의 camRotDir / camSpdMul 사용)
     this.cameraRot += this.cameraRotSpeed * (cfg.camRotDir ?? 1) * (cfg.camSpdMul ?? 1) * dt;
 
-    // 충돌 + 통과 (close-call 여부 포함, elapsedMs 로 jazz swing 반영)
-    checkCollisions(this.player, active, this.elapsedMs,
+    // 충돌 + 통과 — wall spawn(_collectActiveWalls)이 _musicalElapsedMs 기반이므로
+    // gap 회전 시각도 같은 음악 시계로 일관해야 audio decode 지연(50~200ms) 무관하게 비트와 정렬.
+    // (이전엔 game clock과 음악 clock이 섞여 비트 어긋남 가능)
+    const tForCollision = this._musicalElapsedMs();
+    checkCollisions(this.player, active, tForCollision,
       () => this._onHit(),
       (wall, closeCall) => this._onPass(wall, closeCall),
     );
@@ -373,7 +395,7 @@ export class GameEngine {
     let bestCenter = null, bestDiff = Infinity;
     for (const g of w.gaps) {
       if (g.decorative) continue;
-      const c = gapCenterNow(w, g, this.elapsedMs);
+      const c = gapCenterNow(w, g, this._musicalElapsedMs());
       const d = Math.abs(normAngle(c - this.player.angle));
       if (d < bestDiff) { bestDiff = d; bestCenter = c; }
     }
@@ -592,7 +614,9 @@ export class GameEngine {
     this.gateEffect = { phase: this.currentPhase, alpha: 1.0, timer: 0.7 };
     this.shake.timer = 0.2; this.shake.intensity = 6;
 
-    setTimeout(() => {
+    // tracked timer — destroy() 시 clear되어 unmount 후 onFinish 발화 race 차단.
+    this._finishTimer = setTimeout(() => {
+      this._finishTimer = null;
       try {
         this.onFinish(payload);
       } catch (e) {

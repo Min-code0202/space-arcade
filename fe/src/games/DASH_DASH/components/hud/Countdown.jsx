@@ -8,7 +8,7 @@ import {
 export function Countdown({ countdown, phase }) {
   if (!countdown?.active) return null;
   const color   = phaseKey(phase);
-  const isGo    = countdown.label === 'GO';
+  const isGo    = countdown.label === '시작';   // HEXA/PLAGUE와 동일
   const goColor = '#ffe080';
 
   return (

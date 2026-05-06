@@ -106,6 +106,10 @@ export class GameEngine {
     cancelAnimationFrame(this.rafId);
     this._unbindInput();
     this.bgm?.stop();
+    if (this._finishTimer) {
+      clearTimeout(this._finishTimer);
+      this._finishTimer = null;
+    }
   }
 
   /**
@@ -212,7 +216,7 @@ export class GameEngine {
     if      (elapsed < COUNTDOWN.STEP * 1) label = '3';
     else if (elapsed < COUNTDOWN.STEP * 2) label = '2';
     else if (elapsed < COUNTDOWN.STEP * 3) label = '1';
-    else                                   label = 'GO';
+    else                                   label = '시작';   // HEXA/PLAGUE와 통일
 
     const changed = label !== this.countdownLabel;
     this.countdownLabel = label;
@@ -454,7 +458,9 @@ export class GameEngine {
     this.particles.emitGate(CANVAS.W / 2, CANVAS.H / 2, this.currentPhase);
     this.gateEffect = { phase: this.currentPhase, alpha: 1.0, timer: 0.8 };
     this.shake.timer = 0.2; this.shake.intensity = 5;
-    setTimeout(() => {
+    // tracked timer — destroy() 시 clear되어 unmount 후 onFinish 발화 race 차단.
+    this._finishTimer = setTimeout(() => {
+      this._finishTimer = null;
       try { this.onFinish(payload); }
       catch (e) { console.error('[GameEngine] onFinish threw', e); }
     }, FINISH.RESULT_DELAY * 1000);

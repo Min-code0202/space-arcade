@@ -7,6 +7,7 @@ import { Countdown } from './components/Countdown'
 import { LiveRanking, type LiveRankingEntry } from './components/LiveRanking'
 import { FinalRankingModal } from './components/FinalRankingModal'
 import { PhaseAnnounce } from './components/PhaseAnnounce'
+import { MuteToggle } from './components/MuteToggle'
 import { VIAL_COUNT, ROUND_DURATION_MS } from './game/constants'
 import {
   buildTargetSequence,
@@ -163,54 +164,40 @@ export default function App({ roomId, myNickname, socket, onEnd: _onEnd }: AppPr
     return () => sub.unsubscribe()
   }, [socket, roomId])
 
-  // intro: tutorial 3s → countdown 3s (3,2,1) → play
+  // intro + 게임 타이머를 wall-clock(scheduledStartAt + 절대 epoch) 기반 단일 tick으로 통합.
+  // 늦게 mount해도 모든 클라이언트가 같은 페이즈/같은 종료 시각을 본다 → 점수 누락 race 차단.
+  // (이전엔 mount 시점부터 6s 인트로 → 늦은 join은 6s 더 게임함 → BE GAME_INTERMEDIATE_RANK 도착 후 publish해 누락 가능)
   useEffect(() => {
-    if (!flowStarted) return
-    let cancelled = false
-    const timers: number[] = []
+    if (!flowStarted || !matchInfo) return
+    const introStartAt = matchInfo.scheduledStartAt
+    const playStartAt = introStartAt + TOTAL_INTRO_MS
+    const playEndAt = playStartAt + ROUND_DURATION_MS
+    playStartRef.current = playStartAt   // 다른 ref 비교용 (perf.now()와 다른 타임라인이지만 비교 안 함)
 
-    // Phase 1: tutorial only (이미 초기 상태)
-    setIntroPhase('tutorial')
-    setCountdownLabel(null)
+    const tick = () => {
+      const now = Date.now()
+      const sinceIntro = now - introStartAt
 
-    // Phase 2: countdown 시작
-    timers.push(window.setTimeout(() => {
-      if (cancelled) return
-      setIntroPhase('countdown')
-      COUNTDOWN_STEPS.forEach((label, i) => {
-        timers.push(window.setTimeout(() => {
-          if (!cancelled) setCountdownLabel(label)
-        }, i * COUNTDOWN_STEP_MS))
-      })
-    }, TUTORIAL_PHASE_MS))
-
-    // Phase 3: play 시작
-    timers.push(window.setTimeout(() => {
-      if (cancelled) return
+      if (sinceIntro < TUTORIAL_PHASE_MS) {
+        setIntroPhase('tutorial')
+        setCountdownLabel(null)
+        setRemainingMs(ROUND_DURATION_MS)
+        return
+      }
+      if (sinceIntro < TOTAL_INTRO_MS) {
+        setIntroPhase('countdown')
+        const countIdx = Math.floor((sinceIntro - TUTORIAL_PHASE_MS) / COUNTDOWN_STEP_MS)
+        setCountdownLabel(COUNTDOWN_STEPS[Math.min(countIdx, COUNTDOWN_STEPS.length - 1)])
+        setRemainingMs(ROUND_DURATION_MS)
+        return
+      }
+      // play
       setIntroPhase('play')
       setCountdownLabel(null)
-      playStartRef.current = performance.now()
-    }, TOTAL_INTRO_MS))
-
-    return () => {
-      cancelled = true
-      timers.forEach(clearTimeout)
-    }
-  }, [flowStarted])
-
-  // 게임 타이머 — deps 최소화로 100ms interval 재생성 방지.
-  // 점수는 ref(removedCountRef)로 읽어 closure-lag 차단 → END_MINIGAME 시 항상 최신값.
-  useEffect(() => {
-    if (!flowStarted) return
-    const tick = () => {
-      if (playStartRef.current === null) return
-      const elapsed = performance.now() - playStartRef.current
-      const left = Math.max(0, ROUND_DURATION_MS - elapsed)
+      const left = Math.max(0, playEndAt - now)
       setRemainingMs(left)
       if (left <= 0 && !endSentRef.current) {
         endSentRef.current = true
-        // END_MINIGAME publish만 — 화면 전환은 BE의 GAME_INTERMEDIATE_RANK가 처리.
-        // (PLUM_BLOSSOM 패턴 일치 — onEnd 직접 호출 안 함)
         socket.publish({
           destination: ROOM_DEST(roomId),
           body: JSON.stringify({
@@ -220,13 +207,17 @@ export default function App({ roomId, myNickname, socket, onEnd: _onEnd }: AppPr
         })
       }
     }
+
+    tick()  // 즉시 1회 (mount 시점이 늦으면 즉시 올바른 phase로)
     const id = window.setInterval(tick, 100)
     return () => clearInterval(id)
-  }, [flowStarted, socket, roomId])
+  }, [flowStarted, matchInfo, socket, roomId])
 
-  // 점수 throttled broadcast (1s)
+  // 점수 throttled broadcast (1s) — matchId 변경 시 dedup 상태 초기화
   useEffect(() => {
     if (!socket || !roomId) return
+    pendingScoreRef.current = 0
+    lastSentScoreRef.current = null
     const interval = window.setInterval(() => {
       const pending = pendingScoreRef.current
       if (pending === null || !socket.connected) return
@@ -262,31 +253,32 @@ export default function App({ roomId, myNickname, socket, onEnd: _onEnd }: AppPr
   const playStarted = flowStarted && introPhase === 'play' && remainingMs > 0
   const isGameOver = flowStarted && introPhase === 'play' && remainingMs <= 0
 
-  // BGM fade in/out + autoplay 실패 시 첫 클릭에서 재시도
+  // BGM fade in/out + autoplay 실패 시 첫 user gesture에서 재시도.
+  // 모든 timer/listener를 cleanup에서 안전하게 제거 (이전엔 once 리스너 leak 가능했음).
   useEffect(() => {
     const a = bgmRef.current
     if (!a) return
+    const removers: Array<() => void> = []
+
     if (playStarted) {
-      const startPlayback = () => {
-        a.play().catch(() => {
-          // autoplay 차단 — 첫 user gesture에서 재시도
-          const retry = () => {
-            a.play().catch(() => { /* ignore */ })
-            window.removeEventListener('pointerdown', retry)
-            window.removeEventListener('keydown', retry)
-          }
-          window.addEventListener('pointerdown', retry, { once: true })
-          window.addEventListener('keydown', retry, { once: true })
-        })
-      }
-      startPlayback()
+      a.play().catch(() => {
+        const retry = () => {
+          a.play().catch(() => { /* still blocked */ })
+        }
+        window.addEventListener('pointerdown', retry, { once: true })
+        window.addEventListener('keydown', retry, { once: true })
+        removers.push(
+          () => window.removeEventListener('pointerdown', retry),
+          () => window.removeEventListener('keydown', retry),
+        )
+      })
       const id = window.setInterval(() => {
         if (!bgmRef.current) return
         const next = Math.min(BGM_TARGET_VOL, bgmRef.current.volume + 0.04)
         bgmRef.current.volume = next
         if (next >= BGM_TARGET_VOL) clearInterval(id)
       }, 80)
-      return () => clearInterval(id)
+      removers.push(() => clearInterval(id))
     } else if (isGameOver && a.volume > 0) {
       const id = window.setInterval(() => {
         if (!bgmRef.current) return
@@ -297,8 +289,10 @@ export default function App({ roomId, myNickname, socket, onEnd: _onEnd }: AppPr
           clearInterval(id)
         }
       }, 80)
-      return () => clearInterval(id)
+      removers.push(() => clearInterval(id))
     }
+
+    return () => removers.forEach((off) => off())
   }, [playStarted, isGameOver])
 
   const onScoreChange = useCallback((newCount: number) => {
@@ -342,8 +336,9 @@ export default function App({ roomId, myNickname, socket, onEnd: _onEnd }: AppPr
 
       <div style={{
         position: 'absolute',
-        // HUD 페이즈 게이지(상단 ~110px)까지 안 가리도록 그리드 영역을 충분히 내려 잡음
-        top: 110, left: 200, right: 16, bottom: 16,
+        // 비율 기반(cqw/cqh) — 작은 16:9 박스에서도 LiveRanking과 안 겹치고 HUD 안 가림.
+        // top 15cqh: HUD 게이지 + SUMMA 영역 확보. left 19cqw: LiveRanking(180 logical = 18.75cqw) + 여유.
+        top: '15cqh', left: '19cqw', right: '1.5cqw', bottom: '1.5cqh',
       }}>
         <VialGrid
           seed={seed}
@@ -355,11 +350,14 @@ export default function App({ roomId, myNickname, socket, onEnd: _onEnd }: AppPr
 
       <LiveRanking entries={liveRanking} myNickname={playerName} />
 
-      {/* intro phase (tutorial 3s → countdown 3s) — 공용 dimmer */}
+      <MuteToggle bgm={bgmRef.current} />
+
+      {/* intro phase (tutorial 3s → countdown 3s) — 공용 dimmer.
+         HEXA/DASH 패턴 일치: 게임 그리드가 살짝 비치는 가벼운 dim (0.45) → "게임 위 overlay" 느낌. */}
       {isIntroActive && (
         <div style={{
           position: 'absolute', inset: 0,
-          background: 'rgba(2,1,1,0.6)',
+          background: 'rgba(2,1,1,0.45)',
           zIndex: 20,
           pointerEvents: 'none',
         }} />
