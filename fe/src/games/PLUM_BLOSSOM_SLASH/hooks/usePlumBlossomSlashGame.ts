@@ -110,6 +110,45 @@ function getDiscipleSlashDuration() {
   );
 }
 
+/**
+ * BE의 RANKING_UPDATE는 result 단계에서 일부 플레이어(예: 아직 플레이 중인 사람들)만
+ * 담겨오는 경우가 있어 단순 교체하면 보드가 축소되는 시각적 버그가 생긴다.
+ *
+ * 닉네임 기준으로 prev + next를 merge — next가 같은 닉네임을 포함하면 최신값으로 덮어씀,
+ * next에 없는 옛 항목은 그대로 유지. 그 후 점수 → floor → lastSuccessAt 순 PLUM 타이브레이커로
+ * 정렬하고 1224 재랭킹.
+ *
+ * 결과: 늦게 끝난 플레이어의 최종 점수가 갱신되면서도 보드 인원수는 줄지 않음.
+ */
+function mergeLiveRanking(
+  prev: RankingParticipant[] | null,
+  next: RankingParticipant[] | null,
+): RankingParticipant[] | null {
+  if (!next || next.length === 0) return prev;
+  if (!prev || prev.length === 0) return next;
+
+  const byNick = new Map<string, RankingParticipant>();
+  for (const p of prev) byNick.set(p.nickname, p);
+  for (const n of next) byNick.set(n.nickname, n);
+
+  const sorted = Array.from(byNick.values()).sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    if (b.floor !== a.floor) return b.floor - a.floor;
+    return b.lastSuccessAt - a.lastSuccessAt;
+  });
+
+  // 1224 ranking — 동점은 같은 등수, 다음 등수는 인원만큼 점프.
+  let currentRank = 0;
+  let prevScore = Number.POSITIVE_INFINITY;
+  return sorted.map((entry, i) => {
+    if (entry.score < prevScore) {
+      currentRank = i + 1;
+      prevScore = entry.score;
+    }
+    return { ...entry, rank: currentRank };
+  });
+}
+
 function updateRankingState(runtime: GameRuntime) {
   if (runtime.liveRanking) {
     runtime.rankingBoard = runtime.liveRanking;
@@ -861,7 +900,13 @@ export function usePlumBlossomSlashGame({
   }, [refreshSnapshot, renderTickRef]);
 
   useEffect(() => {
-    runtimeRef.current.liveRanking = liveRanking ?? null;
+    // BE가 result 단계에서 일부 플레이어만 담은 RANKING_UPDATE를 보내는 경우가 있어
+    // 단순 교체하면 보드가 6→2명으로 축소되는 버그 발생. 닉네임 기준 merge로
+    // 마지막 풀 ranking을 보존하면서 새 데이터 갱신, 점수 기준 1224 재랭킹.
+    runtimeRef.current.liveRanking = mergeLiveRanking(
+      runtimeRef.current.liveRanking,
+      liveRanking ?? null,
+    );
     updateRankingState(runtimeRef.current);
     refreshSnapshot(nowMs());
   }, [liveRanking, refreshSnapshot]);

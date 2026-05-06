@@ -57,6 +57,14 @@ interface BlossomRankingUpdatePayload {
   updatedAt: string;
 }
 
+// BLOSSOM_FINAL_RANKING (PRIVATE) payload — finalizeMatch에서 모든 참가자가 종료된 뒤
+// 각 플레이어에게 1회 발송. participants는 모두 동일한 최종 ranking, rank/score만 받는 사람 기준.
+interface BlossomFinalRankingPayload {
+  rank: number;
+  score: number;
+  participants: BlossomRankingParticipant[];
+}
+
 interface ScorePayload {
   score: number;
   floor: number;
@@ -105,6 +113,10 @@ export default function PlumBlossomSlashApp({
   const playerName = myNickname?.trim() || "나";
   const [serverRanking, setServerRanking] =
     useState<BlossomRankingUpdatePayload | null>(null);
+  // BLOSSOM_FINAL_RANKING — 모든 참가자 종료 후 BE가 PRIVATE으로 1회 보내는 권위있는 최종 데이터.
+  // 도착하면 라이브 ranking 무시하고 이걸로 보드 확정. CARROT_RAID와 동일 패턴.
+  const [finalRanking, setFinalRanking] =
+    useState<BlossomFinalRankingPayload | null>(null);
   // handleFinish에서 onEnd로 최신 ranking을 넘기기 위한 ref (deps 안 늘림).
   const serverRankingRef = useRef<BlossomRankingUpdatePayload | null>(null);
   useEffect(() => {
@@ -135,6 +147,8 @@ export default function PlumBlossomSlashApp({
     extraEvents: {
       [BLOSSOM_EVENTS.RANKING_UPDATE]: (payload) =>
         setServerRanking(payload as BlossomRankingUpdatePayload),
+      [BLOSSOM_EVENTS.FINAL_RANKING]: (payload) =>
+        setFinalRanking(payload as BlossomFinalRankingPayload),
     },
   });
 
@@ -225,8 +239,11 @@ export default function PlumBlossomSlashApp({
     [socket, roomId],
   );
 
-  const liveRanking: RankingParticipant[] | null = serverRanking
-    ? serverRanking.participants.map((entry) => ({
+  // FINAL_RANKING 도착 시 권위있는 최종 데이터로 보드 확정 → live 푸시 무시.
+  // 그 전엔 RANKING_UPDATE의 participants를 사용하고, 부분 업데이트로 인한 축소 버그는
+  // 하단 hook의 mergeLiveRanking이 닉네임 기준 merge로 보호.
+  const liveRanking: RankingParticipant[] | null = finalRanking
+    ? finalRanking.participants.map((entry) => ({
         nickname: entry.nickname,
         score: entry.score,
         floor: entry.floor,
@@ -234,7 +251,16 @@ export default function PlumBlossomSlashApp({
         rank: entry.rank,
         isCurrentPlayer: entry.nickname === playerName,
       }))
-    : null;
+    : serverRanking
+      ? serverRanking.participants.map((entry) => ({
+          nickname: entry.nickname,
+          score: entry.score,
+          floor: entry.floor,
+          lastSuccessAt: entry.lastSuccessAt,
+          rank: entry.rank,
+          isCurrentPlayer: entry.nickname === playerName,
+        }))
+      : null;
 
   const handleFinish = useCallback(
     (result: PlumBlossomSlashResult) => {
