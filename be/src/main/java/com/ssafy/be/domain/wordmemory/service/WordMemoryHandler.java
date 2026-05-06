@@ -66,7 +66,8 @@ import java.util.concurrent.ThreadLocalRandom;
 public class WordMemoryHandler implements GameHandler {
 
     private static final int MEMORIZE_DURATION_SEC = 30;
-    private static final int INPUT_DURATION_SEC = 60;
+    // INPUT 시간을 짧게 잡아 cheating 비용 ↑: 캡처해도 30초 안에 30개를 옮겨 적기 어려움.
+    private static final int INPUT_DURATION_SEC = 30;
     private static final int WORD_COUNT = 30;
     private static final int TOTAL_DURATION_SEC = MEMORIZE_DURATION_SEC + INPUT_DURATION_SEC;
 
