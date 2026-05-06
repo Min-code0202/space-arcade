@@ -16,8 +16,8 @@ import type { RankEntry } from "../../types/game";
 import type { TypingEndEntry, TypingSubmitPayload } from "./socket/types";
 
 type GamePhase = "waiting" | "playing" | "roundResult" | "gameOver";
-/** 마지막 라운드 라운드 랭킹 → 최종 화면 전 최소 유지 시간 */
-const FINAL_RESULT_HOLD_MS = 5000;
+/** 마지막 라운드 라운드 랭킹 → 최종 화면 전 유지 시간(약 2초) */
+const FINAL_RESULT_HOLD_MS = 2000;
 /** 비마지막 라운드: TYPING_END 후 roundResult 진입까지 짧은 버퍼 */
 const ROUND_RESULT_ENTER_DELAY_MS = 350;
 /** 라운드 랭킹을 최소 이 시간은 보여 준 뒤에만 다음 라운드 플레이 화면으로 (BE가 START를 빨리 보내도) */
@@ -205,6 +205,32 @@ export function TypingBattleGame({
     setPendingGameOver(true);
   }, [isGameOver]);
 
+  /** 마지막 라운드: 랭킹 진입 시각 기준 FINAL_RESULT_HOLD_MS(약 2초) 후 최종 화면 — deps를 pendingGameOver·phase만 써서 타이머가 roundLeaderboard 등으로 계속 리셋되지 않게 함 */
+  useEffect(() => {
+    if (!pendingGameOver) return;
+    if (phase !== "roundResult") return;
+
+    const totalRounds = stableTotalRoundsRef.current;
+    const endedRound = lastEndedRoundFromServerRef.current;
+    if (totalRounds <= 0 || endedRound < totalRounds) return;
+
+    const enteredAt = roundResultEnteredAtRef.current;
+    if (enteredAt == null) return;
+
+    const delayMs = Math.max(
+      0,
+      FINAL_RESULT_HOLD_MS - (Date.now() - enteredAt),
+    );
+
+    const id = window.setTimeout(() => {
+      setPhase("gameOver");
+      setPendingGameOver(false);
+      gameOverRequestedAtRef.current = null;
+    }, delayMs);
+
+    return () => window.clearTimeout(id);
+  }, [pendingGameOver, phase]);
+
   useEffect(() => {
     if (!pendingGameOver) return;
     const requestedAt = gameOverRequestedAtRef.current ?? Date.now();
@@ -229,14 +255,9 @@ export function TypingBattleGame({
     const isFinalRoundResult =
       totalRounds > 0 && endedRound > 0 && endedRound >= totalRounds;
 
-    // 마지막 라운드는 결과 화면이 실제로 뜬 뒤에만 일정 시간 유지하고 gameOver로 이동.
+    // 마지막 라운드 랭킹은 위 전용 이펙트에서 FINAL_RESULT_HOLD_MS 후 gameOver
     if (isFinalRoundResult && phase === "roundResult") {
-      const id = window.setTimeout(() => {
-        setPhase("gameOver");
-        setPendingGameOver(false);
-        gameOverRequestedAtRef.current = null;
-      }, FINAL_RESULT_HOLD_MS);
-      return () => window.clearTimeout(id);
+      return;
     }
 
     // 최종 라운드 결과 화면 진입 대기 중이면 여기서 즉시 넘기지 않는다.
