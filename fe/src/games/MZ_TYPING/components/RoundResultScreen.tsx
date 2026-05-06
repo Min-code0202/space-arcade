@@ -12,8 +12,7 @@ interface RoundResultScreenProps {
   roomCumulativeScore: number;
 }
 
-// 다른 게임 랭킹과 통일 (10명 cap). 본인이 11위 이상이면 별도 행으로 노출.
-const TOP_N = 10;
+const TOP_N = 5;
 
 function matchedWords(entry: TypingEndEntry): number {
   if (
@@ -89,7 +88,7 @@ export function RoundResultScreen({
         </p>
         {sorted.length > TOP_N && (
           <p className="text-xs font-medium text-muted-foreground">
-            상위 {TOP_N}명 + 본인
+            상위 {TOP_N}명 표시
           </p>
         )}
         {roomCumulativeScore > 0 && (
