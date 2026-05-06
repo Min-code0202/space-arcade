@@ -61,6 +61,9 @@ public class DashDashHandler implements GameHandler {
     // 슬롯 reveal(2.5s) + slot 호흡(3s) + 포탈(3s) + mount(~1s) + 게임(60s) + 결과 연출(7s) + 여유(8.5s) = 95s.
     // scheduledStartAt 자체는 GameService.MATCH_START_DELAY_SECONDS로 단일 소스 관리.
     private static final int FORCE_END_DELAY_SECONDS = 95;
+    // 게임 종료 후 결과 카드(FinalRanking)를 노출할 시간. HEXA/PLAGUE/BLOSSOM과 일치 (7s).
+    // 이 시간 후 GameEndedEvent → GamePage가 누적 랭킹(GAME_INTERMEDIATE_RANK) 화면으로 전환.
+    private static final int FINAL_RESULT_HOLD_SECONDS = 7;
 
     private final DashMatchRepository matchRepository;
     private final DashPlayerRepository playerRepository;
@@ -122,7 +125,13 @@ public class DashDashHandler implements GameHandler {
         stopRankingTicker(roomId);
         roomScheduler.cancelScheduledTask(roomId);  // 안전망 타임아웃 task 정리
 
-        eventPublisher.publishEvent(new GameEndedEvent(roomId));
+        // 결과 카드를 7초 노출한 뒤 누적 점수 화면(GAME_INTERMEDIATE_RANK)으로 진행.
+        // HEXA/PLAGUE/BLOSSOM과 동일 패턴 — 그동안 FE FinalRanking이 화면에 보이도록 보장.
+        roomScheduler.scheduleTask(
+                roomId,
+                FINAL_RESULT_HOLD_SECONDS,
+                () -> eventPublisher.publishEvent(new GameEndedEvent(roomId))
+        );
     }
 
     public void handleReady(String roomId, Long userId, String sessionId) {

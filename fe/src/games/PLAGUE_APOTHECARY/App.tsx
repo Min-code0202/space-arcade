@@ -6,6 +6,7 @@ import { Tutorial } from './components/Tutorial'
 import { Countdown } from './components/Countdown'
 import { LiveRanking, type LiveRankingEntry } from './components/LiveRanking'
 import { FinalRankingModal } from './components/FinalRankingModal'
+import { PhaseAnnounce } from './components/PhaseAnnounce'
 import { VIAL_COUNT, ROUND_DURATION_MS } from './game/constants'
 import {
   buildTargetSequence,
@@ -96,11 +97,16 @@ export default function App({ roomId, myNickname, socket, onEnd }: AppProps) {
   const [countdownLabel, setCountdownLabel] = useState<string | null>(null)
   const [serverRanking, setServerRanking] = useState<RankingUpdatePayload | null>(null)
   const [finalRanking, setFinalRanking] = useState<LiveRankingEntry[] | null>(null)
+  // 페이즈 전환 알림 — currentPhase 변경 시 1.6초 노출 후 자동 사라짐
+  const [announcedPhase, setAnnouncedPhase] = useState<number | null>(null)
 
   const playStartRef = useRef<number | null>(null)
   const endSentRef = useRef(false)
-  const pendingScoreRef = useRef<number | null>(null)
+  // pendingScore = 0으로 시드 → BE 라이브 랭킹에 시작 시점부터 본인 entry 등록 (한 번도 매치 못 만들어도)
+  const pendingScoreRef = useRef<number>(0)
   const lastSentScoreRef = useRef<number | null>(null)
+  // END_MINIGAME closure-lag 방지용 — 항상 최신 점수 보장
+  const removedCountRef = useRef(0)
   const bgmRef = useRef<HTMLAudioElement | null>(null)
 
   // BE START + 라이프사이클
@@ -129,6 +135,15 @@ export default function App({ roomId, myNickname, socket, onEnd }: AppProps) {
   const currentPhase = currentPhaseIndex(totalElapsedMs)
   const currentTarget = targetSequence[currentPhase] ?? targetSequence[0] ?? 10
   const phaseRemainingMs = timeUntilNextPhase(totalElapsedMs)
+
+  // 페이즈 변경 감지 → 1.6초 큰 알림. 첫 페이즈(0)는 카운트다운 직후라 노출 X.
+  useEffect(() => {
+    if (playStartRef.current === null) return
+    if (currentPhase === 0) return
+    setAnnouncedPhase(currentPhase + 1) // 1-based 표시
+    const id = window.setTimeout(() => setAnnouncedPhase(null), 1600)
+    return () => clearTimeout(id)
+  }, [currentPhase])
 
   // 에러 채널
   useEffect(() => {
@@ -180,9 +195,10 @@ export default function App({ roomId, myNickname, socket, onEnd }: AppProps) {
     }
   }, [flowStarted])
 
-  // 게임 타이머
+  // 게임 타이머 — deps 최소화로 100ms interval 재생성 방지.
+  // 점수는 ref(removedCountRef)로 읽어 closure-lag 차단 → END_MINIGAME 시 항상 최신값.
   useEffect(() => {
-    if (!flowStarted || playStartRef.current === null) return
+    if (!flowStarted) return
     const tick = () => {
       if (playStartRef.current === null) return
       const elapsed = performance.now() - playStartRef.current
@@ -196,14 +212,14 @@ export default function App({ roomId, myNickname, socket, onEnd }: AppProps) {
           destination: ROOM_DEST(roomId),
           body: JSON.stringify({
             eventType: PLAGUE_EVENTS.END_MINIGAME,
-            payload: { score: removedCount },
+            payload: { score: removedCountRef.current },
           }),
         })
       }
     }
     const id = window.setInterval(tick, 100)
     return () => clearInterval(id)
-  }, [flowStarted, countdownLabel, removedCount, socket, roomId, onEnd, finalRanking, serverRanking])
+  }, [flowStarted, socket, roomId])
 
   // 점수 throttled broadcast (1s)
   useEffect(() => {
@@ -285,6 +301,7 @@ export default function App({ roomId, myNickname, socket, onEnd }: AppProps) {
   const onScoreChange = useCallback((newCount: number) => {
     setRemovedCount(newCount)
     pendingScoreRef.current = newCount
+    removedCountRef.current = newCount
   }, [])
 
   const liveRanking = serverRanking?.participants ?? null
@@ -358,6 +375,9 @@ export default function App({ roomId, myNickname, socket, onEnd }: AppProps) {
 
       {/* Phase 2: Countdown 3,2,1 (3~6s) */}
       {isCountingDown && <Countdown label={countdownLabel} />}
+
+      {/* 페이즈 전환 큰 알림 (1.6s) */}
+      <PhaseAnnounce phase={announcedPhase} target={currentTarget} />
 
       <FinalRankingModal
         open={isGameOver}

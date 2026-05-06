@@ -3,6 +3,7 @@ import { AnimatePresence } from 'framer-motion'
 import { VialCell } from './VialCell'
 import { GRID_COLS, GRID_ROWS } from '../game/constants'
 import { evaluateSelection, generateGrid, type Grid } from '../game/grid'
+import { playCraftSfx, playFailSfx } from '../game/sfx'
 
 interface VialGridProps {
   seed: number
@@ -87,7 +88,7 @@ export function VialGrid({ seed, currentTarget, onScoreChange, paused }: VialGri
     }
     const result = evaluateSelection(grid, dragStart.col, dragStart.row, dragEnd.col, dragEnd.row)
     if (result.sum === currentTarget && result.vials.length > 0) {
-      // 합 = 10 → 처방 완성, 약병 제거 + success flash
+      // 합 = TARGET → 처방 완성, 약병 제거 + success flash + craft SFX
       const newGrid = grid.map((v) =>
         result.vials.find((sel) => sel.col === v.col && sel.row === v.row)
           ? { ...v, removed: true }
@@ -97,9 +98,11 @@ export function VialGrid({ seed, currentTarget, onScoreChange, paused }: VialGri
       const removedCount = newGrid.filter((v) => v.removed).length
       onScoreChange(removedCount)
       setLastResult({ kind: 'success', bounds: result.bounds })
+      playCraftSfx()
     } else if (result.vials.length > 0) {
-      // 비어있지 않은데 합 ≠ 10 → fail flash
+      // 비어있지 않은데 합 ≠ TARGET → fail flash + buzz
       setLastResult({ kind: 'fail', bounds: result.bounds })
+      playFailSfx()
     }
     setDragStart(null); setDragEnd(null)
   }

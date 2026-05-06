@@ -99,29 +99,33 @@ export default function App({ roomId, myNickname, socket, onEnd }) {
     return () => subError.unsubscribe();
   }, [socket, roomId]);
 
-  // 실시간 점수 브로드캐스트
+  // 실시간 점수 브로드캐스트 — 1Hz throttle (PLAGUE/BLOSSOM 패턴 일치).
+  // state.elapsedMs deps로 두면 100ms 주기 publish 폭주 → ref + setInterval(1s)로 일원화.
+  const pendingScoreRef = useRef(null);
+  const lastSentScoreRef = useRef(null);
+  useEffect(() => {
+    if (state.elapsedMs <= 0 || state.victoryActive) return;
+    pendingScoreRef.current = { score: state.coinScore, combo: state.combo };
+  }, [state.elapsedMs, state.coinScore, state.combo, state.victoryActive]);
+
   useEffect(() => {
     if (!socket || !roomId) return;
-    if (state.elapsedMs <= 0 || state.victoryActive) return;
-    socket.publish({
-      destination: `/app/room/${roomId}`,
-      body: JSON.stringify({
-        eventType: "IN_THE_HEXAGON_SCORE_UPDATE",
-        payload: {
-          score: state.coinScore,
-          combo: state.combo,
-          sentAt: new Date().toISOString(),
-        },
-      }),
-    });
-  }, [
-    state.elapsedMs,
-    state.coinScore,
-    state.combo,
-    state.victoryActive,
-    socket,
-    roomId,
-  ]);
+    const interval = window.setInterval(() => {
+      const pending = pendingScoreRef.current;
+      if (!pending || !socket.connected) return;
+      const last = lastSentScoreRef.current;
+      if (last && last.score === pending.score && last.combo === pending.combo) return;
+      socket.publish({
+        destination: `/app/room/${roomId}`,
+        body: JSON.stringify({
+          eventType: "IN_THE_HEXAGON_SCORE_UPDATE",
+          payload: { ...pending, sentAt: new Date().toISOString() },
+        }),
+      });
+      lastSentScoreRef.current = pending;
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [socket, roomId]);
 
   const handleFinish = useCallback(
     (payload) => {

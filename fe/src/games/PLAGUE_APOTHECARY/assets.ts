@@ -25,5 +25,9 @@ export const PLAGUE_APOTHECARY_ASSETS = {
 } as const
 
 export const PLAGUE_APOTHECARY_SOUNDS = {
-  bgm: `${CDN}/bgm.mp3`,
+  bgm:     `${CDN}/bgm.mp3`,
+  // 약병 제거 SFX. S3 plague/ 폴더에 craft.mp3 / fail.mp3 업로드 필요.
+  // 미존재 시 audio element가 silently fail (게임 진행엔 영향 없음).
+  craft:   `${CDN}/craft.mp3`,
+  fail:    `${CDN}/fail.mp3`,
 } as const
