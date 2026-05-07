@@ -145,6 +145,23 @@ public class InTheHexagonHandler implements GameHandler {
                 ));
     }
 
+    /**
+     * GameHandler.handleResync 구현 — Shell의 ROOM_RESYNC 흐름에서 호출됨.
+     * Match가 있으면(start() 이미 실행됨) 현재 STOMP 세션을 재바인드하고 PRIVATE START 재발행.
+     */
+    @Override
+    public boolean handleResync(String roomId, Long userId) {
+        if (matchRepository.findByRoomId(roomId).isEmpty()) return false;
+        try {
+            String sessionId = org.springframework.messaging.simp.SimpAttributesContextHolder
+                    .currentAttributes().getSessionId();
+            handleReady(roomId, userId, sessionId);
+            return true;
+        } catch (IllegalStateException e) {
+            return false;
+        }
+    }
+
     public void handleScoreUpdate(String roomId, Long userId, HexagonScoreUpdatePayload payload) {
         validateRoomContext(roomId, userId);
         Instant now = Instant.now();

@@ -216,6 +216,19 @@ public class BlossomSlashSocketService {
                 });
     }
 
+    /**
+     * 재접속한 사용자에게 PRIVATE BLOSSOM_START 재발행. 활성 Match 없으면 false.
+     */
+    public boolean publishStartPrivateForResync(String roomId, Long userId) {
+        BlossomSlashMatch match = blossomSlashMatchRepository.findByRoomId(roomId).orElse(null);
+        if (match == null) return false;
+        BlossomStartPayload payload = BlossomStartPayload.from(match);
+        roomPublisher.publish(RoomPublishTask.of(
+                com.ssafy.be.global.websocket.publisher.type.DestType.PRIVATE,
+                BLOSSOM_START, roomId, userId, payload));
+        return true;
+    }
+
     public void startMatch(Room room, long scheduledStartAt) {
         String roomId = room.roomId();
         ensureMatch(roomId, scheduledStartAt);

@@ -57,4 +57,9 @@ public class CarrotRaidHandler implements GameHandler {
             );
         }
     }
+
+    @Override
+    public boolean handleResync(String roomId, Long userId) {
+        return carrotRaidSocketService.publishStartPrivateForResync(roomId, userId);
+    }
 }
