@@ -169,9 +169,12 @@ export class BulletDodgeGame {
    */
   catchUpElapsed(elapsedSec: number): void {
     if (elapsedSec <= 0) return;
-    if (this.phase === 'COUNTDOWN') {
+    if (this.phase === 'COUNTDOWN' || this.phase === 'IDLE') {
       this.phase = 'PLAYING';
       this.countdownSec = 0;
+      // startCountdown이 미리 설정한 "3" 배너 즉시 제거 — 재합류 시 카운트다운 잔상 방지.
+      this.bannerText = null;
+      this.bannerTimeLeftSec = 0;
     }
     if (this.phase !== 'PLAYING') return;
     this.elapsedSec = Math.max(this.elapsedSec, elapsedSec);

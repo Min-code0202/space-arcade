@@ -66,7 +66,12 @@ export function VialGrid({ seed, currentTarget, onScoreChange, paused, persistKe
     return () => clearTimeout(t)
   }, [lastResult])
 
+  // seed 변경 시 grid 재생성 — 단, 초기 mount는 useState initializer가 이미 처리(복원 포함)했으므로 스킵.
+  // 안 그러면 초기 렌더 후 이 effect가 fresh grid로 덮어써서 localStorage 복원 무효화.
+  const initialSeedRef = useRef(seed)
   useEffect(() => {
+    if (seed === initialSeedRef.current) return
+    initialSeedRef.current = seed
     setGrid(generateGrid(seed))
     setDragStart(null); setDragEnd(null); setLastResult(null)
   }, [seed])
