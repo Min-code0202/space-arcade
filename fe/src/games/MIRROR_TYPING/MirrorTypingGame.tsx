@@ -117,7 +117,8 @@ export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTy
     startNextRound,
     judgeAnswer,
     hydrateProgress,
-    resyncToSavedState
+    resyncToSavedState,
+    isScoreLocked
   } = useMirrorTypingGame();
 
   const audio = useAudio();
@@ -294,6 +295,8 @@ export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTy
               typeof parsed.sessionSeed === "number"
                 ? parsed.sessionSeed
                 : undefined,
+            savedAt:
+              typeof parsed.savedAt === "number" ? parsed.savedAt : undefined,
           });
           // 복원된 score는 BE에 다시 전송하지 않음 — BE는 이미 같은 값을 누적해 갖고 있음.
           // prevScoreRef도 복원된 값으로 맞춰서 mount 직후 delta=score - 0 같은 거짓 송신 방지.
@@ -349,6 +352,8 @@ export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTy
           currentRound,
           currentQuestionIndex,
           sessionSeed,
+          // 재합류 시 경과 시간 만큼 진행도 advance 하기 위한 wall-clock 앵커.
+          savedAt: Date.now(),
         }),
       );
     } catch {
@@ -475,6 +480,37 @@ export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTy
           <ComboBadge combo={combo} comboBreakFlash={comboBreakFlash} />
         </section>
       </section>
+
+      {/* 재접속 후 점수 잠금 안내 — 같은 게임 두 번 플레이로 인한 뻥튀기 방지 정책.
+          gamePhase==="result"는 이미 위에서 early return으로 처리됨. */}
+      {isScoreLocked && (
+        <div
+          role="status"
+          style={{
+            position: "fixed",
+            top: "12%",
+            left: "50%",
+            transform: "translateX(-50%)",
+            background:
+              "linear-gradient(180deg, rgba(0,0,0,0.85), rgba(20,20,40,0.85))",
+            padding: "20px 40px",
+            borderRadius: 14,
+            fontSize: 26,
+            fontWeight: 800,
+            color: "#ffe28a",
+            border: "3px solid rgba(255,226,138,0.7)",
+            boxShadow: "0 8px 32px rgba(0,0,0,0.5)",
+            textAlign: "center",
+            zIndex: 80,
+            pointerEvents: "none",
+          }}
+        >
+          🔄 재접속됨
+          <div style={{ fontSize: 16, fontWeight: 600, marginTop: 6, color: "#fff" }}>
+            추가 점수 인정 안 됨
+          </div>
+        </div>
+      )}
 
       {chapterIntroFor !== null ? (
         <ChapterIntro

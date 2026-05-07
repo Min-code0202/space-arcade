@@ -37,8 +37,9 @@ export class ComboSystem {
     this.combo = 0;
   }
 
-  /** 새로고침 재합류 시 maxCombo 복원. current combo는 연속 정답 streak이라 리셋이 정상. */
-  hydrate(maxCombo: number): void {
-    this.maxCombo = Math.max(0, maxCombo);
+  /** 새로고침 재합류 시 combo/maxCombo 복원. */
+  hydrate(combo: number, maxCombo: number): void {
+    this.combo = Math.max(0, combo);
+    this.maxCombo = Math.max(this.combo, Math.max(0, maxCombo));
   }
 }
