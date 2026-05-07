@@ -375,6 +375,38 @@ public class MzTypingHandler implements GameHandler {
     }
 
     /**
+     * GameHandler.handleResync 구현 — Shell의 ROOM_RESYNC 흐름에서 호출됨.
+     * 진행 중인 라운드가 있으면 PRIVATE TYPING_START 재발행. roundRepository에서 현재 Round
+     * 가져와 그 startedAt(=playableAt)으로부터 scheduledStartAt/playStartsAt/playEndsAt 재계산.
+     */
+    @Override
+    public boolean handleResync(String roomId, Long userId) {
+        Round round = roundRepository.findById(roomId).orElse(null);
+        if (round == null) return false;
+
+        long playStartsAtEpochMs = round.startedAt()
+                .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+        long scheduledStartAt = playStartsAtEpochMs - GO_SEQUENCE_SECONDS * 1000L;
+        long playEndsAtEpochMs = playStartsAtEpochMs + (long) round.timeLimitSec() * 1000L;
+
+        TypingStartResponse response = TypingStartResponse.of(
+                roomId,
+                System.currentTimeMillis(),
+                scheduledStartAt,
+                playStartsAtEpochMs,
+                playEndsAtEpochMs,
+                round.timeLimitSec(),
+                round.roundNumber(),
+                round.totalRounds(),
+                round.words()
+        );
+        roomPublisher.publish(RoomPublishTask.of(
+                com.ssafy.be.global.websocket.publisher.type.DestType.PRIVATE,
+                TYPING_START, roomId, userId, response));
+        return true;
+    }
+
+    /**
      * 세션별 바인딩만 해제. 라운드 submitted에 마킹하지 않음 — STOMP가 잠깐 끊겼다 붙는 동안
      * submitted만 세워 두면 이후 실제 TYPING_SUBMIT이 막혀 맞춘 단어 수가 Redis에 안 남는다.
      */

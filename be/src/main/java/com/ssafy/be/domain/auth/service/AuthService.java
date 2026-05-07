@@ -47,18 +47,24 @@ public class AuthService {
 
     /**
      * {@code primary}는 이미 {@link NicknameNormalizer#withTrailingHash}를 거친 값.
+     * 항상 {@code stem#} 뒤에 guestId 기반 3자리 접미사를 붙인다(비중복이어도 동일).
+     * 동일 접미사 충돌이 드물게 나면 guestId 전체 문자열로 폴백한다.
      */
     private String generateUniqueNickname(String primary, Long guestId) {
-        if (!guestRepository.existsNickname(primary)) {
-            return primary;
+        String candidate = shortSuffixNickname(primary, guestId);
+        if (!guestRepository.existsNickname(candidate)) {
+            return candidate;
         }
-        return createNicknameCandidate(primary, guestId);
+        String stem = NicknameNormalizer.stemBeforeTrailingHash(primary);
+        return stem + "#" + guestId;
     }
 
-    private String createNicknameCandidate(String primaryWithHash, Long guestId) {
+    /** stem + "#" + guestId 십진 표기 앞 3자리(짧으면 왼쪽 0 패딩) */
+    private String shortSuffixNickname(String primaryWithHash, Long guestId) {
         String stem = NicknameNormalizer.stemBeforeTrailingHash(primaryWithHash);
         String gid = String.valueOf(guestId);
-        String suffix = gid.length() >= 3 ? gid.substring(0, 3) : gid;
+        String suffix =
+                gid.length() >= 3 ? gid.substring(0, 3) : "0".repeat(3 - gid.length()) + gid;
         return stem + "#" + suffix;
     }
 }

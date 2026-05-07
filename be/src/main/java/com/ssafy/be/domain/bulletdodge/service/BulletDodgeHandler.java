@@ -147,6 +147,18 @@ public class BulletDodgeHandler implements GameHandler {
     }
 
     /**
+     * GameHandler.handleResync 구현 — Shell의 ROOM_RESYNC 처리에서 호출됨.
+     * 활성 세션이 있으면 그 사용자에게 PRIVATE으로 START 재발행하고 true.
+     * 없으면(start 전 / end 후) false — Shell이 PRIVATE GAME_LOAD를 안 보내고 다음 broadcast 기다리게.
+     */
+    @Override
+    public boolean handleResync(String roomId, Long userId) {
+        if (sessionManager.find(roomId).isEmpty()) return false;
+        handleReady(roomId, userId);
+        return true;
+    }
+
+    /**
      * 클라가 BULLET_DODGE_READY 송신 시 호출.
      * 세션이 있으면 그 클라이언트에게 PRIVATE으로 START 재발행 — start() BROADCAST를
      * 놓친 늦깎이 마운트(예: between-games 5초 후 마운트되는 2번째+ 게임) 보장용.

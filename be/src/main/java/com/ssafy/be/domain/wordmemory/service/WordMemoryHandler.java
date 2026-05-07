@@ -362,6 +362,62 @@ public class WordMemoryHandler implements GameHandler {
         }
     }
 
+    private PlayerGameState loadPlayerState(String sessionId, String userId) {
+        try {
+            String key = PLAYER_STATE_KEY_PREFIX + sessionId + ":player:" + userId;
+            String json = redis.opsForValue().get(key);
+            if (json == null) return null;
+            return objectMapper.readValue(json, PlayerGameState.class);
+        } catch (Exception e) {
+            log.error("PlayerGameState 로드 실패 session={} user={}", sessionId, userId, e);
+            return null;
+        }
+    }
+
+    /**
+     * GameHandler.handleResync 구현 — Shell의 ROOM_RESYNC 흐름에서 호출됨.
+     * 활성 세션이 있으면 START 재발행하고 true. 없으면 false (Shell이 GAME_LOAD 안 보냄).
+     *
+     * - 기존 PlayerGameState가 있으면 그 셔플된 단어 그대로 재발행 (단어 순서 변경 없음)
+     * - 없으면 (해당 match에 처음 참가) onJoin로 위임해 셔플 + 등록
+     */
+    @Override
+    public boolean handleResync(String roomId, Long userId) {
+        bindCurrentSession(roomId, userId);
+
+        SessionContext ctx = sessions.get(roomId);
+        if (ctx == null) {
+            log.debug("RESYNC 무시(세션 없음) room={} user={}", roomId, userId);
+            return false;
+        }
+
+        PlayerGameState existing = loadPlayerState(roomId, userId.toString());
+        if (existing == null) {
+            // 첫 진입과 동일하게 처리 — 셔플 + 등록 + START 재발행
+            onJoin(roomId, userId);
+            return true;
+        }
+
+        // 기존 상태 그대로 재발행 — 단어 순서/serverStartAt 모두 재사용
+        WordMemoryStartResponse payload = new WordMemoryStartResponse(
+                roomId,
+                Instant.now().toEpochMilli(),
+                existing.serverStartAt(),
+                MEMORIZE_DURATION_SEC,
+                INPUT_DURATION_SEC,
+                existing.assignedWords()
+        );
+        roomPublisher.publish(RoomPublishTask.of(
+                DestType.PRIVATE,
+                RoomEventType.WORD_MEMORY_START,
+                roomId,
+                userId,
+                payload
+        ));
+        log.debug("WordMemory RESYNC 처리: room={} user={}", roomId, userId);
+        return true;
+    }
+
     private void cleanupPlayerStates(String sessionId, Set<String> userIds) {
         if (userIds.isEmpty()) return;
         List<String> keys = userIds.stream()

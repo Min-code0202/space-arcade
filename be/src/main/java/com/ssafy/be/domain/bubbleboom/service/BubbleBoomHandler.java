@@ -226,6 +226,32 @@ public class BubbleBoomHandler implements GameHandler {
     }
 
     /**
+     * GameHandler.handleResync 구현 — Shell의 ROOM_RESYNC 흐름에서 호출됨.
+     * 활성 세션이 있으면 PRIVATE BUBBLE_START 재발행.
+     * scheduledStartAt은 session에 저장 안 돼서 startedAt + GameService.MATCH_START_DELAY_SECONDS로 재계산.
+     */
+    @Override
+    public boolean handleResync(String roomId, Long userId) {
+        BubbleBoomSession session = sessionRepository.findById(roomId).orElse(null);
+        if (session == null) return false;
+
+        long startedAtMs = session.startedAt()
+                .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
+        long scheduledStartAtMs = startedAtMs
+                + com.ssafy.be.domain.game.service.GameService.MATCH_START_DELAY_SECONDS * 1000L;
+
+        BubbleStartResponse response = BubbleStartResponse.of(
+                roomId,
+                System.currentTimeMillis(),
+                scheduledStartAtMs,
+                GAME_TIME_LIMIT_SECONDS,
+                session.participantCount()
+        );
+        roomPublisher.publish(RoomPublishTask.of(PRIVATE, BUBBLE_START, roomId, userId, response));
+        return true;
+    }
+
+    /**
      * WebSocket 세션 disconnect 처리. CARROT/PLUM/MIRROR 패턴.
      * disconnect한 사용자를 "제출 완료"로 카운트하여 GAME_END 누락 방어.
      */

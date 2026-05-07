@@ -59,6 +59,71 @@ public class GameService {
     private final GameExecutor gameExecutor;
     private final RoomScheduler roomScheduler;
     private final RoomPublisher roomPublisher;
+    private final GameHandlerRegistry handlerRegistry;
+
+    /**
+     * ROOM_RESYNC 받았을 때 — 사용자가 새로고침/재접속한 경우 현재 진행 중인 게임 상태를
+     * PRIVATE으로 재발행한다. 방이 PLAYING 상태가 아니면 no-op.
+     *
+     * 흐름:
+     *   1) 현재 인덱스의 게임 정보로 GAME_LOAD를 PRIVATE 재발행 (scheduledStartAt = past
+     *      → FE GamePage가 슬롯/포탈 애니메이션 스킵하고 바로 playing 진입)
+     *   2) 해당 게임 핸들러의 handleResync 호출 → 게임별 START 페이로드 PRIVATE 재발행
+     */
+    @SuppressWarnings("unchecked") // RoomPublishTask.of()가 raw type 반환 (framework)
+    public void resyncCurrentGame(String roomId, Long userId) {
+        Room room = roomRepository.findById(roomId)
+                .orElseThrow(() -> new BusinessException(RoomErrorType.ROOM_NOT_FOUND));
+
+        // PLAYING 상태가 아니면 게임이 안 돌고 있음 — ROOM_SYNC만으로 충분 (RoomSyncHandler가 별도로 다룸)
+        if (room.status() != RoomStatus.PLAYING) {
+            return;
+        }
+
+        int currentIndex = room.currentGameIndex();
+        if (currentIndex < 0) return; // 아직 첫 게임도 시작 안 함
+
+        Long gameId = roomGamesRepository.findByIndex(roomId, currentIndex)
+                .orElse(null);
+        if (gameId == null) return;
+        Game game = gameRepository.findById(gameId).orElse(null);
+        if (game == null) return;
+
+        // 진행된 + 현재 게임 히스토리 (FE 진행 바 표시용)
+        List<Long> allGameIds = roomGamesRepository.findAll(roomId);
+        List<Long> historyIds = allGameIds.subList(0, currentIndex + 1);
+        Map<Long, GameType> gameTypeById = gameRepository.findAllById(historyIds).stream()
+                .collect(toMap(Game::getId, Game::getType));
+        List<GameType> gameHistories = historyIds.stream()
+                .map(gameTypeById::get)
+                .toList();
+
+        // 게임별 START 페이로드 PRIVATE 재발행 시도 — 핸들러가 자체 세션 상태로 구성.
+        // 활성 세션이 없으면(직전 게임 끝났고 다음 게임 schedule 대기 중) handleResync가 false 반환.
+        boolean resynced;
+        try {
+            GameHandler handler = handlerRegistry.get(game.getType());
+            resynced = handler.handleResync(roomId, userId);
+        } catch (Exception e) {
+            resynced = false;
+        }
+
+        // 활성 세션이 있어 START 재발행을 한 경우에만 GAME_LOAD를 PRIVATE으로 보낸다.
+        // (false면 FE는 다음 GAME_LOAD broadcast를 그대로 기다림 — between-games 케이스)
+        if (!resynced) return;
+
+        // scheduledStartAt을 과거 시각으로 보내 FE가 "이미 시작됨"으로 처리하도록.
+        // (FE GamePage가 scheduledStartAt < now면 슬롯/포탈 스킵하고 바로 playing 진입)
+        long pastScheduledAt = System.currentTimeMillis() - 1000L;
+
+        GameLoadResponse response = GameLoadResponse.of(
+                game, currentIndex, room.gameCount(), gameHistories, pastScheduledAt
+        );
+        roomPublisher.publish(RoomPublishTask.of(
+                com.ssafy.be.global.websocket.publisher.type.DestType.PRIVATE,
+                GAME_LOAD, roomId, userId, response
+        ));
+    }
 
     public void startGame(String roomId, Long userId) {
         Room room = roomRepository.findById(roomId)

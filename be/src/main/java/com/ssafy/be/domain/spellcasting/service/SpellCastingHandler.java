@@ -181,6 +181,45 @@ public class SpellCastingHandler implements GameHandler {
     }
 
     /**
+     * GameHandler.handleResync 구현 — Shell의 ROOM_RESYNC 흐름에서 호출됨.
+     * 활성 세션이 있으면 PRIVATE SPELL_CASTING_START 재발행 + 재참가 처리.
+     */
+    @Override
+    public boolean handleResync(String roomId, Long userId) {
+        bindCurrentSession(roomId, userId);
+
+        SessionContext ctx = sessions.get(roomId);
+        if (ctx == null) return false;
+
+        // 점수 등록은 멱등 — 재진입이라도 안전
+        String userIdStr = userId.toString();
+        String nickname = guestRepository.findById(userId).map(Guest::nickname).orElse("?");
+        scoreService.registerPlayer(roomId, userIdStr, nickname);
+        broadcaster.addParticipant(roomId, userIdStr);
+
+        // start()에서 사용한 seed/scheduledStartAt 그대로 재발행
+        SpellCastingStartResponse payload = new SpellCastingStartResponse(
+                roomId,
+                System.currentTimeMillis(),
+                ctx.serverStartAt(),
+                DURATION_SEC,
+                ctx.seed(),
+                COMBO_CAP,
+                SEQUENCE_LENGTH_BASE,
+                SEQUENCE_LENGTH_MAX,
+                SEQUENCE_LENGTH_STEP_DIVISOR
+        );
+        roomPublisher.publish(RoomPublishTask.of(
+                DestType.PRIVATE,
+                RoomEventType.SPELL_CASTING_START,
+                roomId,
+                userId,
+                payload
+        ));
+        return true;
+    }
+
+    /**
      * 진행도 보고. 클라 신뢰 — @Valid로 범위만 차단되어 들어옴.
      */
     public void onProgress(String roomId, Long userId, int score) {

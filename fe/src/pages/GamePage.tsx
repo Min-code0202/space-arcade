@@ -165,8 +165,20 @@ export default function GamePage() {
   const gameCount = useRoomStore((s) => s.gameCount);
   const playersRef = useRef<Player[]>([]);
 
+  // 딥링크/새로고침으로 직접 진입한 경우 RoomListPage를 안 거쳐 store.roomId가 비어 있다.
+  // useSocketLifecycle은 store.roomId가 채워져 있어야 활성화되므로 URL roomId를 placeholder로 주입.
+  // title/gameCount/participants는 ROOM_SYNC 응답으로, 진행 중 게임은 ROOM_RESYNC 응답으로 곧 채워짐.
+  useEffect(() => {
+    if (!roomId) return;
+    if (useRoomStore.getState().roomId !== roomId) {
+      useRoomStore.getState().setRoom(roomId, "", 0);
+    }
+  }, [roomId]);
+
   // store에 보관된 GAME_LOAD를 phase 'selecting'(슬롯 reveal)으로 띄움.
   // SlotReveal onComplete → 'warping' → Portal onComplete → 'playing'.
+  // ROOM_RESYNC 응답으로 도착한 GAME_LOAD는 scheduledStartAt이 과거 시각이라
+  // 슬롯/포탈 애니메이션을 스킵하고 바로 playing으로 진입한다.
   const advanceToNextGame = useCallback((force = false) => {
     const next = useRoomStore.getState().currentGameLoad;
     if (!next) return;
@@ -179,9 +191,27 @@ export default function GamePage() {
         return prev;
       }
       const GameComponent = GAME_REGISTRY[next.gameType] ?? PlaceholderGame;
-      // 헤더 갱신은 슬롯/포탈이 끝나고 enterPlaying에서 적용 (슬롯 결과 spoiler 방지)
       pendingHistoriesRef.current = next.gameHistories ?? [];
       useRoomStore.getState().setCurrentGameLoad(null);
+
+      // resync 케이스: scheduledStartAt이 이미 지났으면 슬롯/포탈 스킵하고 즉시 playing.
+      const isResync =
+        typeof next.scheduledStartAt === "number" &&
+        next.scheduledStartAt < Date.now();
+      if (isResync) {
+        // 헤더 진행도도 즉시 갱신 (슬롯 spoiler 우려 무관 — 이미 게임 진행 중)
+        setGameHistorys(pendingHistoriesRef.current);
+        return {
+          kind: "playing",
+          GameComponent,
+          gameType: next.gameType,
+          timer: next.timer,
+          config: next.config,
+          players: playersRef.current,
+        };
+      }
+
+      // 헤더 갱신은 슬롯/포탈이 끝나고 enterPlaying에서 적용 (슬롯 결과 spoiler 방지)
       return {
         kind: "selecting",
         GameComponent,
@@ -223,6 +253,33 @@ export default function GamePage() {
       };
     });
   }, []);
+
+  const [leaveConfirmOpen, setLeaveConfirmOpen] = useState(false);
+
+  // 게임 도중 이탈 — ROOM_LEAVE publish 후 store.clear()로 socket lifecycle을 정리한다.
+  // store.clear()로 roomId가 null이 되면 useSocketLifecycle cleanup이 client.deactivate() 호출 →
+  // BE 각 게임의 *DisconnectListener가 이 user를 "제출 완료"로 카운트해 라운드 진행을 막지 않음.
+  const handleLeave = useCallback(() => {
+    const c = useSocketStore.getState().client;
+    if (c?.connected && roomId) {
+      c.publish({
+        destination: `/app/room/${roomId}`,
+        body: JSON.stringify({ eventType: "ROOM_LEAVE", payload: null }),
+      });
+    }
+    useRoomStore.getState().clear();
+    navigate("/rooms");
+  }, [roomId, navigate]);
+
+  // 모달 열려있을 때 ESC로 닫기 — 게임 입력과 충돌하지 않도록 모달 활성 시에만 등록.
+  useEffect(() => {
+    if (!leaveConfirmOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setLeaveConfirmOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [leaveConfirmOpen]);
 
   const currentGameLoad = useRoomStore((s) => s.currentGameLoad);
   // currentGameLoad는 advanceToNextGame에서 즉시 null로 비워지므로 마지막 게임 판정용으로 ref에 보존.
@@ -325,7 +382,11 @@ export default function GamePage() {
       <SpaceBackground />
 
       {phase.kind !== "warping" && (
-        <GameHistoryBar histories={gameHistories} total={gameCount} />
+        <GameHistoryBar
+          histories={gameHistories}
+          total={gameCount}
+          onLeaveClick={() => setLeaveConfirmOpen(true)}
+        />
       )}
 
       <main className="relative z-10 flex-1 flex items-center justify-center px-6 pt-2 pb-6 min-h-0">
@@ -521,6 +582,73 @@ export default function GamePage() {
         </AnimatePresence>
       </main>
 
+      {/* 이탈 확인 모달 */}
+      <AnimatePresence>
+        {leaveConfirmOpen && (
+          <motion.div
+            key="leave-confirm-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.15 }}
+            onClick={() => setLeaveConfirmOpen(false)}
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 backdrop-blur-sm"
+          >
+            <motion.div
+              initial={{ scale: 0.92, opacity: 0, y: 8 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+              onClick={(e) => e.stopPropagation()}
+              className="relative w-[min(92vw,440px)] rounded-3xl border border-rose-300/25 bg-linear-to-br from-indigo-950/85 via-purple-950/75 to-slate-950/85 backdrop-blur-2xl p-9 flex flex-col gap-7 shadow-[0_8px_60px_rgba(244,63,94,0.18),inset_0_0_40px_rgba(168,85,247,0.06)]"
+            >
+              <span className="pointer-events-none absolute inset-x-12 top-0 h-px bg-linear-to-r from-transparent via-rose-300/50 to-transparent" />
+
+              <div className="flex flex-col items-center gap-3">
+                <div className="flex items-center gap-2.5">
+                  <motion.span
+                    className="w-1.5 h-1.5 rounded-full bg-rose-300 shrink-0"
+                    animate={{ opacity: [1, 0.3, 1] }}
+                    transition={{ duration: 1.6, repeat: Infinity }}
+                  />
+                  <p className="text-rose-200/80 text-[0.7rem] tracking-[0.4em] font-medium uppercase">
+                    차원 이탈 경고
+                  </p>
+                </div>
+                <p className="text-xl text-white text-center tracking-wide [text-shadow:0_0_14px_rgba(244,63,94,0.35)]">
+                  진행 중인 게임에서
+                  <br />
+                  이탈하시겠습니까?
+                </p>
+                <p className="text-purple-200/55 text-sm text-center leading-relaxed">
+                  지금까지의 점수가 사라지고
+                  <br />이 차원으로 다시 돌아올 수 없습니다.
+                </p>
+              </div>
+
+              <div className="h-px bg-linear-to-r from-transparent via-white/15 to-transparent" />
+
+              <div className="flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => setLeaveConfirmOpen(false)}
+                  className="flex-1 py-3 rounded-xl border border-white/15 text-white/70 hover:border-white/30 hover:text-white hover:bg-white/5 transition tracking-[0.15em] text-sm font-semibold"
+                >
+                  취소
+                </button>
+                <button
+                  type="button"
+                  onClick={handleLeave}
+                  className="flex-1 py-3 rounded-xl border-2 border-rose-400/50 bg-rose-500/15 text-rose-100 hover:border-rose-300/80 hover:bg-rose-500/30 hover:shadow-[0_0_20px_rgba(244,63,94,0.35)] transition tracking-[0.15em] text-sm font-semibold"
+                >
+                  이탈
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* DEV 패널 */}
       {import.meta.env.DEV && (
         <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 bg-black/80 border border-white/20 rounded-xl p-4 text-xs">
@@ -646,15 +774,25 @@ export default function GamePage() {
 function GameHistoryBar({
   histories,
   total,
+  onLeaveClick,
 }: {
   histories: string[];
   total: number;
+  onLeaveClick: () => void;
 }) {
   const currentIdx = histories.length - 1;
   const safeTotal = Math.max(total, histories.length, 1);
 
   return (
     <header className="relative z-10 flex items-center justify-center gap-4 px-8 py-7 border-b border-white/10 bg-black/30 backdrop-blur-sm">
+      {/* 이탈 버튼 — absolute로 띄워서 portal 중앙 정렬에 영향 없음 */}
+      <button
+        type="button"
+        onClick={onLeaveClick}
+        className="absolute right-8 top-1/2 -translate-y-1/2 px-4 py-2 rounded-lg border border-rose-400/30 bg-rose-500/5 text-rose-200/80 hover:border-rose-300/60 hover:text-rose-100 hover:bg-rose-500/15 transition text-sm tracking-wider font-semibold backdrop-blur-sm"
+      >
+        ← 이탈
+      </button>
       <div className="hidden md:flex flex-col items-end gap-0.5 mr-2">
         <span className="text-white/40 text-[10px] tracking-[0.2em]">
           진행도
