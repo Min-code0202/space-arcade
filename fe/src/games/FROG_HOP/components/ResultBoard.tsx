@@ -55,20 +55,42 @@ export function ResultBoard({
         alignItems: "center",
         justifyContent: "center",
         background:
-          "linear-gradient(160deg, rgba(8,16,32,0.94), rgba(15,28,46,0.9))",
+          "radial-gradient(ellipse at 50% 30%, #4ec3d6 0%, #2d8db4 35%, #1c5a7e 70%, #0f3c5a 100%)",
         zIndex: 40,
         color: "white",
         fontFamily: "Pretendard, sans-serif",
         padding: 32,
+        overflow: "hidden",
       }}
     >
+      {/* 잔물결 */}
       <div
         style={{
+          position: "absolute",
+          inset: 0,
+          pointerEvents: "none",
+          backgroundImage:
+            "repeating-linear-gradient(180deg, transparent 0 26px, rgba(255,255,255,0.06) 26px 28px, transparent 28px 60px)",
+          animation: "frog-pond-ripple 14s linear infinite",
+        }}
+      />
+      <style>{`
+        @keyframes frog-pond-ripple { 0% { transform: translateX(0);} 100% { transform: translateX(-60px);} }
+      `}</style>
+
+      <div
+        style={{
+          position: "relative",
+          zIndex: 1,
           width: "min(640px, 92%)",
-          background: "rgba(255,255,255,0.04)",
-          border: "1px solid rgba(255,255,255,0.12)",
+          background:
+            "linear-gradient(180deg, rgba(8,38,52,0.55), rgba(8,38,52,0.35))",
+          border: "1px solid rgba(186,230,243,0.35)",
           borderRadius: 24,
           padding: 32,
+          backdropFilter: "blur(6px)",
+          boxShadow:
+            "0 0 0 1px rgba(255,255,255,0.05) inset, 0 12px 40px rgba(0,30,50,0.45)",
           display: "flex",
           flexDirection: "column",
           alignItems: "center",
@@ -78,13 +100,24 @@ export function ResultBoard({
         <div
           style={{
             fontSize: 12,
-            letterSpacing: "0.4em",
-            color: "#7be3c7",
+            letterSpacing: "0.45em",
+            color: "#a7e9c0",
+            textShadow: "0 0 12px rgba(123,227,199,0.55)",
           }}
         >
-          ✓ 게임 종료
+          ❀ 연못 횡단 완료 ❀
         </div>
-        <h2 style={{ margin: 0, fontSize: 32, fontWeight: 800 }}>최종 결과</h2>
+        <h2
+          style={{
+            margin: 0,
+            fontSize: 34,
+            fontWeight: 900,
+            letterSpacing: "0.04em",
+            textShadow: "0 0 16px rgba(123,227,199,0.4)",
+          }}
+        >
+          최종 결과
+        </h2>
 
         <div
           style={{
@@ -95,11 +128,24 @@ export function ResultBoard({
           }}
         >
           {myRank != null && (
-            <span style={{ fontSize: 48, fontWeight: 800, color: "#ffd166" }}>
+            <span
+              style={{
+                fontSize: 52,
+                fontWeight: 900,
+                color: "#fff7b3",
+                textShadow: "0 0 18px rgba(255,221,102,0.55)",
+              }}
+            >
               {myRank}위
             </span>
           )}
-          <span style={{ fontSize: 24, color: "rgba(255,255,255,0.85)" }}>
+          <span
+            style={{
+              fontSize: 24,
+              color: "rgba(231,253,235,0.92)",
+              fontVariantNumeric: "tabular-nums",
+            }}
+          >
             {myScore.toLocaleString()}점
           </span>
         </div>
@@ -108,7 +154,8 @@ export function ResultBoard({
           style={{
             width: "100%",
             height: 1,
-            background: "rgba(255,255,255,0.1)",
+            background:
+              "linear-gradient(90deg, transparent, rgba(167,233,192,0.5), transparent)",
             margin: "8px 0",
           }}
         />

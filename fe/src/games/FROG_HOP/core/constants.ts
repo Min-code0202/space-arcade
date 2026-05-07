@@ -25,9 +25,16 @@ export const START_ROW = 0;
 // SKEW_X=0 — 격자 자체는 정북쪽 정렬: ↑ 키 = 화면상 정북 발판으로 점프.
 // 사선 voxel "느낌"은 발판/캐릭터 스프라이트 디자인과 배경 띠 패턴이 담당.
 // (SKEW_X>0이면 ↑ 키가 화면상 우상단으로 가서 사용자 직관과 어긋남.)
-export const TILE_W = 96;
-export const TILE_H = 56;
+//
+// 한 칸 사이즈 — 9 col x TILE_W = 1260, 화면 1280에 거의 꽉. 발판/캐릭터가 충분히 큼.
+// 화면 세로 720 / TILE_H = 9 row 정도 보임 (카메라 중심 ±4~5 row).
+export const TILE_W = 140;
+export const TILE_H = 80;
 export const SKEW_X = 0;
+
+// 캐릭터/발판 충돌 판정 — col 단위. 0.5면 인접 col과 겹치는 경계, 1.0이면 완전 겹침.
+// 너무 작으면 정확히 도착해야 안전 → 사용자가 빡빡함을 느낌.
+export const TILE_HIT_RANGE = 0.7;
 
 // 카메라 정책: 캐릭터를 항상 화면 중앙에 둔다.
 // 화면 중앙(좌표): (DESIGN_W/2, DESIGN_H/2)
@@ -65,7 +72,8 @@ export const COMBO_IDLE_RESET_MS = 5_000;
 
 // ── 입력 ────────────────────────────────────────────────────────────────────
 export const INPUT_DEBOUNCE_MS = 80;
-export const JUMP_DURATION_MS = 120;
+// 점프 한 번에 1칸 — 사용자가 frog_jump 9프레임 시퀀스를 인지할 수 있도록 충분히 길게.
+export const JUMP_DURATION_MS = 250;
 
 // ── 사망/부활 ───────────────────────────────────────────────────────────────
 export const DEATH_FADE_MS = 400;
@@ -76,13 +84,21 @@ export const SCORE_POPUP_MS = 700;
 export const COMBO_POPUP_MS = 500;
 
 // ── 줄 타입 가중치 ──────────────────────────────────────────────────────────
-// 안전 / 연꽃 / 악어 / 혼합. 합 = 100.
+// 안전(돌멩이) / 연꽃 / 악어 / 혼합. CROC 비율은 DIFFICULTY_TIERS.crocRatio가
+// 덮어쓰므로 여기서는 SAFE/LOTUS/MIXED 비율만 의미가 있다.
+//
+// Crossy Road 분위기 — 잔디(SAFE)가 충분히 자주 나와 휴식 지점이 흩뿌려져 있고,
+// 도로(CROC)도 빈번하게 등장한다. LOTUS는 메인 진행 발판.
 export const ROW_WEIGHTS = {
-  SAFE: 15,
-  LOTUS: 60,
-  CROC: 20,
-  MIXED: 5,
+  SAFE: 25,
+  LOTUS: 35,
+  CROC: 25, // (실제로는 difficulty.crocRatio가 우선)
+  MIXED: 15,
 } as const;
+
+// 직전 row와 같은 종류가 연속될 확률 — Crossy Road식 "잔디 잔디 도로 도로 물 잔디" 군집.
+// 0이면 매 row 독립, 0.6이면 평균 2.5 row 연속.
+export const ROW_CLUSTER_PROB = 0.55;
 
 // ── 난이도 곡선 (도달 row 기준) ─────────────────────────────────────────────
 // flowSpeed/crocSpeed 단위는 col/ms — 즉 1ms당 이동하는 col 수.
@@ -99,10 +115,11 @@ export interface DifficultyTier {
 
 export const DIFFICULTY_TIERS: DifficultyTier[] = [
   // 9칸 가로지르는 데 약 11초 / 6초 / 3.6초 / 2.25초.
-  { fromRow: 0, flowSpeed: 0.0008, crocRatio: 0.15, crocSpeed: 0.0015 },
-  { fromRow: 10, flowSpeed: 0.0015, crocRatio: 0.2, crocSpeed: 0.0025 },
-  { fromRow: 25, flowSpeed: 0.0025, crocRatio: 0.25, crocSpeed: 0.004 },
-  { fromRow: 50, flowSpeed: 0.004, crocRatio: 0.3, crocSpeed: 0.0065 },
+  // crocRatio: Crossy Road처럼 도로 줄(악어)이 충분히 자주 등장하도록 상향.
+  { fromRow: 0, flowSpeed: 0.0008, crocRatio: 0.3, crocSpeed: 0.0015 },
+  { fromRow: 10, flowSpeed: 0.0015, crocRatio: 0.35, crocSpeed: 0.0025 },
+  { fromRow: 25, flowSpeed: 0.0025, crocRatio: 0.4, crocSpeed: 0.004 },
+  { fromRow: 50, flowSpeed: 0.004, crocRatio: 0.45, crocSpeed: 0.0065 },
 ];
 
 // 발판 종류

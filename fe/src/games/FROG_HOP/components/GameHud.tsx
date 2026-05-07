@@ -1,14 +1,9 @@
-// 게임 진행 중 상단 HUD.
-// 좌측: 타이틀 + InfoTooltip (i 버튼).
-// 우측: 남은 시간 / 현재 시도 점수 / 최고 점수.
-
 import { InfoTooltip } from "./InfoTooltip";
 
 interface Props {
   remainingSec: number;
   currentScore: number;
   bestScore: number;
-  combo: number;
   blinkInfo?: boolean;
 }
 
@@ -16,7 +11,6 @@ export function GameHud({
   remainingSec,
   currentScore,
   bestScore,
-  combo,
   blinkInfo,
 }: Props) {
   return (
@@ -88,13 +82,6 @@ export function GameHud({
           value={bestScore.toLocaleString()}
           valueColor="#7be3c7"
         />
-        {combo >= 2 && (
-          <HudRow
-            label="콤보"
-            value={`x${combo}`}
-            valueColor="#ff9f1c"
-          />
-        )}
       </div>
     </div>
   );

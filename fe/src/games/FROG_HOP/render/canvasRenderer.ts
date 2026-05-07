@@ -208,6 +208,8 @@ function drawBackground(
 }
 
 // ── 발판 ─────────────────────────────────────────────────────────────────
+// 한 칸을 살짝 넘어서는 크기로 그려서 발판이 충분히 큼직해 보이게 (1.05~1.15배).
+// 충돌 판정(TILE_HIT_RANGE 0.7)과 시각 크기를 맞춰 "밟은 것 같은데 죽음" 빈도 줄임.
 function drawTile(
   ctx: CanvasRenderingContext2D,
   loader: AssetLoader<FrogHopAssetKey>,
@@ -218,20 +220,20 @@ function drawTile(
   const baseSize = TILE_W;
   if (kind === "stone") {
     const img = loader.get("rock");
+    const w = baseSize * 1.1;
+    const h = baseSize * 0.78;
     if (img) {
-      const w = baseSize;
-      const h = baseSize * 0.7;
       ctx.drawImage(img, sx - w / 2, sy - h / 2, w, h);
     } else {
-      drawFallbackEllipse(ctx, sx, sy, baseSize * 0.5, "#9ea4ad", "#5e6470");
+      drawFallbackEllipse(ctx, sx, sy, w * 0.45, "#9ea4ad", "#5e6470");
     }
     return;
   }
-  // lotus / lotusSmall — 같은 이미지 scale만 다르게.
+  // lotus / lotusSmall — 같은 이미지 scale만 다르게. 큰 잎은 한 칸 살짝 초과.
   const img = loader.get("lotus");
-  const scale = kind === "lotusSmall" ? SMALL_LOTUS_SCALE : 1;
+  const scale = kind === "lotusSmall" ? SMALL_LOTUS_SCALE : 1.15;
   const w = baseSize * scale;
-  const h = baseSize * 0.7 * scale;
+  const h = baseSize * 0.78 * scale;
   if (img) {
     ctx.drawImage(img, sx - w / 2, sy - h / 2, w, h);
   } else {
@@ -265,8 +267,8 @@ function drawCrocodile(
   flowDir: 1 | -1,
 ): void {
   const img = loader.get("crocodile");
-  const w = TILE_W * 1.2;
-  const h = TILE_W * 0.85;
+  const w = TILE_W * 1.35;
+  const h = TILE_W * 0.95;
   if (img) {
     ctx.save();
     if (flowDir < 0) {
@@ -294,8 +296,8 @@ function drawFrog(
   state: GameState,
 ): void {
   const img = loader.get("frogSheet");
-  const w = TILE_W * 0.8;
-  const h = TILE_W * 0.8;
+  const w = TILE_W * 0.95;
+  const h = TILE_W * 0.95;
 
   // 점프 시 좌우 반전 — 점프 방향이 LEFT면 flip.
   const isLeftJump =
