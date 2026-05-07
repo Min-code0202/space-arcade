@@ -913,11 +913,9 @@ export function BubbleBoomGame({
 
     // 새로고침 재합류 — wall-clock 기준으로 어느 단계인지 계산해서 즉시 점프.
     // 정상 mount(elapsed ~0)는 그대로 튜토리얼 진행.
-    // 클라 시계가 BE와 어긋나면(예: 본인이 5초 빠름) elapsed가 부풀려져 모든 타이머가
-    // 다른 플레이어보다 빨리 흐름. matchInfo.serverNow를 기준으로 BE 시각에 anchor.
-    const clockSkewMs = matchInfo.serverNow - Date.now();
-    const elapsed =
-      Date.now() + clockSkewMs - matchInfo.scheduledStartAt;
+    // serverNow 기반 clockSkew 보정은 의도와 반대로 동작(δ만큼 늦어짐)할 수 있어 제거.
+    // 다른 사용자와 동일한 방식(Date.now() vs scheduledStartAt)으로 일관되게 처리.
+    const elapsed = Date.now() - matchInfo.scheduledStartAt;
     const round1End = TUTORIAL_MS + rounds[0].timeLimitSec * 1000;
     const betweenEnd = round1End + BETWEEN_MS;
     const round2End = betweenEnd + rounds[1].timeLimitSec * 1000;

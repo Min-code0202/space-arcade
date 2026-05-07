@@ -79,9 +79,10 @@ export class SpellCastingGame {
     this.loadNextSequence();
   }
 
-  /** 새로고침 재합류 시 score를 외부에서 복원. */
-  hydrateScore(score: number, completed: number): void {
+  /** 새로고침 재합류 시 score/maxCombo를 외부에서 복원. */
+  hydrateScore(score: number, completed: number, maxCombo: number = 0): void {
     this.score.hydrate(score, completed);
+    if (maxCombo > 0) this.combo.hydrate(maxCombo);
   }
 
   /**

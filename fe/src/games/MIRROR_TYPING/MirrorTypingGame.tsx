@@ -116,7 +116,8 @@ export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTy
     startGame,
     startNextRound,
     judgeAnswer,
-    hydrateProgress
+    hydrateProgress,
+    resyncToSavedState
   } = useMirrorTypingGame();
 
   const audio = useAudio();
@@ -269,11 +270,8 @@ export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTy
         const saved = localStorage.getItem(persistKey);
         if (saved) {
           const parsed = JSON.parse(saved) as Record<string, unknown>;
-          // intro 건너뛰기 — startGame이 score를 0으로 리셋하므로 같은 effect 내에서 hydrate.
-          // React 18 자동 배치로 startGame + hydrateProgress 의 모든 setState가 한 번의
-          // 렌더로 commit됨 → 라운드1 깜빡임 없음.
-          startGame();
-          hydrateProgress({
+          // 보존된 상태로 단일 batch 적용 — startGame()을 거치지 않아 시드가 바뀌지 않음.
+          resyncToSavedState({
             score: typeof parsed.score === "number" ? parsed.score : undefined,
             maxCombo:
               typeof parsed.maxCombo === "number" ? parsed.maxCombo : undefined,
@@ -310,7 +308,15 @@ export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTy
     }
     // 보존본 없으면 그냥 intro만 스킵
     startGame();
-  }, [matchInfo, flowStarted, isIntro, startGame, hydrateProgress, persistKey]);
+  }, [
+    matchInfo,
+    flowStarted,
+    isIntro,
+    startGame,
+    hydrateProgress,
+    resyncToSavedState,
+    persistKey,
+  ]);
 
   // 점수/콤보/라운드/문제 인덱스를 localStorage에 보존 — 새로고침 재합류 복원용.
   // 라운드/문제 인덱스를 함께 보존해서 재합류 시 라운드1 처음부터가 아닌 정확한 위치 재개.
