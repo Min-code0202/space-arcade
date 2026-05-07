@@ -79,6 +79,11 @@ export class SpellCastingGame {
     this.loadNextSequence();
   }
 
+  /** 새로고침 재합류 시 score를 외부에서 복원. */
+  hydrateScore(score: number, completed: number): void {
+    this.score.hydrate(score, completed);
+  }
+
   /**
    * 매 프레임 호출. dt 는 초 단위.
    *

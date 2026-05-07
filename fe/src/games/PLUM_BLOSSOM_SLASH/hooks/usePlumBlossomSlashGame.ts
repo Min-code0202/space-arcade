@@ -708,7 +708,11 @@ function stepRuntime(runtime: GameRuntime, time: number, deltaSeconds: number) {
   if (runtime.status === "ready") {
     if (time >= runtime.readyEndsAt) {
       runtime.status = "playing";
-      runtime.sessionEndsAt = time + GAME_SESSION.durationMs;
+      // 절대 시점 anchor — readyEndsAt(perf) 기준으로 GAME_SESSION 길이만큼만 남음.
+      // 새로고침 재합류 시 readyEndsAt이 mountAtPerf+0(이미 지난 wall-clock)이라
+      // sessionEndsAt도 그 시점 + 60s로 고정되어, 남은 wall-clock에 정확히 맞춰 종료.
+      // (예전엔 `time + durationMs`로 매번 mount 시점부터 60s 새로 카운팅 → 재합류 시 60s 리셋 버그)
+      runtime.sessionEndsAt = runtime.readyEndsAt + GAME_SESSION.durationMs;
       runtime.centerBanner = null;
       spawnActivePlatform(runtime, time);
     }
@@ -767,6 +771,9 @@ export function usePlumBlossomSlashGame({
 }: PlumBlossomSlashModuleProps & {
   renderTickRef?: RefObject<(() => void) | null>;
 }) {
+  // 새로고침 재합류 시 점수 복원용 localStorage 키 — gameLoadAt이 매치 식별자 역할.
+  const persistKey = `plum:score:${gameLoadAt}`;
+
   const [initialBundle] = useState(() => {
     const mountAtPerf = nowMs();
     const readyEndsAtWall = gameLoadAt + READY_SEQUENCE.totalDuration;
@@ -776,6 +783,19 @@ export function usePlumBlossomSlashGame({
       mountAtPerf,
       mountAtPerf + remainingMs,
     );
+    // 새로고침 재합류 — 기존 매치 점수 복원
+    try {
+      const saved = localStorage.getItem(persistKey);
+      if (saved) {
+        const parsed = parseInt(saved, 10);
+        if (!isNaN(parsed) && parsed > 0) {
+          runtime.score = parsed;
+          runtime.bestScore = Math.max(runtime.bestScore, parsed);
+        }
+      }
+    } catch {
+      /* silent */
+    }
     return {
       runtime,
       snapshot: makeSnapshot(runtime, mountAtPerf),
@@ -783,6 +803,7 @@ export function usePlumBlossomSlashGame({
       discipleMotion: getDiscipleMotionState(runtime),
     };
   });
+
   const runtimeRef = useRef<GameRuntime>(initialBundle.runtime);
   const activePlatformMotionRef = useRef<ActivePlatformMotionState | null>(
     initialBundle.activeMotion,
@@ -793,6 +814,25 @@ export function usePlumBlossomSlashGame({
   const [snapshot, setSnapshot] = useState<PlumBlossomSlashSnapshot>(
     initialBundle.snapshot,
   );
+
+  // 점수 변경 시 localStorage 보존. 결과 phase 도달하면 cleanup.
+  useEffect(() => {
+    if (snapshot.status === "result") {
+      try {
+        localStorage.removeItem(persistKey);
+      } catch {
+        /* silent */
+      }
+      return;
+    }
+    if (snapshot.score > 0) {
+      try {
+        localStorage.setItem(persistKey, String(snapshot.score));
+      } catch {
+        /* silent */
+      }
+    }
+  }, [snapshot.score, snapshot.status, persistKey]);
   const finishNotifiedRef = useRef(false);
   const slashAudioRef = useRef<HTMLAudioElement | null>(null);
   const upgradeAudioRef = useRef<HTMLAudioElement | null>(null);
@@ -919,8 +959,14 @@ export function usePlumBlossomSlashGame({
     ) {
       finishNotifiedRef.current = true;
       notifyFinish(snapshot.result);
+      // 매치 종료 — localStorage 점수 정리
+      try {
+        localStorage.removeItem(persistKey);
+      } catch {
+        /* silent */
+      }
     }
-  }, [notifyFinish, snapshot.result, snapshot.status]);
+  }, [notifyFinish, snapshot.result, snapshot.status, persistKey]);
 
   useEffect(() => {
     const slashAudio = new Audio(PLUM_BLOSSOM_SOUNDS.slash);

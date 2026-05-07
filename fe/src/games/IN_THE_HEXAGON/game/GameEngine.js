@@ -15,7 +15,7 @@ import { gapCenterNow, normAngle } from './PolygonGeometry.js';
 const FINALE_DURATION_MS = 2500;
 
 export class GameEngine {
-  constructor(canvas, { seed, roomId, userId, onStateChange, onFinish, sprites = {} }) {
+  constructor(canvas, { seed, roomId, userId, onStateChange, onFinish, sprites = {}, initialScore = null }) {
     this.canvas = canvas;
     this.ctx    = canvas.getContext('2d');
     this.seed   = seed;
@@ -24,6 +24,8 @@ export class GameEngine {
     this.sprites = sprites;
     this.onStateChange = onStateChange;
     this.onFinish = onFinish;
+    // 새로고침 재합류 — init() 에서 score 머지에 사용.
+    this.initialScore = initialScore;
 
     canvas.width  = CANVAS.W;
     canvas.height = CANVAS.H;
@@ -46,6 +48,19 @@ export class GameEngine {
 
     this.player = createPlayer();
     this.score  = createScore(this.allWalls.length);
+    // 새로고침 재합류 — 외부에서 주입된 init score를 score 객체에 머지.
+    if (this.initialScore && typeof this.initialScore === 'object') {
+      const init = this.initialScore;
+      if (typeof init.coinScore === 'number' && init.coinScore > 0) {
+        this.score.coinScore = init.coinScore;
+      }
+      if (typeof init.missCount === 'number' && init.missCount > 0) {
+        this.score.missCount = init.missCount;
+      }
+      if (typeof init.maxCombo === 'number' && init.maxCombo > 0) {
+        this.score.maxCombo = init.maxCombo;
+      }
+    }
 
     this.elapsedMs = 0;
     this.lastTime  = null;
