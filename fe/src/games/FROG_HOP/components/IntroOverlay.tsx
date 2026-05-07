@@ -1,12 +1,13 @@
 // 5초 인트로 — 게임 설명 + 카운트다운.
-// scheduledStartAt + INFO_MS 절대시각까지 (모든 클라이언트 동일).
-// 연못 톤: 청록↔진녹색 그라데이션 + 잔물결 SVG + 떠다니는 연꽃.
+// 연못 톤: 청록↔진녹색 그라데이션 + 잔물결 + 떠다니는 연꽃.
+// 미리보기: "개구리가 lotus → stone 점프 + 악어가 옆을 스윽 지나감" CSS 애니메이션.
+// 입력 키 안내: 키보드 ↑↓←→ 키캡 그림 (방향키 only).
 
 import { useEffect, useState } from "react";
 import { FROG_HOP_ASSETS } from "../render/assetRegistry";
 
 interface Props {
-  endAt: number; // 인트로 종료 절대시각 (epoch ms)
+  endAt: number;
 }
 
 export function IntroOverlay({ endAt }: Props) {
@@ -38,16 +39,42 @@ export function IntroOverlay({ endAt }: Props) {
         overflow: "hidden",
       }}
     >
-      {/* 잔물결 — 가로 줄무늬 살짝 흐름 */}
-      <RippleLayer />
+      {/* 잔물결 + 떠다니는 연꽃 (장식) */}
+      <div
+        aria-hidden
+        style={{
+          position: "absolute",
+          inset: 0,
+          pointerEvents: "none",
+          backgroundImage:
+            "repeating-linear-gradient(180deg, transparent 0 26px, rgba(255,255,255,0.06) 26px 28px, transparent 28px 60px)",
+          animation: "frog-pond-ripple 14s linear infinite",
+        }}
+      />
+      <FloatingLeaf top="10%" left="6%" size={70} delay={0} />
+      <FloatingLeaf top="22%" left="88%" size={56} delay={1.2} />
+      <FloatingLeaf top="80%" left="10%" size={62} delay={2.4} />
+      <FloatingLeaf top="76%" left="84%" size={80} delay={0.6} />
 
-      {/* 떠다니는 연꽃잎 (장식) */}
-      <FloatingLeaf top="12%" left="8%" size={70} delay={0} />
-      <FloatingLeaf top="22%" left="86%" size={56} delay={1.2} />
-      <FloatingLeaf top="78%" left="14%" size={62} delay={2.4} />
-      <FloatingLeaf top="72%" left="82%" size={80} delay={0.6} />
+      <style>{`
+        @keyframes frog-pond-ripple { 0% { transform: translateX(0);} 100% { transform: translateX(-60px);} }
+        @keyframes frog-pond-bob { 0%,100% { transform: translateY(0) rotate(-4deg);} 50% { transform: translateY(-6px) rotate(4deg);} }
+        @keyframes frog-demo-jump {
+          0%, 18%   { left: 18%; transform: translateY(0); }
+          22%, 24%  { left: 32%; transform: translateY(-22px); }
+          28%, 50%  { left: 50%; transform: translateY(0); }
+          54%, 56%  { left: 68%; transform: translateY(-22px); }
+          60%, 100% { left: 84%; transform: translateY(0); }
+        }
+        @keyframes frog-demo-croc {
+          0%   { left: -16%; opacity: 0; }
+          10%  { opacity: 1; }
+          70%  { opacity: 1; }
+          80%  { opacity: 0; }
+          100% { left: 110%; opacity: 0; }
+        }
+      `}</style>
 
-      {/* 본문 카드 */}
       <div
         style={{
           position: "relative",
@@ -63,6 +90,7 @@ export function IntroOverlay({ endAt }: Props) {
           display: "flex",
           flexDirection: "column",
           alignItems: "center",
+          minWidth: 520,
         }}
       >
         <div
@@ -98,38 +126,38 @@ export function IntroOverlay({ endAt }: Props) {
             margin: "20px 0",
           }}
         />
-        <ul
-          style={{
-            listStyle: "none",
-            padding: 0,
-            margin: 0,
-            fontSize: 16,
-            lineHeight: 1.9,
-            textAlign: "center",
-            color: "rgba(231,253,235,0.92)",
-          }}
-        >
-          <li>방향키 / WASD 로 한 칸씩 점프!</li>
-          <li>악어를 피해서 점프하세요!</li>
-        </ul>
 
+        {/* 인게임 시뮬 — 개구리 점프 + 악어 스윽 */}
+        <DemoStrip />
+
+        {/* 입력 안내: 방향키 키캡 */}
         <div
           style={{
+            marginTop: 22,
             display: "flex",
-            gap: 28,
-            marginTop: 26,
-            alignItems: "flex-end",
+            alignItems: "center",
+            gap: 16,
           }}
         >
-          <Preview img={FROG_HOP_ASSETS.lotus} label="연꽃잎" />
-          <Preview img={FROG_HOP_ASSETS.lotus} scale={0.62} label="작은 잎 +5" />
-          <Preview img={FROG_HOP_ASSETS.rock} label="돌멩이" />
-          <Preview img={FROG_HOP_ASSETS.crocodile} label="악어 (즉사)" />
+          <KeyboardArrows />
+          <div
+            style={{
+              fontSize: 14,
+              color: "rgba(231,253,235,0.85)",
+              lineHeight: 1.6,
+            }}
+          >
+            방향키로 한 칸씩 점프!
+            <br />
+            <span style={{ color: "rgba(255,221,102,0.85)", fontWeight: 600 }}>
+              악어를 피해서 멀리 가세요
+            </span>
+          </div>
         </div>
 
         <div
           style={{
-            marginTop: 32,
+            marginTop: 28,
             display: "flex",
             alignItems: "baseline",
             gap: 10,
@@ -161,71 +189,149 @@ export function IntroOverlay({ endAt }: Props) {
   );
 }
 
-function Preview({
-  img,
-  scale = 1,
-  label,
-}: {
-  img: string;
-  scale?: number;
-  label: string;
-}) {
+// 개구리가 lotus → stone → lotus → stone → lotus 순서로 점프, 그 위로 악어 한 마리 스윽 지나감.
+function DemoStrip() {
+  // 발판 5개를 가로로 배치. 인덱스 0,2,4 = lotus / 1,3 = stone (개구리가 번갈아 밟는 패턴).
+  const tileLefts = ["18%", "32%", "50%", "68%", "84%"];
+  const tileKinds: Array<"lotus" | "stone"> = [
+    "lotus",
+    "stone",
+    "lotus",
+    "stone",
+    "lotus",
+  ];
+
   return (
     <div
       style={{
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        gap: 6,
+        position: "relative",
+        width: 460,
+        height: 110,
+        background:
+          "linear-gradient(180deg, rgba(78,195,214,0.25), rgba(45,141,180,0.15))",
+        borderRadius: 14,
+        border: "1px solid rgba(167,233,192,0.25)",
+        overflow: "hidden",
       }}
     >
-      <img
-        src={img}
-        alt={label}
+      {/* 잔물결 */}
+      <div
+        aria-hidden
         style={{
-          width: 64 * scale,
-          height: 64 * scale,
-          objectFit: "contain",
-          imageRendering: "pixelated",
-          filter: "drop-shadow(0 4px 8px rgba(0,30,50,0.4))",
+          position: "absolute",
+          inset: 0,
+          backgroundImage:
+            "repeating-linear-gradient(180deg, transparent 0 14px, rgba(255,255,255,0.08) 14px 16px, transparent 16px 32px)",
+          animation: "frog-pond-ripple 9s linear infinite",
+          pointerEvents: "none",
         }}
       />
-      <span
+
+      {/* 발판 */}
+      {tileLefts.map((left, i) => (
+        <img
+          key={i}
+          src={tileKinds[i] === "lotus" ? FROG_HOP_ASSETS.lotus : FROG_HOP_ASSETS.rock}
+          alt=""
+          style={{
+            position: "absolute",
+            left,
+            bottom: 16,
+            transform: "translateX(-50%)",
+            width: 60,
+            height: 42,
+            objectFit: "contain",
+            imageRendering: "pixelated",
+            filter: "drop-shadow(0 4px 6px rgba(0,30,50,0.4))",
+          }}
+        />
+      ))}
+
+      {/* 악어 — 위쪽 가로 흐름 */}
+      <img
+        src={FROG_HOP_ASSETS.crocodile}
+        alt=""
         style={{
-          fontSize: 11,
-          color: "rgba(231,253,235,0.75)",
-          letterSpacing: "0.05em",
+          position: "absolute",
+          top: 14,
+          width: 70,
+          height: 50,
+          objectFit: "contain",
+          imageRendering: "pixelated",
+          animation: "frog-demo-croc 4s linear infinite",
+          animationDelay: "1.5s",
+          filter: "drop-shadow(0 4px 8px rgba(0,30,50,0.45))",
+          pointerEvents: "none",
         }}
-      >
-        {label}
-      </span>
+      />
+
+      {/* 개구리 — 발판 위 점프 시퀀스. frog_jump.png 3x3 시트의 1행1열(idle) 셀만 노출. */}
+      <div
+        aria-hidden
+        style={{
+          position: "absolute",
+          bottom: 36,
+          width: 56,
+          height: 56,
+          backgroundImage: `url(${FROG_HOP_ASSETS.frogSheet})`,
+          backgroundRepeat: "no-repeat",
+          backgroundSize: "300% 300%", // 시트 3x3 → 한 셀이 컨테이너 크기와 동일
+          backgroundPosition: "0% 0%", // 1행1열 (idle)
+          imageRendering: "pixelated",
+          transform: "translateX(-50%)",
+          left: "18%",
+          animation: "frog-demo-jump 4.5s ease-in-out infinite",
+          filter: "drop-shadow(0 4px 8px rgba(0,30,50,0.45))",
+          pointerEvents: "none",
+        }}
+      />
     </div>
   );
 }
 
-// 가로로 흐르는 잔물결 — 흰색 줄무늬가 천천히 옆으로 흘러가며 수면 느낌.
-function RippleLayer() {
+// 키보드 방향키 모양 — 4개 키캡(↑/↓/←/→)을 십자가 배치.
+function KeyboardArrows() {
   return (
     <div
       style={{
-        position: "absolute",
-        inset: 0,
-        pointerEvents: "none",
-        backgroundImage:
-          "repeating-linear-gradient(180deg, transparent 0 26px, rgba(255,255,255,0.06) 26px 28px, transparent 28px 60px)",
-        animation: "frog-pond-ripple 14s linear infinite",
+        display: "grid",
+        gridTemplateColumns: "repeat(3, 36px)",
+        gridTemplateRows: "repeat(2, 36px)",
+        gap: 4,
       }}
     >
-      <style>{`
-        @keyframes frog-pond-ripple {
-          0% { transform: translateX(0); }
-          100% { transform: translateX(-60px); }
-        }
-        @keyframes frog-pond-bob {
-          0%, 100% { transform: translateY(0) rotate(-4deg); }
-          50% { transform: translateY(-6px) rotate(4deg); }
-        }
-      `}</style>
+      <KeyCap label="" empty />
+      <KeyCap label="↑" />
+      <KeyCap label="" empty />
+      <KeyCap label="←" />
+      <KeyCap label="↓" />
+      <KeyCap label="→" />
+    </div>
+  );
+}
+
+function KeyCap({ label, empty }: { label: string; empty?: boolean }) {
+  if (empty) return <div />;
+  return (
+    <div
+      style={{
+        width: 36,
+        height: 36,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        borderRadius: 8,
+        background:
+          "linear-gradient(180deg, rgba(255,255,255,0.95), rgba(220,235,242,0.9))",
+        color: "#0f3c5a",
+        fontSize: 18,
+        fontWeight: 800,
+        boxShadow:
+          "inset 0 -2px 0 rgba(0,30,50,0.18), 0 2px 4px rgba(0,20,40,0.4)",
+        border: "1px solid rgba(15,60,90,0.25)",
+      }}
+    >
+      {label}
     </div>
   );
 }

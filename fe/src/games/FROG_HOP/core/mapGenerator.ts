@@ -49,6 +49,15 @@ function buildSafeStarterRow(rng: SeededRandom, idx: number, now: number): Row {
 
 // ── 일반 줄 ────────────────────────────────────────────────────────────
 // 매 줄 stone/lotus/lotusSmall/악어를 다양하게 배합.
+//
+// "길이 항상 열려있게" 보장:
+//  - 흐름 줄: lotus를 col 0..8에 균등 간격(spacing = 9/lotusCount)으로 배치.
+//    wrap-around로 모든 col이 (spacing / flowSpeed) 주기마다 lotus 통과 →
+//    캐릭터가 어느 col에 있어도 시간 지나면 lotus 점프 가능.
+//  - 악어 baseCol은 lotus baseCol + spacing/2 → lotus와 phase 절반 차이.
+//    캐릭터가 lotus에 점프하는 순간 악어는 항상 spacing/2 col 떨어진 위치 →
+//    "갑자기 악어가 나타나 죽을 수밖에 없는" 케이스 차단.
+//  - 정적 줄: stone 3~5개를 col 0..8에 흩뿌려 어디로든 우회 가능.
 function buildMixedRow(
   rng: SeededRandom,
   idx: number,
@@ -57,54 +66,56 @@ function buildMixedRow(
 ): Row {
   const diff = getDifficulty(frogRow);
 
-  // 18% 확률로 정적 줄 (휴식 지점). 그 외엔 흐르는 줄.
-  const isStatic = rng.next() < 0.18;
+  // 10% 확률로 정적 줄 (휴식 지점). 그 외엔 흐르는 줄.
+  const isStatic = rng.next() < 0.1;
   const flowDir: FlowDir = rng.nextSign();
   const flowSpeed = isStatic ? 0 : diff.flowSpeed;
 
   const tiles: Tile[] = [];
-  const usedCols = new Set<number>();
-
-  // stone(고정 발판) — 정적 줄에선 더 풍성, 흐름 줄에선 적게.
-  const stoneCount = isStatic ? rng.nextInt(1, 3) : rng.nextInt(0, 2);
-  for (let i = 0; i < stoneCount; i++) {
-    const c = rng.nextInt(0, COLS - 1);
-    if (usedCols.has(c)) continue;
-    usedCols.add(c);
-    tiles.push({ kind: "stone", baseCol: c });
-  }
-
-  // lotus(흐름 발판) — 줄에 항상 1~3개 보장, 캐릭터 진행에 필수.
-  const lotusCount = rng.nextInt(1, 3);
-  for (let i = 0; i < lotusCount; i++) {
-    const c = rng.nextInt(0, COLS - 1);
-    if (usedCols.has(c)) continue;
-    usedCols.add(c);
-    tiles.push({ kind: "lotus", baseCol: c });
-  }
-
-  // 30% 확률로 lotus 중 하나를 lotusSmall(보너스)로 교체.
-  if (rng.next() < 0.3) {
-    const lotusTiles = tiles.filter((t) => t.kind === "lotus");
-    if (lotusTiles.length > 0) {
-      const target = lotusTiles[rng.nextInt(0, lotusTiles.length - 1)];
-      target.kind = "lotusSmall";
-    }
-  }
-
-  // 악어 — 난이도별 crocRatio 확률로 1~2마리. 화면 밖에서 들어오는 col도 허용.
   const crocs: { baseCol: number }[] = [];
-  if (rng.next() < diff.crocRatio) {
-    const crocCount = rng.nextInt(1, 2);
-    for (let i = 0; i < crocCount; i++) {
-      const c = rng.nextInt(-1, COLS);
-      crocs.push({ baseCol: c });
+
+  if (isStatic) {
+    // 정적 줄 — stone 3~5개를 흩뿌려 우회 보장. 흐름 없으니 악어 등장 안 함.
+    const stoneCount = rng.nextInt(3, 5);
+    const stoneCols = pickDistinctCols(rng, stoneCount, 0, COLS - 1);
+    for (const c of stoneCols) {
+      tiles.push({ kind: "stone", baseCol: c });
+    }
+    // 가끔 정적 줄에도 작은 잎 보너스 (stone 하나를 lotusSmall로 교체).
+    if (rng.next() < 0.25 && tiles.length > 0) {
+      tiles[rng.nextInt(0, tiles.length - 1)].kind = "lotusSmall";
+    }
+  } else {
+    // 흐름 줄 — lotus 2~3개 균등 분포.
+    const lotusCount = rng.nextInt(2, 3);
+    const spacing = COLS / lotusCount;
+    const offset = rng.nextFloat(0, spacing);
+    for (let i = 0; i < lotusCount; i++) {
+      const c = (offset + i * spacing) % COLS;
+      tiles.push({ kind: "lotus", baseCol: c });
+    }
+    // 30% 확률로 lotus 하나 lotusSmall로 교체.
+    if (rng.next() < 0.3) {
+      tiles[rng.nextInt(0, tiles.length - 1)].kind = "lotusSmall";
+    }
+    // 30% 확률로 흐름 줄에 stone 1개 추가 — 안전 거점. 흐름 안 받음.
+    if (rng.next() < 0.3) {
+      const c = rng.nextInt(0, COLS - 1);
+      const dup = tiles.find((t) => Math.abs(t.baseCol - c) < 0.5);
+      if (dup) dup.kind = "stone";
+      else tiles.push({ kind: "stone", baseCol: c });
+    }
+    // 악어 — diff.crocRatio 확률로 1마리. baseCol은 lotus와 phase 절반 차이.
+    if (rng.next() < diff.crocRatio) {
+      const lotusBase = tiles[0].baseCol; // 첫 lotus 기준
+      const crocBase = (lotusBase + spacing / 2) % COLS;
+      crocs.push({ baseCol: crocBase });
     }
   }
 
   return {
     index: idx,
-    kind: "MIXED", // 단일 모델 — RowKind 분류는 무의미
+    kind: "MIXED",
     flowDir,
     flowSpeed,
     createdAt: now,
@@ -112,6 +123,25 @@ function buildMixedRow(
     crocs,
     smallLotusUsed: new Set(),
   };
+}
+
+// 중복 없는 정수 col 선택. count > 범위면 가능한 만큼만.
+function pickDistinctCols(
+  rng: SeededRandom,
+  count: number,
+  min: number,
+  max: number,
+): number[] {
+  const pool: number[] = [];
+  for (let c = min; c <= max; c++) pool.push(c);
+  const result: number[] = [];
+  const n = Math.min(count, pool.length);
+  for (let i = 0; i < n; i++) {
+    const idx = rng.nextInt(0, pool.length - 1);
+    result.push(pool[idx]);
+    pool.splice(idx, 1);
+  }
+  return result;
 }
 
 // 다음 줄 생성. row 0,1은 starter 강제, 그 외는 buildMixedRow.
