@@ -390,7 +390,9 @@ export default function GamePage() {
       )}
 
       <main className="relative z-10 flex-1 flex items-center justify-center px-6 pt-2 pb-6 min-h-0">
-        <AnimatePresence mode="wait">
+        {/* mode 제거 — slot 사라질 때 portal이 같이 나타나도록 crossfade.
+            mode="wait"이면 slot이 완전히 사라진 뒤에야 portal mount되어 두둑 끊김. */}
+        <AnimatePresence>
           {/* ── 게임 로딩 중 ── */}
           {phase.kind === "loading" && (
             <motion.div
@@ -413,6 +415,8 @@ export default function GamePage() {
               className="flex flex-col items-center justify-center"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.6, ease: "easeOut" }}
             >
               <SlotReveal
                 gameType={phase.gameType}
@@ -424,13 +428,16 @@ export default function GamePage() {
             </motion.div>
           )}
 
-          {/* ── 차원이동 (포탈 진입) — 1.2s ── */}
+          {/* ── 차원이동 (포탈) — slot이 fade out 되는 동안 동시에 fade in.
+              두 phase가 잠깐 겹쳐서 부드럽게 crossfade. */}
           {phase.kind === "warping" && (
             <motion.div
               key="warping"
               className="absolute inset-0"
-              initial={{ opacity: 1 }}
+              initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.6, ease: "easeOut" }}
             >
               <PortalTransition
                 durationMs={PORTAL_DURATION_MS}
