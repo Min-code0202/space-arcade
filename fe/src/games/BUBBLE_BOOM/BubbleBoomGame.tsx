@@ -398,6 +398,11 @@ export function BubbleBoomGame({
   const prevComboForEventRef = useRef<number>(0);
   // 해일 경고: 엔진의 tsunamiPendingUntil/tsunamiUntil을 구독해 상단 배너 표시
   const [tsunamiWarning, setTsunamiWarning] = useState(false);
+  // 새로고침 재합류 — 본인이 그 라운드에 들어서기 전 이미 진행되던 라운드의 방울을
+  // 다시 눌러 점수가 두 배로 카운트되는 걸 막기 위한 라운드 잠금. resync 후 처음 만난
+  // 라운드(idx)에 한해서만 클릭 비활성화. 다음 라운드부터는 정상 진행.
+  const resyncLockedRoundRef = useRef<number | null>(null);
+  const [resyncLockedRound, setResyncLockedRound] = useState<number | null>(null);
   const [tsunamiPopup, setTsunamiPopup] = useState<{
     key: number;
     text: string;
@@ -692,6 +697,11 @@ export function BubbleBoomGame({
         window.clearTimeout(autoStartTimerRef.current);
         autoStartTimerRef.current = null;
       }
+      // 정상 라운드 진입(특히 다음 라운드 자동 전환) 시 잠금 해제 — 새 라운드는 정상 점수.
+      if (resyncLockedRoundRef.current !== null && resyncLockedRoundRef.current !== idx) {
+        resyncLockedRoundRef.current = null;
+        setResyncLockedRound(null);
+      }
 
       const s = stateRef.current;
       s.roundIdx = idx;
@@ -903,7 +913,11 @@ export function BubbleBoomGame({
 
     // 새로고침 재합류 — wall-clock 기준으로 어느 단계인지 계산해서 즉시 점프.
     // 정상 mount(elapsed ~0)는 그대로 튜토리얼 진행.
-    const elapsed = Date.now() - matchInfo.scheduledStartAt;
+    // 클라 시계가 BE와 어긋나면(예: 본인이 5초 빠름) elapsed가 부풀려져 모든 타이머가
+    // 다른 플레이어보다 빨리 흐름. matchInfo.serverNow를 기준으로 BE 시각에 anchor.
+    const clockSkewMs = matchInfo.serverNow - Date.now();
+    const elapsed =
+      Date.now() + clockSkewMs - matchInfo.scheduledStartAt;
     const round1End = TUTORIAL_MS + rounds[0].timeLimitSec * 1000;
     const betweenEnd = round1End + BETWEEN_MS;
     const round2End = betweenEnd + rounds[1].timeLimitSec * 1000;
@@ -921,7 +935,9 @@ export function BubbleBoomGame({
     setResultSuccess(false);
 
     if (elapsed < round1End) {
-      // 라운드1 진행 중 — 남은 시간 그대로
+      // 라운드1 진행 중 — 남은 시간 그대로. 단 점수 뻥튀기 방지 위해 라운드 점수 잠금.
+      resyncLockedRoundRef.current = 0;
+      setResyncLockedRound(0);
       resyncToCurrentRound(0, round1End - elapsed);
     } else if (elapsed < betweenEnd) {
       // 라운드1 종료 후 between(3s) 구간 — 라운드2까지 대기 후 정상 시작.
@@ -931,7 +947,9 @@ export function BubbleBoomGame({
         resyncToCurrentRound(1, rounds[1].timeLimitSec * 1000);
       }, waitMs);
     } else if (elapsed < round2End) {
-      // 라운드2 진행 중 — 남은 시간 그대로
+      // 라운드2 진행 중 — 남은 시간 그대로. 점수 잠금.
+      resyncLockedRoundRef.current = 1;
+      setResyncLockedRound(1);
       resyncToCurrentRound(1, round2End - elapsed);
     } else {
       // 이미 종료 시각 지남 — BE의 BUBBLE_END_MINIGAME가 곧 도착할 것으로 예상.
@@ -1128,6 +1146,10 @@ export function BubbleBoomGame({
 
       const s = stateRef.current;
       if (!s.running) return;
+
+      // 새로고침 재합류 시 그 라운드는 점수 잠금 — 다른 플레이어 대비 두 배 카운트 방지.
+      // 다음 라운드부터는 정상.
+      if (resyncLockedRoundRef.current === s.roundIdx) return;
 
       const now = performance.now();
       if (now < s.penaltyUntil) return;
@@ -1578,6 +1600,26 @@ export function BubbleBoomGame({
             {roundIntro}
           </div>
         ) : null}
+
+        {/* 새로고침 재합류 — 현재 라운드 점수 잠금 안내 */}
+        {resyncLockedRound !== null && phase === "playing" && (
+          <div
+            className="hint-toast"
+            role="status"
+            style={{
+              top: "50%",
+              left: "50%",
+              transform: "translate(-50%, -50%)",
+              background: "rgba(0,0,0,0.7)",
+              padding: "12px 20px",
+              borderRadius: 8,
+              fontSize: 16,
+              color: "#ffe28a",
+            }}
+          >
+            재접속 — 다음 라운드부터 점수 인정
+          </div>
+        )}
 
         {hint && phase === "playing" ? (
           <div className="hint-toast">{hint}</div>

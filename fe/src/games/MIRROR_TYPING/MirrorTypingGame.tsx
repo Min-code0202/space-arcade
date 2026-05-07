@@ -85,6 +85,7 @@ export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTy
     gamePhase,
     currentRound,
     totalRounds,
+    sessionSeed,
     score,
     combo,
     maxCombo,
@@ -291,6 +292,10 @@ export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTy
               typeof parsed.currentQuestionIndex === "number"
                 ? parsed.currentQuestionIndex
                 : undefined,
+            sessionSeed:
+              typeof parsed.sessionSeed === "number"
+                ? parsed.sessionSeed
+                : undefined,
           });
           // 복원된 score는 BE에 다시 전송하지 않음 — BE는 이미 같은 값을 누적해 갖고 있음.
           // prevScoreRef도 복원된 값으로 맞춰서 mount 직후 delta=score - 0 같은 거짓 송신 방지.
@@ -337,6 +342,7 @@ export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTy
           roundScores: [result.round1Score, result.round2Score, result.round3Score],
           currentRound,
           currentQuestionIndex,
+          sessionSeed,
         }),
       );
     } catch {
@@ -351,6 +357,7 @@ export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTy
     gamePhase,
     currentRound,
     currentQuestionIndex,
+    sessionSeed,
   ]);
 
   useEffect(() => {
