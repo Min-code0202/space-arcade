@@ -217,6 +217,11 @@ export function BubbleBoomGame({
   const matchInfo = matchInfoFromSync ?? devMatchInfo;
   const flowStarted = useScheduledFlowStart(matchInfo);
 
+  // 새로고침 재합류 — 점수 보존 키. 매치(scheduledStartAt) 단위.
+  const persistKey = matchInfo
+    ? `bubble:score:${matchInfo.scheduledStartAt}`
+    : null;
+
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rafRef = useRef<number | null>(null);
   // 캔버스: 1280×720 고정 디자인 박스. transform: scale로 부모에 맞춰 시각적 크기만 변동.
@@ -808,6 +813,85 @@ export function BubbleBoomGame({
     }, 1000);
   }, [clearTutorialTimers, npcSay, showOverlay, startGame]);
 
+  // 새로고침 재합류 — wall-clock 기준으로 현재 phase에 즉시 점프.
+  // 정상 mount: 튜토리얼 5s → 라운드1 25s → between 3s → 라운드2 35s.
+  // 재합류 시점 = scheduledStartAt 이후 elapsedMs로 어느 단계인지 결정.
+  const TUTORIAL_MS = 5_000;
+  const BETWEEN_MS = 3_000;
+  const resyncToCurrentRound = useCallback(
+    (idx: number, remainingRoundMs: number) => {
+      // startRound와 동일한 init 패턴이지만 elapsedMs만큼 timer/roundStart를 앞당겨 둠.
+      // 인트로 배너(1.5s)는 생략하고 즉시 방울 스폰 + running=true.
+      const s = stateRef.current;
+      s.roundIdx = idx;
+      s.running = false;
+      s.nextNumber = 1;
+      s.popped = 0;
+      s.cleared = false;
+      s.remainMs = remainingRoundMs;
+      s.penaltyUntil = 0;
+      s.shakeUntil = 0;
+      s.lastShuffleAt = 0;
+      s.correctStreak = 0;
+      s.npcCooldownUntil = 0;
+      s.tsunamiPendingUntil = 0;
+      s.tsunamiUntil = 0;
+      s.hazardLockUntil = 0;
+      s.round2NextModifierAt = 0;
+      s.round2DecoyTarget = 0;
+      s.round2FastNumbers = [];
+      s.round2FastSpeedByNumber = {};
+      s.tsunamiPopupUntil = 0;
+      s.tsunamiPopupText = "";
+      s.missFlashUntil = 0;
+      s.missShakeUntil = 0;
+      s.missPopups = [];
+      s.missSmokes = [];
+      s.bubbles = [];
+
+      setHint("");
+      hideOverlay();
+      setPhase("playing");
+
+      // 인트로 배너 짧게(0.5s)만 보여줌 — 어느 라운드인지 명확화.
+      const INTRO_MS = 500;
+      setRoundIntro(`${idx + 1}라운드 진행 중`);
+      if (roundIntroTimerRef.current !== null)
+        window.clearTimeout(roundIntroTimerRef.current);
+      roundIntroTimerRef.current = window.setTimeout(() => {
+        setRoundIntro(null);
+        roundIntroTimerRef.current = null;
+      }, INTRO_MS);
+
+      // 즉시 방울 스폰 + 게임 진행. roundStartMs는 wall-clock 보정해서
+      // shuffleEverySec 등 라운드 진행 이벤트가 올바른 시점에 발생하도록 함.
+      if (roundSpawnDelayRef.current !== null)
+        window.clearTimeout(roundSpawnDelayRef.current);
+      const fullDurationMs = rounds[idx].timeLimitSec * 1000;
+      const elapsedInRoundMs = Math.max(0, fullDurationMs - remainingRoundMs);
+      const st = stateRef.current;
+      st.bubbles = spawnBubbles(idx);
+      st.roundStartMs = performance.now() - elapsedInRoundMs;
+      st.remainMs = remainingRoundMs;
+      if (isRound2(idx)) {
+        const stabilizeUntil = st.roundStartMs + ROUND2_STABILIZE_MS;
+        st.hazardLockUntil = Math.min(stabilizeUntil, performance.now());
+        st.round2DecoyTarget = pickRound2DecoyTarget();
+        assignRound2FastBubbles();
+        st.round2NextModifierAt = performance.now() + random(300, 900);
+      }
+      st.running = true;
+      syncHud();
+    },
+    [
+      assignRound2FastBubbles,
+      hideOverlay,
+      pickRound2DecoyTarget,
+      spawnBubbles,
+      syncHud,
+    ],
+  );
+
   // fe 통합 환경: gate (matchInfo + flowStarted) 열린 뒤에야 튜토리얼 시작.
   // gate가 닫혀있을 때(WaitingForOthers 표시) 튜토리얼이 백그라운드에서 진행돼
   // canvas mount 전에 라운드가 시작되는 race를 방지.
@@ -816,8 +900,51 @@ export function BubbleBoomGame({
     if (autoStartedRef.current) return;
     if (!matchInfo || !flowStarted) return;
     autoStartedRef.current = true;
-    startTutorial();
-  }, [matchInfo, flowStarted, startTutorial]);
+
+    // 새로고침 재합류 — wall-clock 기준으로 어느 단계인지 계산해서 즉시 점프.
+    // 정상 mount(elapsed ~0)는 그대로 튜토리얼 진행.
+    const elapsed = Date.now() - matchInfo.scheduledStartAt;
+    const round1End = TUTORIAL_MS + rounds[0].timeLimitSec * 1000;
+    const betweenEnd = round1End + BETWEEN_MS;
+    const round2End = betweenEnd + rounds[1].timeLimitSec * 1000;
+
+    if (elapsed < TUTORIAL_MS) {
+      // 정상 — 튜토리얼부터
+      startTutorial();
+      return;
+    }
+    // 재합류 — startTutorial 건너뛰고 startGame 같은 init만 수행.
+    clearTutorialTimers();
+    setIsTutorialPlaying(false);
+    // score는 localStorage hydrate effect가 이미 채워줬을 수 있어 0으로 안 덮어씀.
+    stateRef.current.started = true;
+    setResultSuccess(false);
+
+    if (elapsed < round1End) {
+      // 라운드1 진행 중 — 남은 시간 그대로
+      resyncToCurrentRound(0, round1End - elapsed);
+    } else if (elapsed < betweenEnd) {
+      // 라운드1 종료 후 between(3s) 구간 — 라운드2까지 대기 후 정상 시작.
+      // 짧은 사이 구간이라 그냥 라운드2를 약간 빨리 점프 (라운드1 시간 0으로 끝낸 효과).
+      const waitMs = betweenEnd - elapsed;
+      autoStartTimerRef.current = window.setTimeout(() => {
+        resyncToCurrentRound(1, rounds[1].timeLimitSec * 1000);
+      }, waitMs);
+    } else if (elapsed < round2End) {
+      // 라운드2 진행 중 — 남은 시간 그대로
+      resyncToCurrentRound(1, round2End - elapsed);
+    } else {
+      // 이미 종료 시각 지남 — BE의 BUBBLE_END_MINIGAME가 곧 도착할 것으로 예상.
+      // 안전망: 즉시 endGame 호출해서 결과 화면.
+      setPhase("ended");
+    }
+  }, [
+    matchInfo,
+    flowStarted,
+    startTutorial,
+    resyncToCurrentRound,
+    clearTutorialTimers,
+  ]);
 
   // 라운드 timer 만료 또는 마지막 라운드 종료 시 호출.
   // success: 모든 방울 다 누른 상태에서 timer 만료 (s.cleared) 또는 마지막 라운드까지 완수
@@ -1321,6 +1448,63 @@ export function BubbleBoomGame({
     registerRoomListener(onEvent);
     return () => unregisterRoomListener(onEvent);
   }, []);
+
+  // 새로고침 재합류 — 본인 점수가 0으로 표시되는 버그 수정.
+  // BE는 BUBBLE_SCORE_UPDATE에 누적 점수를 담아 broadcast하므로 liveParticipants에서 본인 점수를
+  // 찾아 stateRef + scoreDisplay에 hydrate. localStorage도 이중 안전망으로 활용.
+  const myScoreHydratedRef = useRef(false);
+  useEffect(() => {
+    if (myScoreHydratedRef.current) return;
+    if (!matchInfo) return;
+    const myKey = (myNickname ?? "").trim();
+    if (!myKey) return;
+
+    // 1. liveParticipants에서 본인 누적 점수 찾기
+    let restored = 0;
+    const me = liveParticipants.find((p) => p.nickname === myKey);
+    if (me && typeof me.score === "number" && me.score > 0) {
+      restored = me.score;
+    }
+
+    // 2. localStorage 보존본 — broadcast 도착 전 즉시 표시용
+    if (restored === 0 && persistKey) {
+      try {
+        const saved = localStorage.getItem(persistKey);
+        if (saved) {
+          const n = parseInt(saved, 10);
+          if (!isNaN(n) && n > 0) restored = n;
+        }
+      } catch {
+        // silent
+      }
+    }
+
+    if (restored > 0) {
+      myScoreHydratedRef.current = true;
+      stateRef.current.score = restored;
+      setScoreDisplay(restored);
+    }
+  }, [liveParticipants, matchInfo, myNickname, persistKey]);
+
+  // 점수 변경 시 localStorage에 보존. 라운드 종료 시 정리.
+  useEffect(() => {
+    if (!persistKey) return;
+    if (phase === "ended") {
+      try {
+        localStorage.removeItem(persistKey);
+      } catch {
+        // silent
+      }
+      return;
+    }
+    if (scoreDisplay > 0) {
+      try {
+        localStorage.setItem(persistKey, String(scoreDisplay));
+      } catch {
+        // silent
+      }
+    }
+  }, [persistKey, scoreDisplay, phase]);
 
   // 실시간 ranking: 서버가 보내온 참가자 + 본인은 내 점수(scoreDisplay)로 덮어 (서버 200~300ms 지연 보정)
   const ranking = useMemo<

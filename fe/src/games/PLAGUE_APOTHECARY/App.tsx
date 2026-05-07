@@ -133,6 +133,11 @@ export default function App({ roomId, myNickname, socket, onEnd: _onEnd }: AppPr
   const seed = matchInfo?.seed ?? 0
   const flowStarted = useScheduledFlowStart(matchInfo)
 
+  // 새로고침 재합류 — 제거된 약병 좌표를 매치별 localStorage 키에 보존.
+  const persistKey = matchInfo
+    ? `plague:vials:${matchInfo.scheduledStartAt}`
+    : null
+
   // 시드 → 페이즈별 TARGET 시퀀스
   const targetSequence = useMemo(() => buildTargetSequence(seed), [seed])
   const totalElapsedMs = ROUND_DURATION_MS - remainingMs
@@ -205,13 +210,21 @@ export default function App({ roomId, myNickname, socket, onEnd: _onEnd }: AppPr
             payload: { score: removedCountRef.current },
           }),
         })
+        // 라운드 종료 — 다음 매치는 다른 scheduledStartAt → 다른 키. 보존본 정리.
+        if (persistKey) {
+          try {
+            localStorage.removeItem(persistKey)
+          } catch {
+            // silent
+          }
+        }
       }
     }
 
     tick()  // 즉시 1회 (mount 시점이 늦으면 즉시 올바른 phase로)
     const id = window.setInterval(tick, 100)
     return () => clearInterval(id)
-  }, [flowStarted, matchInfo, socket, roomId])
+  }, [flowStarted, matchInfo, socket, roomId, persistKey])
 
   // 점수 throttled broadcast (1s) — matchId 변경 시 dedup 상태 초기화
   useEffect(() => {
@@ -345,6 +358,7 @@ export default function App({ roomId, myNickname, socket, onEnd: _onEnd }: AppPr
           currentTarget={currentTarget}
           onScoreChange={onScoreChange}
           paused={!playStarted}
+          persistKey={persistKey}
         />
       </div>
 

@@ -242,6 +242,47 @@ export function useMirrorTypingGame() {
     setGamePhase((prev) => (prev === "chapter-intro" ? "playing" : prev));
   }, []);
 
+  // 새로고침 재합류 — localStorage에 보존된 score/combo 등을 복원.
+  // intro 건너뛰기는 외부(MirrorTypingGame.tsx)에서 startGame()을 직접 호출해 처리.
+  const hydrateProgress = useCallback(
+    (saved: {
+      score?: number;
+      maxCombo?: number;
+      perfectCount?: number;
+      roundScores?: [number, number, number];
+      currentRound?: RoundNumber;
+      currentQuestionIndex?: number;
+    }) => {
+      if (typeof saved.score === "number" && saved.score > 0) setScore(saved.score);
+      if (typeof saved.maxCombo === "number" && saved.maxCombo > 0)
+        setMaxCombo(saved.maxCombo);
+      if (typeof saved.perfectCount === "number" && saved.perfectCount > 0)
+        setPerfectCount(saved.perfectCount);
+      if (
+        Array.isArray(saved.roundScores) &&
+        saved.roundScores.length === 3 &&
+        saved.roundScores.every((n) => typeof n === "number")
+      ) {
+        setRoundScores(saved.roundScores);
+      }
+      // 라운드/문제 인덱스 복원 — 라운드/문제 인덱스 변경 useEffect가 발화해 새 단어로 자동 전환.
+      if (
+        typeof saved.currentRound === "number" &&
+        saved.currentRound >= 1 &&
+        saved.currentRound <= TOTAL_ROUNDS
+      ) {
+        setCurrentRound(saved.currentRound as RoundNumber);
+      }
+      if (
+        typeof saved.currentQuestionIndex === "number" &&
+        saved.currentQuestionIndex > 0
+      ) {
+        setCurrentQuestionIndex(saved.currentQuestionIndex);
+      }
+    },
+    [],
+  );
+
   const restartGame = useCallback(() => {
     clearTransientTimers();
     const nextSeed = getKstMinuteSeed();
@@ -356,6 +397,7 @@ export function useMirrorTypingGame() {
     beginPlay,
     startNextRound,
     restartGame,
-    judgeAnswer
+    judgeAnswer,
+    hydrateProgress
   };
 }

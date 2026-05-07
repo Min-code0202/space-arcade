@@ -5,7 +5,7 @@ import type { BulletDodgeEvent, BulletDodgeResult } from './core/types';
 import { CanvasRenderer } from './render/CanvasRenderer';
 import { AssetLoader } from './render/AssetLoader';
 import { GAME_ASSETS, type GameAssetKey } from './render/assetRegistry';
-import { GAME_DURATION_SEC } from './core/constants';
+import { GAME_DURATION_SEC, COUNTDOWN_START } from './core/constants';
 import { useGameLoop } from './useGameLoop';
 import { AudioManager } from './audio/AudioManager';
 import { AUDIO_ASSETS } from './audio/audioRegistry';
@@ -159,6 +159,18 @@ export function BulletDodge({
 
     if (autoStart) {
       game.startCountdown();
+      // 새로고침 재합류 케이스 — gameStartsAtAbsolute(인트로 종료 시각)이 과거면
+      // 그 차이만큼 elapsed로 catch-up. catchUpElapsed가 COUNTDOWN→PLAYING 강제 점프하므로
+      // 3-2-1을 다시 보지 않고 현재 elapsedSec로 즉시 진입.
+      const startsAt = gameStartsAtAbsolute;
+      if (startsAt) {
+        // canvas 마운트 시점 - 인트로 종료 시각. PLAYING은 그로부터 COUNTDOWN_START(3)초 뒤 시작.
+        const elapsedSinceCanvasReady = (Date.now() - startsAt) / 1000;
+        const lateBySec = elapsedSinceCanvasReady - COUNTDOWN_START;
+        if (lateBySec > 0) {
+          game.catchUpElapsed(lateBySec);
+        }
+      }
     }
 
     return () => {

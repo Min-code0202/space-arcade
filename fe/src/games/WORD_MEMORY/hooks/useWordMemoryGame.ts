@@ -48,12 +48,41 @@ export function useWordMemoryGame(
   // --- 정답 데이터 구조 (한 번만 계산) ---
   const answerSet = useMemo(() => buildAnswerSet(words), [words]);
 
+  // 새로고침 재합류 대비 — 같은 매치(serverStartAt 동일) 동안 맞힌 단어 목록을 localStorage에 보존.
+  // BE의 onProgress가 점수를 덮어쓰는 구조라 FE가 0으로 새로 시작하면 BE 점수까지 0으로 깎이는 버그가 있어,
+  // mount 시 localStorage에서 복원해 점수/리스트 둘 다 정확히 재현.
+  const persistKey = `wm:correct:${serverStartAt}`;
+
   // --- 상태 ---
-  const [correctWords, setCorrectWords] = useState<string[]>([]);
+  const [correctWords, setCorrectWords] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem(persistKey);
+      if (!saved) return [];
+      const parsed = JSON.parse(saved) as unknown;
+      // 배열이고 모두 string이면 사용, 아니면 무시
+      if (Array.isArray(parsed) && parsed.every((w) => typeof w === 'string')) {
+        return parsed;
+      }
+      return [];
+    } catch {
+      return [];
+    }
+  });
   const [feedback, setFeedback] = useState<InputFeedback>(null);
   // correctSet: correctWords와 동기화되는 Set. 중복 체크 O(1) 전용.
   //   왜 useState 아닌 useRef? 렌더 트리거 필요 없고, 조회만 필요함.
-  const correctSetRef = useRef<Set<string>>(new Set());
+  // 초기값을 localStorage에서 복원한 correctWords로 채워서 중복 입력 방지.
+  const correctSetRef = useRef<Set<string>>(new Set(correctWords));
+
+  // correctWords 변경 시 localStorage에 보존 (매치 끝나면 cleanup useEffect에서 삭제).
+  useEffect(() => {
+    if (correctWords.length === 0) return;
+    try {
+      localStorage.setItem(persistKey, JSON.stringify(correctWords));
+    } catch {
+      // 용량 초과/접근 불가 등 silent
+    }
+  }, [correctWords, persistKey]);
 
   // --- 타이머 ---
   const totalDuration = MEMORIZE_DURATION_MS + INPUT_DURATION_MS;
@@ -133,6 +162,20 @@ export function useWordMemoryGame(
     return () => clearTimeout(t);
   }, [feedback]);
 
+  // 새로고침 재합류 시 — localStorage에서 복원된 correctWords가 있으면 mount 직후
+  // BE에도 동일한 score를 한 번 전송해 BE 점수가 0으로 깎이는 걸 방지.
+  // (BE의 onProgress가 누적이 아니라 덮어쓰기 구조라 FE 0 → BE 0이 되는 문제 회피)
+  const initialSyncRef = useRef(false);
+  useEffect(() => {
+    if (initialSyncRef.current) return;
+    initialSyncRef.current = true;
+    if (correctWords.length > 0) {
+      onProgress(correctWords.length);
+    }
+    // 의도적으로 빈 deps — mount 직후 1회만 동기화. 이후엔 submitWord가 알아서 진행.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // --- 게임 종료 처리 ---
   //   중복 호출 방지: DONE 진입 시 정확히 한 번만 onComplete 호출
   const completedRef = useRef(false);
@@ -153,7 +196,14 @@ export function useWordMemoryGame(
       // 서버 검증용 — Shell 어댑터가 SUBMIT envelope으로 송신
       correctWords: Array.from(correctSetRef.current),
     });
-  }, [phase, onComplete]);
+
+    // 매치 종료 — localStorage 보존본 정리. 다음 매치는 다른 serverStartAt → 다른 키.
+    try {
+      localStorage.removeItem(persistKey);
+    } catch {
+      // silent
+    }
+  }, [phase, onComplete, persistKey]);
 
   // --- 언마운트 정리 ---
   useEffect(() => {
