@@ -2,6 +2,7 @@ package com.ssafy.be.domain.room.dto.response;
 
 import com.ssafy.be.domain.room.model.Room;
 import com.ssafy.be.domain.room.model.type.RoomStatus;
+import com.ssafy.be.domain.room.model.type.RoomVisibility;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Builder;
 
@@ -23,16 +24,21 @@ public record RoomListResponse(
         @Schema(description = "방 상태", example = "WAITING")
         RoomStatus status,
 
+        @Schema(description = "공개 여부", example = "PUBLIC")
+        RoomVisibility visibility,
+
         @Schema(description = "현재 참여 인원", example = "3")
         int participantCount
 ) {
     public static RoomListResponse of(Room room, int estimatedSeconds) {
+        RoomVisibility vis = room.visibility() != null ? room.visibility() : RoomVisibility.PUBLIC;
         return RoomListResponse.builder()
                 .roomId(room.roomId())
                 .title(room.title())
                 .gameCount(room.gameCount())
                 .estimatedSeconds(estimatedSeconds)
                 .status(room.status())
+                .visibility(vis)
                 .participantCount(room.participantCount())
                 .build();
     }

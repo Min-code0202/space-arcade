@@ -83,7 +83,24 @@ export function useCarrotDefenseGame({
 }) {
   const initialPhase: GamePhase = waitForMatch ? "waiting" : "ready";
   const [phase, setPhase] = useState<GamePhase>(initialPhase);
-  const [score, setScore] = useState(0);
+
+  // 새로고침 재합류 — score를 localStorage에 매치별로 보존하고 mount 시 복원.
+  // BE는 SCORE_UPDATE를 누적이 아닌 덮어쓰기로 처리할 수 있어 FE 0으로 시작하면 BE 점수도 0이 됨.
+  const persistKey = matchInfo
+    ? `carrot:score:${matchInfo.scheduledStartAt}`
+    : null;
+  const restoredScore = (() => {
+    if (!persistKey) return 0;
+    try {
+      const v = localStorage.getItem(persistKey);
+      if (!v) return 0;
+      const n = parseInt(v, 10);
+      return isNaN(n) || n < 0 ? 0 : n;
+    } catch {
+      return 0;
+    }
+  })();
+  const [score, setScore] = useState(restoredScore);
   const [combo, setCombo] = useState(0);
   const [maxCombo, setMaxCombo] = useState(0);
   const [timeRemainingMs, setTimeRemainingMs] = useState<number>(
@@ -137,7 +154,24 @@ export function useCarrotDefenseGame({
 
   useEffect(() => {
     scoreRef.current = score;
-  }, [score]);
+    // 점수 변경 시마다 localStorage 갱신. 새로고침 시 복원용.
+    if (!persistKey) return;
+    if (phaseRef.current === "finished") {
+      try {
+        localStorage.removeItem(persistKey);
+      } catch {
+        // silent
+      }
+      return;
+    }
+    if (score > 0) {
+      try {
+        localStorage.setItem(persistKey, String(score));
+      } catch {
+        // silent
+      }
+    }
+  }, [score, persistKey]);
 
   useEffect(() => {
     comboRef.current = combo;
@@ -988,6 +1022,16 @@ export function useCarrotDefenseGame({
     }
   }, [phase]);
 
+  // 라운드 종료 시 localStorage 정리 — 다음 매치는 다른 scheduledStartAt → 다른 키.
+  useEffect(() => {
+    if (phase !== "finished" || !persistKey) return;
+    try {
+      localStorage.removeItem(persistKey);
+    } catch {
+      // silent
+    }
+  }, [phase, persistKey]);
+
   useEffect(() => {
     function handleSwing() {
       soundPlayerRef.current.play("hammerSwing");
@@ -1004,21 +1048,66 @@ export function useCarrotDefenseGame({
     }
     matchInfoAppliedRef.current = true;
 
-    const readyEndAbsolute =
-      matchInfo.scheduledStartAt + matchInfo.readyDurationMs;
-    const remainingReadyMs = Math.max(0, readyEndAbsolute - Date.now());
+    // 새로고침 재합류 — wall-clock 기준으로 현재 phase + 남은 시간 계산.
+    // ready 끝 → phase1 끝 → transition 끝 → phase2 끝 누적 시각을 절대 ms로 비교.
+    const elapsed = Date.now() - matchInfo.scheduledStartAt;
+    const readyEnd = matchInfo.readyDurationMs;
+    const phase1End = readyEnd + matchInfo.phase1DurationMs;
+    const transitionEnd = phase1End + matchInfo.transitionDurationMs;
+    const phase2End = transitionEnd + matchInfo.phase2DurationMs;
+
+    let initialPhase: GamePhase;
+    let readyRemaining: number;
+    let phase1Remaining: number;
+    let transitionRemaining: number;
+    let phase2Remaining: number;
+
+    if (elapsed < readyEnd) {
+      // ready 진행 중 (정상 mount 또는 ready 중간 재합류)
+      initialPhase = "ready";
+      readyRemaining = readyEnd - elapsed;
+      phase1Remaining = matchInfo.phase1DurationMs;
+      transitionRemaining = matchInfo.transitionDurationMs;
+      phase2Remaining = matchInfo.phase2DurationMs;
+    } else if (elapsed < phase1End) {
+      // phase1 진행 중 — 새로고침 재합류
+      initialPhase = "phase1";
+      readyRemaining = 0;
+      phase1Remaining = phase1End - elapsed;
+      transitionRemaining = matchInfo.transitionDurationMs;
+      phase2Remaining = matchInfo.phase2DurationMs;
+    } else if (elapsed < transitionEnd) {
+      initialPhase = "transition";
+      readyRemaining = 0;
+      phase1Remaining = 0;
+      transitionRemaining = transitionEnd - elapsed;
+      phase2Remaining = matchInfo.phase2DurationMs;
+    } else if (elapsed < phase2End) {
+      initialPhase = "phase2";
+      readyRemaining = 0;
+      phase1Remaining = 0;
+      transitionRemaining = 0;
+      phase2Remaining = phase2End - elapsed;
+    } else {
+      // 이미 종료 시각 지남 — BE END가 곧 도착. 즉시 finished로.
+      initialPhase = "finished";
+      readyRemaining = 0;
+      phase1Remaining = 0;
+      transitionRemaining = 0;
+      phase2Remaining = 0;
+    }
 
     matchConfigRef.current = {
-      readyDurationMs: remainingReadyMs,
-      phase1DurationMs: matchInfo.phase1DurationMs,
-      transitionDurationMs: matchInfo.transitionDurationMs,
-      phase2DurationMs: matchInfo.phase2DurationMs,
+      readyDurationMs: readyRemaining,
+      phase1DurationMs: phase1Remaining,
+      transitionDurationMs: transitionRemaining,
+      phase2DurationMs: phase2Remaining,
     };
 
     randomRef.current = createSeededRandom(matchInfo.seed);
 
     if (phaseRef.current === "waiting") {
-      setPhase("ready");
+      setPhase(initialPhase);
     }
   }, [matchInfo]);
 

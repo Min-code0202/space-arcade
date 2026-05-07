@@ -96,7 +96,10 @@ export default function App({
   myNickname,
   onEnd,
 }: AppProps): ReactElement {
-  const [introDone, setIntroDone] = useState(false);
+  // introDone은 derived state — 매 렌더 introEndAt + 현재 시각으로 직접 계산.
+  // useState로 두면 새로고침 재합류 시 false→true 전환 사이에 IntroOverlay가 1프레임 깜빡임.
+  // 시간 흘러서 introEndAt 도달했을 때 자동 재렌더 트리거용으로 setter만 보관.
+  const [, setIntroTick] = useState(0);
   const [endResult, setEndResult] = useState<BulletDodgeEndPayload | null>(
     null,
   );
@@ -192,27 +195,25 @@ export default function App({
     ? matchInfo.scheduledStartAt + INTRO_DURATION_MS
     : null;
 
-  // 새 매치 도착 시 per-round 상태 리셋
+  // introDone — derived state. 매 렌더 introEndAt vs 현재 시각으로 직접 계산하므로
+  // 새로고침 재합류 시 false→true 전환 사이의 IntroOverlay 깜빡임 없음.
+  const introDone = introEndAt !== null && Date.now() >= introEndAt;
 
+  // 새 매치 도착 시 per-round 상태 리셋
   useEffect(() => {
     if (!matchInfo) return;
-    setIntroDone(false);
     setEndResult(null);
     setLastEvent(null);
     setIsLocalEnded(false);
     onEndSentRef.current = false;
   }, [matchInfo?.matchId]);
 
-  // 인트로 타이머: scheduledStartAt + INTRO_DURATION 도달 시 introDone=true.
-  // flowStarted=false면 아직 대기 중이라 setup 안 함.
+  // 인트로 끝나는 시각에 강제 재렌더 — derived introDone이 false→true로 자연 전환되도록.
   useEffect(() => {
     if (!flowStarted || introEndAt === null || introDone) return;
     const remaining = introEndAt - Date.now();
-    if (remaining <= 0) {
-      setIntroDone(true);
-      return;
-    }
-    const t = setTimeout(() => setIntroDone(true), remaining);
+    if (remaining <= 0) return;
+    const t = setTimeout(() => setIntroTick((x) => x + 1), remaining);
     return () => clearTimeout(t);
   }, [flowStarted, introEndAt, introDone]);
 

@@ -38,6 +38,11 @@ export function useSocketLifecycle() {
             // 딥링크로 진입한 경우 RoomListPage에서 채워야 할 title/gameCount/isHost가 비어 있을 수 있다.
             // ROOM_SYNC가 권위(authoritative) 데이터이므로 항상 덮어씀.
             store.setRoom(roomId, payload.title, payload.gameCount);
+            store.setInvitePin(
+              payload.invitePin != null && payload.invitePin !== ""
+                ? payload.invitePin
+                : null,
+            );
             store.setParticipants(
               payload.participantNicknames.map((nickname) => ({ nickname })),
             );

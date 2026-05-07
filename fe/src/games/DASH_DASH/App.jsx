@@ -83,6 +83,11 @@ export default function App({
   const matchInfo = matchInfoFromSync ?? devMatchInfo;
   const seed = matchInfo?.seed ?? fallbackSeed;
 
+  // 새로고침 재합류 — 점수 보존 키 (매치별).
+  const persistKey = matchInfo
+    ? `dash:score:${matchInfo.scheduledStartAt}`
+    : null;
+
   // 에러 채널 — 게임별로 toast로 노출
   useEffect(() => {
     if (!socket || !roomId) return;
@@ -111,6 +116,33 @@ export default function App({
     if (state.elapsedMs <= 0 || state.victoryActive) return;
     pendingScoreRef.current = { score: state.coinScore, combo: state.combo };
   }, [state.elapsedMs, state.coinScore, state.combo, state.victoryActive]);
+
+  // 점수 변경 시 localStorage 보존 — 새로고침 재합류 시 engine.init()에서 복원용.
+  useEffect(() => {
+    if (!persistKey) return;
+    if (state.victoryActive) {
+      try {
+        localStorage.removeItem(persistKey);
+      } catch {
+        // silent
+      }
+      return;
+    }
+    if (state.coinScore > 0) {
+      try {
+        localStorage.setItem(
+          persistKey,
+          JSON.stringify({
+            coinScore: state.coinScore,
+            missCount: state.missCount,
+            combo: state.combo,
+          }),
+        );
+      } catch {
+        // silent
+      }
+    }
+  }, [persistKey, state.coinScore, state.missCount, state.combo, state.victoryActive]);
 
   useEffect(() => {
     if (!socket || !roomId) return;
@@ -216,6 +248,7 @@ export default function App({
           onFinish={handleFinish}
           onEngineReady={setEngine}
           scheduledStartAtMs={matchInfo?.scheduledStartAt}
+          persistKey={persistKey}
         />
         <HUD
           elapsedMs={state.elapsedMs}

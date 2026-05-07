@@ -229,7 +229,15 @@ export function GameScreen({
     [],
   );
 
-  const [introDone, setIntroDone] = useState(() => skipIntro);
+  // 새로고침 재합류 보존 키 — 매치+라운드 단위. 같은 라운드 진행 중 새로고침 시 진행도 복원.
+  const persistKey = `mz:round:${matchId}:${roundNumber}`;
+
+  // 새로고침 재합류 감지 — scheduledStartAt이 이미 한참 전이면 intro 7s 다시 안 본다.
+  // (BE는 timer를 절대시각으로 anchor하지만 FE intro replay는 사용자 경험만 망침)
+  const isResync =
+    typeof scheduledStartAt === "number" && Date.now() > scheduledStartAt + 1500;
+
+  const [introDone, setIntroDone] = useState(() => skipIntro || isResync);
   const [countdownLabel, setCountdownLabel] = useState<
     null | "3" | "2" | "1" | "GO"
   >(null);
@@ -246,7 +254,25 @@ export function GameScreen({
   const [badInput, setBadInput] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [submitHeavyOverlay, setSubmitHeavyOverlay] = useState(true);
-  const [wordIndex, setWordIndex] = useState(0);
+  // 새로고침 재합류 — localStorage에 보존된 라운드 진행도 복원.
+  // (matchId+roundNumber로 키를 끊어 라운드 종료 시점에 같은 라운드만 정리)
+  const persistedProgress = (() => {
+    try {
+      const raw = localStorage.getItem(persistKey);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as unknown;
+      if (!parsed || typeof parsed !== "object") return null;
+      const obj = parsed as Record<string, unknown>;
+      const wi = typeof obj.wordIndex === "number" ? obj.wordIndex : 0;
+      const matched =
+        typeof obj.verifiedMatched === "number" ? obj.verifiedMatched : 0;
+      const hud = typeof obj.hudMatched === "number" ? obj.hudMatched : 0;
+      return { wi, matched, hud };
+    } catch {
+      return null;
+    }
+  })();
+  const [wordIndex, setWordIndex] = useState(persistedProgress?.wi ?? 0);
   const [comboWords, setComboWords] = useState(0);
   const [keysTyped, setKeysTyped] = useState(0);
   /** 제출·서버 전송용 — HUD keysTyped와 동일 시점 값(클로저 stale 방지). */
@@ -269,12 +295,12 @@ export function GameScreen({
   const submitRef = useRef(false);
   const resultsRef = useRef<WordResult[]>([]);
   /** Words HUD·제출 직전 백업 — resultsRef와 동기화해 타이밍 레이스 시 0 제출 완화 */
-  const hudMatchedWordsRef = useRef(0);
+  const hudMatchedWordsRef = useRef(persistedProgress?.hud ?? 0);
   /**
    * 전체 일치로 단어를 넘길 때마다 advanceWord에서만 증가. resultsRef/stale 클로저와 무관하게
    * TYPING_SUBMIT의 matchedWordCount·score에 반영한다.
    */
-  const verifiedMatchedWordCountRef = useRef(0);
+  const verifiedMatchedWordCountRef = useRef(persistedProgress?.matched ?? 0);
   const inputValueRef = useRef(input);
   const composingRef = useRef(false);
   useEffect(() => {
@@ -309,7 +335,8 @@ export function GameScreen({
 
   /** 1라운드: 안내 최소 시간 + 서버 scheduledStartAt 이후에만 카운트다운으로 진행 */
   useEffect(() => {
-    if (skipIntro) {
+    if (skipIntro || isResync) {
+      // 재합류는 안내 7s 건너뛰고 즉시 카운트다운으로 — 사용자 입력 시간 손실 방지.
       setIntroDone(true);
       return;
     }
@@ -612,10 +639,42 @@ export function GameScreen({
     return () => window.clearInterval(id);
   }, [playActive, submitted, wordIndex, words.length]);
 
+  // 새로고침 복원 시 resultsRef는 비어있지만 hudMatchedWordsRef/verifiedMatchedWordCountRef는
+  // localStorage에서 복원되므로, HUD가 0으로 깜빡이지 않게 max로 표시.
   const matchedWordHud = useMemo(
-    () => countFullyMatchedWords(resultsRef.current),
+    () =>
+      Math.max(
+        countFullyMatchedWords(resultsRef.current),
+        hudMatchedWordsRef.current,
+        verifiedMatchedWordCountRef.current,
+      ),
     [resultsTick],
   );
+
+  // 진행도 보존 — 변경 시마다 localStorage 갱신. 라운드 끝나면 cleanup.
+  useEffect(() => {
+    if (submitted) {
+      try {
+        localStorage.removeItem(persistKey);
+      } catch {
+        // silent
+      }
+      return;
+    }
+    if (wordIndex === 0 && verifiedMatchedWordCountRef.current === 0) return;
+    try {
+      localStorage.setItem(
+        persistKey,
+        JSON.stringify({
+          wordIndex,
+          verifiedMatched: verifiedMatchedWordCountRef.current,
+          hudMatched: hudMatchedWordsRef.current,
+        }),
+      );
+    } catch {
+      // silent
+    }
+  }, [persistKey, wordIndex, resultsTick, submitted]);
 
   const pushWordResult = useCallback(
     (typed: string) => {
@@ -804,6 +863,33 @@ export function GameScreen({
                 className={isSpace ? "mz-letter-space" : undefined}
               >
                 {isSpace ? "\u00A0" : ch}
+              </span>
+            );
+          })}
+        </span>
+      );
+    }
+    /** VERT_BOUNCE + 공백: 세로 열(오→왼)로 쪼개고, 띄어쓰기만큼 열 사이 간격 */
+    if (wordMotion === "VERT_BOUNCE" && /\s/.test(currentWord)) {
+      const parts = currentWord.split(/(\s+)/);
+      return (
+        <span className="mz-vert-cols">
+          {parts.map((part, i) => {
+            if (/^\s+$/.test(part)) {
+              const n = part.length;
+              return (
+                <span
+                  key={`sp-${i}`}
+                  className="mz-vert-col-spacer"
+                  style={{ width: `max(0.3em, ${n * 0.38}em)` }}
+                  aria-hidden
+                />
+              );
+            }
+            if (!part) return null;
+            return (
+              <span key={`col-${i}`} className="mz-vert-col mz-ko-word">
+                {part}
               </span>
             );
           })}
@@ -1045,7 +1131,7 @@ export function GameScreen({
               MZ Typing
             </p>
             <h2 className="text-xl md:text-2xl font-black text-white leading-snug">
-              리듬에 맞춰 단어를 정확히 입력하세요
+              단어를 정확히 입력하세요
             </h2>
             <div className="text-sm md:text-base text-white/65 max-w-md leading-relaxed space-y-2">
               <p>화면에 보이는 단어를 순서대로 타이핑합니다.</p>

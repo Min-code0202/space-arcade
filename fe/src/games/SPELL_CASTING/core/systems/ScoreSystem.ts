@@ -20,6 +20,12 @@ export class ScoreSystem {
     return this.completedSequences;
   }
 
+  /** 새로고침 재합류 시 외부에서 복원된 점수/카운터 주입. */
+  hydrate(score: number, completed: number): void {
+    this.score = Math.max(0, score);
+    this.completedSequences = Math.max(0, completed);
+  }
+
   awardRune(multiplier: number): number {
     const gain = BASE_SCORE_PER_RUNE * multiplier;
     this.score += gain;

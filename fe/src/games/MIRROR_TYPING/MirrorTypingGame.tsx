@@ -75,6 +75,11 @@ export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTy
   const matchInfo = matchInfoFromSync ?? devMatchInfo;
   const flowStarted = useScheduledFlowStart(matchInfo);
 
+  // 새로고침 재합류 보존 키 — 매치(scheduledStartAt) 단위.
+  const persistKey = matchInfo
+    ? `mirror:state:${matchInfo.scheduledStartAt}`
+    : null;
+
 
   const {
     gamePhase,
@@ -109,7 +114,8 @@ export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTy
     setUserInput,
     startGame,
     startNextRound,
-    judgeAnswer
+    judgeAnswer,
+    hydrateProgress
   } = useMirrorTypingGame();
 
   const audio = useAudio();
@@ -244,6 +250,108 @@ export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTy
       startGame();
     }
   });
+
+  // 새로고침 재합류 — scheduledStartAt이 한참 전이면 intro 스킵 + localStorage에서 진행 복원.
+  // BE는 score를 누적 관리하지만 새로고침 시 FE 로컬 score는 0이라 HUD가 0으로 보이는 문제.
+  // BE의 MIRROR_SCORE_UPDATE는 delta(증가분)만 받으므로, 복원된 score 위에 새 입력 점수 누적.
+  const resyncedRef = useRef(false);
+  useEffect(() => {
+    if (resyncedRef.current) return;
+    if (!matchInfo || !flowStarted || !isIntro) return;
+    // intro 5s + 약간의 여유(2s) — 정상 mount 시엔 elapsed가 0~3s 정도.
+    const elapsed = Date.now() - matchInfo.scheduledStartAt;
+    if (elapsed <= 7000) return;
+    resyncedRef.current = true;
+    // 복원할 진행도 읽기
+    if (persistKey) {
+      try {
+        const saved = localStorage.getItem(persistKey);
+        if (saved) {
+          const parsed = JSON.parse(saved) as Record<string, unknown>;
+          // intro 건너뛰기 — startGame이 score를 0으로 리셋하므로 같은 effect 내에서 hydrate.
+          // React 18 자동 배치로 startGame + hydrateProgress 의 모든 setState가 한 번의
+          // 렌더로 commit됨 → 라운드1 깜빡임 없음.
+          startGame();
+          hydrateProgress({
+            score: typeof parsed.score === "number" ? parsed.score : undefined,
+            maxCombo:
+              typeof parsed.maxCombo === "number" ? parsed.maxCombo : undefined,
+            perfectCount:
+              typeof parsed.perfectCount === "number"
+                ? parsed.perfectCount
+                : undefined,
+            roundScores: Array.isArray(parsed.roundScores)
+              ? (parsed.roundScores as [number, number, number])
+              : undefined,
+            currentRound:
+              typeof parsed.currentRound === "number"
+                ? (parsed.currentRound as 1 | 2 | 3)
+                : undefined,
+            currentQuestionIndex:
+              typeof parsed.currentQuestionIndex === "number"
+                ? parsed.currentQuestionIndex
+                : undefined,
+          });
+          // 복원된 score는 BE에 다시 전송하지 않음 — BE는 이미 같은 값을 누적해 갖고 있음.
+          // prevScoreRef도 복원된 값으로 맞춰서 mount 직후 delta=score - 0 같은 거짓 송신 방지.
+          if (typeof parsed.score === "number" && parsed.score > 0) {
+            prevScoreRef.current = parsed.score;
+          }
+          return;
+        }
+      } catch {
+        // silent
+      }
+    }
+    // 보존본 없으면 그냥 intro만 스킵
+    startGame();
+  }, [matchInfo, flowStarted, isIntro, startGame, hydrateProgress, persistKey]);
+
+  // 점수/콤보/라운드/문제 인덱스를 localStorage에 보존 — 새로고침 재합류 복원용.
+  // 라운드/문제 인덱스를 함께 보존해서 재합류 시 라운드1 처음부터가 아닌 정확한 위치 재개.
+  useEffect(() => {
+    if (!persistKey) return;
+    if (gamePhase === "result") {
+      try {
+        localStorage.removeItem(persistKey);
+      } catch {
+        // silent
+      }
+      return;
+    }
+    if (
+      score === 0 &&
+      maxCombo === 0 &&
+      perfectCount === 0 &&
+      currentRound === 1 &&
+      currentQuestionIndex === 0
+    )
+      return;
+    try {
+      localStorage.setItem(
+        persistKey,
+        JSON.stringify({
+          score,
+          maxCombo,
+          perfectCount,
+          roundScores: [result.round1Score, result.round2Score, result.round3Score],
+          currentRound,
+          currentQuestionIndex,
+        }),
+      );
+    } catch {
+      // silent
+    }
+  }, [
+    persistKey,
+    score,
+    maxCombo,
+    perfectCount,
+    result,
+    gamePhase,
+    currentRound,
+    currentQuestionIndex,
+  ]);
 
   useEffect(() => {
     if (gamePhase === "round-clear" && currentRound < totalRounds) {

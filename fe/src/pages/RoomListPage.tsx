@@ -7,7 +7,7 @@ import NicknameBadge from "../components/NicknameBadge";
 import DimensionLoader from "../components/DimensionLoader";
 import { useUserStore } from "../store/userStore";
 import { useRoomStore } from "../store/roomStore";
-import { listRooms, createRoom, type RoomSummary } from "../lib/api/rooms";
+import { listRooms, createRoom, joinRoom, type RoomSummary, type RoomVisibility } from "../lib/api/rooms";
 import { validateName } from "../utils/inputValidation";
 
 const STATUS_LABEL: Record<RoomSummary["status"], string> = {
@@ -30,6 +30,7 @@ const DUMMY_ROOMS: RoomSummary[] = Array.from({ length: 25 }, (_, i) => ({
   gameCount: 3 + (i % 5),
   estimatedSeconds: 60,
   status: i % 7 === 0 ? "PLAYING" : "WAITING",
+  visibility: (i % 4 === 0 ? "PRIVATE" : "PUBLIC") as RoomVisibility,
   participantCount: 10 + i,
 }));
 
@@ -44,10 +45,16 @@ export default function RoomListPage() {
   const [showCreate, setShowCreate] = useState(false);
   const [createTitle, setCreateTitle] = useState("");
   const [createGameCount, setCreateGameCount] = useState(3);
+  const [secretRoom, setSecretRoom] = useState(false);
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [refreshCooldown, setRefreshCooldown] = useState(false);
   const [pageIndex, setPageIndex] = useState(0);
+  /** 목록에서 비공개 방 입장 시 */
+  const [guestJoinRoom, setGuestJoinRoom] = useState<RoomSummary | null>(null);
+  const [guestJoinPin, setGuestJoinPin] = useState("");
+  const [guestJoinSubmitting, setGuestJoinSubmitting] = useState(false);
+  const [guestJoinError, setGuestJoinError] = useState<string | null>(null);
 
   // silent=true면 로딩 스피너 없이 백그라운드 갱신 (auto polling용).
   const fetchRooms = async (options: { silent?: boolean } = {}) => {
@@ -127,10 +134,15 @@ export default function RoomListPage() {
     setCreating(true);
     setCreateError(null);
     try {
-      const { roomId } = await createRoom(trimmedTitle, createGameCount);
-      setRoom(roomId, trimmedTitle, createGameCount);
+      const res = await createRoom(
+        trimmedTitle,
+        createGameCount,
+        secretRoom ? "PRIVATE" : "PUBLIC",
+      );
+      setRoom(res.roomId, trimmedTitle, createGameCount);
       setIsHost(true);
-      navigate(`/rooms/${roomId}`);
+      setShowCreate(false);
+      navigate(`/rooms/${res.roomId}`);
     } catch (e) {
       // ROOM_011: 방 제목 중복 — BE가 명확한 이유 알려주는 케이스라 DEV 폴백 우회하고 사용자에게 직접 노출.
       const code =
@@ -156,8 +168,46 @@ export default function RoomListPage() {
 
   const handleEnter = (room: RoomSummary) => {
     if (room.status !== "WAITING") return;
+    if ((room.visibility ?? "PUBLIC") === "PRIVATE") {
+      setGuestJoinRoom(room);
+      setGuestJoinPin("");
+      setGuestJoinError(null);
+      return;
+    }
     setRoom(room.roomId, room.title, room.gameCount);
     navigate(`/rooms/${room.roomId}`);
+  };
+
+  const submitGuestPrivateJoin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!guestJoinRoom) return;
+    const pin = guestJoinPin.trim();
+    if (!pin) {
+      setGuestJoinError("코드를 입력해 주세요.");
+      return;
+    }
+    setGuestJoinSubmitting(true);
+    setGuestJoinError(null);
+    try {
+      await joinRoom(guestJoinRoom.roomId, pin);
+      setRoom(guestJoinRoom.roomId, guestJoinRoom.title, guestJoinRoom.gameCount);
+      setGuestJoinRoom(null);
+      navigate(`/rooms/${guestJoinRoom.roomId}`);
+    } catch (err) {
+      const code =
+        err && typeof err === "object" && "code" in err
+          ? (err as { code?: string }).code
+          : undefined;
+      if (code === "ROOM_013") {
+        setGuestJoinError("코드가 올바르지 않습니다.");
+      } else if (code === "ROOM_002") {
+        setGuestJoinError("존재하지 않는 방입니다.");
+      } else {
+        setGuestJoinError("입장에 실패했습니다.");
+      }
+    } finally {
+      setGuestJoinSubmitting(false);
+    }
   };
 
   const STATUS_ORDER: Record<RoomSummary["status"], number> = {
@@ -201,6 +251,7 @@ export default function RoomListPage() {
               setShowCreate(true);
               setCreateTitle("");
               setCreateError(null);
+              setSecretRoom(false);
             }}
             className="px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 font-semibold transition text-sm"
           >
@@ -229,6 +280,7 @@ export default function RoomListPage() {
               onClick={() => {
                 setShowCreate(true);
                 setCreateTitle("");
+                setSecretRoom(false);
               }}
               className="px-6 py-3 rounded-xl bg-purple-600 hover:bg-purple-500 font-semibold transition"
             >
@@ -271,6 +323,27 @@ export default function RoomListPage() {
                       >
                         {STATUS_LABEL[room.status]}
                       </span>
+                      {(room.visibility ?? "PUBLIC") === "PRIVATE" && (
+                        <span
+                          className="flex items-center justify-center shrink-0 text-amber-200/90"
+                          title="비공개 방"
+                          aria-label="비공개 방"
+                        >
+                          <svg
+                            className="w-3.5 h-3.5"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth={2}
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden="true"
+                          >
+                            <rect x="5" y="11" width="14" height="10" rx="1.5" />
+                            <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+                          </svg>
+                        </span>
+                      )}
                     </span>
                   </div>
                   <div className="flex items-center justify-between text-xs text-purple-200/75 tracking-wider">
@@ -359,6 +432,17 @@ export default function RoomListPage() {
                     className="px-4 py-3 rounded-xl bg-white/10 border border-white/20 text-white placeholder-white/40 outline-none focus:border-purple-400 transition"
                   />
                 </div>
+                <label className="flex items-center gap-3 cursor-pointer group py-0.5">
+                  <input
+                    type="checkbox"
+                    checked={secretRoom}
+                    onChange={(e) => setSecretRoom(e.target.checked)}
+                    className="h-4 w-4 shrink-0 rounded border-white/35 bg-white/10 text-purple-500 focus:ring-2 focus:ring-purple-400/45 focus:ring-offset-0 cursor-pointer accent-purple-500"
+                  />
+                  <span className="text-sm text-white/80 group-hover:text-white/95 transition">
+                    비밀방
+                  </span>
+                </label>
                 <div className="flex flex-col gap-2">
                   <label className="text-sm text-white/60">차원 수</label>
                   <p className="text-xs text-white/40 -mt-1">
@@ -388,6 +472,77 @@ export default function RoomListPage() {
                     className="flex-1 py-3 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-40 font-bold transition"
                   >
                     {creating ? "생성 중..." : "만들기"}
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {guestJoinRoom && (
+          <motion.div
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 backdrop-blur-sm"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setGuestJoinRoom(null);
+            }}
+          >
+            <motion.div
+              className="w-full max-w-sm mx-4 bg-[#120820] border border-white/20 rounded-2xl p-8"
+              initial={{ scale: 0.92, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.92, opacity: 0 }}
+              transition={{ type: "spring", damping: 22, stiffness: 320 }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <h2 className="text-xl font-bold mb-1 text-purple-300">
+                코드 입력
+              </h2>
+              <p className="text-sm text-white/50 mb-5 line-clamp-2">
+                {guestJoinRoom.title}
+              </p>
+              <form
+                onSubmit={submitGuestPrivateJoin}
+                className="flex flex-col gap-4"
+              >
+                <input
+                  type="text"
+                  inputMode="text"
+                  autoCapitalize="characters"
+                  maxLength={6}
+                  autoFocus
+                  value={guestJoinPin}
+                  onChange={(e) =>
+                    setGuestJoinPin(
+                      e.target.value
+                        .replace(/[^A-Za-z0-9]/g, "")
+                        .slice(0, 6),
+                    )
+                  }
+                  placeholder="초대 코드 (6자)"
+                  className="px-4 py-3 rounded-xl bg-white/10 border border-white/20 text-white text-center text-xl font-mono tracking-[0.15em] outline-none focus:border-purple-400 transition"
+                />
+                {guestJoinError && (
+                  <p className="text-red-400 text-sm">{guestJoinError}</p>
+                )}
+                <div className="flex gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setGuestJoinRoom(null)}
+                    className="flex-1 py-3 rounded-xl border border-white/20 text-white/60 hover:text-white transition"
+                  >
+                    취소
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={guestJoinSubmitting}
+                    className="flex-1 py-3 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-40 font-bold transition"
+                  >
+                    {guestJoinSubmitting ? "확인 중..." : "입장"}
                   </button>
                 </div>
               </form>
