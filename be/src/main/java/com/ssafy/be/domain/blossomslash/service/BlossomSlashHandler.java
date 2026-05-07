@@ -56,4 +56,9 @@ public class BlossomSlashHandler implements GameHandler {
             );
         }
     }
+
+    @Override
+    public boolean handleResync(String roomId, Long userId) {
+        return blossomSlashSocketService.publishStartPrivateForResync(roomId, userId);
+    }
 }
