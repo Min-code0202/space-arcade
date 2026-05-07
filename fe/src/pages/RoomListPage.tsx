@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import SpaceBackground from "../components/SpaceBackground";
 import GameCountStepper from "../components/GameCountStepper";
 import NicknameBadge from "../components/NicknameBadge";
@@ -36,6 +36,7 @@ const DUMMY_ROOMS: RoomSummary[] = Array.from({ length: 25 }, (_, i) => ({
 
 export default function RoomListPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const nickname = useUserStore((s) => s.nickname);
   const setRoom = useRoomStore((s) => s.setRoom);
   const setIsHost = useRoomStore((s) => s.setIsHost);
@@ -55,6 +56,13 @@ export default function RoomListPage() {
   const [guestJoinPin, setGuestJoinPin] = useState("");
   const [guestJoinSubmitting, setGuestJoinSubmitting] = useState(false);
   const [guestJoinError, setGuestJoinError] = useState<string | null>(null);
+  /** 링크로 비공개 입장 시 한 번만 목록 위 모달을 연다 */
+  const privateLinkHandledRef = useRef(false);
+  /** 헤더「초대 코드로 입장」— 목록의 비공개 대기 방에 코드 매칭 */
+  const [codeJoinOpen, setCodeJoinOpen] = useState(false);
+  const [codeJoinPin, setCodeJoinPin] = useState("");
+  const [codeJoinError, setCodeJoinError] = useState<string | null>(null);
+  const [codeJoinSubmitting, setCodeJoinSubmitting] = useState(false);
 
   // silent=true면 로딩 스피너 없이 백그라운드 갱신 (auto polling용).
   const fetchRooms = async (options: { silent?: boolean } = {}) => {
@@ -79,6 +87,32 @@ export default function RoomListPage() {
   useEffect(() => {
     fetchRooms();
   }, []);
+
+  useEffect(() => {
+    const id = (location.state as { privateJoinRoomId?: string } | null)
+      ?.privateJoinRoomId;
+    if (!id || privateLinkHandledRef.current) return;
+    privateLinkHandledRef.current = true;
+    setGuestJoinRoom({
+      roomId: id,
+      title: "비공개 정거장",
+      gameCount: 0,
+      estimatedSeconds: 0,
+      status: "WAITING",
+      visibility: "PRIVATE",
+      participantCount: 0,
+    });
+    setGuestJoinPin("");
+    setGuestJoinError(null);
+    navigate("/rooms", { replace: true, state: {} });
+  }, [location.state, navigate]);
+
+  useEffect(() => {
+    if (!guestJoinRoom) return;
+    if (guestJoinRoom.title !== "비공개 정거장") return;
+    const hit = rooms.find((r) => r.roomId === guestJoinRoom.roomId);
+    if (hit) setGuestJoinRoom(hit);
+  }, [rooms, guestJoinRoom]);
 
   // 자동 새로고침 — 5초마다 silent하게 방 목록 갱신.
   // 탭이 백그라운드면 polling 멈추고 (불필요한 트래픽/배터리 절약), 복귀 시 즉시 1회 + 재개.
@@ -166,6 +200,11 @@ export default function RoomListPage() {
     }
   };
 
+  const dismissGuestJoinModal = () => {
+    setGuestJoinRoom(null);
+    privateLinkHandledRef.current = false;
+  };
+
   const handleEnter = (room: RoomSummary) => {
     if (room.status !== "WAITING") return;
     if ((room.visibility ?? "PUBLIC") === "PRIVATE") {
@@ -191,7 +230,7 @@ export default function RoomListPage() {
     try {
       await joinRoom(guestJoinRoom.roomId, pin);
       setRoom(guestJoinRoom.roomId, guestJoinRoom.title, guestJoinRoom.gameCount);
-      setGuestJoinRoom(null);
+      dismissGuestJoinModal();
       navigate(`/rooms/${guestJoinRoom.roomId}`);
     } catch (err) {
       const code =
@@ -207,6 +246,67 @@ export default function RoomListPage() {
       }
     } finally {
       setGuestJoinSubmitting(false);
+    }
+  };
+
+  const submitCodeJoin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const pin = codeJoinPin.trim().toUpperCase();
+    if (!pin) {
+      setCodeJoinError("초대 코드를 입력해 주세요.");
+      return;
+    }
+    const candidates = rooms.filter(
+      (r) =>
+        r.status === "WAITING" &&
+        (r.visibility ?? "PUBLIC") === "PRIVATE",
+    );
+    if (candidates.length === 0) {
+      setCodeJoinError(
+        "입장 가능한 비공개 정거장이 목록에 없습니다. 새로고침 후 다시 시도해 주세요.",
+      );
+      return;
+    }
+    setCodeJoinSubmitting(true);
+    setCodeJoinError(null);
+    let lastNonPinErr: string | null = null;
+    try {
+      for (const room of candidates) {
+        try {
+          await joinRoom(room.roomId, pin);
+          setRoom(room.roomId, room.title, room.gameCount);
+          setCodeJoinOpen(false);
+          setCodeJoinPin("");
+          navigate(`/rooms/${room.roomId}`);
+          return;
+        } catch (err) {
+          const code =
+            err && typeof err === "object" && "code" in err
+              ? (err as { code?: string }).code
+              : undefined;
+          if (code === "ROOM_013") continue;
+          if (code === "ROOM_012") continue;
+          if (code === "ROOM_002") {
+            lastNonPinErr = "존재하지 않는 방입니다.";
+            continue;
+          }
+          if (code === "ROOM_004") {
+            lastNonPinErr = "방 인원이 모두 찼습니다.";
+            continue;
+          }
+          if (code === "ROOM_003") {
+            lastNonPinErr = "이미 시작된 방입니다.";
+            continue;
+          }
+          lastNonPinErr = "입장에 실패했습니다.";
+        }
+      }
+      setCodeJoinError(
+        lastNonPinErr ??
+          "코드에 맞는 정거장을 찾지 못했습니다. 코드를 확인하거나 목록에서 정거장을 선택해 주세요.",
+      );
+    } finally {
+      setCodeJoinSubmitting(false);
     }
   };
 
@@ -246,6 +346,17 @@ export default function RoomListPage() {
         </h1>
         <div className="flex items-center gap-4">
           <NicknameBadge nickname={nickname} />
+          <button
+            type="button"
+            onClick={() => {
+              setCodeJoinOpen(true);
+              setCodeJoinPin("");
+              setCodeJoinError(null);
+            }}
+            className="px-4 py-2.5 rounded-xl border border-amber-300/45 text-amber-100/95 hover:bg-amber-500/15 hover:border-amber-200/70 font-semibold transition text-sm"
+          >
+            초대 코드로 입장
+          </button>
           <button
             onClick={() => {
               setShowCreate(true);
@@ -483,16 +594,16 @@ export default function RoomListPage() {
       <AnimatePresence>
         {guestJoinRoom && (
           <motion.div
-            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 backdrop-blur-sm"
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 backdrop-blur-[2px]"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={(e) => {
-              if (e.target === e.currentTarget) setGuestJoinRoom(null);
+              if (e.target === e.currentTarget) dismissGuestJoinModal();
             }}
           >
             <motion.div
-              className="w-full max-w-sm mx-4 bg-[#120820] border border-white/20 rounded-2xl p-8"
+              className="w-full max-w-sm mx-4 bg-[#120820]/95 border border-white/20 rounded-2xl p-8 shadow-[0_0_40px_rgba(0,0,0,0.45)]"
               initial={{ scale: 0.92, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.92, opacity: 0 }}
@@ -520,6 +631,7 @@ export default function RoomListPage() {
                     setGuestJoinPin(
                       e.target.value
                         .replace(/[^A-Za-z0-9]/g, "")
+                        .toUpperCase()
                         .slice(0, 6),
                     )
                   }
@@ -532,7 +644,7 @@ export default function RoomListPage() {
                 <div className="flex gap-3">
                   <button
                     type="button"
-                    onClick={() => setGuestJoinRoom(null)}
+                    onClick={() => dismissGuestJoinModal()}
                     className="flex-1 py-3 rounded-xl border border-white/20 text-white/60 hover:text-white transition"
                   >
                     취소
@@ -543,6 +655,73 @@ export default function RoomListPage() {
                     className="flex-1 py-3 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-40 font-bold transition"
                   >
                     {guestJoinSubmitting ? "확인 중..." : "입장"}
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {codeJoinOpen && (
+          <motion.div
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 backdrop-blur-[2px]"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setCodeJoinOpen(false);
+            }}
+          >
+            <motion.div
+              className="w-full max-w-sm mx-4 bg-[#120820]/95 border border-amber-300/35 rounded-2xl p-8 shadow-[0_0_40px_rgba(0,0,0,0.45)]"
+              initial={{ scale: 0.92, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.92, opacity: 0 }}
+              transition={{ type: "spring", damping: 22, stiffness: 320 }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <h2 className="text-xl font-bold mb-1 text-amber-200">
+                초대 코드로 입장
+              </h2>
+              <p className="text-sm text-white/50 mb-5">초대 코드를 입력하세요.</p>
+              <form onSubmit={submitCodeJoin} className="flex flex-col gap-4">
+                <input
+                  type="text"
+                  inputMode="text"
+                  autoCapitalize="characters"
+                  maxLength={6}
+                  autoFocus
+                  value={codeJoinPin}
+                  onChange={(e) =>
+                    setCodeJoinPin(
+                      e.target.value
+                        .replace(/[^A-Za-z0-9]/g, "")
+                        .toUpperCase()
+                        .slice(0, 6),
+                    )
+                  }
+                  placeholder="초대 코드 (6자)"
+                  className="px-4 py-3 rounded-xl bg-white/10 border border-white/20 text-white text-center text-xl font-mono tracking-[0.15em] outline-none focus:border-amber-400/60 transition"
+                />
+                {codeJoinError && (
+                  <p className="text-red-400 text-sm">{codeJoinError}</p>
+                )}
+                <div className="flex gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setCodeJoinOpen(false)}
+                    className="flex-1 py-3 rounded-xl border border-white/20 text-white/60 hover:text-white transition"
+                  >
+                    취소
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={codeJoinSubmitting}
+                    className="flex-1 py-3 rounded-xl bg-amber-600/90 hover:bg-amber-500 disabled:opacity-40 font-bold text-black transition"
+                  >
+                    {codeJoinSubmitting ? "확인 중..." : "입장"}
                   </button>
                 </div>
               </form>

@@ -242,6 +242,82 @@ export function useMirrorTypingGame() {
     setGamePhase((prev) => (prev === "chapter-intro" ? "playing" : prev));
   }, []);
 
+  // 새로고침 재합류 — startGame()은 시드를 새로 만들어 라운드 데이터가 달라지므로
+  // 호출하지 않고, 보존된 상태를 단일 batch로 직접 적용. startGame과 동일한 phase 전환
+  // 효과 + 보존된 score/round/qIndex 정확히 복원.
+  const resyncToSavedState = useCallback(
+    (saved: {
+      score?: number;
+      maxCombo?: number;
+      perfectCount?: number;
+      roundScores?: [number, number, number];
+      currentRound?: RoundNumber;
+      currentQuestionIndex?: number;
+      sessionSeed?: number;
+    }) => {
+      clearTransientTimers();
+
+      const seedToUse =
+        typeof saved.sessionSeed === "number" && saved.sessionSeed > 0
+          ? saved.sessionSeed
+          : getKstMinuteSeed();
+      const restoredRoundSet = createRoundSet(seedToUse);
+
+      setSessionSeed(seedToUse);
+      rngRef.current = createSeededRandom(seedToUse);
+      setRoundSet(restoredRoundSet);
+
+      setIsIntro(false);
+      setIsNPCVisible(false);
+      setGamePhase("playing");
+
+      const restoredRound: RoundNumber =
+        typeof saved.currentRound === "number" &&
+        saved.currentRound >= 1 &&
+        saved.currentRound <= TOTAL_ROUNDS
+          ? (saved.currentRound as RoundNumber)
+          : 1;
+      setCurrentRound(restoredRound);
+
+      const targetRoundIdx = restoredRound - 1;
+      const maxIdx = Math.max(
+        0,
+        (restoredRoundSet[targetRoundIdx]?.questions.length ?? 1) - 1,
+      );
+      const restoredQIdx =
+        typeof saved.currentQuestionIndex === "number" &&
+        saved.currentQuestionIndex > 0
+          ? Math.min(saved.currentQuestionIndex, maxIdx)
+          : 0;
+      setCurrentQuestionIndex(restoredQIdx);
+
+      setScore(typeof saved.score === "number" && saved.score > 0 ? saved.score : 0);
+      setMaxCombo(
+        typeof saved.maxCombo === "number" && saved.maxCombo > 0 ? saved.maxCombo : 0,
+      );
+      setPerfectCount(
+        typeof saved.perfectCount === "number" && saved.perfectCount > 0
+          ? saved.perfectCount
+          : 0,
+      );
+      if (
+        Array.isArray(saved.roundScores) &&
+        saved.roundScores.length === 3 &&
+        saved.roundScores.every((n) => typeof n === "number")
+      ) {
+        setRoundScores(saved.roundScores);
+      } else {
+        setRoundScores([0, 0, 0]);
+      }
+      setCombo(0);
+      setLastGain(null);
+      setComboBreakFlash(0);
+      resetLiveRoundState();
+      showNPC("hint", BUTLER_DIALOG.start);
+    },
+    [clearTransientTimers, resetLiveRoundState, setIsNPCVisible, showNPC],
+  );
+
   // 새로고침 재합류 — localStorage에 보존된 score/combo 등을 복원.
   // intro 건너뛰기는 외부(MirrorTypingGame.tsx)에서 startGame()을 직접 호출해 처리.
   // seed도 함께 복원해야 분 경계 넘었을 때도 동일한 라운드 데이터(질문) 재생성됨.
@@ -419,6 +495,7 @@ export function useMirrorTypingGame() {
     startNextRound,
     restartGame,
     judgeAnswer,
-    hydrateProgress
+    hydrateProgress,
+    resyncToSavedState
   };
 }

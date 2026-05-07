@@ -36,11 +36,11 @@ export function GameCanvas({ seed, roomId, userId, onStateChange, onFinish, onEn
     const start = performance.now();
     let cancelled = false;
     setLoading(true);
-    // 새로고침 재합류 — 재합류 감지 시 튜토리얼 짧게(또는 스킵).
+    // 새로고침 재합류 — 튜토리얼 화면 완전 스킵. 이미 게임 진행 중이라 설명 다시 안 보여줌.
     const isResync =
       typeof scheduledStartAtMs === 'number' &&
       Date.now() > scheduledStartAtMs + 1500;
-    const tutorialMs = isResync ? 600 : MIN_TUTORIAL_MS;
+    const tutorialMs = isResync ? 0 : MIN_TUTORIAL_MS;
     loadSprites().then(sprites => {
       if (cancelled || !canvasRef.current) return;
       const elapsed = performance.now() - start;
