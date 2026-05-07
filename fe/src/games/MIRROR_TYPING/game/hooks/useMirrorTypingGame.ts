@@ -244,6 +244,7 @@ export function useMirrorTypingGame() {
 
   // 새로고침 재합류 — localStorage에 보존된 score/combo 등을 복원.
   // intro 건너뛰기는 외부(MirrorTypingGame.tsx)에서 startGame()을 직접 호출해 처리.
+  // seed도 함께 복원해야 분 경계 넘었을 때도 동일한 라운드 데이터(질문) 재생성됨.
   const hydrateProgress = useCallback(
     (saved: {
       score?: number;
@@ -252,7 +253,17 @@ export function useMirrorTypingGame() {
       roundScores?: [number, number, number];
       currentRound?: RoundNumber;
       currentQuestionIndex?: number;
+      sessionSeed?: number;
     }) => {
+      // seed 먼저 복원해서 roundSet을 원래 매치와 동일하게 재생성.
+      // 그 후 currentQuestionIndex가 questions.length 이내인지 안전하게 확인 가능.
+      let restoredRoundSet: RoundData[] | null = null;
+      if (typeof saved.sessionSeed === "number" && saved.sessionSeed > 0) {
+        setSessionSeed(saved.sessionSeed);
+        rngRef.current = createSeededRandom(saved.sessionSeed);
+        restoredRoundSet = createRoundSet(saved.sessionSeed);
+        setRoundSet(restoredRoundSet);
+      }
       if (typeof saved.score === "number" && saved.score > 0) setScore(saved.score);
       if (typeof saved.maxCombo === "number" && saved.maxCombo > 0)
         setMaxCombo(saved.maxCombo);
@@ -265,22 +276,31 @@ export function useMirrorTypingGame() {
       ) {
         setRoundScores(saved.roundScores);
       }
-      // 라운드/문제 인덱스 복원 — 라운드/문제 인덱스 변경 useEffect가 발화해 새 단어로 자동 전환.
+      // 라운드/문제 인덱스 복원 — bounds check로 이상치 방지(undefined currentQuestion으로 timer freeze).
+      let restoredRound: RoundNumber | null = null;
       if (
         typeof saved.currentRound === "number" &&
         saved.currentRound >= 1 &&
         saved.currentRound <= TOTAL_ROUNDS
       ) {
-        setCurrentRound(saved.currentRound as RoundNumber);
+        restoredRound = saved.currentRound as RoundNumber;
+        setCurrentRound(restoredRound);
       }
       if (
         typeof saved.currentQuestionIndex === "number" &&
         saved.currentQuestionIndex > 0
       ) {
-        setCurrentQuestionIndex(saved.currentQuestionIndex);
+        const targetRoundIdx = (restoredRound ?? 1) - 1;
+        const effectiveRoundSet = restoredRoundSet ?? roundSet;
+        const maxIdx = Math.max(
+          0,
+          (effectiveRoundSet[targetRoundIdx]?.questions.length ?? 1) - 1,
+        );
+        const safeIdx = Math.min(saved.currentQuestionIndex, maxIdx);
+        setCurrentQuestionIndex(safeIdx);
       }
     },
-    [],
+    [roundSet],
   );
 
   const restartGame = useCallback(() => {
@@ -363,6 +383,7 @@ export function useMirrorTypingGame() {
     currentRound,
     totalRounds: TOTAL_ROUNDS,
     totalQuestionsAll: TOTAL_QUESTIONS_ALL_ROUNDS,
+    sessionSeed,
     score,
     combo,
     maxCombo,

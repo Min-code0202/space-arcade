@@ -131,9 +131,23 @@ export class GameEngine {
    * 외부에서 절대 wall-clock 기준으로 elapsedMs를 catch-up.
    * 늦게 mount된 클라이언트가 호출 → 모든 클라이언트가 동일 시각에 게임 종료하도록 정렬.
    * 60s 이상이면 다음 tick에서 자동으로 _finish('cleared') 트리거됨.
+   *
+   * 카운트다운(3s)도 함께 catch-up — 새로고침 재합류 시 카운트다운이 새로 진행되면
+   * 그 3초만큼 손해 + 게임 시간 어긋남. elapsedMs가 카운트다운 길이 이상이면 즉시 isPlaying.
    */
   catchUpElapsed(elapsedMs) {
     if (this.finished || elapsedMs <= 0) return;
+    // 카운트다운 fast-forward — countdownTimer를 0으로 만들고 isPlaying 활성화.
+    if (!this.isPlaying) {
+      this.countdownTimer = 0;
+      this.countdownLabel = '';
+      this.isPlaying = true;
+      this.onStateChange({
+        phase:        this.currentPhase,
+        phaseChanged: this.currentPhase,
+        countdown:    { active: false, label: '', timer: 0 },
+      });
+    }
     this.elapsedMs = Math.max(this.elapsedMs, elapsedMs);
   }
 

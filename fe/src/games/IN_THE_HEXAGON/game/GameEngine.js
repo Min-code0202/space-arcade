@@ -129,6 +129,16 @@ export class GameEngine {
    */
   catchUpElapsed(elapsedMs) {
     if (this.finished || elapsedMs <= 0) return;
+    // 카운트다운(3s) fast-forward — 새로고침 재합류 시 카운트다운 다시 진행되면
+    // 그 3초만큼 손해 + wall-clock 어긋남. elapsedMs > 0이면 즉시 isPlaying.
+    if (!this.isPlaying) {
+      this.countdownTimer = 0;
+      this.countdownLabel = '';
+      this.isPlaying = true;
+      this.onStateChange({
+        countdown: { active: false, label: '', timer: 0 },
+      });
+    }
     if (elapsedMs <= this.elapsedMs) return;
     const targetPhase = getPhaseAt(elapsedMs);
     if (targetPhase !== this.currentPhase) {

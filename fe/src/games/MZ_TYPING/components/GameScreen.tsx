@@ -368,7 +368,7 @@ export function GameScreen({
     setCountdownLabel(null);
 
     const run = async () => {
-      if (!skipIntro) {
+      if (!skipIntro && !isResync) {
         await sleep(260);
         if (cancelled) return;
       }
@@ -384,13 +384,19 @@ export function GameScreen({
           : playStartsAtMs + durationMs;
       playEndsAtMs = clampPlayEndsAtMs(playStartsAtMs, playEndsAtMs, durationMs);
 
-      for (const label of COUNTDOWN_LABELS) {
+      // 새로고침 재합류 — playStartsAtMs가 이미 과거. 카운트다운 3,2,1,GO(3.4s) 모두 스킵.
+      // BE는 절대시각 anchor라 카운트다운 후 새로 30s 시작하면 BE 종료보다 늦어지거나 점수 0 제출됨.
+      if (!isResync) {
+        for (const label of COUNTDOWN_LABELS) {
+          if (cancelled) return;
+          setCountdownLabel(label);
+          await sleep(COUNTDOWN_STEP_MS);
+        }
         if (cancelled) return;
-        setCountdownLabel(label);
-        await sleep(COUNTDOWN_STEP_MS);
+        setCountdownLabel(null);
+      } else {
+        setCountdownLabel(null);
       }
-      if (cancelled) return;
-      setCountdownLabel(null);
 
       if (cancelled) return;
 

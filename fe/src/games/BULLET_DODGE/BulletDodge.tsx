@@ -232,7 +232,21 @@ export function BulletDodge({
       }
     }
     let displayRemainingSec: number;
-    if (playStartTimeRef.current !== null) {
+    // PLAYING 이후 HUD 남은 시간은 절대 wall-clock 기준으로 계산해야 새로고침 후에도
+    // 다른 플레이어와 동일한 타이머를 표시. (mount 시점에 playStartTime을 잡으면
+    // 새로고침 후 60초 새로 시작되는 버그)
+    const startsAtAbs = gameStartsAtAbsoluteRef.current;
+    if (
+      startsAtAbs &&
+      (snapshot.phase === 'PLAYING' ||
+        snapshot.phase === 'DEAD' ||
+        snapshot.phase === 'CLEARED')
+    ) {
+      // gameStartsAtAbsolute는 인트로 종료 시각. 카운트다운 3초 후가 실제 PLAYING 시작.
+      const playStartAbs = startsAtAbs + COUNTDOWN_START * 1000;
+      const elapsedSec = Math.max(0, (Date.now() - playStartAbs) / 1000);
+      displayRemainingSec = Math.max(0, GAME_DURATION_SEC - elapsedSec);
+    } else if (playStartTimeRef.current !== null) {
       const elapsedSec = (performance.now() - playStartTimeRef.current) / 1000;
       displayRemainingSec = Math.max(0, GAME_DURATION_SEC - elapsedSec);
     } else {

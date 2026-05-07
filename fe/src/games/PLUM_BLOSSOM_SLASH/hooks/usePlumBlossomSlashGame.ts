@@ -777,24 +777,55 @@ export function usePlumBlossomSlashGame({
   const [initialBundle] = useState(() => {
     const mountAtPerf = nowMs();
     const readyEndsAtWall = gameLoadAt + READY_SEQUENCE.totalDuration;
-    const remainingMs = Math.max(0, readyEndsAtWall - Date.now());
+    // 새로고침 재합류 시 readyEndsAtWall은 이미 과거 → remainingMs가 음수.
+    // Math.max(0,)로 클램프하면 sessionEndsAt이 mount 시점 + 60s가 되어 wall-clock 안 맞음.
+    // 음수 그대로 두면 readyEndsAt(perf) < mountAtPerf 가 되어 sessionEndsAt도 wall-clock 정확.
+    const remainingMs = readyEndsAtWall - Date.now();
     const runtime = createInitialRuntime(
       playerName,
       mountAtPerf,
       mountAtPerf + remainingMs,
     );
-    // 새로고침 재합류 — 기존 매치 점수 복원
+    // 새로고침 재합류 — 기존 매치 점수/floor 복원
     try {
       const saved = localStorage.getItem(persistKey);
       if (saved) {
-        const parsed = parseInt(saved, 10);
-        if (!isNaN(parsed) && parsed > 0) {
+        const parsed = JSON.parse(saved) as Record<string, unknown>;
+        // 구버전 호환: 숫자 하나(score)만 저장돼있던 경우
+        if (typeof parsed === "number") {
           runtime.score = parsed;
           runtime.bestScore = Math.max(runtime.bestScore, parsed);
+        } else if (parsed && typeof parsed === "object") {
+          const score = typeof parsed.score === "number" ? parsed.score : 0;
+          const floor = typeof parsed.floor === "number" ? parsed.floor : 0;
+          const bestScore =
+            typeof parsed.bestScore === "number" ? parsed.bestScore : score;
+          const bestFloor =
+            typeof parsed.bestFloor === "number" ? parsed.bestFloor : floor;
+          if (score > 0) {
+            runtime.score = score;
+            runtime.bestScore = Math.max(runtime.bestScore, bestScore);
+          }
+          if (floor > 0) {
+            runtime.floor = floor;
+            runtime.bestFloor = Math.max(runtime.bestFloor, bestFloor);
+          }
         }
       }
     } catch {
-      /* silent */
+      // 구버전 plain number 호환 — JSON 파싱 실패 시 parseInt 시도.
+      try {
+        const saved = localStorage.getItem(persistKey);
+        if (saved) {
+          const n = parseInt(saved, 10);
+          if (!isNaN(n) && n > 0) {
+            runtime.score = n;
+            runtime.bestScore = Math.max(runtime.bestScore, n);
+          }
+        }
+      } catch {
+        /* silent */
+      }
     }
     return {
       runtime,
@@ -815,7 +846,7 @@ export function usePlumBlossomSlashGame({
     initialBundle.snapshot,
   );
 
-  // 점수 변경 시 localStorage 보존. 결과 phase 도달하면 cleanup.
+  // 점수/floor 변경 시 localStorage 보존. 결과 phase 도달하면 cleanup.
   useEffect(() => {
     if (snapshot.status === "result") {
       try {
@@ -825,14 +856,29 @@ export function usePlumBlossomSlashGame({
       }
       return;
     }
-    if (snapshot.score > 0) {
+    if (snapshot.score > 0 || snapshot.floor > 0) {
       try {
-        localStorage.setItem(persistKey, String(snapshot.score));
+        localStorage.setItem(
+          persistKey,
+          JSON.stringify({
+            score: snapshot.score,
+            floor: snapshot.floor,
+            bestScore: snapshot.bestScore,
+            bestFloor: snapshot.bestFloor,
+          }),
+        );
       } catch {
         /* silent */
       }
     }
-  }, [snapshot.score, snapshot.status, persistKey]);
+  }, [
+    snapshot.score,
+    snapshot.floor,
+    snapshot.bestScore,
+    snapshot.bestFloor,
+    snapshot.status,
+    persistKey,
+  ]);
   const finishNotifiedRef = useRef(false);
   const slashAudioRef = useRef<HTMLAudioElement | null>(null);
   const upgradeAudioRef = useRef<HTMLAudioElement | null>(null);
