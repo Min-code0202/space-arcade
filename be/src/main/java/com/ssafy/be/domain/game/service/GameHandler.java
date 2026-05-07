@@ -23,4 +23,19 @@ public interface GameHandler {
     void start(Room room, long scheduledStartAt);
 
     void end(Room room);
+
+    /**
+     * 사용자 재접속(새로고침/재연결) 시 호출.
+     * 활성 세션이 있으면 그 사용자에게 PRIVATE으로 START 페이로드를 재발행하고 true 반환,
+     * 세션이 없거나(아직 start 전 / 이미 end 후) 재발행 못 하면 false.
+     *
+     * 반환값을 보고 Shell(GameService.resyncCurrentGame)이 GAME_LOAD를 PRIVATE으로 보낼지
+     * 결정한다. between-games(직전 게임 종료 후 다음 게임 schedule 대기 중) 시점에 false를
+     * 반환해야 FE가 끝난 게임 모듈을 잘못 마운트하는 버그를 막을 수 있다.
+     *
+     * 기본 구현은 no-op + false — 게임별로 자체 세션 매니저가 있으면 override.
+     */
+    default boolean handleResync(String roomId, Long userId) {
+        return false;
+    }
 }

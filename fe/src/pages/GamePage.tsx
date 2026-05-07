@@ -159,8 +159,20 @@ export default function GamePage() {
   const gameCount = useRoomStore((s) => s.gameCount);
   const playersRef = useRef<Player[]>([]);
 
+  // 딥링크/새로고침으로 직접 진입한 경우 RoomListPage를 안 거쳐 store.roomId가 비어 있다.
+  // useSocketLifecycle은 store.roomId가 채워져 있어야 활성화되므로 URL roomId를 placeholder로 주입.
+  // title/gameCount/participants는 ROOM_SYNC 응답으로, 진행 중 게임은 ROOM_RESYNC 응답으로 곧 채워짐.
+  useEffect(() => {
+    if (!roomId) return;
+    if (useRoomStore.getState().roomId !== roomId) {
+      useRoomStore.getState().setRoom(roomId, "", 0);
+    }
+  }, [roomId]);
+
   // store에 보관된 GAME_LOAD를 phase 'selecting'(슬롯 reveal)으로 띄움.
   // SlotReveal onComplete → 'warping' → Portal onComplete → 'playing'.
+  // ROOM_RESYNC 응답으로 도착한 GAME_LOAD는 scheduledStartAt이 과거 시각이라
+  // 슬롯/포탈 애니메이션을 스킵하고 바로 playing으로 진입한다.
   const advanceToNextGame = useCallback((force = false) => {
     const next = useRoomStore.getState().currentGameLoad;
     if (!next) return;
@@ -173,9 +185,27 @@ export default function GamePage() {
         return prev;
       }
       const GameComponent = GAME_REGISTRY[next.gameType] ?? PlaceholderGame;
-      // 헤더 갱신은 슬롯/포탈이 끝나고 enterPlaying에서 적용 (슬롯 결과 spoiler 방지)
       pendingHistoriesRef.current = next.gameHistories ?? [];
       useRoomStore.getState().setCurrentGameLoad(null);
+
+      // resync 케이스: scheduledStartAt이 이미 지났으면 슬롯/포탈 스킵하고 즉시 playing.
+      const isResync =
+        typeof next.scheduledStartAt === "number" &&
+        next.scheduledStartAt < Date.now();
+      if (isResync) {
+        // 헤더 진행도도 즉시 갱신 (슬롯 spoiler 우려 무관 — 이미 게임 진행 중)
+        setGameHistorys(pendingHistoriesRef.current);
+        return {
+          kind: "playing",
+          GameComponent,
+          gameType: next.gameType,
+          timer: next.timer,
+          config: next.config,
+          players: playersRef.current,
+        };
+      }
+
+      // 헤더 갱신은 슬롯/포탈이 끝나고 enterPlaying에서 적용 (슬롯 결과 spoiler 방지)
       return {
         kind: "selecting",
         GameComponent,
