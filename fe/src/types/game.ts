@@ -39,7 +39,11 @@ export interface RoomSyncPayload {
   hostNickname: string;
   gameCount: number;
   status: string;
+  /** ROOM_SYNC에 포함되면 대기실 등에서 공개/비공개 표시에 사용 */
+  visibility?: "PUBLIC" | "PRIVATE";
   participantCount: number;
+  /** ROOM_SYNC에 포함 — 대기실에서 초대 코드 표시(참가자 공통) */
+  invitePin?: string | null;
   createdAt: string;
   participantNicknames: string[];
 }

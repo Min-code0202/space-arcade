@@ -2,6 +2,7 @@ package com.ssafy.be.domain.room.controller;
 
 import com.ssafy.be.domain.room.api.RoomApi;
 import com.ssafy.be.domain.room.dto.request.RoomCreateRequest;
+import com.ssafy.be.domain.room.dto.request.RoomJoinRequest;
 import com.ssafy.be.domain.room.dto.response.RoomCreateResponse;
 import com.ssafy.be.domain.room.dto.response.RoomListResponse;
 import com.ssafy.be.domain.room.service.RoomService;
@@ -42,9 +43,11 @@ public class RoomController implements RoomApi {
 
     @PostMapping("/{roomId}")
     public ResponseEntity<?> joinRoom(@PathVariable String roomId,
+                                      @RequestBody(required = false) RoomJoinRequest request,
                                       @AuthenticationPrincipal CustomUserDetails userDetails
     ) {
-        RoomPublishTask task = roomService.joinRoom(roomId, userDetails.getUserId());
+        String pin = request != null ? request.pin() : null;
+        RoomPublishTask task = roomService.joinRoom(roomId, userDetails.getUserId(), pin);
         roomPublisher.publish(task);
 
         return ResponseEntity.ok(SuccessResponse.ok());
