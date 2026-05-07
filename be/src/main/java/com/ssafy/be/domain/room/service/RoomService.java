@@ -135,8 +135,13 @@ public class RoomService {
     }
 
     public List<RoomPublishTask> leaveRoom(String roomId, long userId) {
-        Room room = roomRepository.findById(roomId)
-                .orElseThrow(() -> new BusinessException(RoomErrorType.ROOM_NOT_FOUND));
+        // 멱등성: grace period 후 호출이 방 폭파/중복 leave와 경합할 수 있으므로
+        // 방이 없거나 이미 떠난 사용자라면 no-op으로 처리한다.
+        Optional<Room> roomOpt = roomRepository.findById(roomId);
+        if (roomOpt.isEmpty()) return List.of();
+        Room room = roomOpt.get();
+
+        if (!roomParticipantRepository.existsBy(roomId, userId)) return List.of();
 
         Guest guest = guestRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(UserErrorType.USER_NOT_FOUND));
