@@ -44,10 +44,13 @@ export function useSocketLifecycle() {
             store.setIsHost(payload.hostNickname === myNickname);
           }
           if (event.eventType === "HOST_DELEGATE") {
-            useRoomStore.getState().setIsHost(true);
-            useToastStore
-              .getState()
-              .push("info", "기존 방장이 퇴장하여 방장이 되었습니다.");
+            // 게임 진행 중엔 위임 무시 — 게임 종료 시 방이 어차피 폭파되어 호스트 권한이 의미 없음.
+            if (!window.location.pathname.endsWith("/game")) {
+              useRoomStore.getState().setIsHost(true);
+              useToastStore
+                .getState()
+                .push("info", "기존 방장이 퇴장하여 방장이 되었습니다.");
+            }
           }
         } catch {
           console.error("[private parse error]", msg.body);
