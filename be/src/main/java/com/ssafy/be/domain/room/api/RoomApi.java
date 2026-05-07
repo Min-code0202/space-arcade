@@ -1,6 +1,7 @@
 package com.ssafy.be.domain.room.api;
 
 import com.ssafy.be.domain.room.dto.request.RoomCreateRequest;
+import com.ssafy.be.domain.room.dto.request.RoomJoinRequest;
 import com.ssafy.be.domain.room.dto.response.RoomCreateResponse;
 import com.ssafy.be.domain.room.dto.response.RoomListResponse;
 import com.ssafy.be.global.auth.security.userdetails.CustomUserDetails;
@@ -76,6 +77,14 @@ public interface RoomApi {
     ResponseEntity<?> joinRoom(
             @Parameter(description = "방 ID", required = true, example = "550e8400-e29b-41d4-a716-446655440000")
             @PathVariable String roomId,
+            @Parameter(
+                    description = "입장 요청 JSON (비공개·비호스트는 pin(입장 코드) 필수)",
+                    content = @Content(
+                            mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(implementation = RoomJoinRequest.class)
+                    )
+            )
+            @RequestBody(required = false) RoomJoinRequest request,
             @Parameter(hidden = true) @AuthenticationPrincipal CustomUserDetails userDetails
     );
 }
