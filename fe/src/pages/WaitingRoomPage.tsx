@@ -171,16 +171,40 @@ export default function WaitingRoomPage() {
     });
   }, [joined, roomId, socketConnected]);
 
+  // 대기방 이탈 시 ROOM_LEAVE 자동 publish + 방 상태 정리.
+  //   - 정거장 이탈 버튼 / 뒤로가기 / 다른 라우트 이동 → 컴포넌트 unmount cleanup
+  //   - 창 닫기 / 탭 닫기 / 모바일 백그라운드 forced unload → pagehide 이벤트
+  //   - 게임 시작(GAME_START) → navigatingToGame ref로 가드해 leave 건너뜀
+  // publish가 도달 못해도 BE의 RoomDisconnectListener가 grace period 후 처리하므로 안전망 있음.
+  useEffect(() => {
+    if (!joined) return;
+
+    const sendLeave = () => {
+      const client = useSocketStore.getState().client;
+      if (client?.connected && roomId) {
+        client.publish({
+          destination: `/app/room/${roomId}`,
+          body: JSON.stringify({ eventType: "ROOM_LEAVE", payload: null }),
+        });
+      }
+    };
+
+    const onPageHide = () => {
+      if (navigatingToGame.current) return;
+      sendLeave();
+    };
+
+    window.addEventListener("pagehide", onPageHide);
+
+    return () => {
+      window.removeEventListener("pagehide", onPageHide);
+      if (navigatingToGame.current) return;
+      sendLeave();
+      useRoomStore.getState().clear();
+    };
+  }, [joined, roomId]);
+
   const handleLeave = () => {
-    const client = useSocketStore.getState().client;
-    if (client?.connected && roomId) {
-      client.publish({
-        destination: `/app/room/${roomId}`,
-        body: JSON.stringify({ eventType: "ROOM_LEAVE", payload: null }),
-      });
-    }
-    setIsHost(false);
-    setInvitePin(null);
     navigate("/rooms");
   };
 
