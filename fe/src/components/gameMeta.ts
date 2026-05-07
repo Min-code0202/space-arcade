@@ -71,4 +71,10 @@ export const GAME_META: Record<
     desc: "역병 약방에서 합이 TARGET dram인 약병 묶음을 사각형으로 골라 처방하는 게임",
     author: "배재유",
   },
+  FROG_HOP: {
+    color: "",
+    ko: "개굴개굴 점핑",
+    desc: "악어를 피해 연못 위를 건너가는 개굴씨의 점핑 생존기",
+    author: "이효은",
+  },
 };

@@ -8,10 +8,7 @@ import {
   useScheduledFlowStart,
   type MinigameStartCommon,
 } from "../../lib/minigameSync";
-import type {
-  PlumBlossomSlashResult,
-  RankingParticipant,
-} from "./types";
+import type { PlumBlossomSlashResult, RankingParticipant } from "./types";
 import type { RankEntry } from "../../types/game";
 
 const ERROR_QUEUE = "/user/queue/errors";
@@ -113,8 +110,6 @@ export default function PlumBlossomSlashApp({
   const playerName = myNickname?.trim() || "나";
   const [serverRanking, setServerRanking] =
     useState<BlossomRankingUpdatePayload | null>(null);
-  // BLOSSOM_FINAL_RANKING — 모든 참가자 종료 후 BE가 PRIVATE으로 1회 보내는 권위있는 최종 데이터.
-  // 도착하면 라이브 ranking 무시하고 이걸로 보드 확정. CARROT_RAID와 동일 패턴.
   const [finalRanking, setFinalRanking] =
     useState<BlossomFinalRankingPayload | null>(null);
   // handleFinish에서 onEnd로 최신 ranking을 넘기기 위한 ref (deps 안 늘림).

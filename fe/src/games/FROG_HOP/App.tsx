@@ -1,0 +1,327 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// FROG_HOP App — phase 흐름 + STOMP 통신 + 점수 송신.
+//
+// [흐름]
+//   1. mount → useMinigameSync (buffer consume + ROOM/PRIVATE 구독 + READY publish 없음)
+//   2. FROG_HOP_START 수신/consume → seed/scheduledStartAt 추출
+//   3. scheduledStartAt까지 WaitingForOthers
+//   4. scheduledStartAt 도달 → "info" phase (5s IntroOverlay)
+//   5. info 끝 → "ready" phase (3s 카운트다운, FrogHopGame mount되어 출발 줄 표시)
+//   6. ready 끝 → "play" phase (50s 게임)
+//   7. play 끝(50s 만료) → FROG_HOP_END_MINIGAME publish, "result" phase (7s ResultBoard)
+//   8. result 끝 → onEnd(bestScore) 호출. GamePage가 between-games로 전환.
+//
+// [BE 프로토콜 — 내가 정함, BE가 맞춰야 함. PROTOCOL.md 참고]
+//   서버→클라: FROG_HOP_START, FROG_HOP_RANKING_UPDATE, FROG_HOP_FINAL_RANKING
+//   클라→서버: FROG_HOP_SCORE_UPDATE (1s throttled), FROG_HOP_END_MINIGAME
+// ─────────────────────────────────────────────────────────────────────────────
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { Client } from "@stomp/stompjs";
+import {
+  useMinigameSync,
+  useScheduledFlowStart,
+  type MinigameStartCommon,
+} from "../../lib/minigameSync";
+import WaitingForOthers from "../../components/WaitingForOthers";
+import type { RankEntry } from "../../types/game";
+import { FrogHopGame } from "./FrogHopGame";
+import { IntroOverlay } from "./components/IntroOverlay";
+import {
+  ResultBoard,
+  type FrogHopFinalRow,
+} from "./components/ResultBoard";
+import {
+  INFO_MS,
+  PLAY_MS,
+  READY_MS,
+  RESULT_MS,
+} from "./core/constants";
+
+// ── BE 이벤트 명 ─────────────────────────────────────────────────────────────
+const FROG_EVENTS = {
+  START: "FROG_HOP_START",
+  SCORE_UPDATE: "FROG_HOP_SCORE_UPDATE",
+  RANKING_UPDATE: "FROG_HOP_RANKING_UPDATE",
+  END: "FROG_HOP_END_MINIGAME",
+  FINAL_RANKING: "FROG_HOP_FINAL_RANKING",
+} as const;
+
+const ROOM_DEST = (roomId: string) => `/app/room/${roomId}`;
+
+// 점수 송신 throttle — 1초마다, 변경 없으면 skip.
+const SCORE_SEND_INTERVAL_MS = 1000;
+// BE FINAL이 늦게 와도 결과 phase는 끝나야 하므로 안전망.
+const SAFETY_TIMEOUT_MS = INFO_MS + READY_MS + PLAY_MS + RESULT_MS + 8_000;
+
+interface FrogHopMatchInfo extends MinigameStartCommon {
+  seed: number;
+}
+
+function normalizeFrogStart(raw: unknown): FrogHopMatchInfo | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const matchId = typeof r.matchId === "string" ? r.matchId : null;
+  const serverNow = toEpochMs(r.serverNow);
+  const scheduledStartAt = toEpochMs(r.scheduledStartAt);
+  const seed = typeof r.seed === "number" ? r.seed : null;
+  if (matchId == null || serverNow == null || scheduledStartAt == null || seed == null) {
+    return null;
+  }
+  return { matchId, serverNow, scheduledStartAt, seed };
+}
+
+function toEpochMs(v: unknown): number | null {
+  if (typeof v === "number" && Number.isFinite(v)) return v;
+  if (typeof v === "string") {
+    const ms = Date.parse(v);
+    return Number.isFinite(ms) ? ms : null;
+  }
+  return null;
+}
+
+interface AppProps {
+  roomId: string;
+  myNickname: string;
+  socket: Client;
+  onEnd: (score: number, finalRanking?: RankEntry[]) => void;
+}
+
+export default function App({ roomId, myNickname, socket, onEnd }: AppProps) {
+  const [finalRanking, setFinalRanking] = useState<FrogHopFinalRow[] | null>(
+    null,
+  );
+  const [, setTick] = useState(0); // 시간 흐름에 따른 phase 자동 재계산용
+  const onEndSentRef = useRef(false);
+
+  const matchInfoFromSync = useMinigameSync<FrogHopMatchInfo>({
+    startEvent: FROG_EVENTS.START,
+    socket,
+    roomId,
+    normalize: normalizeFrogStart,
+    extraEvents: {
+      [FROG_EVENTS.FINAL_RANKING]: (payload) => {
+        const rows = parseFinalRankings(payload);
+        if (rows) setFinalRanking(rows);
+      },
+      // RANKING_UPDATE는 게임 내부 랭킹 보드용 — 현재는 GameModuleProps.liveRanking을 별도 사용.
+      // 필요 시 여기서 받아서 좌측 사이드 패널에 띄울 수 있음.
+    },
+  });
+
+  // DEV: 소켓 없으면 mock matchInfo 주입.
+  const [devMatchInfo, setDevMatchInfo] = useState<FrogHopMatchInfo | null>(
+    null,
+  );
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    if (socket?.connected) return;
+    if (matchInfoFromSync || devMatchInfo) return;
+    const now = Date.now();
+    setDevMatchInfo({
+      matchId: "dev-frog",
+      serverNow: now,
+      scheduledStartAt: now + 1500,
+      seed: 42,
+    });
+  }, [socket, matchInfoFromSync, devMatchInfo]);
+
+  const matchInfo = matchInfoFromSync ?? devMatchInfo;
+  const flowStarted = useScheduledFlowStart(matchInfo);
+
+  // ── 페이즈 절대시각 계산 ───────────────────────────────────────────────────
+  // matchInfo.scheduledStartAt = info 시작 시각.
+  // info 끝 = +INFO_MS, ready 끝 = +READY_MS, play 끝 = +PLAY_MS, result 끝 = +RESULT_MS.
+  const phaseTimes = matchInfo
+    ? {
+        infoStart: matchInfo.scheduledStartAt,
+        readyStart: matchInfo.scheduledStartAt + INFO_MS,
+        playStart: matchInfo.scheduledStartAt + INFO_MS + READY_MS,
+        playEnd: matchInfo.scheduledStartAt + INFO_MS + READY_MS + PLAY_MS,
+        resultEnd:
+          matchInfo.scheduledStartAt +
+          INFO_MS +
+          READY_MS +
+          PLAY_MS +
+          RESULT_MS,
+      }
+    : null;
+
+  // 시간 진행에 따라 phase 자동 갱신 — 매 phase 경계마다 setTimeout으로 강제 재렌더.
+  useEffect(() => {
+    if (!phaseTimes) return;
+    const now = Date.now();
+    const boundaries = [
+      phaseTimes.readyStart,
+      phaseTimes.playStart,
+      phaseTimes.playEnd,
+      phaseTimes.resultEnd,
+    ];
+    const timeouts = boundaries
+      .map((b) => b - now)
+      .filter((d) => d > 0)
+      .map((d) =>
+        window.setTimeout(() => setTick((x) => x + 1), d),
+      );
+    return () => timeouts.forEach((t) => window.clearTimeout(t));
+  }, [phaseTimes?.readyStart, phaseTimes?.playStart, phaseTimes?.playEnd, phaseTimes?.resultEnd]);
+
+  // ── 점수 송신 — 1초마다 throttled, 마지막 전송과 같으면 skip ───────────────
+  const pendingScoreRef = useRef<{
+    score: number;
+    bestScore: number;
+    combo: number;
+    row: number;
+  } | null>(null);
+  const lastSentRef = useRef<typeof pendingScoreRef.current>(null);
+
+  useEffect(() => {
+    if (!socket || !roomId) return;
+    const interval = window.setInterval(() => {
+      const p = pendingScoreRef.current;
+      if (!p || !socket.connected) return;
+      const last = lastSentRef.current;
+      if (
+        last &&
+        last.score === p.score &&
+        last.bestScore === p.bestScore &&
+        last.combo === p.combo &&
+        last.row === p.row
+      ) {
+        return;
+      }
+      socket.publish({
+        destination: ROOM_DEST(roomId),
+        body: JSON.stringify({
+          eventType: FROG_EVENTS.SCORE_UPDATE,
+          payload: p,
+        }),
+      });
+      lastSentRef.current = { ...p };
+    }, SCORE_SEND_INTERVAL_MS);
+    return () => window.clearInterval(interval);
+  }, [socket, roomId]);
+
+  const handleScoreTick = useCallback(
+    (snap: { score: number; bestScore: number; combo: number; row: number }) => {
+      pendingScoreRef.current = snap;
+    },
+    [],
+  );
+
+  // ── play 종료 — END publish ──────────────────────────────────────────────
+  const finalScoreRef = useRef<number>(0);
+  const handlePlayEnd = useCallback(
+    (bestScore: number) => {
+      finalScoreRef.current = bestScore;
+      if (socket?.connected && roomId) {
+        socket.publish({
+          destination: ROOM_DEST(roomId),
+          body: JSON.stringify({
+            eventType: FROG_EVENTS.END,
+            payload: { score: bestScore },
+          }),
+        });
+      }
+    },
+    [socket, roomId],
+  );
+
+  // ── result phase 종료 → onEnd(bestScore) ──────────────────────────────────
+  const handleResultDone = useCallback(() => {
+    if (onEndSentRef.current) return;
+    onEndSentRef.current = true;
+    onEnd(finalScoreRef.current);
+  }, [onEnd]);
+
+  // ── 안전망 — BE FINAL이 끝까지 안 와도 onEnd ──────────────────────────────
+  useEffect(() => {
+    if (!matchInfo) return;
+    const t = window.setTimeout(() => {
+      if (onEndSentRef.current) return;
+      console.warn("[FROG_HOP] safety timeout — forcing onEnd");
+      onEndSentRef.current = true;
+      onEnd(finalScoreRef.current);
+    }, SAFETY_TIMEOUT_MS);
+    return () => window.clearTimeout(t);
+  }, [matchInfo?.matchId, onEnd]);
+
+  // ── 매치 변경 시 상태 리셋 ───────────────────────────────────────────────
+  useEffect(() => {
+    if (!matchInfo) return;
+    setFinalRanking(null);
+    finalScoreRef.current = 0;
+    onEndSentRef.current = false;
+    pendingScoreRef.current = null;
+    lastSentRef.current = null;
+  }, [matchInfo?.matchId]);
+
+  // ── 렌더 ──────────────────────────────────────────────────────────────────
+  if (!matchInfo || !phaseTimes) {
+    return <WaitingForOthers />;
+  }
+  if (!flowStarted) {
+    return <WaitingForOthers />;
+  }
+
+  const now = Date.now();
+  let phase: "info" | "ready" | "play" | "result" = "info";
+  if (now >= phaseTimes.readyStart) phase = "ready";
+  if (now >= phaseTimes.playStart) phase = "play";
+  if (now >= phaseTimes.playEnd) phase = "result";
+
+  return (
+    <div
+      style={{
+        position: "relative",
+        width: "100%",
+        height: "100%",
+        background: "#0c1c2c",
+        overflow: "hidden",
+      }}
+    >
+      {/* ready/play/result 모두에서 캔버스 살아있음 — info만 캔버스 가림. */}
+      {phase !== "info" && (
+        <FrogHopGame
+          seed={matchInfo.seed}
+          phase={phase === "result" ? "play" : phase}
+          playStartAt={phaseTimes.playStart}
+          onPlayEnd={handlePlayEnd}
+          onScoreTick={handleScoreTick}
+        />
+      )}
+
+      {phase === "info" && <IntroOverlay endAt={phaseTimes.readyStart} />}
+      {phase === "result" && (
+        <ResultBoard
+          myNickname={myNickname}
+          myScore={finalScoreRef.current}
+          rankings={finalRanking}
+          onComplete={handleResultDone}
+        />
+      )}
+    </div>
+  );
+}
+
+// BE FINAL_RANKING payload → FrogHopFinalRow[]
+// 기대 형태: { rankings: [{ nickname, rank, score }, ...] } 또는 배열 그대로.
+function parseFinalRankings(raw: unknown): FrogHopFinalRow[] | null {
+  let arr: unknown;
+  if (Array.isArray(raw)) arr = raw;
+  else if (raw && typeof raw === "object" && "rankings" in raw) {
+    arr = (raw as { rankings: unknown }).rankings;
+  } else return null;
+  if (!Array.isArray(arr)) return null;
+  const out: FrogHopFinalRow[] = [];
+  for (const item of arr) {
+    if (!item || typeof item !== "object") continue;
+    const r = item as Record<string, unknown>;
+    const nickname = typeof r.nickname === "string" ? r.nickname : null;
+    const rank = typeof r.rank === "number" ? r.rank : null;
+    const score = typeof r.score === "number" ? r.score : null;
+    if (nickname == null || rank == null || score == null) continue;
+    out.push({ nickname, rank, score });
+  }
+  return out;
+}

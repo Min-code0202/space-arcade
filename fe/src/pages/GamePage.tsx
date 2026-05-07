@@ -660,7 +660,7 @@ export default function GamePage() {
                 serverNow: new Date().toISOString(),
                 serverStartedAt: new Date().toISOString(),
               };
-              const targetGameType = "CARROT_RAID";
+              const targetGameType = "FROG_HOP";
               const store = useRoomStore.getState();
               store.setRoom(store.roomId ?? "dev", store.title ?? "DEV", 10);
               store.setCurrentGameLoad({
