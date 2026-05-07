@@ -913,11 +913,15 @@ export function BubbleBoomGame({
 
     // 새로고침 재합류 — wall-clock 기준으로 어느 단계인지 계산해서 즉시 점프.
     // 정상 mount(elapsed ~0)는 그대로 튜토리얼 진행.
-    // 클라 시계가 BE와 어긋나면(예: 본인이 5초 빠름) elapsed가 부풀려져 모든 타이머가
-    // 다른 플레이어보다 빨리 흐름. matchInfo.serverNow를 기준으로 BE 시각에 anchor.
-    const clockSkewMs = matchInfo.serverNow - Date.now();
-    const elapsed =
-      Date.now() + clockSkewMs - matchInfo.scheduledStartAt;
+    //
+    // 클라 시계 보정: BE의 serverNow는 메시지 송신 시점 BE 절대시각이고 Date.now()는 FE
+    // 로컬 시계. FE 시계가 BE보다 N초 앞서 있으면 Date.now() - scheduledStartAt이 N초
+    // 부풀어 → remainingRoundMs가 N초 작아져 → 라운드가 N초 빨리 끝남.
+    // serverNow 기반으로 BE 시각에 anchor해서 새로고침 사용자만 일찍 끝나는 문제 해결.
+    // 정상 플레이 사용자도 같은 skew를 가지지만 그들은 elapsed를 직접 계산하지 않고
+    // rAF dt로 remainMs를 줄이므로 시작점만 정확하면 됨.
+    const beElapsed = matchInfo.serverNow - matchInfo.scheduledStartAt;
+    const elapsed = beElapsed;
     const round1End = TUTORIAL_MS + rounds[0].timeLimitSec * 1000;
     const betweenEnd = round1End + BETWEEN_MS;
     const round2End = betweenEnd + rounds[1].timeLimitSec * 1000;
@@ -1601,23 +1605,35 @@ export function BubbleBoomGame({
           </div>
         ) : null}
 
-        {/* 새로고침 재합류 — 현재 라운드 점수 잠금 안내 */}
+        {/* 새로고침 재합류 — 현재 라운드 점수 잠금 안내. 사용자가 화면 중앙에서 명확히 인식할 수 있게 큼지막하게. */}
         {resyncLockedRound !== null && phase === "playing" && (
           <div
-            className="hint-toast"
             role="status"
             style={{
-              top: "50%",
+              position: "absolute",
+              top: "30%",
               left: "50%",
               transform: "translate(-50%, -50%)",
-              background: "rgba(0,0,0,0.7)",
-              padding: "12px 20px",
-              borderRadius: 8,
-              fontSize: 16,
+              background:
+                "linear-gradient(180deg, rgba(0,0,0,0.85), rgba(20,20,40,0.85))",
+              padding: "28px 56px",
+              borderRadius: 18,
+              fontSize: 36,
+              fontWeight: 800,
               color: "#ffe28a",
+              border: "3px solid rgba(255,226,138,0.7)",
+              boxShadow: "0 8px 32px rgba(0,0,0,0.5)",
+              letterSpacing: "0.5px",
+              textAlign: "center",
+              lineHeight: 1.3,
+              zIndex: 50,
+              pointerEvents: "none",
             }}
           >
-            재접속 — 다음 라운드부터 점수 인정
+            🔄 재접속됨
+            <div style={{ fontSize: 20, fontWeight: 600, marginTop: 8, color: "#fff" }}>
+              다음 라운드부터 점수 인정
+            </div>
           </div>
         )}
 

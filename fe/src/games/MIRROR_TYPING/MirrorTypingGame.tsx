@@ -116,7 +116,9 @@ export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTy
     startGame,
     startNextRound,
     judgeAnswer,
-    hydrateProgress
+    hydrateProgress,
+    resyncToSavedState,
+    isScoreLocked
   } = useMirrorTypingGame();
 
   const audio = useAudio();
@@ -269,11 +271,8 @@ export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTy
         const saved = localStorage.getItem(persistKey);
         if (saved) {
           const parsed = JSON.parse(saved) as Record<string, unknown>;
-          // intro 건너뛰기 — startGame이 score를 0으로 리셋하므로 같은 effect 내에서 hydrate.
-          // React 18 자동 배치로 startGame + hydrateProgress 의 모든 setState가 한 번의
-          // 렌더로 commit됨 → 라운드1 깜빡임 없음.
-          startGame();
-          hydrateProgress({
+          // 보존된 상태로 단일 batch 적용 — startGame()을 거치지 않아 시드가 바뀌지 않음.
+          resyncToSavedState({
             score: typeof parsed.score === "number" ? parsed.score : undefined,
             maxCombo:
               typeof parsed.maxCombo === "number" ? parsed.maxCombo : undefined,
@@ -296,6 +295,8 @@ export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTy
               typeof parsed.sessionSeed === "number"
                 ? parsed.sessionSeed
                 : undefined,
+            savedAt:
+              typeof parsed.savedAt === "number" ? parsed.savedAt : undefined,
           });
           // 복원된 score는 BE에 다시 전송하지 않음 — BE는 이미 같은 값을 누적해 갖고 있음.
           // prevScoreRef도 복원된 값으로 맞춰서 mount 직후 delta=score - 0 같은 거짓 송신 방지.
@@ -310,7 +311,15 @@ export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTy
     }
     // 보존본 없으면 그냥 intro만 스킵
     startGame();
-  }, [matchInfo, flowStarted, isIntro, startGame, hydrateProgress, persistKey]);
+  }, [
+    matchInfo,
+    flowStarted,
+    isIntro,
+    startGame,
+    hydrateProgress,
+    resyncToSavedState,
+    persistKey,
+  ]);
 
   // 점수/콤보/라운드/문제 인덱스를 localStorage에 보존 — 새로고침 재합류 복원용.
   // 라운드/문제 인덱스를 함께 보존해서 재합류 시 라운드1 처음부터가 아닌 정확한 위치 재개.
@@ -343,6 +352,8 @@ export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTy
           currentRound,
           currentQuestionIndex,
           sessionSeed,
+          // 재합류 시 경과 시간 만큼 진행도 advance 하기 위한 wall-clock 앵커.
+          savedAt: Date.now(),
         }),
       );
     } catch {
@@ -469,6 +480,37 @@ export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTy
           <ComboBadge combo={combo} comboBreakFlash={comboBreakFlash} />
         </section>
       </section>
+
+      {/* 재접속 후 점수 잠금 안내 — 같은 게임 두 번 플레이로 인한 뻥튀기 방지 정책.
+          gamePhase==="result"는 이미 위에서 early return으로 처리됨. */}
+      {isScoreLocked && (
+        <div
+          role="status"
+          style={{
+            position: "fixed",
+            top: "12%",
+            left: "50%",
+            transform: "translateX(-50%)",
+            background:
+              "linear-gradient(180deg, rgba(0,0,0,0.85), rgba(20,20,40,0.85))",
+            padding: "20px 40px",
+            borderRadius: 14,
+            fontSize: 26,
+            fontWeight: 800,
+            color: "#ffe28a",
+            border: "3px solid rgba(255,226,138,0.7)",
+            boxShadow: "0 8px 32px rgba(0,0,0,0.5)",
+            textAlign: "center",
+            zIndex: 80,
+            pointerEvents: "none",
+          }}
+        >
+          🔄 재접속됨
+          <div style={{ fontSize: 16, fontWeight: 600, marginTop: 6, color: "#fff" }}>
+            추가 점수 인정 안 됨
+          </div>
+        </div>
+      )}
 
       {chapterIntroFor !== null ? (
         <ChapterIntro

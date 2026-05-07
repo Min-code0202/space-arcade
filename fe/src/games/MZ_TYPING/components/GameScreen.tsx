@@ -400,12 +400,16 @@ export function GameScreen({
 
       if (cancelled) return;
 
-      // 키보드 해제 순간에 서버 절대시각을 스냅 — intro/카운트다운 동안 누적된 오프셋 오차로 타이머가 TYPING_END보다 느리게 가는 현상 완화
-      localOffsetRef.current = Date.now() - playStartsAtMs;
+      // 키보드 해제 순간에 서버 절대시각을 스냅 — intro/카운트다운 동안 누적된 오프셋 오차로 타이머가 TYPING_END보다 느리게 가는 현상 완화.
+      // 단 재합류 시엔 playStartsAtMs는 이미 과거 → localOffsetRef를 거기에 스냅하면 serverNowMs()가 playStartsAtMs로 고정되어 timeLeft가 풀 duration으로 표시됨.
+      // 재합류는 현재 시각 그대로 두고 wall-clock 기준으로 남은시간 계산.
+      if (!isResync) {
+        localOffsetRef.current = Date.now() - playStartsAtMs;
+      }
       playStartMsRef.current = playStartsAtMs;
       roundEndMsRef.current = playEndsAtMs;
       roundEndWallClockMsRef.current =
-        Date.now() + Math.max(0, playEndsAtMs - playStartsAtMs);
+        Date.now() + Math.max(0, playEndsAtMs - Date.now());
       setMusicAnchor(playStartsAtMs);
       setPlayActive(true);
       setTimeLeft(

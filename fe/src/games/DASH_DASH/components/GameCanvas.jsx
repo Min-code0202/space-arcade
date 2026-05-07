@@ -32,12 +32,11 @@ export function GameCanvas({ seed, roomId, userId, onStateChange, onFinish, onEn
     let cancelled = false;
     setLoading(true);
 
-    // 새로고침 재합류 — scheduledStartAt이 한참 전이면 튜토리얼 짧게(또는 거의 스킵).
-    // engine.catchUpElapsed가 wall-clock에 맞춰 게임 시간을 catch-up하므로 튜토리얼만 단축.
+    // 새로고침 재합류 — 튜토리얼 화면 완전 스킵. 이미 게임 진행 중이라 설명 다시 안 보여줌.
     const isResync =
       typeof scheduledStartAtMs === 'number' &&
       Date.now() > scheduledStartAtMs + 1500;
-    const tutorialMs = isResync ? 600 : MIN_TUTORIAL_MS;
+    const tutorialMs = isResync ? 0 : MIN_TUTORIAL_MS;
 
     loadSprites().then(sprites => {
       if (cancelled || !canvasRef.current) return;

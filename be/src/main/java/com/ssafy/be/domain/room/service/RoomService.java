@@ -94,12 +94,13 @@ public class RoomService {
         Guest guest = guestRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(UserErrorType.USER_NOT_FOUND));
 
+        // 이미 참가 중이면 핀 없이 재요청해도 성공(ROOM_005) — 목록에서 핀 입장 후 대기실이 다시 POST하는 케이스.
+        validateAlreadyJoined(roomId, userId);
+
         validateGuestPinIfPrivate(room, userId, pin);
 
         // 방 검증
         validateRoomWaiting(room);
-
-        validateAlreadyJoined(roomId, userId);
 
         validateRoomFull(room);
 

@@ -193,8 +193,12 @@ export function SpellCasting({
           ) {
             const s = (parsed as { score: number }).score;
             const c = (parsed as { completed: number }).completed;
+            const maxComboValue = (parsed as Record<string, unknown>).maxCombo;
+            const comboValue = (parsed as Record<string, unknown>).combo;
+            const m = typeof maxComboValue === 'number' ? maxComboValue : 0;
+            const cb = typeof comboValue === 'number' ? comboValue : 0;
             if (s > 0) {
-              game.hydrateScore(s, c);
+              game.hydrateScore(s, c, cb, m);
               restoredScore = s;
             }
           }
@@ -271,13 +275,22 @@ export function SpellCasting({
           JSON.stringify({
             score: snapshot.score,
             completed: snapshot.totalCompletedSequences,
+            combo: snapshot.combo,
+            maxCombo: snapshot.maxCombo,
           }),
         );
       } catch {
         // silent
       }
     }
-  }, [persistKey, snapshot?.score, snapshot?.totalCompletedSequences, snapshot?.phase]);
+  }, [
+    persistKey,
+    snapshot?.score,
+    snapshot?.totalCompletedSequences,
+    snapshot?.combo,
+    snapshot?.maxCombo,
+    snapshot?.phase,
+  ]);
 
   // 백그라운드 탭 → 복귀 시 wall-clock 기준으로 phase 진행도 catch-up.
   // (rAF가 백그라운드에서 정지되어 phase 전환 시점이 어긋나는 것을 보정)

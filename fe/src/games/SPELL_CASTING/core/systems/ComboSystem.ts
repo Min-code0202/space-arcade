@@ -36,4 +36,10 @@ export class ComboSystem {
   miss(): void {
     this.combo = 0;
   }
+
+  /** 새로고침 재합류 시 combo/maxCombo 복원. */
+  hydrate(combo: number, maxCombo: number): void {
+    this.combo = Math.max(0, combo);
+    this.maxCombo = Math.max(this.combo, Math.max(0, maxCombo));
+  }
 }

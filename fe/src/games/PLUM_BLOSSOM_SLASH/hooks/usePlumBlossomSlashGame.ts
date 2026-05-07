@@ -786,6 +786,16 @@ export function usePlumBlossomSlashGame({
       mountAtPerf,
       mountAtPerf + remainingMs,
     );
+    // 이미 ready phase가 끝난 상태로 mount(재합류) → 첫 snapshot에서도 sessionEndsAt이 잡혀
+    // 60초 깜빡임 없이 정확한 남은시간 표시. stepRuntime 첫 호출과 동일한 작업을 미리 수행.
+    // status도 playing으로 — ready 상태로 표시되면 ready overlay가 잠시 보이는 race 발생.
+    if (remainingMs <= 0) {
+      runtime.status = "playing";
+      runtime.sessionEndsAt = runtime.readyEndsAt + GAME_SESSION.durationMs;
+      // 재합류 — 첫 platform 즉시 spawn해서 disciple이 슬래시 가능하도록.
+      // (정상 흐름의 stepRuntime ready→playing 전이와 동등.)
+      spawnActivePlatform(runtime, mountAtPerf);
+    }
     // 새로고침 재합류 — 기존 매치 점수/floor 복원
     try {
       const saved = localStorage.getItem(persistKey);
