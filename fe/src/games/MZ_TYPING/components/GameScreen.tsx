@@ -1045,7 +1045,7 @@ export function GameScreen({
               MZ Typing
             </p>
             <h2 className="text-xl md:text-2xl font-black text-white leading-snug">
-              리듬에 맞춰 단어를 정확히 입력하세요
+              단어를 정확히 입력하세요
             </h2>
             <div className="text-sm md:text-base text-white/65 max-w-md leading-relaxed space-y-2">
               <p>화면에 보이는 단어를 순서대로 타이핑합니다.</p>

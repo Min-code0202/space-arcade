@@ -647,8 +647,8 @@
 
 /* 단어 방해 효과: 1마디 대비 더 짧은 주기 + 큰 진폭 (난이도↑) */
 .mz-word-fx-spin {
-  /* 한 마디에 약 2.8바퀴 (이전: 1바퀴/마디) */
-  animation: mz-spin-measure calc(var(--mz-measure) / 2.8) linear infinite;
+  /* 한 마디에 약 2바퀴 (이전 2.8 — 조금 느리게) */
+  animation: mz-spin-measure calc(var(--mz-measure) / 2) linear infinite;
 }
 
 @keyframes mz-spin-measure {
