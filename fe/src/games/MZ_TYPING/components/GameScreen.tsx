@@ -810,6 +810,33 @@ export function GameScreen({
         </span>
       );
     }
+    /** VERT_BOUNCE + 공백: 세로 열(오→왼)로 쪼개고, 띄어쓰기만큼 열 사이 간격 */
+    if (wordMotion === "VERT_BOUNCE" && /\s/.test(currentWord)) {
+      const parts = currentWord.split(/(\s+)/);
+      return (
+        <span className="mz-vert-cols">
+          {parts.map((part, i) => {
+            if (/^\s+$/.test(part)) {
+              const n = part.length;
+              return (
+                <span
+                  key={`sp-${i}`}
+                  className="mz-vert-col-spacer"
+                  style={{ width: `max(0.3em, ${n * 0.38}em)` }}
+                  aria-hidden
+                />
+              );
+            }
+            if (!part) return null;
+            return (
+              <span key={`col-${i}`} className="mz-vert-col mz-ko-word">
+                {part}
+              </span>
+            );
+          })}
+        </span>
+      );
+    }
     return <span className="mz-ko-word">{currentWord}</span>;
   };
 
@@ -1045,7 +1072,7 @@ export function GameScreen({
               MZ Typing
             </p>
             <h2 className="text-xl md:text-2xl font-black text-white leading-snug">
-              리듬에 맞춰 단어를 정확히 입력하세요
+              단어를 정확히 입력하세요
             </h2>
             <div className="text-sm md:text-base text-white/65 max-w-md leading-relaxed space-y-2">
               <p>화면에 보이는 단어를 순서대로 타이핑합니다.</p>

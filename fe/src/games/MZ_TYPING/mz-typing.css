@@ -647,8 +647,8 @@
 
 /* 단어 방해 효과: 1마디 대비 더 짧은 주기 + 큰 진폭 (난이도↑) */
 .mz-word-fx-spin {
-  /* 한 마디에 약 2.8바퀴 (이전: 1바퀴/마디) */
-  animation: mz-spin-measure calc(var(--mz-measure) / 2.8) linear infinite;
+  /* 한 마디에 약 2바퀴 (이전 2.8 — 조금 느리게) */
+  animation: mz-spin-measure calc(var(--mz-measure) / 2) linear infinite;
 }
 
 @keyframes mz-spin-measure {
@@ -685,6 +685,28 @@
   50% {
     transform: translateX(22%);
   }
+}
+
+/* VERT_BOUNCE + 공백: 열 단위 세로쓰기 — 공백은 열 사이 가로 간격으로만 표현 */
+.mz-vert-cols {
+  display: inline-flex;
+  flex-direction: row-reverse;
+  align-items: stretch;
+  justify-content: center;
+  vertical-align: middle;
+}
+
+.mz-vert-col {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  line-height: 1.12;
+  white-space: nowrap;
+}
+
+.mz-vert-col-spacer {
+  flex-shrink: 0;
+  align-self: stretch;
+  pointer-events: none;
 }
 
 .mz-word-fx-vert {
