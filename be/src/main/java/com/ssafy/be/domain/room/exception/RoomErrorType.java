@@ -22,6 +22,8 @@ public enum RoomErrorType implements BaseErrorType {
     ROOM_GAME_INDEX_ENDED(BAD_REQUEST, "ROOM_009", "진행할 다음 게임이 존재하지 않습니다."),
     ROOM_TITLE_LENGTH_LONG(BAD_REQUEST, "ROOM_010", "방 길이가 너무 깁니다."),
     ROOM_TITLE_DUPLICATE(BAD_REQUEST, "ROOM_011", "이미 사용 중인 방 이름입니다."),
+    ROOM_PIN_REQUIRED(BAD_REQUEST, "ROOM_012", "비공개 방입니다. 코드를 입력해 주세요."),
+    ROOM_INVALID_PIN(BAD_REQUEST, "ROOM_013", "코드가 올바르지 않습니다."),
     ;
 
     private final HttpStatus status;
