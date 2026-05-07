@@ -194,9 +194,11 @@ export function SpellCasting({
             const s = (parsed as { score: number }).score;
             const c = (parsed as { completed: number }).completed;
             const maxComboValue = (parsed as Record<string, unknown>).maxCombo;
+            const comboValue = (parsed as Record<string, unknown>).combo;
             const m = typeof maxComboValue === 'number' ? maxComboValue : 0;
+            const cb = typeof comboValue === 'number' ? comboValue : 0;
             if (s > 0) {
-              game.hydrateScore(s, c, m);
+              game.hydrateScore(s, c, cb, m);
               restoredScore = s;
             }
           }
@@ -273,6 +275,7 @@ export function SpellCasting({
           JSON.stringify({
             score: snapshot.score,
             completed: snapshot.totalCompletedSequences,
+            combo: snapshot.combo,
             maxCombo: snapshot.maxCombo,
           }),
         );
@@ -284,6 +287,7 @@ export function SpellCasting({
     persistKey,
     snapshot?.score,
     snapshot?.totalCompletedSequences,
+    snapshot?.combo,
     snapshot?.maxCombo,
     snapshot?.phase,
   ]);
