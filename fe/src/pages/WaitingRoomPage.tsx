@@ -34,9 +34,6 @@ export default function WaitingRoomPage() {
   } = useRoomStore();
 
   const [joined, setJoined] = useState(false);
-  const [pinGateOpen, setPinGateOpen] = useState(false);
-  const [pinInput, setPinInput] = useState("");
-  const [pinSubmitting, setPinSubmitting] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const navigatingToGame = useRef(false);
 
@@ -52,11 +49,6 @@ export default function WaitingRoomPage() {
     if (useRoomStore.getState().roomId !== roomId) {
       useRoomStore.getState().setRoom(roomId, "", 0);
     }
-  }, [roomId]);
-
-  useEffect(() => {
-    setPinGateOpen(false);
-    setPinInput("");
   }, [roomId]);
 
   useEffect(() => {
@@ -76,12 +68,12 @@ export default function WaitingRoomPage() {
         return;
       }
       if (code === "ROOM_012") {
-        setPinGateOpen(true);
+        navigate("/rooms", { replace: true, state: { privateJoinRoomId: roomId } });
         return;
       }
       if (code === "ROOM_013") {
         useToastStore.getState().push("error", "코드가 올바르지 않습니다.");
-        setPinGateOpen(true);
+        navigate("/rooms", { replace: true, state: { privateJoinRoomId: roomId } });
         return;
       }
       if (code === "ROOM_004") {
@@ -96,50 +88,6 @@ export default function WaitingRoomPage() {
 
     joinRoom(roomId).then(markJoined).catch(handleJoinFailure);
   }, [roomId, token, markJoined, navigate]);
-
-  const submitPrivatePin = async (ev: React.FormEvent) => {
-    ev.preventDefault();
-    if (!roomId) return;
-    const p = pinInput.trim();
-    if (!p) {
-      useToastStore.getState().push("info", "코드를 입력해 주세요.");
-      return;
-    }
-    setPinSubmitting(true);
-    try {
-      await joinRoom(roomId, p);
-      markJoined();
-      setPinGateOpen(false);
-    } catch (e: unknown) {
-      const code =
-        e && typeof e === "object" && "code" in e
-          ? (e as { code?: string }).code
-          : undefined;
-      if (code === "ROOM_005") {
-        markJoined();
-        setPinGateOpen(false);
-        return;
-      }
-      if (code === "ROOM_013") {
-        useToastStore.getState().push("error", "코드가 올바르지 않습니다.");
-        return;
-      }
-      if (code === "ROOM_012") {
-        useToastStore.getState().push("info", "코드를 입력해 주세요.");
-        return;
-      }
-      if (code === "ROOM_004") {
-        useToastStore.getState().push("info", "방 인원이 모두 찼습니다.");
-      } else if (code === "ROOM_003") {
-        useToastStore.getState().push("info", "이미 시작된 방입니다.");
-      } else if (code === "ROOM_002") {
-        useToastStore.getState().push("info", "존재하지 않는 방입니다.");
-      }
-      navigate("/rooms");
-    } finally {
-      setPinSubmitting(false);
-    }
-  };
 
   // 방 브로드캐스트 이벤트 listener 등록 (글로벌 단일 subscription에 콜백만 hook).
   // GAME_LOAD 같은 sticky 데이터는 useSocketLifecycle이 store에 직접 저장하므로 여기선 처리 불필요.
@@ -446,67 +394,6 @@ export default function WaitingRoomPage() {
         open={guideOpen}
         onClose={() => setGuideOpen(false)}
       />
-
-      <AnimatePresence>
-        {pinGateOpen && !joined && (
-          <motion.div
-            className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 backdrop-blur-sm"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-          >
-            <motion.div
-              className="w-full max-w-sm mx-4 bg-[#120820] border border-amber-300/35 rounded-2xl p-8 shadow-[0_0_32px_rgba(251,191,36,0.12)]"
-              initial={{ scale: 0.92, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.92, opacity: 0 }}
-              transition={{ type: "spring", damping: 22, stiffness: 320 }}
-            >
-              <h2 className="text-xl font-bold mb-1 text-amber-200">
-                비공개 정거장
-              </h2>
-              <p className="text-sm text-white/50 mb-5">
-                호스트가 공유한 코드를 입력해 주세요.
-              </p>
-              <form onSubmit={submitPrivatePin} className="flex flex-col gap-4">
-                <input
-                  type="text"
-                  inputMode="text"
-                  autoCapitalize="characters"
-                  maxLength={6}
-                  autoFocus
-                  value={pinInput}
-                  onChange={(e) =>
-                    setPinInput(
-                      e.target.value
-                        .replace(/[^A-Za-z0-9]/g, "")
-                        .slice(0, 6),
-                    )
-                  }
-                  placeholder="코드 (6자)"
-                  className="px-4 py-3 rounded-xl bg-white/10 border border-white/20 text-white text-center text-xl font-mono tracking-[0.15em] outline-none focus:border-amber-400/70 transition"
-                />
-                <div className="flex gap-3">
-                  <button
-                    type="button"
-                    onClick={() => navigate("/rooms")}
-                    className="flex-1 py-3 rounded-xl border border-white/20 text-white/60 hover:text-white transition"
-                  >
-                    나가기
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={pinSubmitting}
-                    className="flex-1 py-3 rounded-xl bg-amber-600/90 hover:bg-amber-500 disabled:opacity-40 font-bold text-black transition"
-                  >
-                    {pinSubmitting ? "확인 중..." : "입장"}
-                  </button>
-                </div>
-              </form>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </div>
   );
 }
