@@ -44,10 +44,13 @@ export function useSocketLifecycle() {
             store.setIsHost(payload.hostNickname === myNickname);
           }
           if (event.eventType === "HOST_DELEGATE") {
-            useRoomStore.getState().setIsHost(true);
-            useToastStore
-              .getState()
-              .push("info", "기존 방장이 퇴장하여 방장이 되었습니다.");
+            // 게임 진행 중엔 위임 무시 — 게임 종료 시 방이 어차피 폭파되어 호스트 권한이 의미 없음.
+            if (!window.location.pathname.endsWith("/game")) {
+              useRoomStore.getState().setIsHost(true);
+              useToastStore
+                .getState()
+                .push("info", "기존 방장이 퇴장하여 방장이 되었습니다.");
+            }
           }
           // ROOM_RESYNC 응답으로 BE가 PRIVATE으로 보내는 GAME_LOAD — 새로고침/재접속 후
           // 진행 중이던 게임 정보를 받아 GamePage가 phase를 'playing'으로 빠르게 전환.
