@@ -687,6 +687,28 @@
   }
 }
 
+/* VERT_BOUNCE + 공백: 열 단위 세로쓰기 — 공백은 열 사이 가로 간격으로만 표현 */
+.mz-vert-cols {
+  display: inline-flex;
+  flex-direction: row-reverse;
+  align-items: stretch;
+  justify-content: center;
+  vertical-align: middle;
+}
+
+.mz-vert-col {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  line-height: 1.12;
+  white-space: nowrap;
+}
+
+.mz-vert-col-spacer {
+  flex-shrink: 0;
+  align-self: stretch;
+  pointer-events: none;
+}
+
 .mz-word-fx-vert {
   animation: mz-vert-measure calc(var(--mz-measure) / 2.15) ease-in-out
     infinite;

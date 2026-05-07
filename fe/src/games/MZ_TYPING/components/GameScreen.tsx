@@ -810,6 +810,33 @@ export function GameScreen({
         </span>
       );
     }
+    /** VERT_BOUNCE + 공백: 세로 열(오→왼)로 쪼개고, 띄어쓰기만큼 열 사이 간격 */
+    if (wordMotion === "VERT_BOUNCE" && /\s/.test(currentWord)) {
+      const parts = currentWord.split(/(\s+)/);
+      return (
+        <span className="mz-vert-cols">
+          {parts.map((part, i) => {
+            if (/^\s+$/.test(part)) {
+              const n = part.length;
+              return (
+                <span
+                  key={`sp-${i}`}
+                  className="mz-vert-col-spacer"
+                  style={{ width: `max(0.3em, ${n * 0.38}em)` }}
+                  aria-hidden
+                />
+              );
+            }
+            if (!part) return null;
+            return (
+              <span key={`col-${i}`} className="mz-vert-col mz-ko-word">
+                {part}
+              </span>
+            );
+          })}
+        </span>
+      );
+    }
     return <span className="mz-ko-word">{currentWord}</span>;
   };
 
