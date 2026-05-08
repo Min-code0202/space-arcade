@@ -767,6 +767,7 @@ export function usePlumBlossomSlashGame({
   playerName = "나",
   liveRanking,
   gameLoadAt,
+  getServerTime,
   renderTickRef,
 }: PlumBlossomSlashModuleProps & {
   renderTickRef?: RefObject<(() => void) | null>;
@@ -780,7 +781,9 @@ export function usePlumBlossomSlashGame({
     // 새로고침 재합류 시 readyEndsAtWall은 이미 과거 → remainingMs가 음수.
     // Math.max(0,)로 클램프하면 sessionEndsAt이 mount 시점 + 60s가 되어 wall-clock 안 맞음.
     // 음수 그대로 두면 readyEndsAt(perf) < mountAtPerf 가 되어 sessionEndsAt도 wall-clock 정확.
-    const remainingMs = readyEndsAtWall - Date.now();
+    // BE 시각 기준으로 비교 — FE 시계 skew로 인한 다른 사용자 대비 어긋남 방지.
+    const wallNow = getServerTime ? getServerTime() : Date.now();
+    const remainingMs = readyEndsAtWall - wallNow;
     const runtime = createInitialRuntime(
       playerName,
       mountAtPerf,

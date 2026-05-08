@@ -5,6 +5,7 @@ import WaitingForOthers from '../../components/WaitingForOthers';
 import {
   useMinigameSync,
   useScheduledFlowStart,
+  useServerClock,
   type MinigameStartCommon,
 } from '../../lib/minigameSync';
 import type {
@@ -167,6 +168,9 @@ export default function App({ roomId, myNickname, socket, onEnd }: AppProps): Re
   // scheduledStartAt까지 대기 — 도달 후 SpellCasting 컴포넌트 mount.
   const flowStarted = useScheduledFlowStart(matchInfo);
 
+  // BE serverNow 기반 wall-clock 보정.
+  const { getServerTime } = useServerClock(matchInfo);
+
   if (endResult) {
     return (
       <RoundResultBoard
@@ -196,6 +200,7 @@ export default function App({ roomId, myNickname, socket, onEnd }: AppProps): Re
       onProgress={handleProgress}
       leaderboard={leaderboard}
       scheduledStartAtMs={matchInfo.scheduledStartAt}
+      getServerTime={getServerTime}
     />
   );
 }

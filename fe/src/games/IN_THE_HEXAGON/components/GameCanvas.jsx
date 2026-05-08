@@ -7,7 +7,8 @@ import { useVisibilitySync } from '../../../hooks/useVisibilitySync.ts';
 // HEX 에셋 로딩이 다소 걸려도 Tutorial 최소 노출 시간 보장. 빠른 로드일 때도 동일.
 const MIN_TUTORIAL_MS = 3500;
 
-export function GameCanvas({ seed, roomId, userId, onStateChange, onFinish, onEngineReady, scheduledStartAtMs, persistKey }) {
+export function GameCanvas({ seed, roomId, userId, onStateChange, onFinish, onEngineReady, scheduledStartAtMs, persistKey, getServerTime }) {
+  const nowFn = getServerTime ?? Date.now;
   const canvasRef = useRef(null);
   const engineRef = useRef(null);
   const gameStartedAtAbsoluteRef = useRef(null);
@@ -24,7 +25,7 @@ export function GameCanvas({ seed, roomId, userId, onStateChange, onFinish, onEn
     const engine = engineRef.current;
     const startedAt = gameStartedAtAbsoluteRef.current;
     if (!engine || startedAt == null) return;
-    const expectedElapsedMs = Date.now() - startedAt;
+    const expectedElapsedMs = nowFn() - startedAt;
     if (expectedElapsedMs > 0) engine.catchUpElapsed(expectedElapsedMs);
   }, []);
   useVisibilitySync(handleVisibilityResume);
@@ -39,7 +40,7 @@ export function GameCanvas({ seed, roomId, userId, onStateChange, onFinish, onEn
     // 새로고침 재합류 — 튜토리얼 화면 완전 스킵. 이미 게임 진행 중이라 설명 다시 안 보여줌.
     const isResync =
       typeof scheduledStartAtMs === 'number' &&
-      Date.now() > scheduledStartAtMs + 1500;
+      nowFn() > scheduledStartAtMs + 1500;
     const tutorialMs = isResync ? 0 : MIN_TUTORIAL_MS;
     loadSprites().then(sprites => {
       if (cancelled || !canvasRef.current) return;
@@ -92,11 +93,11 @@ export function GameCanvas({ seed, roomId, userId, onStateChange, onFinish, onEn
         if (scheduledStartAtMs) {
           const gameStartedAtAbsolute = scheduledStartAtMs + MIN_TUTORIAL_MS;
           gameStartedAtAbsoluteRef.current = gameStartedAtAbsolute;
-          const lateMs = Date.now() - gameStartedAtAbsolute;
+          const lateMs = nowFn() - gameStartedAtAbsolute;
           if (lateMs > 0) engine.catchUpElapsed(lateMs);
         } else {
           // scheduledStartAtMs 없으면 mount 시점을 기준으로 (안전망)
-          gameStartedAtAbsoluteRef.current = Date.now();
+          gameStartedAtAbsoluteRef.current = nowFn();
         }
         setLoading(false);
         onEngineReady?.(engine);

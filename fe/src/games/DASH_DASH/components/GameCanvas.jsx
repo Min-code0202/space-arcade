@@ -7,7 +7,8 @@ import { useVisibilitySync } from '../../../hooks/useVisibilitySync.ts';
 // 로딩이 너무 빠를 때도 튜토리얼을 최소 N초는 보여줌 (DASH는 에셋 로딩이 빨라 보장 필요)
 const MIN_TUTORIAL_MS = 3500;
 
-export function GameCanvas({ seed, roomId, userId, onStateChange, onFinish, onEngineReady, scheduledStartAtMs, persistKey }) {
+export function GameCanvas({ seed, roomId, userId, onStateChange, onFinish, onEngineReady, scheduledStartAtMs, persistKey, getServerTime }) {
+  const nowFn = getServerTime ?? Date.now;
   const canvasRef = useRef(null);
   const engineRef = useRef(null);
   const gameStartedAtAbsoluteRef = useRef(null);
@@ -19,7 +20,7 @@ export function GameCanvas({ seed, roomId, userId, onStateChange, onFinish, onEn
     const engine = engineRef.current;
     const startedAt = gameStartedAtAbsoluteRef.current;
     if (!engine || startedAt == null) return;
-    const expectedElapsedMs = Date.now() - startedAt;
+    const expectedElapsedMs = nowFn() - startedAt;
     if (expectedElapsedMs > 0) engine.catchUpElapsed(expectedElapsedMs);
   }, []);
   useVisibilitySync(handleVisibilityResume);
@@ -35,7 +36,7 @@ export function GameCanvas({ seed, roomId, userId, onStateChange, onFinish, onEn
     // 새로고침 재합류 — 튜토리얼 화면 완전 스킵. 이미 게임 진행 중이라 설명 다시 안 보여줌.
     const isResync =
       typeof scheduledStartAtMs === 'number' &&
-      Date.now() > scheduledStartAtMs + 1500;
+      nowFn() > scheduledStartAtMs + 1500;
     const tutorialMs = isResync ? 0 : MIN_TUTORIAL_MS;
 
     loadSprites().then(sprites => {
@@ -81,10 +82,10 @@ export function GameCanvas({ seed, roomId, userId, onStateChange, onFinish, onEn
         // BE의 scheduledStartAt = 튜토리얼 시작 시각이라 가정 → 게임 시작 시각 = scheduledStartAt + MIN_TUTORIAL_MS.
         const gameStartedAtAbsolute = scheduledStartAtMs
           ? scheduledStartAtMs + MIN_TUTORIAL_MS
-          : Date.now();
+          : nowFn();
         gameStartedAtAbsoluteRef.current = gameStartedAtAbsolute;
         if (scheduledStartAtMs) {
-          const lateMs = Date.now() - gameStartedAtAbsolute;
+          const lateMs = nowFn() - gameStartedAtAbsolute;
           if (lateMs > 0) engine.catchUpElapsed(lateMs);
         }
 

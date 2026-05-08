@@ -7,7 +7,7 @@ import { RankingBoard }       from './components/RankingBoard.jsx';
 import FinalRanking           from './components/FinalRanking.jsx';
 import { MuteToggle }         from './components/hud/MuteToggle.jsx';
 import { useToastStore }      from '../../store/toastStore.ts';
-import { useMinigameSync, useScheduledFlowStart } from '../../lib/minigameSync.ts';
+import { useMinigameSync, useScheduledFlowStart, useServerClock } from '../../lib/minigameSync.ts';
 import WaitingForOthers       from '../../components/WaitingForOthers';
 
 const ERROR_QUEUE   = '/user/queue/errors';
@@ -82,6 +82,9 @@ export default function App({
 
   const matchInfo = matchInfoFromSync ?? devMatchInfo;
   const seed = matchInfo?.seed ?? fallbackSeed;
+
+  // BE serverNow 기반 wall-clock 보정.
+  const { getServerTime } = useServerClock(matchInfo);
 
   // 새로고침 재합류 — 점수 보존 키 (매치별).
   const persistKey = matchInfo
@@ -249,6 +252,7 @@ export default function App({
           onEngineReady={setEngine}
           scheduledStartAtMs={matchInfo?.scheduledStartAt}
           persistKey={persistKey}
+          getServerTime={getServerTime}
         />
         <HUD
           elapsedMs={state.elapsedMs}

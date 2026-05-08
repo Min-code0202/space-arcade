@@ -153,9 +153,10 @@ export class SpellCastingGame {
    * scheduledStartAtMs는 TUTORIAL phase 시작 시각 (= BE의 scheduledStartAt).
    * BE 입장에서는 같은 시각에 COUNTDOWN이 시작된다고 보지만, FE는 그 앞에 5초 튜토리얼을 둔다.
    */
-  catchUpToScheduledStart(scheduledStartAtMs: number): void {
+  catchUpToScheduledStart(scheduledStartAtMs: number, getServerTime?: () => number): void {
     if (this.phase === 'ENDED') return;
-    const elapsedSec = (Date.now() - scheduledStartAtMs) / 1000;
+    const now = getServerTime ? getServerTime() : Date.now();
+    const elapsedSec = (now - scheduledStartAtMs) / 1000;
     if (elapsedSec <= 0) return;
     if (elapsedSec < TUTORIAL_DURATION_SEC) {
       // 튜토리얼 중간 진입

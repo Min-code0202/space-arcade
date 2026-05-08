@@ -11,6 +11,7 @@ import WaitingForOthers from "../../components/WaitingForOthers";
 import {
   useMinigameSync,
   useScheduledFlowStart,
+  useServerClock,
   type MinigameStartCommon,
 } from "../../lib/minigameSync";
 import type { RankEntry } from "../../types/game";
@@ -246,6 +247,9 @@ export default function App({
   // scheduledStartAt까지 대기 — 도달 후 IntroOverlay 시퀀스 시작.
   const flowStarted = useScheduledFlowStart(matchInfo);
 
+  // BE serverNow 기반 wall-clock 보정 — FE 시계 skew로 인한 시작/종료 어긋남 방지.
+  const { getServerTime } = useServerClock(matchInfo);
+
   // 인트로 끝 시각: scheduledStartAt + INTRO_DURATION_MS (모든 클라이언트 동일).
   const introEndAt = matchInfo
     ? matchInfo.scheduledStartAt + INTRO_DURATION_MS
@@ -326,16 +330,17 @@ export default function App({
 
   // 인트로 타이머: scheduledStartAt + INTRO_DURATION 도달 시 introDone=true.
   // flowStarted=false면 아직 대기 중이라 setup 안 함.
+  // BE 시각 기준(getServerTime)으로 비교 — 모든 클라이언트가 동일 시점 인트로 종료.
   useEffect(() => {
     if (!flowStarted || introEndAt === null || introDone) return;
-    const remaining = introEndAt - Date.now();
+    const remaining = introEndAt - getServerTime();
     if (remaining <= 0) {
       setIntroDone(true);
       return;
     }
     const t = setTimeout(() => setIntroDone(true), remaining);
     return () => clearTimeout(t);
-  }, [flowStarted, introEndAt, introDone]);
+  }, [flowStarted, introEndAt, introDone, getServerTime]);
 
   // BE END 수신 시 onEnd는 즉시 호출하지 않고 FinalResultBoard가 7초간 노출된 뒤 호출.
   // FinalResultBoard의 onComplete 콜백이 발화시키므로 finalRanking은 GamePage에 안 넘긴다 —
@@ -404,6 +409,7 @@ export default function App({
           }}
           onProgress={handleProgress}
           onComplete={handleComplete}
+          getServerTime={getServerTime}
         />
       )}
     </div>

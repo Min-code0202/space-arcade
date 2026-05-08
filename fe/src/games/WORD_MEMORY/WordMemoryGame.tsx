@@ -35,6 +35,8 @@ interface WordMemoryGameProps {
   onReady: () => void;
   onProgress: (progress: { score: number }) => void;
   onComplete: (result: { score: number; detail: string; correctWords: string[] }) => void;
+  /** BE serverNow 기반 wall-clock 보정 함수. Shell이 useServerClock에서 받아 주입. */
+  getServerTime?: () => number;
 }
 
 export function WordMemoryGame({
@@ -43,6 +45,7 @@ export function WordMemoryGame({
   onReady,
   onProgress,
   onComplete,
+  getServerTime,
 }: WordMemoryGameProps) {
   // 배경 이미지 프리로드가 완료돼야 Shell에 ready 신호를 보낸다.
   // LoadingView/ActiveGame 어느 쪽이든 한 번만 발화.
@@ -71,6 +74,7 @@ export function WordMemoryGame({
           serverStartAt={serverStartAt!}
           onProgress={handleProgress}
           onComplete={onComplete}
+          getServerTime={getServerTime}
         />
       ) : (
         <LoadingView />
