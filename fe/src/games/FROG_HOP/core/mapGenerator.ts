@@ -43,22 +43,10 @@ function pickRowKind(
   return rng.weightedPick(ALL_KINDS, [safeW, lotusW, crocPct, mixedW]);
 }
 
-// 출발 starter — START_COL ±1에 stone + 좌우 spacing마다 stone 흩뿌림.
-// COLS가 매우 크니 starter도 spacing 기반으로 풍성하게.
-function buildSafeStarterRow(rng: SeededRandom, idx: number, now: number): Row {
-  const tiles: Tile[] = [
-    { kind: "stone", baseCol: START_COL - 1 },
-    { kind: "stone", baseCol: START_COL },
-    { kind: "stone", baseCol: START_COL + 1 },
-  ];
-  const stoneCount = Math.floor(COLS / STONE_SPACING_COL);
-  const offset = rng.nextFloat(0, STONE_SPACING_COL);
-  for (let i = 0; i < stoneCount; i++) {
-    const c = (offset + i * STONE_SPACING_COL) % COLS;
-    // 이미 있는 col(±1 차이 이내)이면 스킵.
-    if (tiles.some((t) => Math.abs(t.baseCol - c) < 1.5)) continue;
-    tiles.push({ kind: "stone", baseCol: c });
-  }
+// 출발 starter — START_COL에 stone 단 1개. 사용자가 그 위에서 시작, 주변엔 빈 늪.
+// row 0,1 둘 다 같은 패턴 — ↑ 점프 시 정확히 대응되는 stone 보장.
+function buildSafeStarterRow(_rng: SeededRandom, idx: number, now: number): Row {
+  const tiles: Tile[] = [{ kind: "stone", baseCol: START_COL }];
   return {
     index: idx,
     kind: "SAFE",
@@ -102,24 +90,14 @@ function buildMixedRow(
       tiles.push({ kind: "stone", baseCol: c });
     }
   } else {
-    // 흐름 줄 — TILE_SPACING_COL 정수 간격으로 lotus 균등 분포.
+    // 흐름 줄 — TILE_SPACING_COL 정수 간격으로 lotus 균등 분포 (stone 안 섞음).
+    // stone은 흐름 안 받고 baseCol 고정이라 흐르는 lotus와 시간 따라 겹침. 시각 어색해서
+    // 흐름 줄엔 lotus만, stone은 정적 줄에서만.
     const lotusCount = Math.floor(COLS / TILE_SPACING_COL);
     const offset = rng.nextInt(0, TILE_SPACING_COL - 1);
     for (let i = 0; i < lotusCount; i++) {
       const c = (offset + i * TILE_SPACING_COL) % COLS;
       tiles.push({ kind: "lotus", baseCol: c });
-    }
-    // 30% 확률로 흐름 줄에 stone 일부 추가 (안전 거점).
-    if (rng.next() < 0.3) {
-      const stoneSpacing = STONE_SPACING_COL * 3;
-      const stoneCount = Math.floor(COLS / stoneSpacing);
-      const stoneOffset = rng.nextInt(0, stoneSpacing - 1);
-      for (let i = 0; i < stoneCount; i++) {
-        const c = (stoneOffset + i * stoneSpacing) % COLS;
-        const dup = tiles.find((t) => Math.abs(t.baseCol - c) < 1);
-        if (dup) dup.kind = "stone";
-        else tiles.push({ kind: "stone", baseCol: c });
-      }
     }
     // 악어 — diff.crocRatio 확률로 CROC_SPACING_COL 정수 간격 분포.
     if (rng.next() < diff.crocRatio) {

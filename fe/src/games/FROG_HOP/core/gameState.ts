@@ -201,10 +201,19 @@ export function updateTick(
 
   // 입력이 한 번이라도 감지된 frame이면 lastInputAt 갱신 — 짧은 keypress라도
   // BURST 시간 동안 sprite 시퀀스가 보이도록 drawFrog가 활용.
-  if (dx !== 0 || dy !== 0) state.lastInputAt = perfNow;
+  if (dx !== 0 || dy !== 0) {
+    // 이전 burst가 끝난 뒤 새로 입력 시작이면 sprite 사이클 frame 0(=시퀀스 시작)부터 재생.
+    // 매번 같은 점프 자세로 시작해 시각적으로 일관됨 (이전 swimFrameMs 누적 위상으로
+    // 시작 frame이 매번 달라 깜빡이는 케이스 방지).
+    if (perfNow - state.lastInputAt > 200) {
+      state.swimFrameMs = 0;
+    }
+    state.lastInputAt = perfNow;
+  }
 
-  // sprite 위상은 항상 누적 (시간 기반).
-  state.swimFrameMs += dt;
+  // sprite 위상은 입력 burst 동안만 누적 (입력 떼고 burst 끝나면 자연스럽게 멈춤).
+  const burstActive = perfNow - state.lastInputAt < 280;
+  if (burstActive) state.swimFrameMs += dt;
 
   if (dy !== 0) {
     const diff = getDifficulty(state.highestRow);
@@ -233,22 +242,29 @@ export function updateTick(
       ? `${state.landed.rowIdx}:${state.landed.tileBaseCol}`
       : null;
     if (newKey !== prevKey) {
+      // 새 발판 도착 — 어떤 경우든 row/col을 발판에 정확히 snap (한 번에 딱 착지).
+      const targetRow = state.rows.get(safeTile.rowIdx);
+      const targetTileCol = targetRow
+        ? tileCurrentCol(targetRow, safeTile.tile, perfNow)
+        : safeTile.tile.baseCol;
+      state.row = safeTile.rowIdx;
+      state.col = wrapCol(targetTileCol);
       state.landed = {
         rowIdx: safeTile.rowIdx,
         tileBaseCol: safeTile.tile.baseCol,
         kind: safeTile.tile.kind,
         landedAtMs: perfNow,
       };
+      // splash 효과 — 수영→착지든, 발판→발판이든 모두 찰박 cue로 "착지" 인지.
+      state.splashFx = {
+        col: state.col,
+        row: safeTile.rowIdx,
+        startMs: perfNow,
+      };
       if (prevKey === null) {
-        // 수영 → 착지 자동 정지 + splash 효과 트리거.
-        state.row = safeTile.rowIdx;
+        // 수영 → 착지 시엔 hold도 강제 해제 (자동 정지).
         state.upHeld = false;
         state.downHeld = false;
-        state.splashFx = {
-          col: state.col,
-          row: safeTile.rowIdx,
-          startMs: perfNow,
-        };
       }
     }
     // 발판 위 — lotus면 흐름 따라 캐릭터 col도 같이 이동.

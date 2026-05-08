@@ -266,10 +266,6 @@ function drawCrocodile(
     } else {
       ctx.drawImage(img, 0, 0, img.naturalWidth, srcH, sx - w / 2, sy - h * TILE_SY_RATIO, w, dstH);
     }
-    // 잘린 하단에 가는 수면 라인.
-    const lineY = sy - h * TILE_SY_RATIO + dstH - 2;
-    ctx.fillStyle = "rgba(255,255,255,0.35)";
-    ctx.fillRect(sx - w / 2, lineY, w, 2);
     ctx.restore();
   } else {
     drawFallbackEllipse(ctx, sx, sy, w * 0.5, "#7a3838", "#3b1414");
@@ -330,11 +326,6 @@ function drawFrog(
       ctx.drawImage(img, sx0, sy0, cellW, srcH, -w / 2, -h, w, dstH);
     } else {
       ctx.drawImage(img, sx0, sy0, cellW, srcH, sx - w / 2, sy - h, w, dstH);
-    }
-    // 늪 위(=일부만 보일 때) 잘린 발 부분에 가는 white 라인 (수면).
-    if (visibleRatio < 0.99) {
-      ctx.fillStyle = "rgba(255,255,255,0.35)";
-      ctx.fillRect(sx - w / 2, sy - h + dstH - 2, w, 2);
     }
     ctx.restore();
   } else {
