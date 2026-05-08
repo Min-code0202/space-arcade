@@ -11,6 +11,7 @@ import WaitingForOthers from "../../components/WaitingForOthers";
 import {
   useMinigameSync,
   useScheduledFlowStart,
+  useServerClock,
   type MinigameStartCommon,
 } from "../../lib/minigameSync";
 import type { BulletDodgeResult } from "./core/types";
@@ -190,6 +191,9 @@ export default function App({
   // scheduledStartAt까지 대기 — 모든 클라이언트 동시 시퀀스 시작 보장.
   const flowStarted = useScheduledFlowStart(matchInfo);
 
+  // BE serverNow 기반 wall-clock 보정 — FE 시계 skew로 인한 시작/종료 어긋남 방지.
+  const { getServerTime } = useServerClock(matchInfo);
+
   // 인트로 끝 시각: scheduledStartAt + INTRO_DURATION_MS (모든 클라이언트 동일).
   const introEndAt = matchInfo
     ? matchInfo.scheduledStartAt + INTRO_DURATION_MS
@@ -197,7 +201,8 @@ export default function App({
 
   // introDone — derived state. 매 렌더 introEndAt vs 현재 시각으로 직접 계산하므로
   // 새로고침 재합류 시 false→true 전환 사이의 IntroOverlay 깜빡임 없음.
-  const introDone = introEndAt !== null && Date.now() >= introEndAt;
+  // BE 시각 기준으로 비교해서 모든 클라가 동일 시점에 인트로 종료.
+  const introDone = introEndAt !== null && getServerTime() >= introEndAt;
 
   // 새 매치 도착 시 per-round 상태 리셋
   useEffect(() => {
@@ -211,11 +216,11 @@ export default function App({
   // 인트로 끝나는 시각에 강제 재렌더 — derived introDone이 false→true로 자연 전환되도록.
   useEffect(() => {
     if (!flowStarted || introEndAt === null || introDone) return;
-    const remaining = introEndAt - Date.now();
+    const remaining = introEndAt - getServerTime();
     if (remaining <= 0) return;
     const t = setTimeout(() => setIntroTick((x) => x + 1), remaining);
     return () => clearTimeout(t);
-  }, [flowStarted, introEndAt, introDone]);
+  }, [flowStarted, introEndAt, introDone, getServerTime]);
 
   // 로컬 게임 종료(사망/클리어) — DEATH/CLEAR 송신 + WaitingForOthersView 노출
   const handleResult = useCallback(
@@ -314,6 +319,7 @@ export default function App({
             seed={seed}
             onResult={handleResult}
             gameStartsAtAbsolute={introEndAt ?? undefined}
+            getServerTime={getServerTime}
           />
           {lastEvent && <FinishedToast event={lastEvent} />}
         </>

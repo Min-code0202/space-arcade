@@ -1050,7 +1050,9 @@ export function useCarrotDefenseGame({
 
     // 새로고침 재합류 — wall-clock 기준으로 현재 phase + 남은 시간 계산.
     // ready 끝 → phase1 끝 → transition 끝 → phase2 끝 누적 시각을 절대 ms로 비교.
-    const elapsed = Date.now() - matchInfo.scheduledStartAt;
+    // BE 시각 기준 — clock skew 보정으로 모든 클라가 동일 phase 진입.
+    const clockOffsetMs = matchInfo.serverNow - Date.now();
+    const elapsed = Date.now() + clockOffsetMs - matchInfo.scheduledStartAt;
     const readyEnd = matchInfo.readyDurationMs;
     const phase1End = readyEnd + matchInfo.phase1DurationMs;
     const transitionEnd = phase1End + matchInfo.transitionDurationMs;

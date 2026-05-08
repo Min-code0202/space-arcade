@@ -45,6 +45,7 @@ import {
 import {
   useMinigameSync,
   useScheduledFlowStart,
+  useServerClock,
   type MinigameStartCommon,
 } from "../../lib/minigameSync";
 import WaitingForOthers from "../../components/WaitingForOthers";
@@ -216,6 +217,9 @@ export function BubbleBoomGame({
   }, [socket, matchInfoFromSync, devMatchInfo]);
   const matchInfo = matchInfoFromSync ?? devMatchInfo;
   const flowStarted = useScheduledFlowStart(matchInfo);
+
+  // BE serverNow 기반 wall-clock 보정.
+  const { getServerTime } = useServerClock(matchInfo);
 
   // 새로고침 재합류 — 점수 보존 키. 매치(scheduledStartAt) 단위.
   const persistKey = matchInfo
@@ -913,15 +917,8 @@ export function BubbleBoomGame({
 
     // 새로고침 재합류 — wall-clock 기준으로 어느 단계인지 계산해서 즉시 점프.
     // 정상 mount(elapsed ~0)는 그대로 튜토리얼 진행.
-    //
-    // 클라 시계 보정: BE의 serverNow는 메시지 송신 시점 BE 절대시각이고 Date.now()는 FE
-    // 로컬 시계. FE 시계가 BE보다 N초 앞서 있으면 Date.now() - scheduledStartAt이 N초
-    // 부풀어 → remainingRoundMs가 N초 작아져 → 라운드가 N초 빨리 끝남.
-    // serverNow 기반으로 BE 시각에 anchor해서 새로고침 사용자만 일찍 끝나는 문제 해결.
-    // 정상 플레이 사용자도 같은 skew를 가지지만 그들은 elapsed를 직접 계산하지 않고
-    // rAF dt로 remainMs를 줄이므로 시작점만 정확하면 됨.
-    const beElapsed = matchInfo.serverNow - matchInfo.scheduledStartAt;
-    const elapsed = beElapsed;
+    // BE 시각 기준(getServerTime)으로 비교 — FE 시계 skew 영향 제거.
+    const elapsed = getServerTime() - matchInfo.scheduledStartAt;
     const round1End = TUTORIAL_MS + rounds[0].timeLimitSec * 1000;
     const betweenEnd = round1End + BETWEEN_MS;
     const round2End = betweenEnd + rounds[1].timeLimitSec * 1000;
@@ -966,6 +963,7 @@ export function BubbleBoomGame({
     startTutorial,
     resyncToCurrentRound,
     clearTutorialTimers,
+    getServerTime,
   ]);
 
   // 라운드 timer 만료 또는 마지막 라운드 종료 시 호출.

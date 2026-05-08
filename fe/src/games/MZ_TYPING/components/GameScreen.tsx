@@ -234,8 +234,10 @@ export function GameScreen({
 
   // 새로고침 재합류 감지 — scheduledStartAt이 이미 한참 전이면 intro 7s 다시 안 본다.
   // (BE는 timer를 절대시각으로 anchor하지만 FE intro replay는 사용자 경험만 망침)
+  // serverNowMs() = BE 시각 기준이라 FE 시계 skew 영향 없음.
   const isResync =
-    typeof scheduledStartAt === "number" && Date.now() > scheduledStartAt + 1500;
+    typeof scheduledStartAt === "number" &&
+    serverNowMs() > scheduledStartAt + 1500;
 
   const [introDone, setIntroDone] = useState(() => skipIntro || isResync);
   const [countdownLabel, setCountdownLabel] = useState<

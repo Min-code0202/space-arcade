@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Client, IMessage } from "@stomp/stompjs";
 import { useRoomStore } from "../store/roomStore";
 
@@ -34,7 +34,12 @@ export function useScheduledFlowStart(
       setStarted(false);
       return;
     }
-    const remaining = match.scheduledStartAt - Date.now();
+    // BE 시각 기준으로 남은 시간 계산 — FE 시계가 BE보다 N초 빠르면 N초 일찍 시작되는
+    // 문제 방지. (matchInfo.serverNow는 BE가 메시지 송신 시점 BE 시각, Date.now()는
+    // 현재 FE 시계. 둘의 차이를 offset으로 보정.)
+    const offset = match.serverNow - Date.now();
+    const serverNowEstimate = Date.now() + offset;
+    const remaining = match.scheduledStartAt - serverNowEstimate;
     if (remaining <= 0) {
       setStarted(true);
       return;
@@ -42,7 +47,7 @@ export function useScheduledFlowStart(
     setStarted(false);
     const t = window.setTimeout(() => setStarted(true), remaining);
     return () => window.clearTimeout(t);
-  }, [match?.matchId, match?.scheduledStartAt]);
+  }, [match?.matchId, match?.scheduledStartAt, match?.serverNow]);
 
   return started;
 }
@@ -146,4 +151,115 @@ export function toEpochMs(v: unknown): number | null {
     return Number.isFinite(ms) ? ms : null;
   }
   return null;
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// useServerClock — BE serverNow 기반 wall-clock 보정.
+//
+// 배경: 클라 PC 시계가 BE와 ±N초 어긋나면 Date.now() vs scheduledStartAt 비교가
+// 모든 클라이언트마다 다른 시각을 가리킴 → 시작/종료 시점 desync.
+//
+// 동작: matchInfo 도착 시 한 번 (serverNow - Date.now())를 offset으로 저장.
+// 그 후 getServerTime() = Date.now() + offset 으로 모든 wall-clock 비교에 사용하면
+// 모든 클라이언트가 동일한 BE 시각 기준으로 동작.
+//
+// 정확도: 네트워크 latency δ(보통 50-200ms)만큼 offset이 작게 추정되지만,
+// 모든 클라이언트가 비슷한 δ를 가지므로 클라이언트 간 desync는 ±100ms 이내로 수렴.
+// ────────────────────────────────────────────────────────────────────────────
+
+export interface ServerClock {
+  /** matchInfo 도착 시점에 결정된 (serverNow - Date.now()). 음수면 FE 시계가 빠름. */
+  offsetMs: number;
+  /** 현재 BE 절대시각 추정값 (epoch ms). */
+  getServerTime: () => number;
+}
+
+export function useServerClock(
+  match: MinigameStartCommon | null,
+): ServerClock {
+  const offsetRef = useRef(0);
+
+  useEffect(() => {
+    if (!match) return;
+    // matchInfo 도착 직후 한 번만 갱신 — 이후엔 stable.
+    // (자주 갱신하면 timer가 점프해 사용자에게 부자연스러워 보임.)
+    offsetRef.current = match.serverNow - Date.now();
+  }, [match?.matchId, match?.serverNow]);
+
+  const getServerTime = useCallback(
+    () => Date.now() + offsetRef.current,
+    [],
+  );
+
+  // 안정적인 ServerClock 객체 — 매 렌더 동일 reference.
+  const clockRef = useRef<ServerClock>({
+    offsetMs: 0,
+    getServerTime,
+  });
+  clockRef.current.offsetMs = offsetRef.current;
+  clockRef.current.getServerTime = getServerTime;
+  return clockRef.current;
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// useGameEndSync — BE의 게임 종료 broadcast를 단일 진실로 받아 FE 전환 강제.
+//
+// 사용 예:
+//   useGameEndSync({
+//     socket, roomId,
+//     endEventTypes: ["BULLET_DODGE_END", "GAME_END"],
+//     onForceEnd: (payload) => {  setEnded(true);  showResult(payload); }
+//   });
+//
+// FE는 자체 timer로 종료 판단해도 BE *_END / GAME_END 도착 전까지는 결과 phase로
+// 진입하지 않고 "결과 대기" 상태 유지. 도착 즉시 onForceEnd로 강제 전환.
+//
+// 모든 게임에서 RoomScheduler timeout이 안전망으로 보장되므로 BE는 반드시 종료
+// broadcast를 보내고, FE는 그것만 신뢰하면 라운드 종료 시각이 모든 클라 동일.
+// ────────────────────────────────────────────────────────────────────────────
+
+interface UseGameEndSyncOpts {
+  socket: Client | null;
+  roomId: string;
+  /** 매치 종료를 알리는 이벤트 타입들 (예: "BULLET_DODGE_END", "GAME_END"). */
+  endEventTypes: readonly string[];
+  /** 종료 신호 수신 시 호출. payload는 BE가 보낸 envelope.payload 그대로. */
+  onForceEnd: (payload: unknown, eventType: string) => void;
+}
+
+export function useGameEndSync(opts: UseGameEndSyncOpts): void {
+  const { socket, roomId, endEventTypes } = opts;
+  const onForceEndRef = useRef(opts.onForceEnd);
+  onForceEndRef.current = opts.onForceEnd;
+
+  // endEventTypes 배열 자체가 매 렌더 새 reference여도 효과 재구독되지 않게 ref로 안정화.
+  const endTypesRef = useRef(endEventTypes);
+  endTypesRef.current = endEventTypes;
+
+  useEffect(() => {
+    if (!socket || !roomId) return;
+    const handle = (m: IMessage) => {
+      try {
+        const env = JSON.parse(m.body) as {
+          eventType?: string;
+          type?: string;
+          payload?: unknown;
+        };
+        const key = env.eventType ?? env.type;
+        if (!key) return;
+        if (endTypesRef.current.includes(key)) {
+          onForceEndRef.current(env.payload, key);
+        }
+      } catch {
+        // ignore parse errors
+      }
+    };
+
+    const subRoom = socket.subscribe(ROOM_TOPIC(roomId), handle);
+    const subPriv = socket.subscribe(PRIVATE_QUEUE, handle);
+    return () => {
+      subRoom.unsubscribe();
+      subPriv.unsubscribe();
+    };
+  }, [socket, roomId]);
 }
