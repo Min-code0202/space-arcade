@@ -74,13 +74,21 @@ export function useCarrotDefenseGame({
   seed,
   matchInfo,
   waitForMatch = false,
+  getServerTime,
 }: {
   playAreaSize: Size;
   onFinish?: (result: GameResult) => void;
   seed?: number | string;
   matchInfo?: StartMinigamePayload | null;
   waitForMatch?: boolean;
+  /**
+   * BE serverNow 기반 wall-clock 보정 함수 — App에서 useServerClock으로 받아 주입.
+   * 이 hook 내부에서 useServerClock 호출하면 mount가 늦어 stale offset 됨.
+   */
+  getServerTime?: () => number;
 }) {
+  const nowFn = getServerTime ?? Date.now;
+
   const initialPhase: GamePhase = waitForMatch ? "waiting" : "ready";
   const [phase, setPhase] = useState<GamePhase>(initialPhase);
 
@@ -1050,7 +1058,8 @@ export function useCarrotDefenseGame({
 
     // 새로고침 재합류 — wall-clock 기준으로 현재 phase + 남은 시간 계산.
     // ready 끝 → phase1 끝 → transition 끝 → phase2 끝 누적 시각을 절대 ms로 비교.
-    const elapsed = Date.now() - matchInfo.scheduledStartAt;
+    // App level useServerClock의 frozen offset 적용한 nowFn — 현재 BE 시각 추정.
+    const elapsed = nowFn() - matchInfo.scheduledStartAt;
     const readyEnd = matchInfo.readyDurationMs;
     const phase1End = readyEnd + matchInfo.phase1DurationMs;
     const transitionEnd = phase1End + matchInfo.transitionDurationMs;

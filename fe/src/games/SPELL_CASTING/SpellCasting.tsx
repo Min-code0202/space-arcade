@@ -40,6 +40,8 @@ export interface SpellCastingProps {
    * 모든 클라이언트가 동일 wall-clock에 라운드 종료.
    */
   scheduledStartAtMs?: number;
+  /** BE serverNow 기반 wall-clock 보정 함수. 미지정 시 Date.now() 사용. */
+  getServerTime?: () => number;
 }
 
 /**
@@ -57,7 +59,10 @@ export function SpellCasting({
   leaderboard,
   autoStart = true,
   scheduledStartAtMs,
+  getServerTime,
 }: SpellCastingProps): ReactElement {
+  const nowFnRef = useRef<() => number>(getServerTime ?? Date.now);
+  nowFnRef.current = getServerTime ?? Date.now;
   const gameRef = useRef<SpellCastingGame | null>(null);
   const [snapshot, setSnapshot] = useState<GameSnapshot | null>(null);
   const [result, setResult] = useState<GameResult | null>(null);
@@ -194,9 +199,11 @@ export function SpellCasting({
             const s = (parsed as { score: number }).score;
             const c = (parsed as { completed: number }).completed;
             const maxComboValue = (parsed as Record<string, unknown>).maxCombo;
+            const comboValue = (parsed as Record<string, unknown>).combo;
             const m = typeof maxComboValue === 'number' ? maxComboValue : 0;
+            const cb = typeof comboValue === 'number' ? comboValue : 0;
             if (s > 0) {
-              game.hydrateScore(s, c, m);
+              game.hydrateScore(s, c, cb, m);
               restoredScore = s;
             }
           }
@@ -219,7 +226,7 @@ export function SpellCasting({
       // 늦게 mount된 경우 wall-clock 기준으로 phase 진행도 catch-up.
       const scheduledMs = scheduledStartAtMsRef.current;
       if (scheduledMs) {
-        game.catchUpToScheduledStart(scheduledMs);
+        game.catchUpToScheduledStart(scheduledMs, nowFnRef.current);
       }
     }
 
@@ -273,6 +280,7 @@ export function SpellCasting({
           JSON.stringify({
             score: snapshot.score,
             completed: snapshot.totalCompletedSequences,
+            combo: snapshot.combo,
             maxCombo: snapshot.maxCombo,
           }),
         );
@@ -284,6 +292,7 @@ export function SpellCasting({
     persistKey,
     snapshot?.score,
     snapshot?.totalCompletedSequences,
+    snapshot?.combo,
     snapshot?.maxCombo,
     snapshot?.phase,
   ]);
@@ -294,7 +303,7 @@ export function SpellCasting({
     const game = gameRef.current;
     const scheduledMs = scheduledStartAtMsRef.current;
     if (!game || !scheduledMs) return;
-    game.catchUpToScheduledStart(scheduledMs);
+    game.catchUpToScheduledStart(scheduledMs, nowFnRef.current);
   }, []);
   useVisibilitySync(handleVisibilityResume);
 

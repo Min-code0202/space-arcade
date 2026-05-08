@@ -158,6 +158,8 @@ export interface CarrotDefenseGameProps {
   finalRanking: RankMinigamePayload | null;
   sendScore: (payload: ScoreUpdateMinigamePayload) => void;
   sendEnd: (payload: EndMinigamePayload) => void;
+  /** App level useServerClock에서 받은 BE 시각 추정 함수. */
+  getServerTime?: () => number;
 }
 
 export interface CarrotDefenseGameState {

@@ -45,6 +45,7 @@ import {
 import {
   useMinigameSync,
   useScheduledFlowStart,
+  useServerClock,
   type MinigameStartCommon,
 } from "../../lib/minigameSync";
 import WaitingForOthers from "../../components/WaitingForOthers";
@@ -216,6 +217,9 @@ export function BubbleBoomGame({
   }, [socket, matchInfoFromSync, devMatchInfo]);
   const matchInfo = matchInfoFromSync ?? devMatchInfo;
   const flowStarted = useScheduledFlowStart(matchInfo);
+
+  // BE serverNow 기반 wall-clock 보정.
+  const { getServerTime } = useServerClock(matchInfo);
 
   // 새로고침 재합류 — 점수 보존 키. 매치(scheduledStartAt) 단위.
   const persistKey = matchInfo
@@ -913,9 +917,8 @@ export function BubbleBoomGame({
 
     // 새로고침 재합류 — wall-clock 기준으로 어느 단계인지 계산해서 즉시 점프.
     // 정상 mount(elapsed ~0)는 그대로 튜토리얼 진행.
-    // serverNow 기반 clockSkew 보정은 의도와 반대로 동작(δ만큼 늦어짐)할 수 있어 제거.
-    // 다른 사용자와 동일한 방식(Date.now() vs scheduledStartAt)으로 일관되게 처리.
-    const elapsed = Date.now() - matchInfo.scheduledStartAt;
+    // BE 시각 기준(getServerTime)으로 비교 — FE 시계 skew 영향 제거.
+    const elapsed = getServerTime() - matchInfo.scheduledStartAt;
     const round1End = TUTORIAL_MS + rounds[0].timeLimitSec * 1000;
     const betweenEnd = round1End + BETWEEN_MS;
     const round2End = betweenEnd + rounds[1].timeLimitSec * 1000;
@@ -960,6 +963,7 @@ export function BubbleBoomGame({
     startTutorial,
     resyncToCurrentRound,
     clearTutorialTimers,
+    getServerTime,
   ]);
 
   // 라운드 timer 만료 또는 마지막 라운드 종료 시 호출.
@@ -1599,23 +1603,35 @@ export function BubbleBoomGame({
           </div>
         ) : null}
 
-        {/* 새로고침 재합류 — 현재 라운드 점수 잠금 안내 */}
+        {/* 새로고침 재합류 — 현재 라운드 점수 잠금 안내. 사용자가 화면 중앙에서 명확히 인식할 수 있게 큼지막하게. */}
         {resyncLockedRound !== null && phase === "playing" && (
           <div
-            className="hint-toast"
             role="status"
             style={{
-              top: "50%",
+              position: "absolute",
+              top: "30%",
               left: "50%",
               transform: "translate(-50%, -50%)",
-              background: "rgba(0,0,0,0.7)",
-              padding: "12px 20px",
-              borderRadius: 8,
-              fontSize: 16,
+              background:
+                "linear-gradient(180deg, rgba(0,0,0,0.85), rgba(20,20,40,0.85))",
+              padding: "28px 56px",
+              borderRadius: 18,
+              fontSize: 36,
+              fontWeight: 800,
               color: "#ffe28a",
+              border: "3px solid rgba(255,226,138,0.7)",
+              boxShadow: "0 8px 32px rgba(0,0,0,0.5)",
+              letterSpacing: "0.5px",
+              textAlign: "center",
+              lineHeight: 1.3,
+              zIndex: 50,
+              pointerEvents: "none",
             }}
           >
-            재접속 — 다음 라운드부터 점수 인정
+            🔄 재접속됨
+            <div style={{ fontSize: 20, fontWeight: 600, marginTop: 8, color: "#fff" }}>
+              다음 라운드부터 점수 인정
+            </div>
           </div>
         )}
 

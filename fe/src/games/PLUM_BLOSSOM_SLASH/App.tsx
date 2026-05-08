@@ -6,6 +6,7 @@ import WaitingForOthers from "../../components/WaitingForOthers";
 import {
   useMinigameSync,
   useScheduledFlowStart,
+  useServerClock,
   type MinigameStartCommon,
 } from "../../lib/minigameSync";
 import type { PlumBlossomSlashResult, RankingParticipant } from "./types";
@@ -168,6 +169,9 @@ export default function PlumBlossomSlashApp({
   // scheduledStartAt까지 대기 — 도달 후 게임 모듈 시작.
   const flowStarted = useScheduledFlowStart(matchInfo);
 
+  // BE serverNow 기반 wall-clock 보정.
+  const { getServerTime } = useServerClock(matchInfo);
+
   // 에러 채널 (hook은 에러 큐 안 다룸)
   useEffect(() => {
     if (!socket || !roomId) return;
@@ -289,6 +293,7 @@ export default function PlumBlossomSlashApp({
         sendScore={sendScore}
         sendEnd={sendEnd}
         onFinish={handleFinish}
+        getServerTime={getServerTime}
       />
     </div>
   );

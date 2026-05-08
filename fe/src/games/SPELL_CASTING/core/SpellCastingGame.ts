@@ -79,10 +79,15 @@ export class SpellCastingGame {
     this.loadNextSequence();
   }
 
-  /** 새로고침 재합류 시 score/maxCombo를 외부에서 복원. */
-  hydrateScore(score: number, completed: number, maxCombo: number = 0): void {
+  /** 새로고침 재합류 시 score/combo/maxCombo를 외부에서 복원. */
+  hydrateScore(
+    score: number,
+    completed: number,
+    combo: number = 0,
+    maxCombo: number = 0,
+  ): void {
     this.score.hydrate(score, completed);
-    if (maxCombo > 0) this.combo.hydrate(maxCombo);
+    if (combo > 0 || maxCombo > 0) this.combo.hydrate(combo, maxCombo);
   }
 
   /**
@@ -148,9 +153,10 @@ export class SpellCastingGame {
    * scheduledStartAtMs는 TUTORIAL phase 시작 시각 (= BE의 scheduledStartAt).
    * BE 입장에서는 같은 시각에 COUNTDOWN이 시작된다고 보지만, FE는 그 앞에 5초 튜토리얼을 둔다.
    */
-  catchUpToScheduledStart(scheduledStartAtMs: number): void {
+  catchUpToScheduledStart(scheduledStartAtMs: number, getServerTime?: () => number): void {
     if (this.phase === 'ENDED') return;
-    const elapsedSec = (Date.now() - scheduledStartAtMs) / 1000;
+    const now = getServerTime ? getServerTime() : Date.now();
+    const elapsedSec = (now - scheduledStartAtMs) / 1000;
     if (elapsedSec <= 0) return;
     if (elapsedSec < TUTORIAL_DURATION_SEC) {
       // 튜토리얼 중간 진입

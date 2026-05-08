@@ -767,6 +767,7 @@ export function usePlumBlossomSlashGame({
   playerName = "나",
   liveRanking,
   gameLoadAt,
+  getServerTime,
   renderTickRef,
 }: PlumBlossomSlashModuleProps & {
   renderTickRef?: RefObject<(() => void) | null>;
@@ -780,7 +781,9 @@ export function usePlumBlossomSlashGame({
     // 새로고침 재합류 시 readyEndsAtWall은 이미 과거 → remainingMs가 음수.
     // Math.max(0,)로 클램프하면 sessionEndsAt이 mount 시점 + 60s가 되어 wall-clock 안 맞음.
     // 음수 그대로 두면 readyEndsAt(perf) < mountAtPerf 가 되어 sessionEndsAt도 wall-clock 정확.
-    const remainingMs = readyEndsAtWall - Date.now();
+    // BE 시각 기준으로 비교 — FE 시계 skew로 인한 다른 사용자 대비 어긋남 방지.
+    const wallNow = getServerTime ? getServerTime() : Date.now();
+    const remainingMs = readyEndsAtWall - wallNow;
     const runtime = createInitialRuntime(
       playerName,
       mountAtPerf,
@@ -788,8 +791,13 @@ export function usePlumBlossomSlashGame({
     );
     // 이미 ready phase가 끝난 상태로 mount(재합류) → 첫 snapshot에서도 sessionEndsAt이 잡혀
     // 60초 깜빡임 없이 정확한 남은시간 표시. stepRuntime 첫 호출과 동일한 작업을 미리 수행.
+    // status도 playing으로 — ready 상태로 표시되면 ready overlay가 잠시 보이는 race 발생.
     if (remainingMs <= 0) {
+      runtime.status = "playing";
       runtime.sessionEndsAt = runtime.readyEndsAt + GAME_SESSION.durationMs;
+      // 재합류 — 첫 platform 즉시 spawn해서 disciple이 슬래시 가능하도록.
+      // (정상 흐름의 stepRuntime ready→playing 전이와 동등.)
+      spawnActivePlatform(runtime, mountAtPerf);
     }
     // 새로고침 재합류 — 기존 매치 점수/floor 복원
     try {
