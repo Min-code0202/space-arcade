@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Client, IMessage } from "@stomp/stompjs";
 import { useRoomStore } from "../store/roomStore";
-import { getServerClockOffset, isServerClockInitialized, recordServerNow } from "./serverClock";
+import { getServerClockOffset, isServerClockInitialized } from "./serverClock";
 
 // ────────────────────────────────────────────────────────────────────────────
 // 미니게임 START 이벤트 공통 스키마.
