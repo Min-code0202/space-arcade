@@ -65,6 +65,10 @@ function preloadGameModule(gameType: string): void {
 }
 
 function getGameLogo(gameType: string): string {
+  // ELEMENT_CLASH는 자체 정적 호스팅 (CloudFront에 자산 없음).
+  if (gameType === "ELEMENT_CLASH") {
+    return "/games/ELEMENT_CLASH/slot-logo.png";
+  }
   return `https://d2org2i71ujebd.cloudfront.net/common/slot_asset/${gameType.toLowerCase()}.png`;
 }
 

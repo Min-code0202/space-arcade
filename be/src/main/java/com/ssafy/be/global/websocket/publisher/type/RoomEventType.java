@@ -100,6 +100,14 @@ public enum RoomEventType {
     PLAGUE_APOTHECARY_START("역병 약제사 시작 (BROADCAST + 시드)"),
     PLAGUE_APOTHECARY_RANKING_UPDATE("역병 약제사 라이브 랭킹"),
     PLAGUE_APOTHECARY_FINAL_RANKING("역병 약제사 최종 랭킹 (PRIVATE)"),
+
+    // ELEMENT CLASH (원소팡 — 6원소 매치-3 보드)
+    ELEMENT_READY("원소팡 준비"),
+    ELEMENT_SCORE_UPDATE("원소팡 점수 갱신"),
+    ELEMENT_END_MINIGAME("원소팡 종료"),
+    ELEMENT_START("원소팡 시작 (BROADCAST + 시드)"),
+    ELEMENT_RANKING_UPDATE("원소팡 라이브 랭킹"),
+    ELEMENT_FINAL_RANKING("원소팡 최종 랭킹 (PRIVATE)"),
     ;
 
     private final String description;
