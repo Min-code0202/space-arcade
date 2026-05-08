@@ -177,14 +177,17 @@ export interface ServerClock {
 export function useServerClock(
   match: MinigameStartCommon | null,
 ): ServerClock {
+  // matchInfo 도착 즉시 동기적으로 offset 캡처 — useEffect는 첫 렌더 commit 후에 실행되어
+  // useState initializer/같은 렌더 내 useState 등에서 보정 없이 계산되는 문제가 있음.
+  // 같은 serverNow 내에서는 idempotent하므로 render 중 ref 갱신은 안전.
   const offsetRef = useRef(0);
+  const seenServerNowRef = useRef<number | null>(null);
 
-  useEffect(() => {
-    if (!match) return;
-    // matchInfo 도착 직후 한 번만 갱신 — 이후엔 stable.
-    // (자주 갱신하면 timer가 점프해 사용자에게 부자연스러워 보임.)
+  if (match && seenServerNowRef.current !== match.serverNow) {
+    // 첫 도착 / serverNow 갱신 시점에 1회만 — Date.now()를 같은 시점에 호출해 가장 정확한 offset.
     offsetRef.current = match.serverNow - Date.now();
-  }, [match?.matchId, match?.serverNow]);
+    seenServerNowRef.current = match.serverNow;
+  }
 
   const getServerTime = useCallback(
     () => Date.now() + offsetRef.current,
