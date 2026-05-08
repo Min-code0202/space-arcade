@@ -417,9 +417,29 @@ export function GameScreen({
         Date.now() + Math.max(0, playEndsAtMs - Date.now());
       setMusicAnchor(playStartsAtMs);
       setPlayActive(true);
-      setTimeLeft(
-        Math.max(0, (roundEndMsRef.current - serverNowMs()) / 1000),
+      const initialTimeLeft = Math.max(
+        0,
+        (roundEndMsRef.current - serverNowMs()) / 1000,
       );
+      setTimeLeft(initialTimeLeft);
+      // [DEBUG] round 1 시작 시 23s 버그 추적용 — 정상이라면 30s 가까이 나와야 함.
+      // 23s 나오면 isResync 또는 localOffset 캡처 시점 문제. 콘솔 정보로 진단.
+      if (typeof console !== "undefined") {
+        // eslint-disable-next-line no-console
+        console.log("[MZ DEBUG] play active", {
+          isResync,
+          roundNumber,
+          initialTimeLeft,
+          playStartsAtMs,
+          playEndsAtMs,
+          serverNow,
+          dateNow: Date.now(),
+          localOffset: localOffsetRef.current,
+          serverNowMs: serverNowMs(),
+          elapsedSinceMount:
+            Date.now() - introWallStartRef.current,
+        });
+      }
       wordStartRef.current = Date.now();
 
       // 탭 백그라운드 등으로 50ms 인터벌이 멈출 때를 대비 — 플레이 시작 시점 기준으로 정확히 한 번만.
