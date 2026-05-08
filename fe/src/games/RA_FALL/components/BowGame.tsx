@@ -551,31 +551,56 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
     ctx.stroke()
     ctx.restore()
 
-    // 노킹된 화살 (대기 중 / drag 중) — 시위 잡힌 점에서 활 앞쪽으로 향함
-    if (camRef.current.stage === 'idle' && stringSnapTRef.current <= 0) {
-      // 발사 가능 상태 (다음 발사 화살)
+    // 노킹된 화살 — drag 위치에 큰 화살 (사용자가 "잡고 있는 것" = 화살, lrusso 패턴)
+    // idle/return 단계에서만. 발사 직후 진동 동안엔 안 그림.
+    if ((camRef.current.stage === 'idle' || camRef.current.stage === 'return') && stringSnapTRef.current <= 0) {
       const noWidth = ARROW_LENGTH
       const noHeight = ARROW_LENGTH * 0.36
-      // 노킹 화살 위치/각도: 시위 잡힌 점 → 활 정면 (+x 방향)
+      // 노킹 화살 각도: 발사 방향 (활 → drag 반대)
       const ang = drag ? Math.atan2(-(drag.y - BOW_Y), -(drag.x - BOW_X)) : 0
       ctx.save()
       ctx.translate(pullX, pullY)
       ctx.rotate(ang)
-      ctx.globalAlpha = 0.95
       if (arrowImg.complete && arrowImg.naturalWidth > 0) {
-        // 노크가 시위에 박혀있고 촉이 활 정면을 향함
         ctx.drawImage(arrowImg, -noWidth * 0.15, -noHeight / 2, noWidth, noHeight)
       } else {
-        ctx.strokeStyle = COLOR.ink
-        ctx.lineWidth = 2.5
+        // 외곽 흰색 (어떤 배경에서도 또렷)
+        ctx.strokeStyle = 'rgba(255,255,255,0.95)'
+        ctx.lineWidth = 8
+        ctx.lineCap = 'round'
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(noWidth * 0.85, 0); ctx.stroke()
+        // 본선 진한 골드
+        ctx.strokeStyle = COLOR.goldHi
+        ctx.lineWidth = 4
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(noWidth * 0.85, 0); ctx.stroke()
+        // 촉 (큼직)
+        ctx.fillStyle = COLOR.goldHi
+        ctx.strokeStyle = 'rgba(0,0,0,0.85)'
+        ctx.lineWidth = 1.5
         ctx.beginPath()
-        ctx.moveTo(0, 0); ctx.lineTo(noWidth * 0.85, 0)
-        ctx.stroke()
-        ctx.fillStyle = COLOR.gold
+        ctx.moveTo(noWidth * 0.85, 0); ctx.lineTo(noWidth * 0.85 - 12, -7); ctx.lineTo(noWidth * 0.85 - 12, 7); ctx.closePath()
+        ctx.fill(); ctx.stroke()
+        // 노크(뒷쪽 깃)
+        ctx.fillStyle = COLOR.goldHi
         ctx.beginPath()
-        ctx.moveTo(noWidth * 0.85, 0); ctx.lineTo(noWidth * 0.85 - 5, -3); ctx.lineTo(noWidth * 0.85 - 5, 3); ctx.closePath()
-        ctx.fill()
+        ctx.moveTo(0, -6); ctx.lineTo(8, 0); ctx.lineTo(0, 6); ctx.closePath()
+        ctx.fill(); ctx.stroke()
       }
+      ctx.restore()
+    }
+
+    // drag 위치 marker — 사용자가 "여기 잡고 있다" 시각 확인 (큰 골드 동그라미)
+    if (drag) {
+      ctx.save()
+      // 외곽 흰색 글로우
+      ctx.fillStyle = 'rgba(255,255,255,0.6)'
+      ctx.beginPath(); ctx.arc(drag.x, drag.y, 14, 0, Math.PI * 2); ctx.fill()
+      // 외곽 검정
+      ctx.fillStyle = 'rgba(0,0,0,0.7)'
+      ctx.beginPath(); ctx.arc(drag.x, drag.y, 10, 0, Math.PI * 2); ctx.fill()
+      // 본 골드
+      ctx.fillStyle = COLOR.goldHi
+      ctx.beginPath(); ctx.arc(drag.x, drag.y, 7, 0, Math.PI * 2); ctx.fill()
       ctx.restore()
     }
   }
@@ -603,13 +628,7 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
     ctx.beginPath(); ctx.moveTo(BOW_X, BOW_Y); ctx.lineTo(drag.x, drag.y); ctx.stroke()
     ctx.restore()
 
-    // ── 2. 마우스 커서 위치 marker (당김 끝 점) ──
-    ctx.save()
-    ctx.fillStyle = COLOR.goldHi
-    ctx.strokeStyle = 'rgba(0,0,0,0.7)'
-    ctx.lineWidth = 2
-    ctx.beginPath(); ctx.arc(drag.x, drag.y, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
-    ctx.restore()
+    // (마우스 위치 marker는 drawBow에서 노킹 화살과 함께 그림)
 
     // ── 3. 발사 방향 직선 (Stickman Archer 스타일 — 화면 가로지르는 긴 직선) ──
     // 길이 240~640px / 3-layer 외곽으로 어떤 배경에서도 또렷.
