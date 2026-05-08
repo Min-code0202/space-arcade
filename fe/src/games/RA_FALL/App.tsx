@@ -72,14 +72,14 @@ interface AppProps {
   onEnd: (score: number, finalRanking?: RankEntry[]) => void
 }
 
-// socket nullable — 자산 도착 전 로컬 테스트(/test/ra-fall) 위해 socket=null 허용.
-// 검수 후 prod-only 변환 시 socket: Client (non-null)로 되돌리면 됨.
+// socket nullable — /test/ra-fall 단독 테스트용. 검수 후 prod-only(socket: Client)로 되돌림.
 // onEnd는 GameModuleProps 호환 위해 받지만 직접 호출 안 함 — 화면 전환은 BE GAME_INTERMEDIATE_RANK 처리.
 export default function App({ roomId, myNickname, socket, onEnd: _onEnd }: AppProps) {
   const playerName = myNickname?.trim() || '나'
 
   const [score, setScore] = useState(0)
-  const [combo, setCombo] = useState(0)
+  // 콤보는 1부터 — 게임 시작 시 ×1 표시. 첫 명중 시 ×2로 증가, miss 시 ×1로 reset.
+  const [combo, setCombo] = useState(1)
   const [remainingMs, setRemainingMs] = useState(ROUND_DURATION_MS)
   const [introPhase, setIntroPhase] = useState<'tutorial' | 'countdown' | 'play'>('tutorial')
   const [countdownLabel, setCountdownLabel] = useState<string | null>(null)
@@ -107,8 +107,8 @@ export default function App({ roomId, myNickname, socket, onEnd: _onEnd }: AppPr
     },
   })
 
-  // DEV mock matchInfo — 자산 도착 전 로컬 테스트용. socket이 null/disconnected면 자동 mock 주입.
-  // PLUM_BLOSSOM/PLAGUE 초기 패턴. 검수 끝나면 이 블록 + AppProps의 socket nullable 둘 다 제거 → prod-only.
+  // DEV mock matchInfo — /test/ra-fall 단독 테스트용. socket이 null이면 자동 mock 주입.
+  // 검수 끝나면 이 블록 + AppProps의 socket nullable 둘 다 제거 → prod-only.
   const [devMatchInfo, setDevMatchInfo] = useState<RaMatchInfo | null>(null)
   useEffect(() => {
     if (!import.meta.env.DEV) return
@@ -268,7 +268,24 @@ export default function App({ roomId, myNickname, socket, onEnd: _onEnd }: AppPr
     scoreRef.current = newScore
   }, [])
 
-  const liveRanking = serverRanking?.participants ?? null
+  // DEV mock 랭킹 — /test/ra-fall 단독 테스트에서 LiveRanking + FinalRanking 시각 확인용.
+  // socket이 없으면 가짜 5명 데이터 (내 점수 라이브 반영). 검수 후 제거.
+  const isDevMock = import.meta.env.DEV && !socket
+  const mockRanking: LiveRankingEntry[] | null = isDevMock
+    ? (() => {
+        const others = [
+          { nickname: 'Khufu', score: Math.floor(score * 0.8 + 12) },
+          { nickname: 'Nefertiti', score: Math.floor(score * 1.1 + 5) },
+          { nickname: 'Ramses', score: Math.floor(score * 0.6 + 20) },
+          { nickname: 'Cleopatra', score: Math.floor(score * 0.95 + 8) },
+        ]
+        const all = [...others, { nickname: playerName, score }]
+        const sorted = [...all].sort((a, b) => b.score - a.score)
+        return sorted.map((e, i) => ({ ...e, rank: i + 1 }))
+      })()
+    : null
+
+  const liveRanking = serverRanking?.participants ?? mockRanking
   // BowGame이 사용할 elapsedMs (게임 시작 후 0~60000)
   const playElapsedMs = ROUND_DURATION_MS - remainingMs
 
@@ -283,12 +300,14 @@ export default function App({ roomId, myNickname, socket, onEnd: _onEnd }: AppPr
   return (
     <div style={{
       position: 'relative', width: '100%', height: '100%',
-      background: 'radial-gradient(ellipse at center, #2a1810 0%, #0a0604 100%)',
+      // Dusk 톤 — 깊은 보라/네이비. bg(new_bg)와 컨테이너가 한 풍경처럼 이어짐.
+      background: 'radial-gradient(ellipse at center, #2a1a4a 0%, #0a0612 100%)',
       overflow: 'hidden',
     }}>
       <HUD remainingMs={remainingMs} score={score} combo={combo} />
 
-      <div style={{ position: 'absolute', top: '12cqh', left: '19cqw', right: '1.5cqw', bottom: '1.5cqh' }}>
+      {/* 캔버스 — HUD(상단) 아래 전체 면적. 좌측 LiveRanking은 오버레이로 덮음. */}
+      <div style={{ position: 'absolute', top: '8cqh', left: 0, right: 0, bottom: 0 }}>
         <BowGame
           seed={seed}
           paused={!playStarted}
@@ -300,14 +319,15 @@ export default function App({ roomId, myNickname, socket, onEnd: _onEnd }: AppPr
       <LiveRanking entries={liveRanking} myNickname={playerName} />
       <MuteToggle bgm={bgmRef.current} />
 
-      {/* intro dimmer + Tutorial / Countdown */}
-      {isIntroActive && (
-        <div style={{
-          position: 'absolute', inset: 0,
-          background: 'rgba(8,4,2,0.45)',
-          zIndex: 20, pointerEvents: 'none',
-        }} />
-      )}
+      {/* intro dimmer — opacity transition으로 부드러운 fade-out */}
+      <div style={{
+        position: 'absolute', inset: 0,
+        background: 'rgba(8,4,2,0.5)',
+        backdropFilter: isIntroActive ? 'blur(2px)' : 'none',
+        opacity: isIntroActive ? 1 : 0,
+        transition: 'opacity 320ms ease-out, backdrop-filter 320ms ease-out',
+        zIndex: 20, pointerEvents: 'none',
+      }} />
       {isTutorialPhase && (
         <div style={{
           position: 'absolute', top: '50%', left: '50%',

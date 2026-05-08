@@ -20,6 +20,7 @@ import {
   TARGET_MOVE_AMPLITUDE,
   TARGET_MOVE_PERIOD_MIN_S,
   TARGET_MOVE_PERIOD_MAX_S,
+  TARGET_TILT_MAX,
 } from './constants'
 
 export interface TargetSpawn {
@@ -37,6 +38,8 @@ export interface TargetSpawn {
   /** 좌우 swing amplitude/period (s) — 0이면 고정 */
   moveAmp: number
   movePeriod: number
+  /** 표적 회전 각도 (radians) — 정면 X, 비스듬한 시각. 충돌도 이 각도로 ellipse 회전. */
+  tilt: number
 }
 
 function lerp(rng: SeededRandom, lo: number, hi: number): number {
@@ -62,11 +65,13 @@ export function buildTargetSequence(seed: number): TargetSpawn[] {
     const isMoving = rng.next() < 0.5
     const moveAmp = isMoving ? TARGET_MOVE_AMPLITUDE * (0.5 + rng.next() * 0.5) : 0
     const movePeriod = lerp(rng, TARGET_MOVE_PERIOD_MIN_S, TARGET_MOVE_PERIOD_MAX_S)
+    // 표적마다 ±TARGET_TILT_MAX 안에서 랜덤 tilt — 정면 X, 비스듬한 시각
+    const tilt = (rng.next() - 0.5) * 2 * TARGET_TILT_MAX
     out.push({
       id: id++,
       spawnAt: t,
       despawnAt: Math.min(ROUND_DURATION_MS, t + lifetime),
-      cx, cy, radius, moveAmp, movePeriod,
+      cx, cy, radius, moveAmp, movePeriod, tilt,
     })
     t += lerp(rng, TARGET_SPAWN_INTERVAL_MIN_S, TARGET_SPAWN_INTERVAL_MAX_S) * 1000
   }

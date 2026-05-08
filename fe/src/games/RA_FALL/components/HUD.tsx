@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import { FONT_DISPLAY, FONT_NUMERIC, COLOR, SHADOW_TEXT } from '../tokens'
 
 interface HUDProps {
@@ -9,6 +10,35 @@ interface HUDProps {
 export function HUD({ remainingMs, score, combo }: HUDProps) {
   const sec = Math.max(0, Math.ceil(remainingMs / 1000))
   const isUrgent = sec <= 10
+
+  // 콤보가 변할 때마다 key 증가 → CSS animation 재실행 (펄스).
+  // 콤보 감소(=miss로 1로 reset)면 'broken' 모드 — red flash 320ms.
+  const [comboKey, setComboKey] = useState(0)
+  const [comboBroken, setComboBroken] = useState(false)
+  const prevComboRef = useRef(combo)
+  useEffect(() => {
+    if (combo !== prevComboRef.current) {
+      const prev = prevComboRef.current
+      prevComboRef.current = combo
+      if (combo > 0) setComboKey((k) => (k + 1) & 0xffff)
+      if (combo < prev && prev >= 2) {
+        setComboBroken(true)
+        const id = window.setTimeout(() => setComboBroken(false), 360)
+        return () => clearTimeout(id)
+      }
+    }
+  }, [combo])
+
+  // 점수가 변할 때마다 key 증가 → 살짝 bounce.
+  const [scoreKey, setScoreKey] = useState(0)
+  const prevScoreRef = useRef(score)
+  useEffect(() => {
+    if (score !== prevScoreRef.current) {
+      prevScoreRef.current = score
+      setScoreKey((k) => (k + 1) & 0xffff)
+    }
+  }, [score])
+
   return (
     <div style={{
       position: 'absolute', top: 0, left: 0, right: 0,
@@ -39,12 +69,23 @@ export function HUD({ remainingMs, score, combo }: HUDProps) {
         color: COLOR.papyrusHi, textShadow: SHADOW_TEXT,
       }}>
         <span style={{ fontFamily: FONT_DISPLAY, fontSize: 12, opacity: 0.75, letterSpacing: 3 }}>COMBO</span>
-        <span style={{
-          fontFamily: FONT_NUMERIC, fontSize: combo >= 5 ? 36 : 28, fontWeight: 700,
-          color: combo >= 5 ? COLOR.goldHi : COLOR.gold,
-          transition: 'all 200ms ease-out',
-          textShadow: combo >= 5 ? '0 0 16px rgba(255,216,107,0.7)' : SHADOW_TEXT,
-        }}>×{combo}</span>
+        <span
+          key={`combo-${comboKey}`}
+          style={{
+            fontFamily: FONT_NUMERIC, fontSize: combo >= 5 ? 36 : 28, fontWeight: 700,
+            color: comboBroken ? COLOR.blood
+                 : combo >= 8 ? COLOR.goldHi
+                 : combo >= 5 ? COLOR.gold
+                 : COLOR.papyrus,
+            transition: 'font-size 200ms ease-out, color 320ms ease-out',
+            textShadow: combo >= 5 ? '0 0 16px rgba(255,216,107,0.7)' : SHADOW_TEXT,
+            display: 'inline-block',
+            animation: comboBroken
+              ? 'raComboBreak 360ms ease-out both'
+              : combo > 0 ? 'raComboPulse 320ms cubic-bezier(0.2, 0.9, 0.3, 1.3) both' : 'none',
+            transformOrigin: 'center',
+          }}
+        >×{combo}</span>
       </div>
 
       {/* 우: SCORE */}
@@ -53,7 +94,15 @@ export function HUD({ remainingMs, score, combo }: HUDProps) {
         color: COLOR.papyrus, textShadow: SHADOW_TEXT,
       }}>
         <span style={{ fontFamily: FONT_DISPLAY, fontSize: 11, opacity: 0.75, letterSpacing: 4 }}>SCORE</span>
-        <span style={{ fontFamily: FONT_NUMERIC, fontSize: 32, fontWeight: 700, color: COLOR.goldHi }}>
+        <span
+          key={`score-${scoreKey}`}
+          style={{
+            fontFamily: FONT_NUMERIC, fontSize: 32, fontWeight: 700, color: COLOR.goldHi,
+            display: 'inline-block',
+            animation: 'raScoreBump 240ms ease-out both',
+            transformOrigin: 'right center',
+          }}
+        >
           {score.toLocaleString()}
         </span>
       </div>
@@ -62,6 +111,19 @@ export function HUD({ remainingMs, score, combo }: HUDProps) {
         @keyframes raPulse {
           0%, 100% { transform: scale(1); }
           50%      { transform: scale(1.15); }
+        }
+        @keyframes raComboPulse {
+          0%   { transform: scale(1.45); filter: brightness(1.6); }
+          100% { transform: scale(1);    filter: brightness(1); }
+        }
+        @keyframes raComboBreak {
+          0%   { transform: scale(0.7); filter: brightness(0.6); }
+          40%  { transform: scale(1.1); }
+          100% { transform: scale(1);   filter: brightness(1); }
+        }
+        @keyframes raScoreBump {
+          0%   { transform: scale(1.18); }
+          100% { transform: scale(1); }
         }
       `}</style>
     </div>

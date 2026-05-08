@@ -1,8 +1,9 @@
-// TEMPORARY — RA_FALL QA용 테스트 페이지.
+// RA_FALL 단독 테스트 페이지 — 로그인/소켓 없이 게임만 검증.
 // App.tsx를 socket=null로 마운트 → DEV mock matchInfo 경로로 자동 진행.
-// 자산 도착 + 검수 끝난 후 이 파일 + App.tsx의 /test/ra-fall 라우트 삭제.
+// 자산은 fe/public/ra_fall_dist/(import.meta.env.DEV)에서 로컬 fetch.
 //
 // 접근: localhost:5173/test/ra-fall
+// 검수 끝나면 이 파일 + App.tsx의 /test/ra-fall 라우트 + RA_FALL App.tsx의 socket nullable + DEV mock 블록 삭제.
 import { useState } from 'react'
 import App from '../games/RA_FALL/App'
 import type { RankEntry } from '../types/game'
@@ -24,7 +25,7 @@ export default function RaFallTestPage() {
         fontSize: 12, fontFamily: 'monospace',
         background: 'rgba(0,0,0,0.4)',
       }}>
-        <strong style={{ color: '#d4a857' }}>RA_FALL QA (TEMPORARY)</strong>
+        <strong style={{ color: '#d4a857' }}>RA_FALL TEST</strong>
         <button
           onClick={() => { setEndInfo(null); setReloadKey((n) => n + 1) }}
           style={{
@@ -33,6 +34,7 @@ export default function RaFallTestPage() {
             fontWeight: 700, cursor: 'pointer',
           }}
         >▶ Restart</button>
+        <span style={{ opacity: 0.6 }}>?debug=1로 진단 텍스트 토글</span>
         {endInfo && (
           <span style={{ marginLeft: 'auto', opacity: 0.85, color: '#ffd86b' }}>
             onEnd → score={endInfo.score} · ranking={endInfo.ranking?.length ?? 0}명

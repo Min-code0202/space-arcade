@@ -15,12 +15,15 @@ export function LiveRanking({ entries, myNickname }: LiveRankingProps) {
   if (!entries || entries.length === 0) return null
   return (
     <aside style={{
-      position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)',
-      width: 180, padding: '14px 12px',
-      background: 'linear-gradient(180deg, rgba(48,28,10,0.88), rgba(20,10,4,0.94))',
+      // 캔버스가 16:9 박스 거의 전체 사용 → LiveRanking은 좌상단(HUD 바로 아래)에
+      // 컴팩트 오버레이로. 게임 영역(우측 표적)을 가리지 않게 좌측 상단 점유.
+      position: 'absolute', left: '1.2cqw', top: '10cqh',
+      width: 168, padding: '10px 10px',
+      background: 'linear-gradient(180deg, rgba(48,28,10,0.92), rgba(20,10,4,0.96))',
       border: `1px solid ${PANEL_BORDER}`,
-      borderRadius: 10,
-      boxShadow: '0 6px 22px rgba(0,0,0,0.6), inset 0 0 0 1px rgba(212,170,90,0.1)',
+      borderRadius: 8,
+      boxShadow: '0 6px 22px rgba(0,0,0,0.7), inset 0 0 0 1px rgba(212,170,90,0.1)',
+      backdropFilter: 'blur(2px)',
       zIndex: 15, pointerEvents: 'none',
     }}>
       <div style={{
