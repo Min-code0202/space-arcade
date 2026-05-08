@@ -161,7 +161,7 @@ export default function App({
   useEffect(() => {
     const audio = new Audio(FROG_HOP_AUDIO.bgm);
     audio.loop = true;
-    audio.volume = 0.4;
+    audio.volume = 0.2;
     audio.play().catch(() => {
       /* autoplay block 무시 */
     });
@@ -314,9 +314,15 @@ export default function App({
           }),
         });
       }
-      // DEV: BE FINAL이 안 오는 환경 — 본인 실제 점수로 mock final ranking 생성.
-      // handlePlayEnd 시점에 bestScore가 확정이라 race condition 없음.
-      if (import.meta.env.DEV) {
+      // DEV / standalone dev page에서 BE FINAL이 안 올 경우 mock final ranking 생성.
+      // env.DEV(=npm run dev) OR window.__FROG_HOP_MOCK__(=dev/main.tsx 표식)일 때만 활성.
+      // 운영 lobby flow는 둘 다 false라 절대 발현 X.
+      const isMockEnv =
+        import.meta.env.DEV ||
+        (typeof window !== "undefined" &&
+          (window as unknown as { __FROG_HOP_MOCK__?: boolean })
+            .__FROG_HOP_MOCK__ === true);
+      if (isMockEnv) {
         setFinalRanking((prev) => {
           if (prev) return prev;
           const meName = myNickname?.trim() || "나";

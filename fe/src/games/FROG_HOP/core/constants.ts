@@ -16,10 +16,10 @@ export const COLS = 200;
 export const START_COL = Math.floor(COLS / 2); // 100
 export const START_ROW = 0;
 // 발판 spacing — lotus 한 줄에 정수 col 간격으로 분포 (정수 grid → 사용자가 col 사이를 피해 진행).
-// spacing 9 = 한 화면(7 col) 안에 lotus 약 0.78개. sparse.
-export const TILE_SPACING_COL = 9;
-// 정적 줄(휴식) stone 분포 spacing.
-export const STONE_SPACING_COL = 5;
+// spacing 11 = 한 화면(8 col) 안에 lotus 약 0.7개. 줄어 sparse → 악어 활동 region 넓어짐.
+export const TILE_SPACING_COL = 11;
+// stone 분포 평균 spacing — 작을수록 많음. 10이면 row 평균 20개(200/10).
+export const STONE_SPACING_COL = 10;
 // 악어 spacing — 작을수록 빽빽, 클수록 사이 틈 커짐.
 // spacing 7 = 한 화면(8 col)에 약 1.1마리, 악어 사이 6 col 틈 → 캐릭터가 지나갈 수 있음.
 export const CROC_SPACING_COL = 7;
@@ -36,9 +36,10 @@ export const SKEW_X = 0;
 // 캐릭터/발판 충돌 판정 — col 단위. lotus sprite 폭(0.95) + 캐릭터(0.78) 가장자리
 // 닿는 거리 ≈ 0.86. hit range를 0.55로 좁혀 sprite와 시각상 닿을 때만 안전 판정.
 export const TILE_HIT_RANGE = 0.55;
-// 악어 충돌 판정 — sprite 가장자리 살짝 닿는 정도는 봐주고 더 깊이 들어와야 죽음.
-// (1.7+0.78)/2=1.24 닿는 거리. 0.95로 두면 약 0.3 col 정도 살짝 겹쳐도 안전.
-export const CROC_HIT_RANGE = 0.95;
+// 악어 충돌 판정 — frog 몸이 악어 sprite 안으로 살짝 겹쳤을 때 죽음.
+// 1.2는 sprite 안 보이는 padding까지 잡아 너무 관대, 0.7은 sprite 깊이 들어와야 죽어 너무 빡셈.
+// 0.9 = frog edge(0.475) + 약 0.4 = 악어 sprite 내부로 0.4 col 들어왔을 때 사망.
+export const CROC_HIT_RANGE = 0.85;
 // 자동 착지 row 거리 — 수영 중 row가 발판 row와 이만큼 가까우면 발판 위로 자동 snap.
 export const LANDING_ROW_RANGE = 0.35;
 
@@ -60,8 +61,8 @@ export const SCORE_PER_ROW = 10;
 
 // ── 점프 (한 칸 이동) ───────────────────────────────────────────────────────
 // keypress 1번 = 한 칸 이동. 점프 애니메이션 보간.
-// 410ms — 4 frame sprite 시퀀스(2,4,5,7) frame당 ≈87ms로 충분히 인지되는 stop-motion.
-export const JUMP_DURATION_MS = 410;
+// 370ms — 4 frame sprite 시퀀스(2,4,5,7) frame당 ≈79ms. 더 빠른 반응감, 애니는 여전히 인지 가능.
+export const JUMP_DURATION_MS = 370;
 export const JUMP_ARC_HEIGHT_PX = 60;
 export const INPUT_DEBOUNCE_MS = 80;
 
@@ -92,16 +93,43 @@ export interface DifficultyTier {
 // 속도 증가폭은 완만하게 — 사용자 좌절 방지. 대신 crocRatio + crocSpacingCol을
 // 적극적으로 조정해 "위로 갈수록 악어 줄이 더 많고 한 줄 안에도 더 빽빽"하게 등장.
 export const DIFFICULTY_TIERS: DifficultyTier[] = [
-  { fromRow: 0, cameraSpeedMult: 1.0, flowSpeed: 0.0005, crocRatio: 0.78, crocSpeed: 0.0009, crocSpacingCol: 5 },
-  { fromRow: 10, cameraSpeedMult: 1.1, flowSpeed: 0.00065, crocRatio: 0.88, crocSpeed: 0.00115, crocSpacingCol: 5 },
-  { fromRow: 25, cameraSpeedMult: 1.25, flowSpeed: 0.00085, crocRatio: 0.95, crocSpeed: 0.00145, crocSpacingCol: 4 },
-  { fromRow: 50, cameraSpeedMult: 1.4, flowSpeed: 0.0011, crocRatio: 1.0, crocSpeed: 0.00175, crocSpacingCol: 4 },
+  {
+    fromRow: 0,
+    cameraSpeedMult: 1.0,
+    flowSpeed: 0.0005,
+    crocRatio: 0.78,
+    crocSpeed: 0.0009,
+    crocSpacingCol: 4,
+  },
+  {
+    fromRow: 10,
+    cameraSpeedMult: 1.1,
+    flowSpeed: 0.00065,
+    crocRatio: 0.88,
+    crocSpeed: 0.00115,
+    crocSpacingCol: 4,
+  },
+  {
+    fromRow: 25,
+    cameraSpeedMult: 1.25,
+    flowSpeed: 0.00085,
+    crocRatio: 0.95,
+    crocSpeed: 0.00145,
+    crocSpacingCol: 3,
+  },
+  {
+    fromRow: 50,
+    cameraSpeedMult: 1.4,
+    flowSpeed: 0.0011,
+    crocRatio: 1.0,
+    crocSpeed: 0.00175,
+    crocSpacingCol: 3,
+  },
 ];
-
 
 // ── 발판 ────────────────────────────────────────────────────────────────────
 // 연꽃 위 머무는 최대 시간. 이 시간 동안 점점 alpha 감소. 시간 끝나면 가라앉음.
-export const LOTUS_LAND_DURATION_MS = 3_000;
+export const LOTUS_LAND_DURATION_MS = 1_000;
 // 작은 잎 흐름 배수 (보너스 폐지로 점수 영향 없지만 시각적 차별성 유지).
 export const SMALL_LOTUS_SPEED_MULT = 1.6;
 export const SMALL_LOTUS_SCALE = 0.78;

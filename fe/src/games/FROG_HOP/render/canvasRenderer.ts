@@ -13,7 +13,6 @@ import {
   DESIGN_H,
   DESIGN_W,
   LOTUS_LAND_DURATION_MS,
-  SMALL_LOTUS_SCALE,
   TILE_H,
   TILE_W,
   VISIBLE_ROWS,
@@ -62,18 +61,36 @@ export function renderFrame({ ctx, state, loader, perfNow }: RenderOpts): void {
   const colHalf = 6; // 화면 가시 col 반경
 
   // ── 격자 row 가로 stripe — 짝수 row에 살짝 어두운 overlay (행 구분 시각화) ──
-  // 한 row 영역 = [sy - TILE_H, sy] (sy는 row 정수 = 발 위치).
+  // 카메라 중심으로 ctx.rotate 적용 → fillRect가 회전된 strip으로 화면에 나타남.
+  ctx.save();
+  ctx.translate(CAMERA_CX, CAMERA_CY);
+  ctx.rotate(CAM_ROT_RAD);
+  ctx.translate(-CAMERA_CX, -CAMERA_CY);
+  ctx.fillStyle = "rgba(0,0,0,0.08)";
+  const camWorld = worldOf(camCol, camRow);
   for (let rIdx = minRow; rIdx <= maxRow; rIdx++) {
     if (rIdx % 2 !== 0) continue;
-    const { sy } = worldToScreen(camCol, rIdx, camCol, camRow);
-    ctx.fillStyle = "rgba(0,0,0,0.08)";
-    ctx.fillRect(0, sy - TILE_H, DESIGN_W, TILE_H);
+    const rowWorld = worldOf(camCol, rIdx);
+    const baseY = rowWorld.wy - camWorld.wy + CAMERA_CY;
+    ctx.fillRect(-DESIGN_W, baseY - TILE_H, DESIGN_W * 3, TILE_H);
   }
+  ctx.restore();
 
   for (let rIdx = maxRow; rIdx >= minRow; rIdx--) {
     const row = state.rows.get(rIdx);
     if (!row) continue;
 
+    // 1) 악어 먼저 — 발판이 위로 덮어 그려져 악어가 발판 뒤로 지나가는 시각.
+    for (const c of row.crocs) {
+      const dCol = wrapShortestCol(c.col, camCol);
+      if (Math.abs(dCol) > colHalf) continue;
+      const { sx, sy } = worldToScreen(camCol + dCol, rIdx, camCol, camRow);
+      // 악어 발밑 잔물결 — sprite 그리기 전에 깔아 악어가 위로 덮음.
+      drawCrocRipple(ctx, sx, sy - TILE_H * 0.4, perfNow, c.col);
+      drawCrocodile(ctx, loader, sx, sy, c.dir, c.tint);
+    }
+
+    // 2) 그 위에 발판 — 악어가 발판 col을 지날 때 발판이 가려줌.
     for (const tile of row.tiles) {
       // 가라앉은 lotus는 영영 안 그림 (영구 disable).
       if (
@@ -82,14 +99,11 @@ export function renderFrame({ ctx, state, loader, perfNow }: RenderOpts): void {
       ) {
         continue;
       }
-      // lotus는 시각상 부드럽게 흐름 (소수 col). 캐릭터는 정수 격자 점프지만,
-      // landed 상태에서 lotus 위면 캐릭터를 lotus 시각 col에 따라 그려 시각 일관성 유지 (아래 캐릭터 그리기에서 처리).
       const col = tileCurrentCol(row, tile, perfNow);
       const dCol = wrapShortestCol(col, camCol);
       if (Math.abs(dCol) > colHalf) continue;
       const { sx, sy } = worldToScreen(camCol + dCol, rIdx, camCol, camRow);
       // lotus fade — fadingLotuses에 등록된 lotus는 시작 시각부터 시간 따라 alpha 감소.
-      // 캐릭터가 그 lotus 위에 있든 없든 진행 (한 번 시작되면 계속).
       let alpha = 1;
       if (tile.kind !== "stone") {
         const fadeStart = state.fadingLotuses.get(`${rIdx}:${tile.baseCol}`);
@@ -99,13 +113,6 @@ export function renderFrame({ ctx, state, loader, perfNow }: RenderOpts): void {
         }
       }
       drawTile(ctx, loader, tile.kind, sx, sy, alpha);
-    }
-
-    for (const c of row.crocs) {
-      const dCol = wrapShortestCol(c.col, camCol);
-      if (Math.abs(dCol) > colHalf) continue;
-      const { sx, sy } = worldToScreen(camCol + dCol, rIdx, camCol, camRow);
-      drawCrocodile(ctx, loader, sx, sy, c.dir);
     }
   }
 
@@ -119,14 +126,17 @@ export function renderFrame({ ctx, state, loader, perfNow }: RenderOpts): void {
         1,
         Math.max(0, (perfNow - state.jump.startMs) / state.jump.durationMs),
       );
-      // linear 보간 — sprite 시퀀스(t 기준)와 위치가 같은 속도로 진행해야 자연.
+      // smoothstep ease-in-out — 시작/착지에서 가속·감속이 자연스럽게.
+      // (sprite 시퀀스/sin 호 자체는 raw t 사용 — 그쪽은 시간 균등이 자연스러움.)
+      const eased = t * t * (3 - 2 * t);
       const colDiff = state.jump.toCol - state.jump.fromCol;
       if (Math.abs(colDiff) > COLS / 2) {
         drawCol = state.jump.toCol;
       } else {
-        drawCol = state.jump.fromCol + colDiff * t;
+        drawCol = state.jump.fromCol + colDiff * eased;
       }
-      drawRow = state.jump.fromRow + (state.jump.toRow - state.jump.fromRow) * t;
+      drawRow =
+        state.jump.fromRow + (state.jump.toRow - state.jump.fromRow) * eased;
     } else if (state.landed && state.landed.kind !== "stone") {
       // lotus 위에 있을 때 — lotus의 부드러운 시각 col을 캐릭터에도 적용해 같이 흐르게 보임.
       const landedRow = state.rows.get(state.landed.rowIdx);
@@ -160,6 +170,13 @@ export function renderFrame({ ctx, state, loader, perfNow }: RenderOpts): void {
   ctx.restore();
 }
 
+// ── 카메라 회전 (Crossy Road 스타일) ─────────────────────────────────────
+// 카메라 중심으로 +10° 회전 — sprite 자체는 직립이고 위치만 회전.
+// 가로 row 라인이 좌상→우하 대각선으로 보임. 게임 로직(col/row)엔 영향 X (시각만).
+const CAM_ROT_RAD = (10 * Math.PI) / 180;
+const CAM_ROT_COS = Math.cos(CAM_ROT_RAD);
+const CAM_ROT_SIN = Math.sin(CAM_ROT_RAD);
+
 function worldToScreen(
   col: number,
   row: number,
@@ -168,9 +185,11 @@ function worldToScreen(
 ): { sx: number; sy: number } {
   const cam = worldOf(camCol, camRow);
   const w = worldOf(col, row);
+  const dx = w.wx - cam.wx;
+  const dy = w.wy - cam.wy;
   return {
-    sx: w.wx - cam.wx + CAMERA_CX,
-    sy: w.wy - cam.wy + CAMERA_CY,
+    sx: dx * CAM_ROT_COS - dy * CAM_ROT_SIN + CAMERA_CX,
+    sy: dx * CAM_ROT_SIN + dy * CAM_ROT_COS + CAMERA_CY,
   };
 }
 
@@ -210,9 +229,10 @@ function drawBackground(
 }
 
 // ── 발판 ─────────────────────────────────────────────────────────────────
-// sy는 캐릭터 발 위치에 매핑. 발판 sprite의 85% 지점이 sy → 발판 sprite의 하단부가 캐릭터
-// 발 가까이에 위치. 캐릭터-발판 사이 간격이 좁아 격자 단위 착지감이 살아남.
-const TILE_SY_RATIO = 0.85;
+// sy는 캐릭터 발 위치에 매핑. lotus는 1.0(=발판 하단이 sy 위치).
+// stone은 더 위로(=1.18) — 무거워 보이는 바위가 row 중앙 가깝게 떠 있는 느낌.
+const TILE_SY_RATIO = 1.0;
+const STONE_SY_RATIO = 1.18;
 function drawTile(
   ctx: CanvasRenderingContext2D,
   loader: AssetLoader<FrogHopAssetKey>,
@@ -228,17 +248,30 @@ function drawTile(
     const img = loader.get("rock");
     const w = baseSize * 0.9;
     const h = baseSize * 0.62;
-    if (img) ctx.drawImage(img, sx - w / 2, sy - h * TILE_SY_RATIO, w, h);
+    if (img) ctx.drawImage(img, sx - w / 2, sy - h * STONE_SY_RATIO, w, h);
     else drawFallbackEllipse(ctx, sx, sy, w * 0.45, "#9ea4ad", "#5e6470");
     ctx.globalAlpha = prevAlpha;
     return;
   }
+  // lotusDark(영구, 진한 초록) / lotusLight(fade, 기본색).
+  // dark는 brightness 낮춰 진하게, light는 원본 sprite 그대로.
   const img = loader.get("lotus");
-  const scale = kind === "lotusSmall" ? SMALL_LOTUS_SCALE : 0.95;
-  const w = baseSize * scale;
-  const h = baseSize * 0.62 * scale;
-  if (img) ctx.drawImage(img, sx - w / 2, sy - h * TILE_SY_RATIO, w, h);
-  else drawFallbackEllipse(ctx, sx, sy, w * 0.5, "#3eb15d", "#1c6630");
+  const w = baseSize * 0.95;
+  const h = baseSize * 0.62 * 0.95;
+  if (img) {
+    if (kind === "lotusDark") {
+      ctx.save();
+      ctx.filter = "brightness(0.65) saturate(1.35)";
+      ctx.drawImage(img, sx - w / 2, sy - h * TILE_SY_RATIO, w, h);
+      ctx.restore();
+    } else {
+      ctx.drawImage(img, sx - w / 2, sy - h * TILE_SY_RATIO, w, h);
+    }
+  } else {
+    const fill = kind === "lotusDark" ? "#1c6630" : "#5fcf76";
+    const stroke = kind === "lotusDark" ? "#0f3818" : "#1c6630";
+    drawFallbackEllipse(ctx, sx, sy, w * 0.5, fill, stroke);
+  }
   ctx.globalAlpha = prevAlpha;
 }
 
@@ -266,6 +299,7 @@ function drawCrocodile(
   sx: number,
   sy: number,
   dir: 1 | -1,
+  tint: number,
 ): void {
   const img = loader.get("crocodile");
   // 가로 폭 기준 + 자연 비율 자동 — 이미지 교체에도 비율 안 깨짐.
@@ -275,20 +309,23 @@ function drawCrocodile(
   const h = w * naturalAspect;
   // 전체 sprite 표시 — 발/꼬리 잘리지 않음.
   const visibleRatio = 1.0;
+  // tint(0..1) → 색·밝기에 단조 매핑. tint↑ → 더 어둡고 진한 = 더 빠른 악어 (위험 시각화).
+  // 색조는 청록~짙은초록 사이에서만 변형해 일관성 유지.
+  const hueDeg = -10 + tint * 35; // -10 ~ +25 (완만한 청록/초록 변형)
+  const sat = 0.85 + tint * 0.55; // 0.85 ~ 1.4 — tint↑ = 진한
+  const bri = 1.1 - tint * 0.6; // 1.1 ~ 0.5 — tint↑ = 어두움
   if (img) {
     const srcH = img.naturalHeight * visibleRatio;
     const dstH = h * visibleRatio;
     // 악어를 row 격자 영역의 중앙보다 살짝 위로 — 다리 잘리지 않게.
     const centerSy = sy - TILE_H * 0.55;
-    const drawTop = centerSy - h * 0.5;
     ctx.save();
-    if (dir > 0) {
-      ctx.translate(sx, 0);
-      ctx.scale(-1, 1);
-      ctx.drawImage(img, 0, 0, img.naturalWidth, srcH, -w / 2, drawTop, w, dstH);
-    } else {
-      ctx.drawImage(img, 0, 0, img.naturalWidth, srcH, sx - w / 2, drawTop, w, dstH);
-    }
+    ctx.filter = `hue-rotate(${hueDeg.toFixed(1)}deg) saturate(${sat.toFixed(2)}) brightness(${bri.toFixed(2)})`;
+    // 악어 중심으로 translate → row 기울기(+15°) 회전 → dir>0면 좌우 flip → 중앙 기준 그리기.
+    ctx.translate(sx, centerSy);
+    ctx.rotate(CAM_ROT_RAD);
+    if (dir > 0) ctx.scale(-1, 1);
+    ctx.drawImage(img, 0, 0, img.naturalWidth, srcH, -w / 2, -dstH / 2, w, dstH);
     ctx.restore();
   } else {
     drawFallbackEllipse(ctx, sx, sy, w * 0.5, "#7a3838", "#3b1414");
@@ -357,7 +394,7 @@ function drawFrog(
 
     // 잔물결 — sprite 그리기 전에 그려서 개구리가 splash 위로 올라오게 (z-index 개구리 > splash).
     if (state.landed == null && !inJump) {
-      drawFootRipple(ctx, sx, sy - h * 0.45, perfNow, false);
+      drawFootRipple(ctx, sx, sy - h * 0.4, perfNow, false);
     }
 
     ctx.save();
@@ -409,6 +446,39 @@ function drawFrog(
     ctx.stroke();
   }
   void perfNow;
+}
+
+// ── 악어 발밑 잔물결 (wake) ────────────────────────────────────────────
+// 악어가 헤엄치며 만드는 wake. 악어 sprite 폭(≈1.7 col=212px)보다 크게 그려야
+// sprite 가장자리 너머로 보임. seedOffset(=c.col)로 phase 분산.
+function drawCrocRipple(
+  ctx: CanvasRenderingContext2D,
+  sx: number,
+  sy: number,
+  perfNow: number,
+  seedOffset: number,
+): void {
+  const period = 1400;
+  const baseR = (TILE_W / 140) * 50; // 충분히 커야 sprite 너머로 보임
+  ctx.save();
+  ctx.strokeStyle = "#cdeaff";
+  ctx.lineWidth = 2;
+  const phase = (perfNow + seedOffset * 73) % period;
+  const t = phase / period;
+  // 메인 ring
+  const r1 = baseR * (0.5 + t * 1.4);
+  ctx.globalAlpha = (1 - t) * 0.55;
+  ctx.beginPath();
+  ctx.ellipse(sx, sy, r1, r1 * 0.32, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  // 보조 ring (위상 0.5 어긋남) — 끊김 없이 잔잔한 흐름.
+  const t2 = ((phase + period * 0.5) % period) / period;
+  const r2 = baseR * (0.5 + t2 * 1.4);
+  ctx.globalAlpha = (1 - t2) * 0.4;
+  ctx.beginPath();
+  ctx.ellipse(sx, sy + 2, r2, r2 * 0.3, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
 }
 
 // ── 늪 위 ripple (큰 splash 형태 — rings + droplets) ─────────────────────

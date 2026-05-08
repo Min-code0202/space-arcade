@@ -18,6 +18,10 @@ import type { RankEntry } from '../../../types/game';
  *   App.tsx는 connected=true인 socket을 보고 정상 흐름으로 진입.
  */
 
+// 이 dev 페이지가 로드됐다는 표식 — App.tsx가 production 빌드(env.DEV=false)에서도
+// mock fallback을 활성화할 수 있도록.
+(window as unknown as { __FROG_HOP_MOCK__?: boolean }).__FROG_HOP_MOCK__ = true;
+
 const params = new URLSearchParams(location.search);
 const isFast = params.has('fast');
 
@@ -37,27 +41,28 @@ const mockSocket = {
         eventType?: string;
         payload?: { score?: number };
       };
-      // END_MINIGAME 받으면 1.5s 후 FINAL_RANKING 응답
+      // END_MINIGAME 받으면 즉시 FINAL_RANKING 응답 (delay 0 — race 방지)
       if (env.eventType === 'FROG_HOP_END_MINIGAME') {
         const myScore = env.payload?.score ?? 0;
-        setTimeout(() => {
-          const others: { nickname: string; score: number }[] = [
-            { nickname: '황금개구리', score: 480 },
-            { nickname: '물보라', score: 420 },
-            { nickname: '수련왕', score: 360 },
-            { nickname: '악어조련사', score: 310 },
-            { nickname: '연꽃탐험가', score: 270 },
-            { nickname: '물장구#42', score: 220 },
-            { nickname: '초록방랑자', score: 150 },
-          ];
-          const all = [...others, { nickname: 'dev개굴', score: myScore }];
-          all.sort((a, b) => b.score - a.score);
-          const rankings = all.map((r, i) => ({ ...r, rank: i + 1 }));
+        const others: { nickname: string; score: number }[] = [
+          { nickname: '황금개구리', score: 480 },
+          { nickname: '물보라', score: 420 },
+          { nickname: '수련왕', score: 360 },
+          { nickname: '악어조련사', score: 310 },
+          { nickname: '연꽃탐험가', score: 270 },
+          { nickname: '물장구#42', score: 220 },
+          { nickname: '초록방랑자', score: 150 },
+        ];
+        const all = [...others, { nickname: 'dev개굴', score: myScore }];
+        all.sort((a, b) => b.score - a.score);
+        const rankings = all.map((r, i) => ({ ...r, rank: i + 1 }));
+        // microtask로 한 단계 비동기 — publish 호출 스택 밖에서 setState
+        queueMicrotask(() => {
           dispatchEnv({
             eventType: 'FROG_HOP_FINAL_RANKING',
             payload: { rankings },
           });
-        }, 1500);
+        });
       }
     } catch {
       /* ignore */

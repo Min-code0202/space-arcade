@@ -13,7 +13,6 @@ import {
   COLS,
   CROC_HIT_RANGE,
   DEATH_FALL_BEHIND,
-  INPUT_DEBOUNCE_MS,
   JUMP_DURATION_MS,
   LOTUS_LAND_DURATION_MS,
   PLAY_MS,
@@ -143,28 +142,29 @@ export function tryJump(
 ): void {
   if (state.startedAtPerf == null) return;
   if (state.dead) return;
-  if (state.jump) return;
-  if (perfNow - state.lastInputAt < INPUT_DEBOUNCE_MS) return;
-  state.lastInputAt = perfNow;
 
-  // lotus 위에서 점프 직전 — 캐릭터 col을 lotus 시각 col(EXACT float)로 snap.
-  // (drawFrog가 lotus 시각 col을 따라 그리니, state.col을 그 값으로 맞춰야 fromCol이
-  //  시각 위치와 일치. round로 정수 snap하면 그 차이만큼 가시 점프 → 부자연스러움.)
-  if (state.landed && state.landed.kind !== "stone") {
-    const landedRow = state.rows.get(state.landed.rowIdx);
-    const landedTile = landedRow?.tiles.find(
-      (t) => Math.abs(t.baseCol - state.landed!.tileBaseCol) < 0.001,
-    );
-    if (landedRow && landedTile && landedRow.flowSpeed > 0) {
-      const tileCol = tileCurrentCol(landedRow, landedTile, perfNow);
-      state.col = wrapCol(tileCol);
+  // 진행 중 점프 보호 — 단, 시간이 이미 끝났는데 RAF가 늦어 state.jump가 아직 살아있는
+  // 케이스는 즉시 마무리해 입력→다음 점프 사이 ~16ms RAF 딜레이 제거.
+  if (state.jump) {
+    const elapsed = perfNow - state.jump.startMs;
+    if (elapsed < state.jump.durationMs) return; // 진짜 중간이면 입력 무시
+    const j = state.jump;
+    state.col = j.toCol;
+    state.row = j.toRow;
+    state.jump = null;
+    if (j.toRow > j.fromRow && j.toRow > state.highestRow) {
+      state.highestRow = j.toRow;
+      state.score = state.highestRow * SCORE_PER_ROW;
+      ensureRows(state, rng, perfNow);
     }
+    handleLanding(state, perfNow);
+    if (state.dead) return;
   }
+  state.lastInputAt = perfNow;
 
   const fromCol = state.col;
   const fromRow = state.row;
-  // toCol은 grid 정렬 — 시작이 float이어도 도착은 정수에 snap (grid 점프감 유지).
-  // 점프 보간이 fromCol(float) → toCol(int) 사이를 메워 시각상 끊김 없이 grid에 안착.
+  // toCol은 grid 정렬 — 발판이 모두 정적이므로 fromCol은 항상 정수지만, 안전을 위해 round.
   const baseInt = ((Math.round(fromCol) % COLS) + COLS) % COLS;
   let toCol = baseInt;
   let toRow = fromRow;
@@ -189,6 +189,18 @@ export function tryJump(
       break;
   }
   if (toRow < 0) return; // 출발점 아래로는 못 감
+
+  // 도착지에 stone(장애물)이 있으면 점프 자체를 차단 — 길건너친구들의 나무처럼.
+  const destRow = state.rows.get(toRow);
+  if (destRow) {
+    const blockedByStone = destRow.tiles.some(
+      (t) => t.kind === "stone" && Math.abs(t.baseCol - toCol) < 0.5,
+    );
+    if (blockedByStone) {
+      // facingDir만 갱신해 캐릭터가 그 방향을 본다는 시각 피드백 — 점프는 안 함.
+      return;
+    }
+  }
 
   state.jump = {
     fromCol,
@@ -244,7 +256,10 @@ export function updateTick(
       1,
       Math.max(0, (perfNow - state.jump.startMs) / state.jump.durationMs),
     );
-    visualRow = state.jump.fromRow + (state.jump.toRow - state.jump.fromRow) * t;
+    // smoothstep ease-in-out — drawFrog와 동일 곡선이라 카메라가 캐릭터에 정확히 동기.
+    const eased = t * t * (3 - 2 * t);
+    visualRow =
+      state.jump.fromRow + (state.jump.toRow - state.jump.fromRow) * eased;
   }
   const followTarget = visualRow - CAMERA_FOLLOW_AHEAD;
   if (followTarget > state.cameraRow) {
@@ -262,9 +277,10 @@ export function updateTick(
       1,
       Math.max(0, (perfNow - state.jump.startMs) / state.jump.durationMs),
     );
+    const eased = t * t * (3 - 2 * t);
     const colDiff = state.jump.toCol - state.jump.fromCol;
     if (Math.abs(colDiff) <= COLS / 2) {
-      visualCol = state.jump.fromCol + colDiff * t;
+      visualCol = state.jump.fromCol + colDiff * eased;
     } else {
       visualCol = state.jump.toCol;
     }
@@ -355,7 +371,8 @@ export function updateTick(
   const maxRow = Math.floor(state.cameraRow) + VISIBLE_ROWS;
   for (let r = minRow; r <= maxRow; r++) {
     const row = state.rows.get(r);
-    if (row && row.crocs.length > 0) updateCrocs(row, perfNow);
+    if (row && row.crocs.length > 0)
+      updateCrocs(row, perfNow, state.depletedLotuses);
   }
 
   // 점프 중 X + 살아있음 + 발판 위 X (= 물 위)에서만 같은 row 악어 충돌 검사.
@@ -386,17 +403,13 @@ function handleLanding(state: GameState, perfNow: number): void {
   const row = state.rows.get(state.row);
   if (!row) return;
 
-  // 도착 col에 발판 있으면 안전 (depleted lotus 제외).
+  // 도착 col에 lotus가 있으면 안전 (가라앉은 pink lotus 제외).
+  // stone은 점프 자체가 tryJump에서 차단되므로 여기엔 도달 X — 안전 후보에서 제외.
   let safeTile: Tile | null = null;
   for (const t of row.tiles) {
-    if (
-      t.kind !== "stone" &&
-      state.depletedLotuses.has(`${row.index}:${t.baseCol}`)
-    ) {
-      continue;
-    }
-    const c = tileCurrentCol(row, t, perfNow);
-    const d = Math.abs(wrapShortest(c, state.col));
+    if (t.kind === "stone") continue;
+    if (state.depletedLotuses.has(`${row.index}:${t.baseCol}`)) continue;
+    const d = Math.abs(wrapShortest(t.baseCol, state.col));
     if (d < TILE_HIT_RANGE) {
       safeTile = t;
       break;
@@ -404,9 +417,6 @@ function handleLanding(state: GameState, perfNow: number): void {
   }
 
   if (safeTile) {
-    // 점프 도착 col은 그대로 유지 (정수 격자). lotus 위 시각 부드러움은 drawFrog가
-    // tileCurrentCol로 시각 col만 따라가 보정 — state.col 강제 snap은 시각상 갑작스런
-    // 순간이동처럼 보임 → 점프 보간이 자연스럽게 끝나도록 snap 제거.
     state.landed = {
       rowIdx: row.index,
       tileBaseCol: safeTile.baseCol,
@@ -418,7 +428,8 @@ function handleLanding(state: GameState, perfNow: number): void {
       row: state.row,
       startMs: perfNow,
     };
-    if (safeTile.kind !== "stone") {
+    // pink lotus만 fade 시작. green lotus는 영구 발판.
+    if (safeTile.kind === "lotusLight") {
       const key = `${row.index}:${safeTile.baseCol}`;
       if (!state.fadingLotuses.has(key)) {
         state.fadingLotuses.set(key, perfNow);

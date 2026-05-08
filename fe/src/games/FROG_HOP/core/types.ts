@@ -8,7 +8,10 @@ export type RowKind = "SAFE" | "LOTUS" | "CROC" | "MIXED";
 
 export type FlowDir = -1 | 1;
 
-export type TileKind = "stone" | "lotus" | "lotusSmall";
+// stone: 못 지나가는 장애물 (착지 X)
+// lotusDark: 진한 초록 — 영구 발판 (fade X)
+// lotusLight: 기본색(연한 초록) — 착지하면 3초 후 가라앉는 발판 (fade O)
+export type TileKind = "stone" | "lotusDark" | "lotusLight";
 
 export interface Tile {
   kind: TileKind;
@@ -22,6 +25,8 @@ export interface Crocodile {
   lastUpdateMs: number;
   // 마지막 dir 반전 시각 — 쿨다운 안에는 다시 반전 안 함 (좁은 곳 끼임 무한 반전 방지).
   lastBounceMs: number;
+  // 색 변형용 hash (0..1) — drawCrocodile에서 hue/saturate/brightness shift.
+  tint: number;
 }
 
 export interface Row {

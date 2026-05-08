@@ -25,7 +25,11 @@ import { DESIGN_H, DESIGN_W, PLAY_MS } from "./core/constants";
 import type { GamePhase, GameState } from "./core/types";
 import type { RankEntry } from "../../types/game";
 import { AssetLoader } from "./render/AssetLoader";
-import { FROG_HOP_ASSETS, type FrogHopAssetKey } from "./render/assetRegistry";
+import {
+  FROG_HOP_ASSETS,
+  FROG_HOP_AUDIO,
+  type FrogHopAssetKey,
+} from "./render/assetRegistry";
 import { renderFrame } from "./render/canvasRenderer";
 import { GameHud } from "./components/GameHud";
 import { ReadyOverlay } from "./components/ReadyOverlay";
@@ -185,7 +189,18 @@ export function FrogHopGame({
       if (!dir) return;
       e.preventDefault();
       if (e.repeat) return; // 반복 keydown 무시 — 한 누름 = 한 칸 점프
+      const before = stateRef.current.jump;
       tryJump(stateRef.current, dir, performance.now(), rng);
+      // tryJump가 성공해서 새 jump 만든 경우만 효과음 재생 (debounce/이미 점프 중이면 skip).
+      if (before == null && stateRef.current.jump != null) {
+        try {
+          const sfx = new Audio(FROG_HOP_AUDIO.jump);
+          sfx.volume = 0.95;
+          sfx.play().catch(() => {});
+        } catch {
+          /* noop */
+        }
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);

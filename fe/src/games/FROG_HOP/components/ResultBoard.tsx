@@ -65,20 +65,7 @@ export function ResultBoard({
         overflow: "hidden",
       }}
     >
-      {/* 잔물결 */}
-      <div
-        style={{
-          position: "absolute",
-          inset: 0,
-          pointerEvents: "none",
-          backgroundImage:
-            "repeating-linear-gradient(180deg, transparent 0 26px, rgba(255,255,255,0.06) 26px 28px, transparent 28px 60px)",
-          animation: "frog-pond-ripple 14s linear infinite",
-        }}
-      />
-      <style>{`
-        @keyframes frog-pond-ripple { 0% { transform: translateX(0);} 100% { transform: translateX(-60px);} }
-      `}</style>
+      {/* 가로 stripe 제거 — 인게임 회전된 stripe와 겹쳐 어지러움 (사용자 요청). */}
 
       <div
         style={{

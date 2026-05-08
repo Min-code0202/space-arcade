@@ -26,18 +26,7 @@ export function IntroOverlay() {
         overflow: "hidden",
       }}
     >
-      {/* 잔물결 + 떠다니는 연꽃 (장식) */}
-      <div
-        aria-hidden
-        style={{
-          position: "absolute",
-          inset: 0,
-          pointerEvents: "none",
-          backgroundImage:
-            "repeating-linear-gradient(180deg, transparent 0 26px, rgba(255,255,255,0.06) 26px 28px, transparent 28px 60px)",
-          animation: "frog-pond-ripple 14s linear infinite",
-        }}
-      />
+      {/* 가로 stripe(잔물결) 제거 — 회전된 인게임 stripe와 겹쳐 어지러움. 떠다니는 연꽃만 유지. */}
       <FloatingLeaf top="10%" left="6%" size={70} delay={0} />
       <FloatingLeaf top="22%" left="88%" size={56} delay={1.2} />
       <FloatingLeaf top="80%" left="10%" size={62} delay={2.4} />
@@ -169,15 +158,15 @@ export function IntroOverlay() {
   );
 }
 
-// 개구리가 아래→위(앞으로) hop — 땅(빈 칸)에서 점프해 발판(연꽃/돌) 위에 무한 반복 착지.
+// 개구리가 아래→위(앞으로) hop — 빈 물에서 점프해 연꽃(영구/사라지는) 위에 무한 반복 착지.
 // 옆으로 악어 한 마리도 가로로 스윽 지나감.
 function DemoStrip() {
-  // 4 stop (아래에서 위로) — 1:땅, 2:연꽃, 3:땅, 4:돌. 1·3은 sprite 없음.
-  const tiles: Array<{ kind: "rock" | "lotus" | null; bottom: string }> = [
+  // 4 stop (아래에서 위로) — 1:물, 2:lotusDark(진한, 영구), 3:물, 4:lotusLight(연한, fade).
+  const tiles: Array<{ kind: "lotusDark" | "lotusLight" | null; bottom: string }> = [
     { kind: null, bottom: "10%" },
-    { kind: "lotus", bottom: "33%" },
+    { kind: "lotusDark", bottom: "33%" },
     { kind: null, bottom: "56%" },
-    { kind: "rock", bottom: "79%" },
+    { kind: "lotusLight", bottom: "79%" },
   ];
   return (
     <div
@@ -185,11 +174,6 @@ function DemoStrip() {
         position: "relative",
         width: 220,
         height: 300,
-        // 게임 배경(늪)과 동일한 이미지 — 사용자가 실제 게임 분위기를 미리 본다.
-        backgroundImage: `url(${FROG_HOP_ASSETS.back})`,
-        backgroundSize: "cover",
-        backgroundPosition: "center",
-        backgroundRepeat: "repeat",
         borderRadius: 14,
         border: "1px solid rgba(167,233,192,0.25)",
         overflow: "hidden",
@@ -197,27 +181,32 @@ function DemoStrip() {
         imageRendering: "pixelated",
       }}
     >
-      {/* 잔물결 */}
-      <div
-        aria-hidden
-        style={{
-          position: "absolute",
-          inset: 0,
-          backgroundImage:
-            "repeating-linear-gradient(180deg, transparent 0 14px, rgba(255,255,255,0.08) 14px 16px, transparent 16px 32px)",
-          animation: "frog-pond-ripple 9s linear infinite",
-          pointerEvents: "none",
-        }}
-      />
+      {/* 배경(늪) — picture 태그로 webp 우선, png fallback */}
+      <picture>
+        <source srcSet={FROG_HOP_ASSETS.back} type="image/webp" />
+        <img
+          src={FROG_HOP_ASSETS.backPng}
+          alt=""
+          aria-hidden
+          style={{
+            position: "absolute",
+            inset: 0,
+            width: "100%",
+            height: "100%",
+            objectFit: "cover",
+            objectPosition: "center",
+            imageRendering: "pixelated",
+            pointerEvents: "none",
+          }}
+        />
+      </picture>
 
-      {/* 발판들 — 가운데 col에 세로 배치. null은 땅(빈 칸) */}
+      {/* 발판들 — 가운데 col에 세로 배치. null은 물(빈 칸). pink는 hue-rotate로 분홍빛. */}
       {tiles.map((t, i) =>
         t.kind ? (
           <img
             key={i}
-            src={
-              t.kind === "rock" ? FROG_HOP_ASSETS.rock : FROG_HOP_ASSETS.lotus
-            }
+            src={FROG_HOP_ASSETS.lotus}
             alt=""
             style={{
               position: "absolute",
@@ -228,7 +217,10 @@ function DemoStrip() {
               height: 40,
               objectFit: "contain",
               imageRendering: "pixelated",
-              filter: "drop-shadow(0 4px 6px rgba(0,30,50,0.4))",
+              filter:
+                t.kind === "lotusDark"
+                  ? "brightness(0.65) saturate(1.35) drop-shadow(0 4px 6px rgba(0,30,50,0.4))"
+                  : "drop-shadow(0 4px 6px rgba(0,30,50,0.4))",
               pointerEvents: "none",
             }}
           />
@@ -248,6 +240,8 @@ function DemoStrip() {
           imageRendering: "pixelated",
           animation: "frog-demo-croc-right 6s linear infinite",
           animationDelay: "1.5s",
+          // delay 동안 0% keyframe(left:-25%, opacity:0)을 미리 적용 → 시작 전 깜빡임 제거.
+          animationFillMode: "backwards",
           transform: "scaleX(-1)",
           filter: "drop-shadow(0 4px 8px rgba(0,30,50,0.45))",
           pointerEvents: "none",
