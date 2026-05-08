@@ -82,10 +82,9 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
     followId: null, pauseT: 0,
   })
 
-  // drag 시작점 ref + 현재 가상 위치 state. 화면 어디서든 mousedown 가능 — 시작점을
-  // BOW_X/Y로 매핑하고 이후 마우스 이동 delta를 활 기준으로 가상 마우스 위치 계산.
-  // (Stickman Archer 스타일: 활은 가만히, drag delta가 가이드의 발사 vector를 결정)
-  const dragStartRef = useRef<{ mx: number; my: number } | null>(null)
+  // 단일 정점 드래그 — 활(BOW_X, BOW_Y)이 anchor.
+  // mousedown 시작 위치 무관, mousemove의 절대 좌표를 그대로 drag.x/y로 사용.
+  // 활 → drag = 시위 당김선, 발사 = 그 반대 방향.
   const [drag, setDrag] = useState<{ x: number; y: number } | null>(null)
 
   const imgsRef = useRef<{ bg: HTMLImageElement; bow: HTMLImageElement; arrow: HTMLImageElement; target: HTMLImageElement }>({
@@ -109,30 +108,25 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
     }
   }
 
-  // 입력 — 화면 어디서든 mousedown 가능. 시작점을 ref에 저장하고
-  // 이후 delta를 활 기준으로 가상 마우스 위치 계산 (활은 가만히).
+  // 입력 — 화면 어디서든 mousedown 가능. 마우스 절대 좌표를 그대로 drag.x/y로 사용.
   const onPointerDown = (e: React.PointerEvent) => {
     if (paused || camRef.current.stage !== 'idle') return
     const p = cssToCanvas(e)
     if (!p) return
     e.currentTarget.setPointerCapture(e.pointerId)
-    dragStartRef.current = { mx: p.x, my: p.y }
-    setDrag({ x: BOW_X, y: BOW_Y })   // 초기 delta=0 → 시위 안 당김 상태
+    setDrag(p)
   }
 
   const onPointerMove = (e: React.PointerEvent) => {
-    if (!drag || paused || !dragStartRef.current) return
+    if (!drag || paused) return
     const p = cssToCanvas(e)
     if (!p) return
-    const dx = p.x - dragStartRef.current.mx
-    const dy = p.y - dragStartRef.current.my
-    setDrag({ x: BOW_X + dx, y: BOW_Y + dy })
+    setDrag(p)
   }
 
   const onPointerUp = (e: React.PointerEvent) => {
     if (!drag || paused) {
       setDrag(null)
-      dragStartRef.current = null
       return
     }
     e.currentTarget.releasePointerCapture(e.pointerId)
@@ -141,7 +135,6 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
     const dist = Math.hypot(dx, dy)
     if (dist < MIN_DRAG_DIST) {
       setDrag(null)
-      dragStartRef.current = null
       return
     }
     const power = Math.min(MAX_DRAG_DIST, dist) / MAX_DRAG_DIST
@@ -167,7 +160,6 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
     }
     playReleaseSfx()
     setDrag(null)
-    dragStartRef.current = null
   }
 
   // RAF 루프
@@ -620,38 +612,8 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
     ctx.stroke()
     ctx.restore()
 
-    // 텍스트 패널 (활 위쪽) — 각도 + 파워
-    const panelX = BOW_X
-    const panelY = BOW_Y - BOW_RADIUS * 1.6 - 8
-    ctx.save()
-    ctx.translate(panelX, panelY)
-    ctx.fillStyle = 'rgba(20,12,4,0.85)'
-    ctx.strokeStyle = 'rgba(212,170,90,0.7)'
-    ctx.lineWidth = 1
-    const panelW = 120, panelH = 38
-    ctx.fillRect(-panelW / 2, -panelH, panelW, panelH)
-    ctx.strokeRect(-panelW / 2, -panelH, panelW, panelH)
-    ctx.fillStyle = COLOR.goldHi
-    ctx.font = `700 14px ${FONT_NUMERIC}`
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.fillText(`${angleDeg}°`, -panelW / 4, -panelH / 2 - 3)
-    ctx.fillStyle = COLOR.papyrusHi
-    ctx.font = `700 14px ${FONT_NUMERIC}`
-    ctx.fillText(`${Math.round(power * 100)}%`, panelW / 4, -panelH / 2 - 3)
-    ctx.fillStyle = 'rgba(212,170,90,0.6)'
-    ctx.font = `9px ${FONT_DISPLAY}`
-    ctx.fillText('각도', -panelW / 4, -panelH + 8)
-    ctx.fillText('파워', panelW / 4, -panelH + 8)
-
-    // 파워 바 (패널 하단)
-    const barY = -8
-    ctx.fillStyle = 'rgba(60,30,12,0.6)'
-    ctx.fillRect(-panelW / 2 + 6, barY, panelW - 12, 4)
-    const barColor = power < 0.4 ? COLOR.papyrus : power < 0.75 ? COLOR.gold : COLOR.goldHi
-    ctx.fillStyle = barColor
-    ctx.fillRect(-panelW / 2 + 6, barY, (panelW - 12) * power, 4)
-    ctx.restore()
+    // (정보 패널 — 각도°/파워% — 캔버스 밖 React DOM에서 그림. 위 angleDeg는 사용 안 함)
+    void angleDeg
   }
 
   function drawScorePopups(ctx: CanvasRenderingContext2D) {
@@ -677,22 +639,83 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
     }
   }
 
+  // 드래그 정보 패널용 derived (캔버스 transform 무관 — 확실히 보임)
+  const dragInfo = drag
+    ? (() => {
+        const dx = drag.x - BOW_X
+        const dy = drag.y - BOW_Y
+        const dist = Math.min(MAX_DRAG_DIST, Math.hypot(dx, dy))
+        const power = dist / MAX_DRAG_DIST
+        const angleRad = Math.atan2(-dy, -dx)
+        const angleDeg = Math.round((angleRad * 180) / Math.PI)
+        return { power, angleDeg }
+      })()
+    : null
+
   return (
-    <canvas
-      ref={canvasRef}
-      width={CANVAS_W}
-      height={CANVAS_H}
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
-      onPointerCancel={onPointerUp}
-      style={{
-        width: '100%', height: '100%',
-        display: 'block',
-        cursor: paused ? 'default' : 'crosshair',
-        touchAction: 'none',
-        userSelect: 'none',
-      }}
-    />
+    <div style={{ position: 'relative', width: '100%', height: '100%' }}>
+      <canvas
+        ref={canvasRef}
+        width={CANVAS_W}
+        height={CANVAS_H}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        style={{
+          width: '100%', height: '100%',
+          display: 'block',
+          cursor: paused ? 'default' : 'crosshair',
+          touchAction: 'none',
+          userSelect: 'none',
+        }}
+      />
+      {/* 드래그 정보 패널 — 화면 상단 중앙 fixed (캔버스 밖, 확실히 보임) */}
+      {dragInfo && (
+        <div style={{
+          position: 'absolute',
+          top: 12, left: '50%', transform: 'translateX(-50%)',
+          display: 'flex', gap: 16, alignItems: 'center',
+          padding: '10px 22px',
+          background: 'rgba(20,12,4,0.92)',
+          border: `2px solid ${COLOR.gold}`,
+          borderRadius: 8,
+          boxShadow: '0 4px 16px rgba(0,0,0,0.6)',
+          pointerEvents: 'none',
+          fontFamily: FONT_NUMERIC,
+          color: COLOR.papyrusHi,
+          zIndex: 5,
+        }}>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 64 }}>
+            <span style={{ fontFamily: FONT_DISPLAY, fontSize: 10, letterSpacing: 3, color: COLOR.gold, opacity: 0.85 }}>각도</span>
+            <span style={{ fontSize: 22, fontWeight: 700, color: COLOR.goldHi, lineHeight: 1.1 }}>
+              {dragInfo.angleDeg}°
+            </span>
+          </div>
+          <div style={{ width: 1, height: 32, background: 'rgba(212,170,90,0.4)' }} />
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 80 }}>
+            <span style={{ fontFamily: FONT_DISPLAY, fontSize: 10, letterSpacing: 3, color: COLOR.gold, opacity: 0.85 }}>파워</span>
+            <span style={{
+              fontSize: 22, fontWeight: 700, lineHeight: 1.1,
+              color: dragInfo.power < 0.4 ? COLOR.papyrus : dragInfo.power < 0.75 ? COLOR.gold : COLOR.goldHi,
+            }}>
+              {Math.round(dragInfo.power * 100)}%
+            </span>
+            {/* 파워 바 */}
+            <div style={{
+              width: 80, height: 4, marginTop: 3,
+              background: 'rgba(60,30,12,0.7)',
+              borderRadius: 2, overflow: 'hidden',
+            }}>
+              <div style={{
+                width: `${dragInfo.power * 100}%`, height: '100%',
+                background: dragInfo.power < 0.4 ? COLOR.papyrus : dragInfo.power < 0.75 ? COLOR.gold : COLOR.goldHi,
+                transition: 'width 60ms linear',
+              }} />
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
   )
 }
