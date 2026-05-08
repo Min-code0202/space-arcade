@@ -95,8 +95,11 @@ function isAsciiPrintableOnly(s: string): boolean {
   return /^[\x20-\x7E]+$/.test(s);
 }
 
-/** 게임 규칙 안내(카운트다운 전) */
-const INTRO_HOLD_MS = 7000;
+/** 게임 규칙 안내 hold time. BE의 GO_SEQUENCE_SECONDS(4s)는 카운트다운(3.4s) + 작은 버퍼만
+ *  허용하므로 별도 intro overlay는 0s로 — flowStarted 직후 바로 3,2,1,GO 카운트다운 시작.
+ *  이전 7s는 BE play_start보다 7s 늦어 round 1 timer가 23s로 어긋나던 버그 원인.
+ *  게임 규칙 안내는 WaitingForOthers 단계(scheduledStartAt 도달 전)에서 표시하는 게 이상적. */
+const INTRO_HOLD_MS = 0;
 /** BE MzTypingHandler.GO_SEQUENCE_SECONDS — 실제 타이핑 시작은 scheduledStartAt + 이 값(ms) */
 const BE_PLAY_START_AFTER_SCHEDULED_MS = 4000;
 const COUNTDOWN_STEP_MS = 850;
