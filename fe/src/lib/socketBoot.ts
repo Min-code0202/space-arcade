@@ -1,6 +1,7 @@
 import type { Client } from "@stomp/stompjs";
 import { createSocketClient } from "./socket";
 import { dispatchRoomEvent } from "./roomEvents";
+import { recordServerNow } from "./serverClock";
 import { useRoomStore } from "../store/roomStore";
 import { useUserStore } from "../store/userStore";
 import { useSocketStore } from "../store/socketStore";
@@ -12,6 +13,27 @@ import type {
   RoomLeavePayload,
   GameLoadPayload,
 } from "../types/game";
+
+/**
+ * 메시지 envelope에서 BE serverNow를 뽑아 글로벌 clock offset에 즉시 반영.
+ * chunk lazy load / 컴포넌트 mount 이전 단계에서 호출되어야 의미 있음 — STOMP 핸들러가
+ * 적격. payload 형태가 게임마다 달라(top-level vs 중첩) 보수적으로 모두 시도.
+ */
+function captureServerNow(env: { payload?: unknown }): void {
+  const p = env.payload;
+  if (!p || typeof p !== "object") return;
+  const obj = p as Record<string, unknown>;
+  const sn = obj.serverNow;
+  if (typeof sn === "number" && Number.isFinite(sn)) {
+    recordServerNow(sn);
+    return;
+  }
+  // CARROT 등 일부 게임은 ISO string으로 보냄
+  if (typeof sn === "string") {
+    const ms = Date.parse(sn);
+    if (Number.isFinite(ms)) recordServerNow(ms);
+  }
+}
 
 /**
  * STOMP 부트 진입점 — main.tsx 부트 시점과 useSocketLifecycle useEffect 양쪽에서 호출.
@@ -58,6 +80,8 @@ export function startSocket(token: string, roomId: string): Client | null {
     client.subscribe("/user/queue/private", (msg) => {
       try {
         const event = JSON.parse(msg.body) as SocketEvent;
+        // 메시지 도착 즉시 BE clock offset 반영 — chunk lazy load 지연 영향 차단.
+        captureServerNow(event);
         if (event.eventType === "ROOM_SYNC") {
           const payload = event.payload as RoomSyncPayload;
           const myNickname = useUserStore.getState().nickname;
@@ -106,6 +130,8 @@ export function startSocket(token: string, roomId: string): Client | null {
     client.subscribe(`/topic/room/${roomId}`, (msg) => {
       try {
         const event = JSON.parse(msg.body) as SocketEvent;
+        // 메시지 도착 즉시 BE clock offset 반영 — chunk lazy load 지연 영향 차단.
+        captureServerNow(event);
         if (event.eventType === "GAME_LOAD") {
           useRoomStore
             .getState()
