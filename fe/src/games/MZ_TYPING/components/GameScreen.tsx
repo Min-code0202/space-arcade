@@ -413,33 +413,17 @@ export function GameScreen({
       }
       playStartMsRef.current = playStartsAtMs;
       roundEndMsRef.current = playEndsAtMs;
+      // wallEnd는 FE 시각 기준이어야 함 — playEndsAtMs는 BE 시각이므로 BE→FE 변환 필요.
+      // Date.now() + (BE_end - BE_now) = FE_end (FE 시계가 BE보다 N초 앞/뒤여도 정확).
+      // 이전엔 (playEndsAtMs - Date.now())로 BE/FE 시각 혼용해 wallRemaining이
+      // localOffset만큼 어긋나 round 1 timer가 23s로 시작되던 버그 원인.
       roundEndWallClockMsRef.current =
-        Date.now() + Math.max(0, playEndsAtMs - Date.now());
+        Date.now() + Math.max(0, playEndsAtMs - serverNowMs());
       setMusicAnchor(playStartsAtMs);
       setPlayActive(true);
-      const initialTimeLeft = Math.max(
-        0,
-        (roundEndMsRef.current - serverNowMs()) / 1000,
+      setTimeLeft(
+        Math.max(0, (roundEndMsRef.current - serverNowMs()) / 1000),
       );
-      setTimeLeft(initialTimeLeft);
-      // [DEBUG] round 1 시작 시 23s 버그 추적용 — 정상이라면 30s 가까이 나와야 함.
-      // 23s 나오면 isResync 또는 localOffset 캡처 시점 문제. 콘솔 정보로 진단.
-      if (typeof console !== "undefined") {
-        // eslint-disable-next-line no-console
-        console.log("[MZ DEBUG] play active", {
-          isResync,
-          roundNumber,
-          initialTimeLeft,
-          playStartsAtMs,
-          playEndsAtMs,
-          serverNow,
-          dateNow: Date.now(),
-          localOffset: localOffsetRef.current,
-          serverNowMs: serverNowMs(),
-          elapsedSinceMount:
-            Date.now() - introWallStartRef.current,
-        });
-      }
       wordStartRef.current = Date.now();
 
       // 탭 백그라운드 등으로 50ms 인터벌이 멈출 때를 대비 — 플레이 시작 시점 기준으로 정확히 한 번만.
