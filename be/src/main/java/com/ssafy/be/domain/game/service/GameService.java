@@ -45,9 +45,10 @@ public class GameService {
     /**
      * scheduledStartAt offset(초). handler.start 호출 시점부터 미니게임 playable phase가 시작되는 시각까지의 간격.
      * 모든 게임 통일 — FE는 이 시각을 deadline으로 사용해 슬롯/포탈 컷오프 + 카운트다운 풀 표시를 동기화한다.
-     * 즉 GAME_LOAD broadcast 시점 + GAME_START_DELAY_SECONDS(3s) + MATCH_START_DELAY_SECONDS(7s) = +10s가 scheduledStartAt.
+     * 즉 GAME_LOAD broadcast 시점 + GAME_START_DELAY_SECONDS(3s) + MATCH_START_DELAY_SECONDS(4s) = +7s가 scheduledStartAt.
+     * (이전 7s에서 4s로 단축 — 플레이어 mount 버퍼는 충분하면서 대기 체감 최소화. 플레이어 수와 무관.)
      */
-    public static final int MATCH_START_DELAY_SECONDS = 7;
+    public static final int MATCH_START_DELAY_SECONDS = 4;
     private final RoomRepository roomRepository;
     private final RoomListRepository roomListRepository;
     private final RoomGamesRepository roomGamesRepository;
