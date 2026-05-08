@@ -9,13 +9,20 @@ interface ElementClashIntroProps {
    * 있으면 scheduledStartAt까지 카운트다운.
    */
   matchInfo: StartMinigamePayload | null;
+  /**
+   * BE 시계 기준 wall-clock 보정 함수. 미주입 시 Date.now() fallback.
+   */
+  getServerTime?: () => number;
 }
 
 /**
- * 게임 시작 전 인트로 화면. 룰 3개 + 시각 가이드 + 카운트다운.
+ * 게임 시작 전 인트로 화면. 룰 + 시각 가이드 + 카운트다운.
  * scheduledStartAt 도달 직전까지 노출되고, 도달 시 ElementClashApp이 ElementClashGame으로 전환.
  */
-export function ElementClashIntro({ matchInfo }: ElementClashIntroProps) {
+export function ElementClashIntro({
+  matchInfo,
+  getServerTime,
+}: ElementClashIntroProps) {
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
 
   useEffect(() => {
@@ -23,14 +30,15 @@ export function ElementClashIntro({ matchInfo }: ElementClashIntroProps) {
       setSecondsLeft(null);
       return;
     }
+    const nowFn = getServerTime ?? Date.now;
     const tick = () => {
-      const ms = matchInfo.scheduledStartAt - Date.now();
+      const ms = matchInfo.scheduledStartAt - nowFn();
       setSecondsLeft(Math.max(0, Math.ceil(ms / 1000)));
     };
     tick();
     const id = window.setInterval(tick, 200);
     return () => window.clearInterval(id);
-  }, [matchInfo]);
+  }, [matchInfo, getServerTime]);
 
   return (
     <div className="absolute inset-0 flex items-center justify-center px-6 z-10">

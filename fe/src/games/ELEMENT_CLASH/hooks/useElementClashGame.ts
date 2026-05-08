@@ -119,6 +119,11 @@ interface UseElementClashGameOpts {
   onEnd: (finalScore: number) => void;
   /** score/combo 변화 시 호출 — ShellAdapter가 throttled BE publish용으로 활용 */
   onScoreChange?: (score: number, combo: number) => void;
+  /**
+   * BE 시계 기준 wall-clock 보정 함수. ElementClashApp이 useServerClock에서 받아 주입.
+   * 미주입 시 Date.now() fallback. 카운트다운 시점 비교에 사용.
+   */
+  getServerTime?: () => number;
 }
 
 export function useElementClashGame({
@@ -126,6 +131,7 @@ export function useElementClashGame({
   scheduledStartAt,
   onEnd,
   onScoreChange,
+  getServerTime,
 }: UseElementClashGameOpts) {
   const rngRef = useRef<() => number>(createRng(seed));
   const [board, setBoard] = useState<Cell[][]>(() => createBoard(rngRef.current));
@@ -149,10 +155,12 @@ export function useElementClashGame({
   }, [score, combo, onScoreChange]);
 
   // server-synced 카운트다운 — scheduledStartAt 기준으로 매 tick에 잔여 시간 재계산.
+  // BE 시계 기준 보정(getServerTime)이 있으면 그걸 사용해 클라 PC 시계 표류 무관.
   // setTimeout 대신 setInterval(200ms)로 드리프트 누적 방지.
   useEffect(() => {
+    const nowFn = getServerTime ?? Date.now;
     const tick = () => {
-      const elapsedMs = Date.now() - scheduledStartAt;
+      const elapsedMs = nowFn() - scheduledStartAt;
       const remainingSec = Math.max(
         0,
         Math.ceil((GAME_DURATION * 1000 - elapsedMs) / 1000),
@@ -166,7 +174,7 @@ export function useElementClashGame({
     tick();
     const id = window.setInterval(tick, 200);
     return () => window.clearInterval(id);
-  }, [scheduledStartAt, onEnd]);
+  }, [scheduledStartAt, onEnd, getServerTime]);
 
   const processMatches = useCallback(
     (

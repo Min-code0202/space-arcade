@@ -7,6 +7,7 @@ import { startBgm, stopBgm } from "./lib/audio";
 import {
   useMinigameSync,
   useScheduledFlowStart,
+  useServerClock,
   toEpochMs,
   type MinigameStartCommon,
 } from "../../lib/minigameSync";
@@ -154,6 +155,10 @@ export default function ElementClashApp({
   // 미뤄진 scheduledStartAt까지 대기 — 모든 클라이언트 동시 시작 보장.
   const flowStarted = useScheduledFlowStart(matchInfo);
 
+  // BE 시계 기준 wall-clock 보정 — 게임/인트로 카운트다운에 사용.
+  // 클라 PC 시계가 BE와 어긋나도 모든 플레이어가 같은 BE 시각으로 동기화됨.
+  const { getServerTime } = useServerClock(matchInfo);
+
   // BGM 라이프사이클 — matchInfo 도착(인트로 시점)부터 게임 모듈 unmount까지 재생.
   // matchId 기준으로 한 번만 시작/정지하도록 deps 고정.
   useEffect(() => {
@@ -241,7 +246,10 @@ export default function ElementClashApp({
   if (!matchInfo || !flowStarted) {
     return (
       <div className="relative w-full h-full">
-        <ElementClashIntro matchInfo={matchInfo} />
+        <ElementClashIntro
+          matchInfo={matchInfo}
+          getServerTime={getServerTime}
+        />
       </div>
     );
   }
@@ -255,6 +263,7 @@ export default function ElementClashApp({
       finalRanking={finalRanking}
       onScoreChange={handleScoreChange}
       onEnd={sendEnd}
+      getServerTime={getServerTime}
     />
   );
 }

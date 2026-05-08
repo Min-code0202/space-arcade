@@ -146,6 +146,11 @@ interface ElementClashGameProps {
   finalRanking: RankMinigamePayload | null;
   onScoreChange: (score: number, combo: number) => void;
   onEnd: (finalScore: number) => void;
+  /**
+   * BE 시계 기준 wall-clock 보정 함수. ElementClashApp이 useServerClock에서 받아 주입.
+   * 이 함수의 반환값을 Date.now() 대신 사용하면 클라 PC 시계 표류와 무관하게 동기화됨.
+   */
+  getServerTime: () => number;
 }
 
 export function ElementClashGame({
@@ -156,6 +161,7 @@ export function ElementClashGame({
   finalRanking,
   onScoreChange,
   onEnd,
+  getServerTime,
 }: ElementClashGameProps) {
   const [showResultOverlay, setShowResultOverlay] = useState(false);
   const endedRef = useRef(false);
@@ -189,6 +195,7 @@ export function ElementClashGame({
     scheduledStartAt,
     onEnd: handleGameOver,
     onScoreChange,
+    getServerTime,
   });
 
   const overlayParticipants = useMemo<RankingParticipant[]>(() => {
