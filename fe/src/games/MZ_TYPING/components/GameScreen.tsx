@@ -346,20 +346,6 @@ export function GameScreen({
     introWallStartRef.current = Date.now();
   }, [roundNumber]);
 
-  // [DEBUG] refresh 시간 직접 측정 — 매초 sessionStorage에 Date.now() 저장.
-  // resync 진입 시 "마지막 저장 → 현재" 차이가 진짜 refresh 소요 시간.
-  // 사용자 perception("1-2초 지났음")과 실제 측정 비교용.
-  useEffect(() => {
-    const id = window.setInterval(() => {
-      try {
-        sessionStorage.setItem("mz:lastAlive", String(Date.now()));
-      } catch {
-        // ignore
-      }
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, []);
-
   useEffect(() => {
     // 새 라운드/매치마다 글로벌 offset으로 갱신 — 메시지 도착 시점에 캡처된 정확한 값.
     // 미초기화 시 match.serverNow로 fallback.
@@ -456,42 +442,8 @@ export function GameScreen({
         Date.now() + Math.max(0, playEndsAtMs - serverNowMs());
       setMusicAnchor(playStartsAtMs);
       setPlayActive(true);
-      const initialTimeLeftSec = Math.max(0, (roundEndMsRef.current - serverNowMs()) / 1000);
-      setTimeLeft(initialTimeLeftSec);
+      setTimeLeft(Math.max(0, (roundEndMsRef.current - serverNowMs()) / 1000));
       wordStartRef.current = Date.now();
-
-      // [DEBUG MZ resync 7s drop]
-      // 사용자 주장 "1-2초 지났음" vs 데이터의 elapsed_play_ms 차이 검증용.
-      // 핵심 지표: real_refresh_ms_estimate — F5 직전 매초 저장된 Date.now()와 현재의 차이.
-      // 이게 사용자가 체감한 진짜 refresh 시간(±1초). 9초로 나오면 사용자 perception이 틀림,
-      // 1-2초로 나오는데 elapsed_play_ms가 9초면 BE 어딘가에 hidden delay가 있다는 뜻.
-      let real_refresh_ms_estimate: number | string = "no_prior_session";
-      try {
-        const lastAlive = sessionStorage.getItem("mz:lastAlive");
-        if (lastAlive) {
-          real_refresh_ms_estimate = Date.now() - Number(lastAlive);
-        }
-      } catch {
-        real_refresh_ms_estimate = "read_error";
-      }
-
-      console.log("[MZ resync debug] playActive 진입", {
-        roundNumber,
-        isResync,
-        skipIntro,
-        timeLeft_표시될_초: initialTimeLeftSec.toFixed(2),
-        elapsed_play_ms: serverNowMs() - playStartsAtMs,
-        real_refresh_ms_estimate, // ★ 실제 refresh 시간 (1초 buffer 포함)
-        real_refresh_의미: "F5 직전 마지막 1초 tick과 지금의 차이. 사용자 체감과 실측 비교용.",
-        BE_payload_serverNow: serverNow,
-        BE_payload_scheduledStartAt: scheduledStartAt,
-        BE_payload_playStartsAtMs: playStartsAtMs,
-        BE_payload_playEndsAtMs: playEndsAtMs,
-        FE_Date_now: Date.now(),
-        FE_serverNowMs: serverNowMs(),
-        localOffsetRef_ms: localOffsetRef.current,
-        introWallStartRef_ms_ago: Date.now() - introWallStartRef.current,
-      });
 
       // 탭 백그라운드 등으로 50ms 인터벌이 멈출 때를 대비 — 플레이 시작 시점 기준으로 정확히 한 번만.
       if (roundHardEndTimerRef.current != null) {
