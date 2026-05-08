@@ -42,6 +42,9 @@ import {
 // ── BE 이벤트 명 ─────────────────────────────────────────────────────────────
 const FROG_EVENTS = {
   START: "FROG_HOP_START",
+  // 게임 모듈 mount 직후 BE에 "준비 완료" 송신 — BE가 모든 참가자 READY 받으면
+  // FROG_HOP_START broadcast. 새로고침/재접속 사용자가 합류할 시간을 BE 측에서 제어.
+  READY: "FROG_HOP_READY",
   SCORE_UPDATE: "FROG_HOP_SCORE_UPDATE",
   RANKING_UPDATE: "FROG_HOP_RANKING_UPDATE",
   END: "FROG_HOP_END_MINIGAME",
@@ -101,6 +104,44 @@ export default function App({
   );
   const [, setTick] = useState(0); // 시간 흐름에 따른 phase 자동 재계산용
   const onEndSentRef = useRef(false);
+
+  // mount 직후 BE에 READY 송신 — BE가 모든 참가자 READY 받으면 START broadcast.
+  // socket이 아직 안 붙었으면 connected 될 때까지 폴링 후 1회 송신.
+  // 새 매치 mount마다 1회 (게임 모듈 unmount/remount = 새 라운드).
+  useEffect(() => {
+    if (!socket || !roomId) return;
+    let sent = false;
+    const send = () => {
+      if (sent || !socket.connected) return;
+      sent = true;
+      try {
+        socket.publish({
+          destination: `/app/room/${roomId}`,
+          body: JSON.stringify({
+            eventType: FROG_EVENTS.READY,
+            payload: {},
+          }),
+        });
+      } catch (err) {
+        console.warn("[FROG_HOP] READY publish failed:", err);
+        sent = false; // 다음 polling에서 재시도
+      }
+    };
+    if (socket.connected) {
+      send();
+    } else {
+      const interval = window.setInterval(send, 150);
+      // 6초 안에 안 connected이면 포기 (안전망 — BE 측에서 timeout으로 진행).
+      const giveUp = window.setTimeout(
+        () => window.clearInterval(interval),
+        6000,
+      );
+      return () => {
+        window.clearInterval(interval);
+        window.clearTimeout(giveUp);
+      };
+    }
+  }, [socket, roomId]);
 
   // 배경음 — 매치 동안 loop, unmount 시 release.
   // 브라우저 autoplay 정책 때문에 사용자 인터랙션 없이 거부될 수 있어 .catch로 무시.

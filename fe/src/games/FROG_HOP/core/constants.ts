@@ -52,34 +52,39 @@ export const RESULT_MS = 7_000;
 // 단순화 — 최고 도달 row × 10. 콤보 / 작은 잎 보너스 없음.
 export const SCORE_PER_ROW = 10;
 
-// ── 수영 / 이동 속도 ────────────────────────────────────────────────────────
-// ↑/↓/←/→ hold 시 부드러운 이동. 사용자가 좌우와 앞뒤 속도 차이를 느끼지 않게 동등하게.
-// 4 row/초 = 0.004 row/ms — 50초 동안 사용자가 계속 누르면 최대 200 row 가능.
-export const SWIM_SPEED_BASE = 0.004;
-// 좌/우 hold 시 col 변화 속도 — 4 col/초 = 0.004 col/ms.
-export const COL_MOVE_SPEED = 0.004;
+// ── 점프 (한 칸 이동) ───────────────────────────────────────────────────────
+// keypress 1번 = 한 칸 이동. 점프 애니메이션 보간.
+export const JUMP_DURATION_MS = 180;
+export const JUMP_ARC_HEIGHT_PX = 50;
+export const INPUT_DEBOUNCE_MS = 80;
 
-// 난이도 — 도달 row가 늘수록 수영 속도 약간 빨라짐 (자연스러운 가속).
-// 동시에 lotus/악어 흐름도 빨라짐.
+// ── 자동 카메라 스크롤 (Crossy Road) ────────────────────────────────────────
+// 화면이 위로 자동 스크롤. 캐릭터가 카메라 뒤(아래)로 떨어지면 죽음.
+export const CAMERA_SCROLL_SPEED_BASE = 0.0006;
+// 캐릭터 row가 cameraRow - DEATH_FALL_BEHIND 이하로 떨어지면 죽음 (화면 밖).
+// sprite가 화면 아래 거의 완전히 사라지는 시점 — 화면 70% 위치 + sprite 1.55 row 기준 ≈ 3.
+export const DEATH_FALL_BEHIND = 3;
+// 캐릭터가 카메라 앞쪽(=화면 위)으로 이만큼 이상 가면 카메라가 그 row 따라감.
+// 작을수록 카메라가 캐릭터를 빠르게 추적 → 캐릭터가 화면 위에서 점프하면 카메라가
+// 즉시 따라가 빠르게 진행 가능.
+export const CAMERA_FOLLOW_AHEAD = 1;
+
+// 난이도 — 도달 row가 늘수록 카메라 스크롤이 빨라짐 (압박 ↑) + lotus/악어 흐름도 빨라짐.
 export interface DifficultyTier {
   fromRow: number;
-  swimSpeedMult: number; // SWIM_SPEED_BASE에 곱
+  cameraSpeedMult: number; // CAMERA_SCROLL_SPEED_BASE에 곱
   flowSpeed: number; // lotus col/ms
   crocRatio: number; // 0..1 줄에 악어 등장 비율
   crocSpeed: number; // 악어 col/ms (절대값)
 }
 
 export const DIFFICULTY_TIERS: DifficultyTier[] = [
-  // flow/croc 속도 0.6~0.7배 (이전엔 너무 빨랐음). croc 비율 ↑ (사용자가 "악어 더 많게").
-  { fromRow: 0, swimSpeedMult: 1.0, flowSpeed: 0.0005, crocRatio: 0.55, crocSpeed: 0.001 },
-  { fromRow: 10, swimSpeedMult: 1.1, flowSpeed: 0.0009, crocRatio: 0.6, crocSpeed: 0.0017 },
-  { fromRow: 25, swimSpeedMult: 1.2, flowSpeed: 0.0015, crocRatio: 0.65, crocSpeed: 0.0027 },
-  { fromRow: 50, swimSpeedMult: 1.35, flowSpeed: 0.0025, crocRatio: 0.7, crocSpeed: 0.004 },
+  { fromRow: 0, cameraSpeedMult: 1.0, flowSpeed: 0.0005, crocRatio: 0.55, crocSpeed: 0.001 },
+  { fromRow: 10, cameraSpeedMult: 1.2, flowSpeed: 0.0009, crocRatio: 0.6, crocSpeed: 0.0017 },
+  { fromRow: 25, cameraSpeedMult: 1.5, flowSpeed: 0.0015, crocRatio: 0.65, crocSpeed: 0.0027 },
+  { fromRow: 50, cameraSpeedMult: 1.8, flowSpeed: 0.0025, crocRatio: 0.7, crocSpeed: 0.004 },
 ];
 
-// ── 입력 ────────────────────────────────────────────────────────────────────
-// ↑ 토글 디바운스 (실수 더블 토글 방지).
-export const SWIM_TOGGLE_DEBOUNCE_MS = 150;
 
 // ── 발판 ────────────────────────────────────────────────────────────────────
 // 연꽃 위 머무는 최대 시간. 이 시간 동안 점점 alpha 감소. 시간 끝나면 가라앉음.

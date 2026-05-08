@@ -17,10 +17,7 @@ import {
   createInitialState,
   initGame,
   markPlayStart,
-  setDownHeld,
-  setLeftHeld,
-  setRightHeld,
-  setUpHeld,
+  tryJump,
   updateTick,
 } from "./core/gameState";
 import { SeededRandom } from "./core/SeededRandom";
@@ -172,44 +169,20 @@ export function FrogHopGame({
   // 키 입력 — play phase에서만. 모든 방향키 hold 모델 (keydown=시작, keyup=종료).
   useEffect(() => {
     if (phase !== "play") return;
-    const isUp = (k: string) => k === "ArrowUp" || k === "w" || k === "W";
-    const isDown = (k: string) => k === "ArrowDown" || k === "s" || k === "S";
-    const isLeft = (k: string) => k === "ArrowLeft" || k === "a" || k === "A";
-    const isRight = (k: string) =>
-      k === "ArrowRight" || k === "d" || k === "D";
-
     const onKeyDown = (e: KeyboardEvent) => {
       const k = e.key;
-      if (!(isUp(k) || isDown(k) || isLeft(k) || isRight(k))) return;
+      let dir: "FWD" | "BACK" | "LEFT" | "RIGHT" | null = null;
+      if (k === "ArrowUp" || k === "w" || k === "W") dir = "FWD";
+      else if (k === "ArrowDown" || k === "s" || k === "S") dir = "BACK";
+      else if (k === "ArrowLeft" || k === "a" || k === "A") dir = "LEFT";
+      else if (k === "ArrowRight" || k === "d" || k === "D") dir = "RIGHT";
+      if (!dir) return;
       e.preventDefault();
-      if (e.repeat) return; // 반복 keydown 무시 — keyup까지 hold 유지.
-      if (isUp(k)) setUpHeld(stateRef.current, true);
-      else if (isDown(k)) setDownHeld(stateRef.current, true);
-      else if (isLeft(k)) setLeftHeld(stateRef.current, true);
-      else if (isRight(k)) setRightHeld(stateRef.current, true);
-    };
-    const onKeyUp = (e: KeyboardEvent) => {
-      const k = e.key;
-      if (isUp(k)) setUpHeld(stateRef.current, false);
-      else if (isDown(k)) setDownHeld(stateRef.current, false);
-      else if (isLeft(k)) setLeftHeld(stateRef.current, false);
-      else if (isRight(k)) setRightHeld(stateRef.current, false);
-    };
-    // 창 비활성/blur 시 hold 해제 (안 그러면 키 stuck).
-    const onBlur = () => {
-      setUpHeld(stateRef.current, false);
-      setDownHeld(stateRef.current, false);
-      setLeftHeld(stateRef.current, false);
-      setRightHeld(stateRef.current, false);
+      if (e.repeat) return; // 반복 keydown 무시 — 한 누름 = 한 칸 점프
+      tryJump(stateRef.current, dir, performance.now(), rng);
     };
     window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("keyup", onKeyUp);
-    window.addEventListener("blur", onBlur);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("keyup", onKeyUp);
-      window.removeEventListener("blur", onBlur);
-    };
+    return () => window.removeEventListener("keydown", onKeyDown);
   }, [phase, rng]);
 
   return (

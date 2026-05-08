@@ -55,10 +55,10 @@ export function renderFrame({ ctx, state, loader, perfNow }: RenderOpts): void {
   }
   ctx.translate(shakeX, shakeY);
 
-  // 카메라 — col은 lerp(cameraCol), row는 캐릭터 직접 추적.
-  // cameraCol이 state.col을 천천히 따라가 lotus drift 시 캐릭터-배경 상대 이동 시각 cue.
+  // 카메라 — col은 lerp(cameraCol), row는 자동 스크롤하는 cameraRow 사용.
+  // 캐릭터가 카메라 뒤로 떨어지면 화면 밖이라 죽음 판정.
   const camCol = state.cameraCol;
-  const camRow = state.row;
+  const camRow = state.cameraRow;
 
   drawBackground(ctx, camCol, camRow, loader);
 
@@ -104,9 +104,25 @@ export function renderFrame({ ctx, state, loader, perfNow }: RenderOpts): void {
     }
   }
 
-  // 캐릭터
+  // 캐릭터 — 점프 중이면 from/to 사이 보간된 col/row로 그림.
   if (!state.dead) {
-    const { sx, sy } = worldToScreen(state.col, state.row, camCol, camRow);
+    let drawCol = state.col;
+    let drawRow = state.row;
+    if (state.jump) {
+      const t = Math.min(
+        1,
+        Math.max(0, (perfNow - state.jump.startMs) / state.jump.durationMs),
+      );
+      // wrap 점프(col 0↔COLS-1)는 보간 어색해서 wrap 차이가 크면 to col 즉시 사용.
+      const colDiff = state.jump.toCol - state.jump.fromCol;
+      if (Math.abs(colDiff) > COLS / 2) {
+        drawCol = state.jump.toCol;
+      } else {
+        drawCol = state.jump.fromCol + colDiff * t;
+      }
+      drawRow = state.jump.fromRow + (state.jump.toRow - state.jump.fromRow) * t;
+    }
+    const { sx, sy } = worldToScreen(drawCol, drawRow, camCol, camRow);
     drawFrog(ctx, loader, sx, sy, state, perfNow);
   }
 
@@ -250,8 +266,8 @@ function drawCrocodile(
   dir: 1 | -1,
 ): void {
   const img = loader.get("crocodile");
-  const w = TILE_W * 1.9;
-  const h = TILE_W * 1.35;
+  const w = TILE_W * 2.3;
+  const h = TILE_W * 1.65;
   // 악어도 늪 위에서 머리/등 윗부분만 보이고 아랫부분은 살짝 잠긴다.
   const visibleRatio = 0.78;
   if (img) {
@@ -287,18 +303,19 @@ function drawFrog(
   const w = TILE_W * 0.95;
   const h = TILE_W * 0.95;
 
-  // 입력 hold 또는 짧은 keypress 직후 burst 시간 동안 sprite 시퀀스 재생 (점프 모션).
-  // 사이클은 frame 1~8만 반복 (frame 0=idle 제외) — 사이클 마지막에 idle 자세로 휙
-  // 돌아가는 깜빡임 방지. 점프 자세끼리 부드럽게 이어짐.
-  const heldNow =
-    state.upHeld || state.downHeld || state.leftHeld || state.rightHeld;
-  const burstActive = perfNow - state.lastInputAt < INPUT_BURST_MS;
-  const showSequence = heldNow || burstActive;
+  // 점프 중이면 frame 1~8을 점프 진행에 매핑. 정지 시 frame 0 (idle).
+  const inJump = state.jump != null;
   let frameIndex = 0;
-  if (showSequence) {
-    const t = (state.swimFrameMs % SWIM_CYCLE_MS) / SWIM_CYCLE_MS;
-    frameIndex = 1 + Math.min(7, Math.floor(t * 8));
+  let jumpProgress = 0;
+  if (inJump && state.jump) {
+    jumpProgress = Math.min(
+      1,
+      Math.max(0, (perfNow - state.jump.startMs) / state.jump.durationMs),
+    );
+    frameIndex = 1 + Math.min(7, Math.floor(jumpProgress * 8));
   }
+  // 점프 호 — sin 곡선으로 sy 위로 살짝 띄움.
+  const arcZ = inJump ? Math.sin(Math.PI * jumpProgress) * 50 : 0;
 
   const flip = state.facingDir === -1;
 
@@ -314,18 +331,21 @@ function drawFrog(
     const srcH = cellH * visibleRatio;
     const dstH = h * visibleRatio;
 
-    // 늪 위에 있을 때 (발판 위 X) 발 주변 잔물결 — sprite 그리기 직전에 그려서 발 아래에 깔림.
-    if (state.landed == null) {
-      drawFootRipple(ctx, sx, sy, perfNow, showSequence);
+    // 발판 위 잔물결 — landed=null(=물 위 점프 중)이면 발 아래 잔물결.
+    if (state.landed == null && !inJump) {
+      drawFootRipple(ctx, sx, sy, perfNow, false);
     }
+
+    // 점프 호 적용 — sy를 arcZ만큼 위로.
+    const drawSy = sy - arcZ;
 
     ctx.save();
     if (flip) {
-      ctx.translate(sx, sy);
+      ctx.translate(sx, drawSy);
       ctx.scale(-1, 1);
       ctx.drawImage(img, sx0, sy0, cellW, srcH, -w / 2, -h, w, dstH);
     } else {
-      ctx.drawImage(img, sx0, sy0, cellW, srcH, sx - w / 2, sy - h, w, dstH);
+      ctx.drawImage(img, sx0, sy0, cellW, srcH, sx - w / 2, drawSy - h, w, dstH);
     }
     ctx.restore();
   } else {

@@ -42,9 +42,23 @@
 
 ## 3. 이벤트 명세
 
+### 3-0. `FROG_HOP_READY` (FE → BE) — **필수, BE가 wait**
+
+게임 모듈 mount 직후 FE가 1회 송신. **BE는 모든 참가자(또는 timeout)의 READY를 받으면**
+`FROG_HOP_START`를 broadcast한다. 새로고침/재접속 사용자가 합류할 시간을 확보.
+
+```json
+{ "eventType": "FROG_HOP_READY", "payload": {} }
+```
+
+다른 게임도 같은 패턴 (예: `CARROT_READY`, `BULLET_DODGE_READY`).
+
+---
+
 ### 3-A. `FROG_HOP_START` (BE → ROOM 또는 PRIVATE) — **필수**
 
-게임 모듈 mount 직후 또는 그 이전에 1회 발송. mount 전이면 `roomStore.consumeGameStart`가 buffer에서 꺼낸다.
+**모든 참가자의 `FROG_HOP_READY` 수신 후** 1회 broadcast (또는 적절한 timeout 후 강제).
+mount 전이면 `roomStore.consumeGameStart`가 buffer에서 꺼낸다.
 
 ```json
 {
@@ -160,18 +174,20 @@ FE는 `payload.rankings` 또는 `payload`가 array 형태도 흡수. 7초 내 �
 
 ## 4. BE가 구현해야 할 것 — 체크리스트
 
-### 4-1. WebSocket 핸들러 6개
+### 4-1. WebSocket 핸들러 7개
 
 다른 게임 패턴(`CarrotRaidHandler`, `BulletDodgeHandler` 등) 참고:
 
 - [ ] `FrogHopHandler` (또는 같은 패턴) 클래스 생성
-- [ ] **수신**: `FROG_HOP_SCORE_UPDATE`, `FROG_HOP_END_MINIGAME` 핸들러
+- [ ] **수신**: `FROG_HOP_READY`, `FROG_HOP_SCORE_UPDATE`, `FROG_HOP_END_MINIGAME` 핸들러
 - [ ] **발송**: `FROG_HOP_START`, `FROG_HOP_RANKING_UPDATE`(권장), `FROG_HOP_FINAL_RANKING`
 
 ### 4-2. 매치 시작 흐름
 
-- [ ] GamePage가 라운드 진입 시 `FROG_HOP_START` 발송 (다른 게임과 동일 시점). seed는 매 매치 다른 uint32.
-- [ ] `scheduledStartAt`은 BE 현재 시각 + 적절한 buffer (예: +1500ms — 슬롯/포탈 애니메이션 직후 시점). 다른 게임 동일.
+- [ ] GAME_LOAD broadcast 후 모든 참가자의 `FROG_HOP_READY` 수신을 기다림 (또는 timeout)
+- [ ] 모두 READY 수신 시 `FROG_HOP_START` broadcast — seed는 매 매치 다른 uint32
+- [ ] `scheduledStartAt`은 START 송신 시각 + 적절한 buffer (예: +1500ms — 모든 클라가 mount 완료 후 시작 시점)
+- [ ] 새로고침/재접속 시 `ROOM_RESYNC` 처리 — 진행 중 게임이면 GAME_LOAD + 게임별 START를 PRIVATE으로 재발행 (이미 다른 게임 동일 패턴, 셸이 처리)
 
 ### 4-3. 점수 집계
 
