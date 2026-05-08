@@ -94,6 +94,7 @@ export function markPlayStart(state: GameState, perfNow: number): void {
 }
 
 // state.row 기준 위로 VISIBLE_ROWS 만큼 미리, 아래로 VISIBLE_ROWS/2 정도 보관.
+// 직전 row의 흐름 방향을 generateRow에 전달해 인접 흐름 줄을 반대 dir로 강제.
 function ensureRows(
   state: GameState,
   rng: SeededRandom,
@@ -102,11 +103,13 @@ function ensureRows(
   const need = state.row + VISIBLE_ROWS;
   while (state.furthestRow < need) {
     const next = state.furthestRow + 1;
-    const r = generateRow(rng, next, perfNow, state.highestRow);
+    const prev = state.rows.get(next - 1);
+    const prevDir =
+      prev && prev.flowSpeed > 0 ? (prev.flowDir as 1 | -1) : null;
+    const r = generateRow(rng, next, perfNow, state.highestRow, prevDir);
     state.rows.set(next, r);
     state.furthestRow = next;
   }
-  // 아래로 너무 많이 쌓인 row는 폐기 (메모리 절약).
   const minKeep = state.row - Math.ceil(VISIBLE_ROWS / 2);
   for (const idx of state.rows.keys()) {
     if (idx < minKeep) state.rows.delete(idx);

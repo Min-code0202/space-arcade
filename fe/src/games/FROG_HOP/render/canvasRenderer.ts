@@ -1,9 +1,12 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // FROG_HOP 한 프레임 렌더링.
 //
-// 시점:  사선 voxel — row+1 = 화면상 우상단, col+1 = 화면 우측.
-// 카메라: 항상 캐릭터를 화면 중앙에 둔다 (worldOf 기준 평행 이동).
-// 그리기 순서: 배경(타일링) → 발판 → 악어 → 캐릭터(점프 호) → 팝업/HUD.
+// 시점:  탑다운 정렬 (SKEW_X=0). row+1 = 화면 위, col+1 = 화면 오른쪽.
+// 카메라: col은 항상 가운데(START_COL=4) 고정. row만 캐릭터 따라 위/아래 이동.
+//   → 9칸이 화면 가로에 다 들어가므로 카메라 col 추적 불필요.
+//   → 흐름에 떠밀려 캐릭터가 col 0~8 사이를 좌우로 흐를 때 시각적으로 인지 가능
+//     (이전엔 카메라가 effective col을 따라가 캐릭터가 화면 중앙에 고정되어 있었음).
+// 그리기 순서: 배경 → 발판 → 악어 → 캐릭터(점프 호) → 팝업/HUD.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import {
@@ -13,6 +16,7 @@ import {
   DESIGN_W,
   JUMP_ARC_HEIGHT_PX,
   SMALL_LOTUS_SCALE,
+  START_COL,
   TILE_W,
   VISIBLE_ROWS,
 } from "../core/constants";
@@ -75,41 +79,42 @@ export function renderFrame({ ctx, state, loader, perfNow }: RenderOpts): void {
   }
   ctx.translate(shakeX, shakeY);
 
-  // ── 배경 ──
-  drawBackground(ctx, state, perfNow, loader);
-
-  // 캐릭터 위치(카메라 중심).
+  // 캐릭터의 effective 위치 — 점프 보간 또는 (state.col + driftCol).
   const frog = frogEffectivePos(state, perfNow);
 
-  // ── 발판/악어 — 카메라가 보는 범위만 ──
-  // row 범위: frog.row - 6 ~ frog.row + VISIBLE_ROWS
-  const minRow = Math.max(0, Math.floor(frog.row) - 6);
-  const maxRow = Math.floor(frog.row) + VISIBLE_ROWS;
+  // 카메라 — col 가운데 고정, row만 캐릭터 따라감.
+  // (캐릭터가 흐름에 떠밀리면 화면 좌/우로 시각적으로 흘러가야 사용자가 인지 가능)
+  const camCol = START_COL;
+  const camRow = frog.row;
 
-  // depth sort — row가 작을수록(=화면 아래) 나중에 그려져 위에 덮음.
-  // 사선 voxel에서 row가 큰 것이 더 멀리 있으므로 먼저 그린다.
+  // ── 배경 (camRow 기준 시차) ──
+  drawBackground(ctx, camCol, camRow, loader);
+
+  // ── 발판/악어 — 카메라 row 기준 표시 범위 ──
+  const minRow = Math.max(0, Math.floor(camRow) - 6);
+  const maxRow = Math.floor(camRow) + VISIBLE_ROWS;
+
+  // 멀리 있는 row(큰 idx) 먼저 → 가까운 row가 위에 그려지도록.
   for (let rIdx = maxRow; rIdx >= minRow; rIdx--) {
     const row = state.rows.get(rIdx);
     if (!row) continue;
 
-    // 발판
     for (const tile of row.tiles) {
       const col = tileCurrentCol(row, tile, perfNow);
-      const { sx, sy } = worldToScreen(col, rIdx, frog.col, frog.row);
+      const { sx, sy } = worldToScreen(col, rIdx, camCol, camRow);
       drawTile(ctx, loader, tile.kind, sx, sy);
     }
 
-    // 악어
     for (const c of row.crocs) {
       const col = crocCurrentCol(row, c, perfNow);
-      const { sx, sy } = worldToScreen(col, rIdx, frog.col, frog.row);
+      const { sx, sy } = worldToScreen(col, rIdx, camCol, camRow);
       drawCrocodile(ctx, loader, sx, sy, row.flowDir);
     }
   }
 
   // ── 캐릭터 ──
   if (!state.dead) {
-    const { sx, sy } = worldToScreen(frog.col, frog.row, frog.col, frog.row);
+    const { sx, sy } = worldToScreen(frog.col, frog.row, camCol, camRow);
     drawFrog(ctx, loader, sx, sy - frog.arcZ, frog.jumpProgress, state);
   }
 
@@ -120,8 +125,8 @@ export function renderFrame({ ctx, state, loader, perfNow }: RenderOpts): void {
       const { sx, sy } = worldToScreen(
         state.deathFx.col,
         state.deathFx.row,
-        frog.col,
-        frog.row,
+        camCol,
+        camRow,
       );
       drawSplash(ctx, sx, sy, elapsed);
     }
@@ -132,7 +137,7 @@ export function renderFrame({ ctx, state, loader, perfNow }: RenderOpts): void {
     const elapsed = perfNow - p.startMs;
     const t = elapsed / p.duration;
     const alpha = 1 - t;
-    const { sx, sy } = worldToScreen(p.col, p.row, frog.col, frog.row);
+    const { sx, sy } = worldToScreen(p.col, p.row, camCol, camRow);
     drawScorePopup(ctx, p.text, sx, sy - 30 - t * 40, p.color, alpha);
   }
 
@@ -171,14 +176,12 @@ function worldToScreen(
 // ── 배경 — 카메라 따라 시차 스크롤 ────────────────────────────────────────
 function drawBackground(
   ctx: CanvasRenderingContext2D,
-  state: GameState,
-  perfNow: number,
+  camCol: number,
+  camRow: number,
   loader: AssetLoader<FrogHopAssetKey>,
 ): void {
   const img = loader.get("back");
-  // 카메라 world offset — 배경이 같이 움직여서 캐릭터가 중앙 고정되어 보이게.
-  const frog = frogEffectivePos(state, perfNow);
-  const camW = worldOf(frog.col, frog.row);
+  const camW = worldOf(camCol, camRow);
 
   if (!img) {
     // fallback — 단색 물.

@@ -154,15 +154,17 @@ function pickDistinctCols(
 }
 
 // 다음 줄 생성. row 0,1은 starter 강제, 그 외는 buildMixedRow.
+// prevDir: 직전 흐름 줄의 방향. 새 줄이 흐름 줄이면 반대 dir로 강제 (phase 동기화 회피).
 export function generateRow(
   rng: SeededRandom,
   idx: number,
   now: number,
   frogRow: number,
+  prevDir: FlowDir | null = null,
 ): Row {
   if (idx === START_ROW) return buildSafeStarterRow(rng, idx, now);
   if (idx === START_ROW + 1) return buildSafeStarterRow(rng, idx, now);
-  return buildMixedRow(rng, idx, now, frogRow);
+  return buildMixedRow(rng, idx, now, frogRow, prevDir);
 }
 
 // ── tile/croc 현재 col 계산 (시간 t 기준) ────────────────────────────────
