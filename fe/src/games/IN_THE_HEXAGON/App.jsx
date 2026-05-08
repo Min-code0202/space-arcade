@@ -9,6 +9,7 @@ import { useToastStore } from "../../store/toastStore.ts";
 import {
   useMinigameSync,
   useScheduledFlowStart,
+  useServerClock,
 } from "../../lib/minigameSync.ts";
 import WaitingForOthers from "../../components/WaitingForOthers";
 
@@ -77,6 +78,11 @@ export default function App({ roomId, myNickname, socket, onEnd }) {
   const matchInfo = matchInfoFromSync ?? devMatchInfo;
   const seed = matchInfo?.seed ?? fallbackSeed;
 
+  // 새로고침 재합류 — 점수 보존 키.
+  const persistKey = matchInfo
+    ? `hexagon:score:${matchInfo.scheduledStartAt}`
+    : null;
+
   // 게임 자체 최종 결과 표시 — handleFinish 시점에 set, 7초 후 onEnd.
   const [finalResult, setFinalResult] = useState(null);
 
@@ -107,6 +113,33 @@ export default function App({ roomId, myNickname, socket, onEnd }) {
     if (state.elapsedMs <= 0 || state.victoryActive) return;
     pendingScoreRef.current = { score: state.coinScore, combo: state.combo };
   }, [state.elapsedMs, state.coinScore, state.combo, state.victoryActive]);
+
+  // 점수 변경 시 localStorage 보존 — 새로고침 재합류 시 engine.init()에서 복원용.
+  useEffect(() => {
+    if (!persistKey) return;
+    if (state.victoryActive || finalResult) {
+      try {
+        localStorage.removeItem(persistKey);
+      } catch {
+        // silent
+      }
+      return;
+    }
+    if (state.coinScore > 0) {
+      try {
+        localStorage.setItem(
+          persistKey,
+          JSON.stringify({
+            coinScore: state.coinScore,
+            missCount: state.missCount,
+            combo: state.combo,
+          }),
+        );
+      } catch {
+        // silent
+      }
+    }
+  }, [persistKey, state.coinScore, state.missCount, state.combo, state.victoryActive, finalResult]);
 
   useEffect(() => {
     if (!socket || !roomId) return;
@@ -176,6 +209,9 @@ export default function App({ roomId, myNickname, socket, onEnd }) {
   // scheduledStartAt까지 대기 — 도달 후 GameCanvas mount.
   const flowStarted = useScheduledFlowStart(matchInfo);
 
+  // BE serverNow 기반 wall-clock 보정.
+  const { getServerTime } = useServerClock(matchInfo);
+
   return (
     <div
       style={{
@@ -217,6 +253,8 @@ export default function App({ roomId, myNickname, socket, onEnd }) {
               onFinish={handleFinish}
               onEngineReady={setEngine}
               scheduledStartAtMs={matchInfo?.scheduledStartAt}
+              persistKey={persistKey}
+              getServerTime={getServerTime}
             />
             <HUD
               elapsedMs={state.elapsedMs}

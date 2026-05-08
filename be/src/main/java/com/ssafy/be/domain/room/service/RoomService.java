@@ -7,6 +7,7 @@ import com.ssafy.be.domain.room.dto.response.*;
 import com.ssafy.be.domain.room.exception.RoomErrorType;
 import com.ssafy.be.domain.room.model.Participant;
 import com.ssafy.be.domain.room.model.Room;
+import com.ssafy.be.domain.room.model.type.RoomVisibility;
 import com.ssafy.be.domain.room.repository.RoomGamesRepository;
 import com.ssafy.be.domain.room.repository.RoomListRepository;
 import com.ssafy.be.domain.room.repository.RoomParticipantOrderRepository;
@@ -25,6 +26,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.Locale;
 import java.util.*;
 
 import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.*;
@@ -40,6 +44,7 @@ public class RoomService {
     private final RoomTotalScoreRepository roomTotalScoreRepository;
     private final GuestRepository guestRepository;
     private final GameRepository gameRepository;
+    private final RoomPinGenerator roomPinGenerator;
 
     public RoomCreateResponse createRoom(RoomCreateRequest request, Long userId) {
         List<Long> gameIds = gameRepository.findAllIds();
@@ -53,7 +58,9 @@ public class RoomService {
         validateGameCount(request, gameIds);
 
         String roomId = UUID.randomUUID().toString();
-        Room room = request.toEntity(roomId, userId);
+        RoomVisibility visibility = request.visibility() != null ? request.visibility() : RoomVisibility.PUBLIC;
+        String invitePin = roomPinGenerator.generate();
+        Room room = request.toEntity(roomId, userId, invitePin, visibility);
         roomRepository.save(roomId, room);
         roomListRepository.save(roomId);
 
@@ -80,17 +87,20 @@ public class RoomService {
                 }).toList();
     }
 
-    public RoomPublishTask joinRoom(String roomId, Long userId) {
+    public RoomPublishTask joinRoom(String roomId, Long userId, String pin) {
         Room room = roomRepository.findById(roomId)
                 .orElseThrow(() -> new BusinessException(RoomErrorType.ROOM_NOT_FOUND));
 
         Guest guest = guestRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(UserErrorType.USER_NOT_FOUND));
 
+        // 이미 참가 중이면 핀 없이 재요청해도 성공(ROOM_005) — 목록에서 핀 입장 후 대기실이 다시 POST하는 케이스.
+        validateAlreadyJoined(roomId, userId);
+
+        validateGuestPinIfPrivate(room, userId, pin);
+
         // 방 검증
         validateRoomWaiting(room);
-
-        validateAlreadyJoined(roomId, userId);
 
         validateRoomFull(room);
 
@@ -126,8 +136,13 @@ public class RoomService {
     }
 
     public List<RoomPublishTask> leaveRoom(String roomId, long userId) {
-        Room room = roomRepository.findById(roomId)
-                .orElseThrow(() -> new BusinessException(RoomErrorType.ROOM_NOT_FOUND));
+        // 멱등성: grace period 후 호출이 방 폭파/중복 leave와 경합할 수 있으므로
+        // 방이 없거나 이미 떠난 사용자라면 no-op으로 처리한다.
+        Optional<Room> roomOpt = roomRepository.findById(roomId);
+        if (roomOpt.isEmpty()) return List.of();
+        Room room = roomOpt.get();
+
+        if (!roomParticipantRepository.existsBy(roomId, userId)) return List.of();
 
         Guest guest = guestRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(UserErrorType.USER_NOT_FOUND));
@@ -216,5 +231,38 @@ public class RoomService {
         if (room.isMaxParticipantCount()) {
             throw new BusinessException(RoomErrorType.ROOM_FULL);
         }
+    }
+
+    /**
+     * PRIVATE 방은 비호스트가 올바른 입장 코드를 제출해야 한다. PUBLIC은 코드를 무시한다.
+     */
+    private void validateGuestPinIfPrivate(Room room, Long userId, String pin) {
+        if (!room.isPrivateRoom()) {
+            return;
+        }
+        if (room.isHost(userId)) {
+            return;
+        }
+        if (pin == null || pin.isBlank()) {
+            throw new BusinessException(RoomErrorType.ROOM_PIN_REQUIRED);
+        }
+        if (room.invitePin() == null || !invitePinsEqual(pin, room.invitePin())) {
+            throw new BusinessException(RoomErrorType.ROOM_INVALID_PIN);
+        }
+    }
+
+    private static boolean invitePinsEqual(String submitted, String stored) {
+        if (submitted == null || stored == null) {
+            return false;
+        }
+        String a = submitted.trim().toUpperCase(Locale.ROOT);
+        String b = stored.trim().toUpperCase(Locale.ROOT);
+        if (a.length() != b.length()) {
+            return false;
+        }
+        return MessageDigest.isEqual(
+                a.getBytes(StandardCharsets.UTF_8),
+                b.getBytes(StandardCharsets.UTF_8)
+        );
     }
 }

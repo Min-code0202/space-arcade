@@ -163,9 +163,20 @@ export class BulletDodgeGame {
    * 외부(컴포넌트)에서 PLAYING 진입 시 절대시각 기준으로 elapsed를 보정.
    * 예: 게임 시작 절대시각보다 mount/PLAYING 진입이 늦었다면 그만큼 elapsed를 미리 더해
    * 모든 클라이언트가 동일 wall-clock에 게임이 종료되도록 정렬.
+   *
+   * 새로고침 재합류 케이스: phase가 COUNTDOWN 상태여도 elapsedSec이 양수면 즉시
+   * PLAYING으로 강제 진입 후 catch-up. 카운트다운 3초를 다시 보지 않도록.
    */
   catchUpElapsed(elapsedSec: number): void {
-    if (this.phase !== 'PLAYING' || elapsedSec <= 0) return;
+    if (elapsedSec <= 0) return;
+    if (this.phase === 'COUNTDOWN' || this.phase === 'IDLE') {
+      this.phase = 'PLAYING';
+      this.countdownSec = 0;
+      // startCountdown이 미리 설정한 "3" 배너 즉시 제거 — 재합류 시 카운트다운 잔상 방지.
+      this.bannerText = null;
+      this.bannerTimeLeftSec = 0;
+    }
+    if (this.phase !== 'PLAYING') return;
     this.elapsedSec = Math.max(this.elapsedSec, elapsedSec);
     // phase system도 elapsed 기준이므로 재호출해서 점프
     this.phaseSystem.update(this.elapsedSec);

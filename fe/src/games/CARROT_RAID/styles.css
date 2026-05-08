@@ -9,9 +9,15 @@
 .carrot-raid-root,
 .carrot-raid-root * {
   font-family: "DNFBitBitv2", sans-serif;
+  /* 게임 영역 전체 텍스트/이미지 선택 차단 — 클릭 중 마우스 드래그로 ghost image 따라오는 현상 방지. */
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+  user-select: none;
 }
 
 .carrot-raid-root img {
+  /* 표준 user-drag는 없고 -webkit- 만 지원. Firefox는 dragstart 이벤트를 div 부모에서 막음. */
   -webkit-user-drag: none;
 }
 

@@ -10,6 +10,7 @@ public enum RoomEventType {
     ROOM_SYNC("방 정보 동기화"),
     ROOM_JOIN("방 참가"),
     ROOM_LEAVE("방 나가기"),
+    ROOM_RESYNC("방/게임 재동기화 (새로고침/재접속 시 클라가 요청)"),
     HOST_DELEGATE("방장 위임"),
 
     GAME_START("방 전체 게임 시작"),

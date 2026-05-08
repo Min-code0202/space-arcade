@@ -40,6 +40,8 @@ export interface SpellCastingProps {
    * 모든 클라이언트가 동일 wall-clock에 라운드 종료.
    */
   scheduledStartAtMs?: number;
+  /** BE serverNow 기반 wall-clock 보정 함수. 미지정 시 Date.now() 사용. */
+  getServerTime?: () => number;
 }
 
 /**
@@ -57,7 +59,10 @@ export function SpellCasting({
   leaderboard,
   autoStart = true,
   scheduledStartAtMs,
+  getServerTime,
 }: SpellCastingProps): ReactElement {
+  const nowFnRef = useRef<() => number>(getServerTime ?? Date.now);
+  nowFnRef.current = getServerTime ?? Date.now;
   const gameRef = useRef<SpellCastingGame | null>(null);
   const [snapshot, setSnapshot] = useState<GameSnapshot | null>(null);
   const [result, setResult] = useState<GameResult | null>(null);
@@ -109,6 +114,15 @@ export function SpellCasting({
       prevPhaseRef.current = cur;
     }
   }, [snapshot?.phase]);
+
+  // 새로고침 재합류 시 점수 복원 키 — 같은 매치(scheduledStartAtMs 동일) 동안 유지.
+  // seed도 매치별로 고정이지만 scheduledStartAtMs가 더 명확한 매치 식별자.
+  const persistKey =
+    scheduledStartAtMs !== undefined
+      ? `spell:score:${scheduledStartAtMs}`
+      : seed !== undefined
+        ? `spell:score:${seed}`
+        : null;
 
   // 게임 인스턴스 생성/파괴 (seed가 바뀌면 재생성)
   useEffect(() => {
@@ -165,9 +179,45 @@ export function SpellCasting({
       },
     });
     gameRef.current = game;
+
+    // 새로고침 재합류 — localStorage에 보존된 점수가 있으면 복원해서 BE 점수 0 덮어쓰기 방지.
+    // (BE의 onProgress가 누적이 아니라 덮어쓰기라 FE 0 → BE 0으로 깎이는 문제)
+    let restoredScore = 0;
+    if (persistKey) {
+      try {
+        const saved = localStorage.getItem(persistKey);
+        if (saved) {
+          const parsed = JSON.parse(saved) as unknown;
+          if (
+            parsed &&
+            typeof parsed === 'object' &&
+            'score' in parsed &&
+            'completed' in parsed &&
+            typeof (parsed as { score: unknown }).score === 'number' &&
+            typeof (parsed as { completed: unknown }).completed === 'number'
+          ) {
+            const s = (parsed as { score: number }).score;
+            const c = (parsed as { completed: number }).completed;
+            const maxComboValue = (parsed as Record<string, unknown>).maxCombo;
+            const comboValue = (parsed as Record<string, unknown>).combo;
+            const m = typeof maxComboValue === 'number' ? maxComboValue : 0;
+            const cb = typeof comboValue === 'number' ? comboValue : 0;
+            if (s > 0) {
+              game.hydrateScore(s, c, cb, m);
+              restoredScore = s;
+            }
+          }
+        }
+      } catch {
+        // silent
+      }
+    }
+
     setSnapshot(game.getSnapshot());
     setResult(null);
-    lastReportedScoreRef.current = 0;
+    // 복원된 점수가 있으면 lastReported도 그 값으로 — 마운트 직후 굳이 onProgress 재발화 안 하게.
+    // (mount-only 1회 동기화는 아래 별도 useEffect에서 처리)
+    lastReportedScoreRef.current = restoredScore;
     setProjectiles([]);
     nextProjectileIdRef.current = 1;
 
@@ -176,8 +226,13 @@ export function SpellCasting({
       // 늦게 mount된 경우 wall-clock 기준으로 phase 진행도 catch-up.
       const scheduledMs = scheduledStartAtMsRef.current;
       if (scheduledMs) {
-        game.catchUpToScheduledStart(scheduledMs);
+        game.catchUpToScheduledStart(scheduledMs, nowFnRef.current);
       }
+    }
+
+    // 복원된 점수 BE 동기화 — mount 직후 1회. BE의 onProgress 덮어쓰기 구조 대응.
+    if (restoredScore > 0) {
+      onProgressRef.current?.({ score: restoredScore });
     }
 
     return () => {
@@ -206,13 +261,49 @@ export function SpellCasting({
 
   useGameLoop(tick, gameRef.current !== null);
 
+  // 점수가 변할 때마다 localStorage에 보존 — 새로고침 재합류 시 복원용.
+  // ENDED 진입 시 cleanup.
+  useEffect(() => {
+    if (!persistKey || !snapshot) return;
+    if (snapshot.phase === 'ENDED') {
+      try {
+        localStorage.removeItem(persistKey);
+      } catch {
+        // silent
+      }
+      return;
+    }
+    if (snapshot.score > 0) {
+      try {
+        localStorage.setItem(
+          persistKey,
+          JSON.stringify({
+            score: snapshot.score,
+            completed: snapshot.totalCompletedSequences,
+            combo: snapshot.combo,
+            maxCombo: snapshot.maxCombo,
+          }),
+        );
+      } catch {
+        // silent
+      }
+    }
+  }, [
+    persistKey,
+    snapshot?.score,
+    snapshot?.totalCompletedSequences,
+    snapshot?.combo,
+    snapshot?.maxCombo,
+    snapshot?.phase,
+  ]);
+
   // 백그라운드 탭 → 복귀 시 wall-clock 기준으로 phase 진행도 catch-up.
   // (rAF가 백그라운드에서 정지되어 phase 전환 시점이 어긋나는 것을 보정)
   const handleVisibilityResume = useCallback(() => {
     const game = gameRef.current;
     const scheduledMs = scheduledStartAtMsRef.current;
     if (!game || !scheduledMs) return;
-    game.catchUpToScheduledStart(scheduledMs);
+    game.catchUpToScheduledStart(scheduledMs, nowFnRef.current);
   }, []);
   useVisibilitySync(handleVisibilityResume);
 

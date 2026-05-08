@@ -161,4 +161,6 @@ export interface PlumBlossomSlashModuleProps {
     lastSuccessAt: number;
   }) => void;
   sendEnd: (payload: { score: number }) => void;
+  /** BE serverNow 기반 wall-clock 보정 함수. 미지정 시 Date.now() fallback. */
+  getServerTime?: () => number;
 }

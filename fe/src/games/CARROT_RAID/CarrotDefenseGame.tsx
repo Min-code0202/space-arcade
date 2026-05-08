@@ -63,6 +63,7 @@ export function CarrotDefenseGame({
   finalRanking,
   sendScore,
   sendEnd,
+  getServerTime,
 }: CarrotDefenseGameProps) {
   const playAreaRef = useRef<HTMLDivElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -104,6 +105,7 @@ export function CarrotDefenseGame({
     seed,
     matchInfo,
     waitForMatch: true,
+    getServerTime,
   });
   const { ranking } = useMinigameRanking({
     currentScore: game.score,

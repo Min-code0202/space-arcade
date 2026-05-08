@@ -18,6 +18,7 @@ import { PLAGUE_APOTHECARY_ASSETS, PLAGUE_APOTHECARY_SOUNDS } from './assets'
 import {
   useMinigameSync,
   useScheduledFlowStart,
+  useServerClock,
   type MinigameStartCommon,
 } from '../../lib/minigameSync'
 import WaitingForOthers from '../../components/WaitingForOthers'
@@ -133,6 +134,14 @@ export default function App({ roomId, myNickname, socket, onEnd: _onEnd }: AppPr
   const seed = matchInfo?.seed ?? 0
   const flowStarted = useScheduledFlowStart(matchInfo)
 
+  // BE serverNow 기반 wall-clock 보정.
+  const { getServerTime } = useServerClock(matchInfo)
+
+  // 새로고침 재합류 — 제거된 약병 좌표를 매치별 localStorage 키에 보존.
+  const persistKey = matchInfo
+    ? `plague:vials:${matchInfo.scheduledStartAt}`
+    : null
+
   // 시드 → 페이즈별 TARGET 시퀀스
   const targetSequence = useMemo(() => buildTargetSequence(seed), [seed])
   const totalElapsedMs = ROUND_DURATION_MS - remainingMs
@@ -175,7 +184,8 @@ export default function App({ roomId, myNickname, socket, onEnd: _onEnd }: AppPr
     playStartRef.current = playStartAt   // 다른 ref 비교용 (perf.now()와 다른 타임라인이지만 비교 안 함)
 
     const tick = () => {
-      const now = Date.now()
+      // BE 시각 기준으로 phase 계산 — FE 시계 skew로 인한 다른 사용자 대비 어긋남 방지.
+      const now = getServerTime()
       const sinceIntro = now - introStartAt
 
       if (sinceIntro < TUTORIAL_PHASE_MS) {
@@ -205,13 +215,21 @@ export default function App({ roomId, myNickname, socket, onEnd: _onEnd }: AppPr
             payload: { score: removedCountRef.current },
           }),
         })
+        // 라운드 종료 — 다음 매치는 다른 scheduledStartAt → 다른 키. 보존본 정리.
+        if (persistKey) {
+          try {
+            localStorage.removeItem(persistKey)
+          } catch {
+            // silent
+          }
+        }
       }
     }
 
     tick()  // 즉시 1회 (mount 시점이 늦으면 즉시 올바른 phase로)
     const id = window.setInterval(tick, 100)
     return () => clearInterval(id)
-  }, [flowStarted, matchInfo, socket, roomId])
+  }, [flowStarted, matchInfo, socket, roomId, persistKey, getServerTime])
 
   // 점수 throttled broadcast (1s) — matchId 변경 시 dedup 상태 초기화
   useEffect(() => {
@@ -345,6 +363,7 @@ export default function App({ roomId, myNickname, socket, onEnd: _onEnd }: AppPr
           currentTarget={currentTarget}
           onScoreChange={onScoreChange}
           paused={!playStarted}
+          persistKey={persistKey}
         />
       </div>
 

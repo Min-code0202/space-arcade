@@ -376,6 +376,19 @@ public class CarrotRaidSocketService {
         roomPublisher.publish(RoomPublishTask.of(BROADCAST, CARROT_START, roomId, null, payload));
     }
 
+    /**
+     * 재접속한 사용자에게 PRIVATE CARROT_START 재발행. 활성 Match 없으면 false.
+     */
+    public boolean publishStartPrivateForResync(String roomId, Long userId) {
+        CarrotRaidMatch match = carrotRaidMatchRepository.findByRoomId(roomId).orElse(null);
+        if (match == null) return false;
+        StartMinigamePayload payload = StartMinigamePayload.from(match);
+        roomPublisher.publish(RoomPublishTask.of(
+                com.ssafy.be.global.websocket.publisher.type.DestType.PRIVATE,
+                CARROT_START, roomId, userId, payload));
+        return true;
+    }
+
     private void publishRankingUpdate(String roomId) {
         RankingSnapshot snapshot = buildRankingSnapshot(roomId);
         if (snapshot.rankedPlayers().isEmpty()) {

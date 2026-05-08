@@ -93,8 +93,8 @@
   grid-template-columns: repeat(5, 1fr);
   grid-template-rows: repeat(6, 1fr);
   gap: 0.6cqw;
-  width: 100%;
-  max-width: 70cqw;
+  /* width 100% 빼고 컨텐츠 기반 폭 — 셀이 너무 옆으로 늘어지지 않도록 max-width 축소 */
+  max-width: 52cqw;
   padding: 1.9cqw;
   background: linear-gradient(180deg, #8a7a5a 0%, #6b5b3d 100%);
   border: 3px solid #2a1f10;
@@ -110,7 +110,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 6.1cqh;
+  /* 가로:세로 비율을 더 정사각형에 가깝게 (이전 6.1cqh는 너무 납작) */
+  min-height: 9cqh;
   padding: 0.6cqw;
   background: rgba(60, 45, 25, 0.6);
   border: 1px solid rgba(30, 20, 10, 0.8);
@@ -790,12 +791,11 @@
 
 /* ---------- 캡처 시도 감지 마스크 ---------- */
 /* PrintScreen / Win+Shift+S / 탭 전환 등 감지 시 단어판 위에 덮어씌워 가림.
-   .wm-memorize는 position:relative라 이 absolute가 부모 박스 안에 갇힘. */
+   .wm-memorize는 position:relative라 이 absolute가 부모 박스 안에 갇힘.
+   부모 .wm-content가 flex라 .wm-memorize는 컨텐츠 사이즈(=비석 격자 사이즈)로
+   잡혀 마스크가 격자에 딱 맞게 덮인다. */
 .wm-memorize {
   position: relative;
-  width: 100%;
-  display: flex;
-  justify-content: center;
 }
 .wm-capture-mask {
   position: absolute;

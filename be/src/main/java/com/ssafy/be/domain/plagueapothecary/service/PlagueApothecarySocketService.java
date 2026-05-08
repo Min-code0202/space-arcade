@@ -208,6 +208,21 @@ public class PlagueApothecarySocketService {
                 });
     }
 
+    /**
+     * 재접속한 사용자에게 PRIVATE PLAGUE_APOTHECARY_START 재발행. 활성 Match 없으면 false.
+     */
+    public boolean publishStartPrivateForResync(String roomId, Long userId) {
+        return plagueApothecaryMatchRepository.findByRoomId(roomId)
+                .map(match -> {
+                    PlagueApothecaryStartPayload payload = PlagueApothecaryStartPayload.from(match);
+                    roomPublisher.publish(RoomPublishTask.of(
+                            com.ssafy.be.global.websocket.publisher.type.DestType.PRIVATE,
+                            PLAGUE_APOTHECARY_START, roomId, userId, payload));
+                    return true;
+                })
+                .orElse(false);
+    }
+
     public void startMatch(Room room, long scheduledStartAt) {
         String roomId = room.roomId();
         ensureMatch(roomId, scheduledStartAt);

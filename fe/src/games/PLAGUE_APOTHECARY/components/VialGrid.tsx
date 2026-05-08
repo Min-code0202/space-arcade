@@ -11,10 +11,41 @@ interface VialGridProps {
   currentTarget: number
   onScoreChange: (removedCount: number) => void
   paused: boolean
+  /** 새로고침 재합류 — 제거된 약병 좌표를 localStorage에 보존하는 키. */
+  persistKey?: string | null
 }
 
-export function VialGrid({ seed, currentTarget, onScoreChange, paused }: VialGridProps) {
-  const [grid, setGrid] = useState<Grid>(() => generateGrid(seed))
+export function VialGrid({ seed, currentTarget, onScoreChange, paused, persistKey }: VialGridProps) {
+  const [grid, setGrid] = useState<Grid>(() => {
+    const fresh = generateGrid(seed)
+    // 새로고침 재합류 — 보존된 제거 좌표 복원.
+    if (persistKey) {
+      try {
+        const saved = localStorage.getItem(persistKey)
+        if (saved) {
+          const parsed = JSON.parse(saved) as unknown
+          if (Array.isArray(parsed)) {
+            const removedSet = new Set(
+              parsed
+                .filter((p): p is { c: number; r: number } =>
+                  Boolean(p) &&
+                  typeof p === 'object' &&
+                  typeof (p as { c?: unknown }).c === 'number' &&
+                  typeof (p as { r?: unknown }).r === 'number',
+                )
+                .map((p) => `${p.c},${p.r}`),
+            )
+            return fresh.map((v) =>
+              removedSet.has(`${v.col},${v.row}`) ? { ...v, removed: true } : v,
+            )
+          }
+        }
+      } catch {
+        // silent
+      }
+    }
+    return fresh
+  })
   // wrapperRef: 100%/100% 외부 div (사이즈 cellSize 의존 X) — ResizeObserver 대상.
   // containerRef: cellSize에 의존한 내부 grid div — 마우스 이벤트 좌표 변환용.
   const wrapperRef = useRef<HTMLDivElement>(null)
@@ -35,10 +66,29 @@ export function VialGrid({ seed, currentTarget, onScoreChange, paused }: VialGri
     return () => clearTimeout(t)
   }, [lastResult])
 
+  // seed 변경 시 grid 재생성 — 단, 초기 mount는 useState initializer가 이미 처리(복원 포함)했으므로 스킵.
+  // 안 그러면 초기 렌더 후 이 effect가 fresh grid로 덮어써서 localStorage 복원 무효화.
+  const initialSeedRef = useRef(seed)
   useEffect(() => {
+    if (seed === initialSeedRef.current) return
+    initialSeedRef.current = seed
     setGrid(generateGrid(seed))
     setDragStart(null); setDragEnd(null); setLastResult(null)
   }, [seed])
+
+  // 새로고침 재합류 — 초기 grid에 복원된 제거 약병이 있으면 mount 직후 1회 onScoreChange 호출.
+  // 이게 없으면 App의 removedCount가 0인 채로 BE에 publish되어 점수가 0으로 덮어써짐.
+  const initialReportRef = useRef(false)
+  useEffect(() => {
+    if (initialReportRef.current) return
+    initialReportRef.current = true
+    const initialRemoved = grid.filter((v) => v.removed).length
+    if (initialRemoved > 0) {
+      onScoreChange(initialRemoved)
+    }
+    // 의도적으로 빈 deps — mount 직후 1회만.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // wrapper 사이즈 → cellSize 계산 (containerRef는 cellSize에 의존하므로 self-observe 시 0에 갇힘 → wrapper 관찰).
   useEffect(() => {
@@ -97,6 +147,17 @@ export function VialGrid({ seed, currentTarget, onScoreChange, paused }: VialGri
       setGrid(newGrid)
       const removedCount = newGrid.filter((v) => v.removed).length
       onScoreChange(removedCount)
+      // 새로고침 재합류 대비 — 제거 좌표 보존.
+      if (persistKey) {
+        try {
+          const removedCoords = newGrid
+            .filter((v) => v.removed)
+            .map((v) => ({ c: v.col, r: v.row }))
+          localStorage.setItem(persistKey, JSON.stringify(removedCoords))
+        } catch {
+          // silent
+        }
+      }
       setLastResult({ kind: 'success', bounds: result.bounds })
       playCraftSfx()
     } else if (result.vials.length > 0) {

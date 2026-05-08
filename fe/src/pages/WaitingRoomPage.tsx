@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import SpaceBackground from "../components/SpaceBackground";
@@ -25,7 +25,9 @@ export default function WaitingRoomPage() {
     title,
     gameCount,
     isHost,
+    invitePin,
     setIsHost,
+    setInvitePin,
     participants,
     setParticipants,
     addParticipant,
@@ -34,6 +36,10 @@ export default function WaitingRoomPage() {
   const [joined, setJoined] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const navigatingToGame = useRef(false);
+
+  const markJoined = useCallback(() => {
+    setJoined(true);
+  }, []);
 
   // 딥링크(/rooms/:roomId)로 직접 진입한 경우 RoomListPage를 안 거쳐 store.roomId가 비어 있다.
   // useSocketLifecycle은 store.roomId가 채워져 있어야 활성화되므로 URL roomId를 placeholder로 주입.
@@ -46,28 +52,42 @@ export default function WaitingRoomPage() {
   }, [roomId]);
 
   useEffect(() => {
+    if (!roomId || !token) return;
     if (import.meta.env.DEV) {
-      setJoined(true);
+      markJoined();
       return;
     }
-    if (!roomId || !token) return;
-    joinRoom(roomId)
-      .then(() => setJoined(true))
-      .catch((e: unknown) => {
-        const code =
-          e && typeof e === "object" && "code" in e
-            ? (e as { code?: string }).code
-            : undefined;
-        if (code === "ROOM_004") {
-          useToastStore.getState().push("info", "방 인원이 모두 찼습니다.");
-        } else if (code === "ROOM_003") {
-          useToastStore.getState().push("info", "이미 시작된 방입니다.");
-        } else if (code === "ROOM_002") {
-          useToastStore.getState().push("info", "존재하지 않는 방입니다.");
-        }
-        navigate("/rooms");
-      });
-  }, [roomId, token]);
+
+    const handleJoinFailure = (e: unknown) => {
+      const code =
+        e && typeof e === "object" && "code" in e
+          ? (e as { code?: string }).code
+          : undefined;
+      if (code === "ROOM_005") {
+        markJoined();
+        return;
+      }
+      if (code === "ROOM_012") {
+        navigate("/rooms", { replace: true, state: { privateJoinRoomId: roomId } });
+        return;
+      }
+      if (code === "ROOM_013") {
+        useToastStore.getState().push("error", "코드가 올바르지 않습니다.");
+        navigate("/rooms", { replace: true, state: { privateJoinRoomId: roomId } });
+        return;
+      }
+      if (code === "ROOM_004") {
+        useToastStore.getState().push("info", "방 인원이 모두 찼습니다.");
+      } else if (code === "ROOM_003") {
+        useToastStore.getState().push("info", "이미 시작된 방입니다.");
+      } else if (code === "ROOM_002") {
+        useToastStore.getState().push("info", "존재하지 않는 방입니다.");
+      }
+      navigate("/rooms");
+    };
+
+    joinRoom(roomId).then(markJoined).catch(handleJoinFailure);
+  }, [roomId, token, markJoined, navigate]);
 
   // 방 브로드캐스트 이벤트 listener 등록 (글로벌 단일 subscription에 콜백만 hook).
   // GAME_LOAD 같은 sticky 데이터는 useSocketLifecycle이 store에 직접 저장하므로 여기선 처리 불필요.
@@ -99,15 +119,40 @@ export default function WaitingRoomPage() {
     });
   }, [joined, roomId, socketConnected]);
 
+  // 대기방 이탈 시 ROOM_LEAVE 자동 publish + 방 상태 정리.
+  //   - 정거장 이탈 버튼 / 뒤로가기 / 다른 라우트 이동 → 컴포넌트 unmount cleanup
+  //   - 창 닫기 / 탭 닫기 / 모바일 백그라운드 forced unload → pagehide 이벤트
+  //   - 게임 시작(GAME_START) → navigatingToGame ref로 가드해 leave 건너뜀
+  // publish가 도달 못해도 BE의 RoomDisconnectListener가 grace period 후 처리하므로 안전망 있음.
+  useEffect(() => {
+    if (!joined) return;
+
+    const sendLeave = () => {
+      const client = useSocketStore.getState().client;
+      if (client?.connected && roomId) {
+        client.publish({
+          destination: `/app/room/${roomId}`,
+          body: JSON.stringify({ eventType: "ROOM_LEAVE", payload: null }),
+        });
+      }
+    };
+
+    const onPageHide = () => {
+      if (navigatingToGame.current) return;
+      sendLeave();
+    };
+
+    window.addEventListener("pagehide", onPageHide);
+
+    return () => {
+      window.removeEventListener("pagehide", onPageHide);
+      if (navigatingToGame.current) return;
+      sendLeave();
+      useRoomStore.getState().clear();
+    };
+  }, [joined, roomId]);
+
   const handleLeave = () => {
-    const client = useSocketStore.getState().client;
-    if (client?.connected && roomId) {
-      client.publish({
-        destination: `/app/room/${roomId}`,
-        body: JSON.stringify({ eventType: "ROOM_LEAVE", payload: null }),
-      });
-    }
-    setIsHost(false);
     navigate("/rooms");
   };
 
@@ -175,12 +220,36 @@ export default function WaitingRoomPage() {
               </div>
             </div>
 
-            {/* 방 이름 */}
+            {/* 채널명 라벨 행: 좌측 라벨 · 우측 코드 / 아래 제목 */}
             <div className="flex flex-col gap-2">
-              <p className="text-cyan-300/70 text-sm tracking-[0.3em] uppercase">
-                ▸ 채널명
-              </p>
-              <p className="text-3xl font-bold text-white tracking-wide [text-shadow:0_0_14px_rgba(168,85,247,0.6),0_0_3px_rgba(0,0,0,0.6)]">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                <p className="text-cyan-300/70 text-sm tracking-[0.3em] uppercase">
+                  ▸ 채널명
+                </p>
+                {invitePin ? (
+                  <div className="inline-flex shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1 rounded-md border border-amber-300/30 bg-amber-500/10 px-3 py-1.5">
+                    <span className="text-sm text-amber-200/70 tracking-[0.2em] uppercase">
+                      코드
+                    </span>
+                    <span className="text-sm font-mono font-semibold tracking-[0.1em] text-amber-50/95">
+                      {invitePin}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void navigator.clipboard.writeText(invitePin);
+                        useToastStore
+                          .getState()
+                          .push("info", "코드를 복사했습니다.");
+                      }}
+                      className="shrink-0 px-2 py-0.5 rounded border border-amber-300/40 text-sm text-amber-100/80 hover:bg-amber-500/20 hover:text-amber-50 transition"
+                    >
+                      복사
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+              <p className="text-3xl font-bold text-white tracking-wide [text-shadow:0_0_14px_rgba(168,85,247,0.6),0_0_3px_rgba(0,0,0,0.6)] break-words">
                 {title ?? "—"}
               </p>
             </div>
@@ -298,13 +367,14 @@ export default function WaitingRoomPage() {
           <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 bg-black/80 border border-white/20 rounded-xl p-4 text-xs">
             <p className="text-white/40 font-bold mb-1">DEV</p>
             <button
-              onClick={() =>
+              onClick={() => {
                 setParticipants([
                   { nickname: nickname ?? "나" },
                   { nickname: "플레이어#1234" },
                   { nickname: "우주인#9999" },
-                ])
-              }
+                ]);
+                setInvitePin("DEV7K2M");
+              }}
               className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white/70 transition"
             >
               ROOM_SYNC 시뮬 (3명)

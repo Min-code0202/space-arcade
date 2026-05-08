@@ -7,7 +7,8 @@ import { useVisibilitySync } from '../../../hooks/useVisibilitySync.ts';
 // 로딩이 너무 빠를 때도 튜토리얼을 최소 N초는 보여줌 (DASH는 에셋 로딩이 빨라 보장 필요)
 const MIN_TUTORIAL_MS = 3500;
 
-export function GameCanvas({ seed, roomId, userId, onStateChange, onFinish, onEngineReady, scheduledStartAtMs }) {
+export function GameCanvas({ seed, roomId, userId, onStateChange, onFinish, onEngineReady, scheduledStartAtMs, persistKey, getServerTime }) {
+  const nowFn = getServerTime ?? Date.now;
   const canvasRef = useRef(null);
   const engineRef = useRef(null);
   const gameStartedAtAbsoluteRef = useRef(null);
@@ -19,7 +20,7 @@ export function GameCanvas({ seed, roomId, userId, onStateChange, onFinish, onEn
     const engine = engineRef.current;
     const startedAt = gameStartedAtAbsoluteRef.current;
     if (!engine || startedAt == null) return;
-    const expectedElapsedMs = Date.now() - startedAt;
+    const expectedElapsedMs = nowFn() - startedAt;
     if (expectedElapsedMs > 0) engine.catchUpElapsed(expectedElapsedMs);
   }, []);
   useVisibilitySync(handleVisibilityResume);
@@ -32,26 +33,59 @@ export function GameCanvas({ seed, roomId, userId, onStateChange, onFinish, onEn
     let cancelled = false;
     setLoading(true);
 
+    // 새로고침 재합류 — 튜토리얼 화면 완전 스킵. 이미 게임 진행 중이라 설명 다시 안 보여줌.
+    const isResync =
+      typeof scheduledStartAtMs === 'number' &&
+      nowFn() > scheduledStartAtMs + 1500;
+    const tutorialMs = isResync ? 0 : MIN_TUTORIAL_MS;
+
     loadSprites().then(sprites => {
       if (cancelled || !canvasRef.current) return;
       const elapsed = performance.now() - start;
-      const wait = Math.max(0, MIN_TUTORIAL_MS - elapsed);
+      const wait = Math.max(0, tutorialMs - elapsed);
       setTimeout(() => {
         if (cancelled || !canvasRef.current) return;
+        // 새로고침 재합류 — localStorage에서 보존된 점수 복원해 engine.init()에 주입.
+        let initialScore = null;
+        if (persistKey) {
+          try {
+            const saved = localStorage.getItem(persistKey);
+            if (saved) {
+              const parsed = JSON.parse(saved);
+              if (parsed && typeof parsed === 'object') {
+                initialScore = {
+                  coinScore: typeof parsed.coinScore === 'number' ? parsed.coinScore : 0,
+                  missCount: typeof parsed.missCount === 'number' ? parsed.missCount : 0,
+                  maxCombo: typeof parsed.combo === 'number' ? parsed.combo : 0,
+                };
+              }
+            }
+          } catch {
+            // silent
+          }
+        }
         const engine = new GameEngine(canvasRef.current, {
           seed, roomId, userId, onStateChange, onFinish, sprites,
+          initialScore,
         });
         engine.init();
         engine.start();
+        // mount 직후 복원된 점수를 React state에도 반영 → BE 첫 SCORE_UPDATE 시 0 덮어쓰기 방지.
+        if (initialScore && initialScore.coinScore > 0) {
+          onStateChange?.({
+            coinScore: initialScore.coinScore,
+            missCount: initialScore.missCount,
+          });
+        }
         engineRef.current = engine;
         // 늦게 mount된 클라이언트는 wall-clock 기준으로 engine 시간 catch-up.
         // BE의 scheduledStartAt = 튜토리얼 시작 시각이라 가정 → 게임 시작 시각 = scheduledStartAt + MIN_TUTORIAL_MS.
         const gameStartedAtAbsolute = scheduledStartAtMs
           ? scheduledStartAtMs + MIN_TUTORIAL_MS
-          : Date.now();
+          : nowFn();
         gameStartedAtAbsoluteRef.current = gameStartedAtAbsolute;
         if (scheduledStartAtMs) {
-          const lateMs = Date.now() - gameStartedAtAbsolute;
+          const lateMs = nowFn() - gameStartedAtAbsolute;
           if (lateMs > 0) engine.catchUpElapsed(lateMs);
         }
 

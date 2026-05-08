@@ -10,6 +10,8 @@ interface ActiveGameProps {
   serverStartAt: number;
   onProgress: (score: number) => void;
   onComplete: (result: { score: number; detail: string; correctWords: string[] }) => void;
+  /** BE serverNow 기반 wall-clock 보정 함수. 미지정 시 Date.now() 사용. */
+  getServerTime?: () => number;
 }
 
 /**
@@ -27,9 +29,10 @@ export function ActiveGame({
   serverStartAt,
   onProgress,
   onComplete,
+  getServerTime,
 }: ActiveGameProps) {
   const { phase, remainingMs, correctWords, feedback, submitWord } =
-    useWordMemoryGame({ words, serverStartAt, onProgress, onComplete });
+    useWordMemoryGame({ words, serverStartAt, onProgress, onComplete, getServerTime });
 
   // phase/feedback 변화를 자동 감지해서 BGM·SFX 트리거. 컴포넌트 unmount 시 stopAll.
   useWordMemorySounds({ phase, feedback });

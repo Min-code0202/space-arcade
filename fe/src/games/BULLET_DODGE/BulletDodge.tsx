@@ -5,7 +5,7 @@ import type { BulletDodgeEvent, BulletDodgeResult } from './core/types';
 import { CanvasRenderer } from './render/CanvasRenderer';
 import { AssetLoader } from './render/AssetLoader';
 import { GAME_ASSETS, type GameAssetKey } from './render/assetRegistry';
-import { GAME_DURATION_SEC } from './core/constants';
+import { GAME_DURATION_SEC, COUNTDOWN_START } from './core/constants';
 import { useGameLoop } from './useGameLoop';
 import { AudioManager } from './audio/AudioManager';
 import { AUDIO_ASSETS } from './audio/audioRegistry';
@@ -14,7 +14,7 @@ import { AUDIO_ASSETS } from './audio/audioRegistry';
  * BulletDodge 컴포넌트의 외부 props.
  */
 export interface BulletDodgeProps {
-  /** 결정론 시드. 미지정 시 싱글플레이(Date.now() 사용). */
+  /** 결정론 시드. 미지정 시 싱글플레이(nowFn() 사용). */
   seed?: number;
   /** 게임 종료 시 1회 호출. */
   onResult?: (result: BulletDodgeResult) => void;
@@ -30,6 +30,11 @@ export interface BulletDodgeProps {
    * 모든 클라이언트가 동일 wall-clock에 게임 종료. 미지정 시 catch-up 없음 (싱글 플레이).
    */
   gameStartsAtAbsolute?: number;
+  /**
+   * BE serverNow 기반 wall-clock 보정 함수. 모든 절대시각 비교는 이 함수로.
+   * 미지정 시 nowFn() fallback (싱글 플레이 또는 보정 비활성).
+   */
+  getServerTime?: () => number;
 }
 
 /**
@@ -52,7 +57,9 @@ export function BulletDodge({
   autoStart = true,
   initialShowHitbox = false,
   gameStartsAtAbsolute,
+  getServerTime,
 }: BulletDodgeProps): ReactElement {
+  const nowFn = getServerTime ?? Date.now;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const gameRef = useRef<BulletDodgeGame | null>(null);
   const rendererRef = useRef<CanvasRenderer | null>(null);
@@ -159,6 +166,18 @@ export function BulletDodge({
 
     if (autoStart) {
       game.startCountdown();
+      // 새로고침 재합류 케이스 — gameStartsAtAbsolute(인트로 종료 시각)이 과거면
+      // 그 차이만큼 elapsed로 catch-up. catchUpElapsed가 COUNTDOWN→PLAYING 강제 점프하므로
+      // 3-2-1을 다시 보지 않고 현재 elapsedSec로 즉시 진입.
+      const startsAt = gameStartsAtAbsolute;
+      if (startsAt) {
+        // canvas 마운트 시점 - 인트로 종료 시각. PLAYING은 그로부터 COUNTDOWN_START(3)초 뒤 시작.
+        const elapsedSinceCanvasReady = (nowFn() - startsAt) / 1000;
+        const lateBySec = elapsedSinceCanvasReady - COUNTDOWN_START;
+        if (lateBySec > 0) {
+          game.catchUpElapsed(lateBySec);
+        }
+      }
     }
 
     return () => {
@@ -213,14 +232,28 @@ export function BulletDodge({
       // engine elapsedSec를 미리 더해 모든 클라이언트가 동일 wall-clock에 종료하도록 catch-up.
       const startsAt = gameStartsAtAbsoluteRef.current;
       if (startsAt) {
-        const lateBySec = (Date.now() - startsAt) / 1000;
+        const lateBySec = (nowFn() - startsAt) / 1000;
         if (lateBySec > 0) {
           gameRef.current?.catchUpElapsed(lateBySec);
         }
       }
     }
     let displayRemainingSec: number;
-    if (playStartTimeRef.current !== null) {
+    // PLAYING 이후 HUD 남은 시간은 절대 wall-clock 기준으로 계산해야 새로고침 후에도
+    // 다른 플레이어와 동일한 타이머를 표시. (mount 시점에 playStartTime을 잡으면
+    // 새로고침 후 60초 새로 시작되는 버그)
+    const startsAtAbs = gameStartsAtAbsoluteRef.current;
+    if (
+      startsAtAbs &&
+      (snapshot.phase === 'PLAYING' ||
+        snapshot.phase === 'DEAD' ||
+        snapshot.phase === 'CLEARED')
+    ) {
+      // gameStartsAtAbsolute는 인트로 종료 시각. 카운트다운 3초 후가 실제 PLAYING 시작.
+      const playStartAbs = startsAtAbs + COUNTDOWN_START * 1000;
+      const elapsedSec = Math.max(0, (nowFn() - playStartAbs) / 1000);
+      displayRemainingSec = Math.max(0, GAME_DURATION_SEC - elapsedSec);
+    } else if (playStartTimeRef.current !== null) {
       const elapsedSec = (performance.now() - playStartTimeRef.current) / 1000;
       displayRemainingSec = Math.max(0, GAME_DURATION_SEC - elapsedSec);
     } else {

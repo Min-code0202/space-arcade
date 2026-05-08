@@ -18,6 +18,7 @@ import { registerRoomListener, unregisterRoomListener } from "../../lib/roomEven
 import {
   useMinigameSync,
   useScheduledFlowStart,
+  useServerClock,
   type MinigameStartCommon,
 } from "../../lib/minigameSync";
 import WaitingForOthers from "../../components/WaitingForOthers";
@@ -75,11 +76,20 @@ export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTy
   const matchInfo = matchInfoFromSync ?? devMatchInfo;
   const flowStarted = useScheduledFlowStart(matchInfo);
 
+  // BE serverNow 기반 wall-clock 보정.
+  const { getServerTime } = useServerClock(matchInfo);
+
+  // 새로고침 재합류 보존 키 — 매치(scheduledStartAt) 단위.
+  const persistKey = matchInfo
+    ? `mirror:state:${matchInfo.scheduledStartAt}`
+    : null;
+
 
   const {
     gamePhase,
     currentRound,
     totalRounds,
+    sessionSeed,
     score,
     combo,
     maxCombo,
@@ -109,7 +119,10 @@ export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTy
     setUserInput,
     startGame,
     startNextRound,
-    judgeAnswer
+    judgeAnswer,
+    hydrateProgress,
+    resyncToSavedState,
+    isScoreLocked
   } = useMirrorTypingGame();
 
   const audio = useAudio();
@@ -245,6 +258,125 @@ export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTy
     }
   });
 
+  // 새로고침 재합류 — scheduledStartAt이 한참 전이면 intro 스킵 + localStorage에서 진행 복원.
+  // BE는 score를 누적 관리하지만 새로고침 시 FE 로컬 score는 0이라 HUD가 0으로 보이는 문제.
+  // BE의 MIRROR_SCORE_UPDATE는 delta(증가분)만 받으므로, 복원된 score 위에 새 입력 점수 누적.
+  const resyncedRef = useRef(false);
+  useEffect(() => {
+    if (resyncedRef.current) return;
+    if (!matchInfo || !flowStarted || !isIntro) return;
+    // intro 5s + 약간의 여유(2s) — 정상 mount 시엔 elapsed가 0~3s 정도.
+    // BE 시각 기준으로 비교해 FE 시계 skew 영향 제거.
+    const elapsed = getServerTime() - matchInfo.scheduledStartAt;
+    if (elapsed <= 7000) return;
+    resyncedRef.current = true;
+    // 복원할 진행도 읽기
+    if (persistKey) {
+      try {
+        const saved = localStorage.getItem(persistKey);
+        if (saved) {
+          const parsed = JSON.parse(saved) as Record<string, unknown>;
+          // 보존된 상태로 단일 batch 적용 — startGame()을 거치지 않아 시드가 바뀌지 않음.
+          resyncToSavedState({
+            score: typeof parsed.score === "number" ? parsed.score : undefined,
+            maxCombo:
+              typeof parsed.maxCombo === "number" ? parsed.maxCombo : undefined,
+            perfectCount:
+              typeof parsed.perfectCount === "number"
+                ? parsed.perfectCount
+                : undefined,
+            roundScores: Array.isArray(parsed.roundScores)
+              ? (parsed.roundScores as [number, number, number])
+              : undefined,
+            currentRound:
+              typeof parsed.currentRound === "number"
+                ? (parsed.currentRound as 1 | 2 | 3)
+                : undefined,
+            currentQuestionIndex:
+              typeof parsed.currentQuestionIndex === "number"
+                ? parsed.currentQuestionIndex
+                : undefined,
+            sessionSeed:
+              typeof parsed.sessionSeed === "number"
+                ? parsed.sessionSeed
+                : undefined,
+            savedAt:
+              typeof parsed.savedAt === "number" ? parsed.savedAt : undefined,
+          }, getServerTime);
+          // 복원된 score는 BE에 다시 전송하지 않음 — BE는 이미 같은 값을 누적해 갖고 있음.
+          // prevScoreRef도 복원된 값으로 맞춰서 mount 직후 delta=score - 0 같은 거짓 송신 방지.
+          if (typeof parsed.score === "number" && parsed.score > 0) {
+            prevScoreRef.current = parsed.score;
+          }
+          return;
+        }
+      } catch {
+        // silent
+      }
+    }
+    // 보존본 없으면 그냥 intro만 스킵
+    startGame();
+  }, [
+    matchInfo,
+    flowStarted,
+    isIntro,
+    startGame,
+    hydrateProgress,
+    resyncToSavedState,
+    persistKey,
+    getServerTime,
+  ]);
+
+  // 점수/콤보/라운드/문제 인덱스를 localStorage에 보존 — 새로고침 재합류 복원용.
+  // 라운드/문제 인덱스를 함께 보존해서 재합류 시 라운드1 처음부터가 아닌 정확한 위치 재개.
+  useEffect(() => {
+    if (!persistKey) return;
+    if (gamePhase === "result") {
+      try {
+        localStorage.removeItem(persistKey);
+      } catch {
+        // silent
+      }
+      return;
+    }
+    if (
+      score === 0 &&
+      maxCombo === 0 &&
+      perfectCount === 0 &&
+      currentRound === 1 &&
+      currentQuestionIndex === 0
+    )
+      return;
+    try {
+      localStorage.setItem(
+        persistKey,
+        JSON.stringify({
+          score,
+          maxCombo,
+          perfectCount,
+          roundScores: [result.round1Score, result.round2Score, result.round3Score],
+          currentRound,
+          currentQuestionIndex,
+          sessionSeed,
+          // 재합류 시 경과 시간 만큼 진행도 advance 하기 위한 wall-clock 앵커. BE 시각 기준.
+          savedAt: getServerTime(),
+        }),
+      );
+    } catch {
+      // silent
+    }
+  }, [
+    persistKey,
+    score,
+    maxCombo,
+    perfectCount,
+    result,
+    gamePhase,
+    currentRound,
+    currentQuestionIndex,
+    sessionSeed,
+  ]);
+
   useEffect(() => {
     if (gamePhase === "round-clear" && currentRound < totalRounds) {
       const nextRound = (currentRound + 1) as RoundNumber;
@@ -354,6 +486,37 @@ export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTy
           <ComboBadge combo={combo} comboBreakFlash={comboBreakFlash} />
         </section>
       </section>
+
+      {/* 재접속 후 점수 잠금 안내 — 같은 게임 두 번 플레이로 인한 뻥튀기 방지 정책.
+          gamePhase==="result"는 이미 위에서 early return으로 처리됨. */}
+      {isScoreLocked && (
+        <div
+          role="status"
+          style={{
+            position: "fixed",
+            top: "12%",
+            left: "50%",
+            transform: "translateX(-50%)",
+            background:
+              "linear-gradient(180deg, rgba(0,0,0,0.85), rgba(20,20,40,0.85))",
+            padding: "20px 40px",
+            borderRadius: 14,
+            fontSize: 26,
+            fontWeight: 800,
+            color: "#ffe28a",
+            border: "3px solid rgba(255,226,138,0.7)",
+            boxShadow: "0 8px 32px rgba(0,0,0,0.5)",
+            textAlign: "center",
+            zIndex: 80,
+            pointerEvents: "none",
+          }}
+        >
+          🔄 재접속됨
+          <div style={{ fontSize: 16, fontWeight: 600, marginTop: 6, color: "#fff" }}>
+            추가 점수 인정 안 됨
+          </div>
+        </div>
+      )}
 
       {chapterIntroFor !== null ? (
         <ChapterIntro

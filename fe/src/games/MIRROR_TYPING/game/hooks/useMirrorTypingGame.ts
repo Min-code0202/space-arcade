@@ -62,6 +62,8 @@ export function useMirrorTypingGame() {
 
   const startedAtRef = useRef<number>(0);
   const lockRef = useRef(false);
+  // 새로고침 재합류 후 추가 점수 획득 차단 — 같은 게임을 두 번 플레이해 점수 뻥튀기 방지.
+  const scoreLockedRef = useRef(false);
   // 같은 단어에서 fail 처리(콤보 break, sad 메시지)는 한 번만 — 오답을 여러 번 눌러도
   // sad 메시지 도배되지 않게 하고, 시간 만료 시 중복 호출도 방지.
   const failedRef = useRef(false);
@@ -133,8 +135,12 @@ export function useMirrorTypingGame() {
       const next = prevCombo + 1;
       setMaxCombo((prevMax) => (next > prevMax ? next : prevMax));
       const breakdown = calculateScoreBreakdown(remainingTime, next);
-      setScore((prev) => prev + breakdown.total);
+      // 재합류 후 점수 잠금 — 같은 게임 두 번 플레이로 점수 뻥튀기 방지.
+      // 콤보/maxCombo는 계속 추적해서 최종 결과에는 반영.
+      const lockGain = scoreLockedRef.current;
+      if (!lockGain) setScore((prev) => prev + breakdown.total);
       setRoundScores((prev) => {
+        if (lockGain) return prev;
         const copy: [number, number, number] = [...prev];
         copy[currentRound - 1] += breakdown.total;
         return copy;
@@ -242,6 +248,175 @@ export function useMirrorTypingGame() {
     setGamePhase((prev) => (prev === "chapter-intro" ? "playing" : prev));
   }, []);
 
+  // 새로고침 재합류 — startGame()은 시드를 새로 만들어 라운드 데이터가 달라지므로
+  // 호출하지 않고, 보존된 상태를 단일 batch로 직접 적용. startGame과 동일한 phase 전환
+  // 효과 + 보존된 score/round/qIndex 정확히 복원.
+  // savedAt 부터 지난 시간만큼 currentQuestionIndex/round를 자동 advance해서 다른 사용자와 진행도 동기화.
+  // 이후 점수 획득은 잠가서 같은 게임 두 번 플레이로 인한 뻥튀기 방지.
+  const resyncToSavedState = useCallback(
+    (saved: {
+      score?: number;
+      maxCombo?: number;
+      perfectCount?: number;
+      roundScores?: [number, number, number];
+      currentRound?: RoundNumber;
+      currentQuestionIndex?: number;
+      sessionSeed?: number;
+      savedAt?: number;
+    }, getServerTime?: () => number) => {
+      clearTransientTimers();
+      const nowFn = getServerTime ?? Date.now;
+
+      const seedToUse =
+        typeof saved.sessionSeed === "number" && saved.sessionSeed > 0
+          ? saved.sessionSeed
+          : getKstMinuteSeed();
+      const restoredRoundSet = createRoundSet(seedToUse);
+
+      setSessionSeed(seedToUse);
+      rngRef.current = createSeededRandom(seedToUse);
+      setRoundSet(restoredRoundSet);
+
+      setIsIntro(false);
+      setIsNPCVisible(false);
+      setGamePhase("playing");
+
+      let advanceRound: RoundNumber =
+        typeof saved.currentRound === "number" &&
+        saved.currentRound >= 1 &&
+        saved.currentRound <= TOTAL_ROUNDS
+          ? (saved.currentRound as RoundNumber)
+          : 1;
+      let advanceQ =
+        typeof saved.currentQuestionIndex === "number" &&
+        saved.currentQuestionIndex > 0
+          ? saved.currentQuestionIndex
+          : 0;
+
+      // 경과 시간만큼 질문/라운드를 advance해서 진행도 동기화.
+      if (typeof saved.savedAt === "number" && saved.savedAt > 0) {
+        let elapsedMs = Math.max(0, nowFn() - saved.savedAt);
+        while (elapsedMs > 0) {
+          const roundData = restoredRoundSet[advanceRound - 1];
+          if (!roundData) break;
+          const remainingQs = roundData.questions.length - advanceQ;
+          const remainingRoundMs = remainingQs * roundData.speedMs;
+          if (elapsedMs >= remainingRoundMs) {
+            elapsedMs -= remainingRoundMs;
+            if (advanceRound >= TOTAL_ROUNDS) {
+              advanceQ = roundData.questions.length - 1;
+              break;
+            }
+            advanceRound = (advanceRound + 1) as RoundNumber;
+            advanceQ = 0;
+            // 라운드 사이의 ChapterIntro 3s 도 차감.
+            elapsedMs = Math.max(0, elapsedMs - 3000);
+          } else {
+            advanceQ = Math.min(
+              roundData.questions.length - 1,
+              advanceQ + Math.floor(elapsedMs / roundData.speedMs),
+            );
+            elapsedMs = 0;
+          }
+        }
+      }
+
+      setCurrentRound(advanceRound);
+      setCurrentQuestionIndex(advanceQ);
+
+      setScore(typeof saved.score === "number" && saved.score > 0 ? saved.score : 0);
+      setMaxCombo(
+        typeof saved.maxCombo === "number" && saved.maxCombo > 0 ? saved.maxCombo : 0,
+      );
+      setPerfectCount(
+        typeof saved.perfectCount === "number" && saved.perfectCount > 0
+          ? saved.perfectCount
+          : 0,
+      );
+      if (
+        Array.isArray(saved.roundScores) &&
+        saved.roundScores.length === 3 &&
+        saved.roundScores.every((n) => typeof n === "number")
+      ) {
+        setRoundScores(saved.roundScores);
+      } else {
+        setRoundScores([0, 0, 0]);
+      }
+      setCombo(0);
+      setLastGain(null);
+      setComboBreakFlash(0);
+      // 재합류 후 추가 점수 잠금 — 같은 게임 두 번 플레이 뻥튀기 방지.
+      scoreLockedRef.current = true;
+      resetLiveRoundState();
+      showNPC("hint", BUTLER_DIALOG.start);
+    },
+    [clearTransientTimers, resetLiveRoundState, setIsNPCVisible, showNPC],
+  );
+
+  /** 재합류 후 점수 잠금 상태인지 — UI 안내 표시용. */
+  const isScoreLocked = scoreLockedRef.current;
+
+  // 새로고침 재합류 — localStorage에 보존된 score/combo 등을 복원.
+  // intro 건너뛰기는 외부(MirrorTypingGame.tsx)에서 startGame()을 직접 호출해 처리.
+  // seed도 함께 복원해야 분 경계 넘었을 때도 동일한 라운드 데이터(질문) 재생성됨.
+  const hydrateProgress = useCallback(
+    (saved: {
+      score?: number;
+      maxCombo?: number;
+      perfectCount?: number;
+      roundScores?: [number, number, number];
+      currentRound?: RoundNumber;
+      currentQuestionIndex?: number;
+      sessionSeed?: number;
+    }) => {
+      // seed 먼저 복원해서 roundSet을 원래 매치와 동일하게 재생성.
+      // 그 후 currentQuestionIndex가 questions.length 이내인지 안전하게 확인 가능.
+      let restoredRoundSet: RoundData[] | null = null;
+      if (typeof saved.sessionSeed === "number" && saved.sessionSeed > 0) {
+        setSessionSeed(saved.sessionSeed);
+        rngRef.current = createSeededRandom(saved.sessionSeed);
+        restoredRoundSet = createRoundSet(saved.sessionSeed);
+        setRoundSet(restoredRoundSet);
+      }
+      if (typeof saved.score === "number" && saved.score > 0) setScore(saved.score);
+      if (typeof saved.maxCombo === "number" && saved.maxCombo > 0)
+        setMaxCombo(saved.maxCombo);
+      if (typeof saved.perfectCount === "number" && saved.perfectCount > 0)
+        setPerfectCount(saved.perfectCount);
+      if (
+        Array.isArray(saved.roundScores) &&
+        saved.roundScores.length === 3 &&
+        saved.roundScores.every((n) => typeof n === "number")
+      ) {
+        setRoundScores(saved.roundScores);
+      }
+      // 라운드/문제 인덱스 복원 — bounds check로 이상치 방지(undefined currentQuestion으로 timer freeze).
+      let restoredRound: RoundNumber | null = null;
+      if (
+        typeof saved.currentRound === "number" &&
+        saved.currentRound >= 1 &&
+        saved.currentRound <= TOTAL_ROUNDS
+      ) {
+        restoredRound = saved.currentRound as RoundNumber;
+        setCurrentRound(restoredRound);
+      }
+      if (
+        typeof saved.currentQuestionIndex === "number" &&
+        saved.currentQuestionIndex > 0
+      ) {
+        const targetRoundIdx = (restoredRound ?? 1) - 1;
+        const effectiveRoundSet = restoredRoundSet ?? roundSet;
+        const maxIdx = Math.max(
+          0,
+          (effectiveRoundSet[targetRoundIdx]?.questions.length ?? 1) - 1,
+        );
+        const safeIdx = Math.min(saved.currentQuestionIndex, maxIdx);
+        setCurrentQuestionIndex(safeIdx);
+      }
+    },
+    [roundSet],
+  );
+
   const restartGame = useCallback(() => {
     clearTransientTimers();
     const nextSeed = getKstMinuteSeed();
@@ -322,6 +497,7 @@ export function useMirrorTypingGame() {
     currentRound,
     totalRounds: TOTAL_ROUNDS,
     totalQuestionsAll: TOTAL_QUESTIONS_ALL_ROUNDS,
+    sessionSeed,
     score,
     combo,
     maxCombo,
@@ -356,6 +532,9 @@ export function useMirrorTypingGame() {
     beginPlay,
     startNextRound,
     restartGame,
-    judgeAnswer
+    judgeAnswer,
+    hydrateProgress,
+    resyncToSavedState,
+    isScoreLocked
   };
 }
