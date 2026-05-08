@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Client, IMessage } from "@stomp/stompjs";
 import { useRoomStore } from "../store/roomStore";
+import { getServerClockOffset, isServerClockInitialized, recordServerNow } from "./serverClock";
 
 // ────────────────────────────────────────────────────────────────────────────
 // 미니게임 START 이벤트 공통 스키마.
@@ -34,10 +35,11 @@ export function useScheduledFlowStart(
       setStarted(false);
       return;
     }
-    // BE 시각 기준으로 남은 시간 계산 — FE 시계가 BE보다 N초 빠르면 N초 일찍 시작되는
-    // 문제 방지. (matchInfo.serverNow는 BE가 메시지 송신 시점 BE 시각, Date.now()는
-    // 현재 FE 시계. 둘의 차이를 offset으로 보정.)
-    const offset = match.serverNow - Date.now();
+    // 글로벌 offset(메시지 수신 시점 캡처) 우선 — chunk lazy load 지연이 빠진 정확한 값.
+    // 미초기화 시에만 match.serverNow로 fallback (chunk 지연 섞일 수 있음).
+    const offset = isServerClockInitialized()
+      ? getServerClockOffset()
+      : match.serverNow - Date.now();
     const serverNowEstimate = Date.now() + offset;
     const remaining = match.scheduledStartAt - serverNowEstimate;
     if (remaining <= 0) {
@@ -255,15 +257,19 @@ export interface ServerClock {
 export function useServerClock(
   match: MinigameStartCommon | null,
 ): ServerClock {
-  // matchInfo 도착 즉시 동기적으로 offset 캡처 — useEffect는 첫 렌더 commit 후에 실행되어
-  // useState initializer/같은 렌더 내 useState 등에서 보정 없이 계산되는 문제가 있음.
-  // 같은 serverNow 내에서는 idempotent하므로 render 중 ref 갱신은 안전.
-  const offsetRef = useRef(0);
+  // 글로벌 offset 우선 — STOMP 메시지 도착 즉시 캡처되어 chunk lazy load 지연이 빠짐.
+  // 글로벌 offset이 없거나 match가 더 최신이면 fallback으로 match.serverNow 사용.
+  // (단 match.serverNow는 chunk 지연이 섞여 있을 수 있어 정확도 낮음)
+  const offsetRef = useRef(getServerClockOffset());
   const seenServerNowRef = useRef<number | null>(null);
 
   if (match && seenServerNowRef.current !== match.serverNow) {
-    // 첫 도착 / serverNow 갱신 시점에 1회만 — Date.now()를 같은 시점에 호출해 가장 정확한 offset.
-    offsetRef.current = match.serverNow - Date.now();
+    // 글로벌이 캡처된 적 있으면 그 값을 신뢰. 아직이면 match.serverNow로 fallback.
+    if (isServerClockInitialized()) {
+      offsetRef.current = getServerClockOffset();
+    } else {
+      offsetRef.current = match.serverNow - Date.now();
+    }
     seenServerNowRef.current = match.serverNow;
   }
 
