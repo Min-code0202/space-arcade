@@ -229,10 +229,10 @@ function drawBackground(
 }
 
 // ── 발판 ─────────────────────────────────────────────────────────────────
-// sy는 캐릭터 발 위치에 매핑. lotus는 1.0(=발판 하단이 sy 위치).
-// stone은 더 위로(=1.18) — 무거워 보이는 바위가 row 중앙 가깝게 떠 있는 느낌.
-const TILE_SY_RATIO = 1.0;
-const STONE_SY_RATIO = 1.18;
+// sy는 캐릭터 발 위치에 매핑. lotus는 1.15(=발판 하단이 sy 위로 0.15h만큼) — row 중앙 가깝게.
+// stone은 더 위로(=1.25) — 무거운 바위가 row 중앙에 떠 있는 느낌.
+const TILE_SY_RATIO = 1.15;
+const STONE_SY_RATIO = 1.25;
 function drawTile(
   ctx: CanvasRenderingContext2D,
   loader: AssetLoader<FrogHopAssetKey>,

@@ -35,33 +35,12 @@ export function IntroOverlay() {
       <style>{`
         @keyframes frog-pond-ripple { 0% { transform: translateX(0);} 100% { transform: translateX(-60px);} }
         @keyframes frog-pond-bob { 0%,100% { transform: translateY(0) rotate(-4deg);} 50% { transform: translateY(-6px) rotate(4deg);} }
-        /* 개구리가 아래→위(앞으로) 수영 — 도중에 돌, 그 다음 연꽃에 차례로 착지 */
-        @keyframes frog-demo-swim-up {
-          0%   { bottom: 6%; }
-          18%  { bottom: 28%; }
-          /* 돌 위 정지 */
-          22%, 38% { bottom: 32%; }
-          /* 다시 수영 */
-          58%  { bottom: 58%; }
-          /* 연꽃 위 정지 */
-          62%, 78% { bottom: 62%; }
-          /* 다시 수영, 위로 빠져나감 */
-          82%  { bottom: 60%; }
-          100% { bottom: 96%; }
-        }
-        /* 좌→우 악어 (양옆 가로 흐름) */
+        /* 좌→우 악어 (가로 흐름) */
         @keyframes frog-demo-croc-right {
           0%   { left: -25%; opacity: 0; }
           8%   { opacity: 1; }
           92%  { opacity: 1; }
           100% { left: 110%; opacity: 0; }
-        }
-        /* 우→좌 악어 */
-        @keyframes frog-demo-croc-left {
-          0%   { left: 110%; opacity: 0; }
-          8%   { opacity: 1; }
-          92%  { opacity: 1; }
-          100% { left: -25%; opacity: 0; }
         }
       `}</style>
 
@@ -147,8 +126,8 @@ export function IntroOverlay() {
               <div style={{ color: "rgba(167,233,192,0.95)" }}>
                 악어를 피하세요!
               </div>
-              <div style={{ color: "rgba(255,150,150,0.9)", marginTop: 2 }}>
-                연꽃은 잠시 후 가라앉아요
+              <div style={{ color: "rgba(255,200,210,0.95)", marginTop: 2 }}>
+                연한 연잎은 빨리 사라져요
               </div>
             </div>
           </div>

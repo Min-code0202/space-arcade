@@ -30,7 +30,9 @@ export function InfoTooltip({ blink = false }: Props) {
         fontSize: 14,
         cursor: "help",
         userSelect: "none",
-        animation: blink ? "frog-info-blink 1s ease-in-out infinite" : undefined,
+        animation: blink
+          ? "frog-info-blink 1s ease-in-out infinite"
+          : undefined,
       }}
     >
       i
@@ -58,14 +60,19 @@ export function InfoTooltip({ blink = false }: Props) {
           </div>
           <Row
             img={FROG_HOP_ASSETS.lotus}
-            label="연꽃잎"
-            desc="흐름과 함께 이동, 3초 후 가라앉음"
+            label="진한 연잎"
+            desc="사라지지 않는 발판"
+            imgFilter="brightness(0.65) saturate(1.35)"
           />
-          <Row img={FROG_HOP_ASSETS.rock} label="돌멩이" desc="안전, 고정 발판" />
+          <Row
+            img={FROG_HOP_ASSETS.lotus}
+            label="연한 연잎"
+            desc="점점 사라져요"
+          />
           <Row
             img={FROG_HOP_ASSETS.crocodile}
-            label="악어 / 물"
-            desc="수영 중 닿으면 즉사"
+            label="악어"
+            desc="닿으면 안돼요"
           />
           <div
             style={{
@@ -76,7 +83,7 @@ export function InfoTooltip({ blink = false }: Props) {
               color: "rgba(255,255,255,0.75)",
             }}
           >
-            <div>점수 = 도달한 가장 먼 row × 10</div>
+            <div>전진 시 +10</div>
           </div>
         </div>
       )}
@@ -93,11 +100,13 @@ export function InfoTooltip({ blink = false }: Props) {
 function Row({
   img,
   imgScale = 1,
+  imgFilter,
   label,
   desc,
 }: {
   img: string;
   imgScale?: number;
+  imgFilter?: string;
   label: string;
   desc: string;
 }) {
@@ -128,6 +137,7 @@ function Row({
             height: 30 * imgScale,
             objectFit: "contain",
             imageRendering: "pixelated",
+            filter: imgFilter,
           }}
         />
       </div>
