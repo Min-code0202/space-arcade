@@ -52,24 +52,33 @@ function buildSafeStarterRow(rng: SeededRandom, idx: number, now: number): Row {
 //
 // "길이 항상 열려있게" 보장:
 //  - 흐름 줄: lotus를 col 0..8에 균등 간격(spacing = 9/lotusCount)으로 배치.
-//    wrap-around로 모든 col이 (spacing / flowSpeed) 주기마다 lotus 통과 →
-//    캐릭터가 어느 col에 있어도 시간 지나면 lotus 점프 가능.
+//    wrap-around로 모든 col이 (spacing / flowSpeed) 주기마다 lotus 통과.
+//  - 인접 row와 flowDir 교차 — Crossy Road처럼 한 줄 좌→우, 다음 줄 우→좌.
+//    같은 dir/속도로 흐르면 두 row의 lotus 사이 phase가 고정되어 영영 점프할 col이
+//    안 오는 케이스가 생긴다. 반대 dir이면 lotus가 서로 다가와 만남 빈도가 빨라짐.
+//  - flowSpeed에 미세 jitter — 같은 dir이어도 미묘하게 다른 속도라 phase가 결국 풀림.
 //  - 악어 baseCol은 lotus baseCol + spacing/2 → lotus와 phase 절반 차이.
-//    캐릭터가 lotus에 점프하는 순간 악어는 항상 spacing/2 col 떨어진 위치 →
-//    "갑자기 악어가 나타나 죽을 수밖에 없는" 케이스 차단.
 //  - 정적 줄: stone 3~5개를 col 0..8에 흩뿌려 어디로든 우회 가능.
 function buildMixedRow(
   rng: SeededRandom,
   idx: number,
   now: number,
   frogRow: number,
+  prevDir: FlowDir | null,
 ): Row {
   const diff = getDifficulty(frogRow);
 
   // 10% 확률로 정적 줄 (휴식 지점). 그 외엔 흐르는 줄.
   const isStatic = rng.next() < 0.1;
-  const flowDir: FlowDir = rng.nextSign();
-  const flowSpeed = isStatic ? 0 : diff.flowSpeed;
+  // 인접 흐름 줄과 반대 방향 강제. prevDir이 null(첫 흐름 줄 또는 직전이 정적)이면 자유.
+  const flowDir: FlowDir = isStatic
+    ? 1
+    : prevDir != null
+      ? ((-prevDir) as FlowDir)
+      : rng.nextSign();
+  // 속도에 ±15% jitter — 같은 dir이어도 phase 동기화 회피.
+  const speedJitter = rng.nextFloat(0.85, 1.15);
+  const flowSpeed = isStatic ? 0 : diff.flowSpeed * speedJitter;
 
   const tiles: Tile[] = [];
   const crocs: { baseCol: number }[] = [];

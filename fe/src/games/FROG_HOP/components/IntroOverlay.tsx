@@ -147,8 +147,6 @@ export function IntroOverlay({ endAt }: Props) {
               lineHeight: 1.6,
             }}
           >
-            방향키로 한 칸씩 점프!
-            <br />
             <span style={{ color: "rgba(255,221,102,0.85)", fontWeight: 600 }}>
               악어를 피해서 멀리 가세요
             </span>
@@ -231,7 +229,11 @@ function DemoStrip() {
       {tileLefts.map((left, i) => (
         <img
           key={i}
-          src={tileKinds[i] === "lotus" ? FROG_HOP_ASSETS.lotus : FROG_HOP_ASSETS.rock}
+          src={
+            tileKinds[i] === "lotus"
+              ? FROG_HOP_ASSETS.lotus
+              : FROG_HOP_ASSETS.rock
+          }
           alt=""
           style={{
             position: "absolute",
