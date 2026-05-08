@@ -21,7 +21,7 @@ export const MIN_DRAG_DIST = 5        // 짧은 드래그도 발사 (사용자 �
 export const ARROW_SPEED_MAX = 1100   // px/s — MAX_DRAG_DIST일 때 초기 속도
 export const ARROW_GRAVITY   = 720    // px/s² — 약한 중력
 export const ARROW_LIFETIME  = 2.4    // s — 화면 밖이거나 미명중 후 자동 정리
-export const ARROW_LENGTH    = 32     // 화살 그라픽 길이
+export const ARROW_LENGTH    = 48     // 화살 그라픽 길이 (가시성 ↑)
 
 // 표적
 export const TARGET_AREA_LEFT  = 360

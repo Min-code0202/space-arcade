@@ -373,10 +373,39 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
     drawScorePopups(ctx)
     ctx.restore()
 
-    // ── UI 레이어 (transform 없음, 항상 같은 위치) ── 활/시위/드래그 가이드
-    // 카메라 zoom/pan에 영향 안 받음 → 화살이 화면 밖 날아가도 활은 항상 또렷이 보임.
-    drawBow(ctx)
-    if (drag) drawDragGuide(ctx)
+    // ── UI 레이어 (transform 없음) ── 활/시위/드래그 가이드.
+    // 카메라가 화살 추적(flying/hit) 중엔 활을 숨김 → 화살에 시선 집중.
+    // idle/return 단계에서만 활 + 가이드 그림.
+    const camStage = camRef.current.stage
+    if (camStage === 'idle' || camStage === 'return') {
+      drawBow(ctx)
+      if (drag) drawDragGuide(ctx)
+    }
+
+    // ── 진단 (좌상단 작은 텍스트) — drag/cam state 가시 확인 ──
+    drawDebugText(ctx)
+  }
+
+  function drawDebugText(ctx: CanvasRenderingContext2D) {
+    const cam = camRef.current
+    ctx.save()
+    ctx.font = `12px ${FONT_NUMERIC}`
+    ctx.fillStyle = 'rgba(255,255,255,0.9)'
+    ctx.strokeStyle = 'rgba(0,0,0,0.85)'
+    ctx.lineWidth = 3
+    const lines = [
+      `drag: ${drag ? `(${Math.round(drag.x)}, ${Math.round(drag.y)})` : 'OFF'}`,
+      `cam: ${cam.stage} zoom=${cam.zoom.toFixed(2)}`,
+      `arrows: ${arrowsRef.current.length}`,
+      `bow: (${BOW_X}, ${BOW_Y})`,
+    ]
+    let y = 16
+    for (const line of lines) {
+      ctx.strokeText(line, 8, y)
+      ctx.fillText(line, 8, y)
+      y += 14
+    }
+    ctx.restore()
   }
 
   function drawTarget(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {
@@ -403,7 +432,7 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
 
   function drawArrows(ctx: CanvasRenderingContext2D) {
     const arrowImg = imgsRef.current.arrow
-    // trail (비행 잔상) — 비행 중 화살만, 옅은 골드 라인.
+    // trail (비행 잔상) — 외곽 흰색 + 본선 골드. 어두운/밝은 배경 모두 또렷.
     ctx.save()
     ctx.lineCap = 'round'
     for (const a of arrowsRef.current) {
@@ -412,19 +441,23 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
         const p0 = a.trail[i - 1]
         const p1 = a.trail[i]
         const t = i / a.trail.length
-        ctx.strokeStyle = `rgba(255,216,107,${t * 0.55})`
-        ctx.lineWidth = 1 + t * 2.2
-        ctx.beginPath()
-        ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y)
-        ctx.stroke()
+        // 외곽 (흰색)
+        ctx.strokeStyle = `rgba(255,255,255,${t * 0.5})`
+        ctx.lineWidth = 3 + t * 3
+        ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke()
+        // 본선 (골드)
+        ctx.strokeStyle = `rgba(255,216,107,${t * 0.85})`
+        ctx.lineWidth = 1.5 + t * 2
+        ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke()
       }
-      // trail 끝 → 현재 위치
+      // trail 끝 → 현재 위치 (가장 또렷)
       const last = a.trail[a.trail.length - 1]
-      ctx.strokeStyle = 'rgba(255,216,107,0.7)'
+      ctx.strokeStyle = 'rgba(255,255,255,0.7)'
+      ctx.lineWidth = 6
+      ctx.beginPath(); ctx.moveTo(last.x, last.y); ctx.lineTo(a.x, a.y); ctx.stroke()
+      ctx.strokeStyle = COLOR.goldHi
       ctx.lineWidth = 3
-      ctx.beginPath()
-      ctx.moveTo(last.x, last.y); ctx.lineTo(a.x, a.y)
-      ctx.stroke()
+      ctx.beginPath(); ctx.moveTo(last.x, last.y); ctx.lineTo(a.x, a.y); ctx.stroke()
     }
     ctx.restore()
 
@@ -436,18 +469,28 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
       if (arrowImg.complete && arrowImg.naturalWidth > 0) {
         ctx.drawImage(arrowImg, -ARROW_LENGTH * 0.85, -ARROW_LENGTH * 0.18, ARROW_LENGTH, ARROW_LENGTH * 0.36)
       } else {
+        // 또렷한 화살 (외곽 흰색 + 본선 골드)
+        // 샤프트 외곽
+        ctx.strokeStyle = 'rgba(255,255,255,0.9)'
+        ctx.lineWidth = 6
+        ctx.lineCap = 'round'
+        ctx.beginPath(); ctx.moveTo(-ARROW_LENGTH, 0); ctx.lineTo(0, 0); ctx.stroke()
+        // 샤프트 본선
         ctx.strokeStyle = COLOR.ink
         ctx.lineWidth = 3
+        ctx.beginPath(); ctx.moveTo(-ARROW_LENGTH, 0); ctx.lineTo(0, 0); ctx.stroke()
+        // 깃 (뒷쪽)
+        ctx.fillStyle = COLOR.goldHi
+        ctx.strokeStyle = 'rgba(0,0,0,0.85)'
+        ctx.lineWidth = 1
         ctx.beginPath()
-        ctx.moveTo(-ARROW_LENGTH, 0); ctx.lineTo(0, 0)
-        ctx.stroke()
-        ctx.fillStyle = COLOR.gold
+        ctx.moveTo(-ARROW_LENGTH, -5); ctx.lineTo(-ARROW_LENGTH + 9, 0); ctx.lineTo(-ARROW_LENGTH, 5); ctx.closePath()
+        ctx.fill(); ctx.stroke()
+        // 촉 (앞쪽) — 큼직
+        ctx.fillStyle = COLOR.goldHi
         ctx.beginPath()
-        ctx.moveTo(-ARROW_LENGTH, -3); ctx.lineTo(-ARROW_LENGTH + 6, 0); ctx.lineTo(-ARROW_LENGTH, 3); ctx.closePath()
-        ctx.fill()
-        ctx.beginPath()
-        ctx.moveTo(0, 0); ctx.lineTo(-5, -3); ctx.lineTo(-5, 3); ctx.closePath()
-        ctx.fill()
+        ctx.moveTo(0, 0); ctx.lineTo(-9, -5); ctx.lineTo(-9, 5); ctx.closePath()
+        ctx.fill(); ctx.stroke()
       }
       ctx.restore()
     }
@@ -671,12 +714,13 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
         style={{
-          // aspect-ratio 16/9 + 컨테이너 내 contain — 비율 유지, stretch 방지.
-          width: '100%', height: '100%',
+          // width/height auto + max 100% + aspect-ratio — 비율 유지하며 컨테이너 안 가장 크게.
+          // 이전 width/height 100% 동시 + aspect-ratio = aspect-ratio 무시되어 stretch.
+          width: 'auto', height: 'auto',
           maxWidth: '100%', maxHeight: '100%',
           aspectRatio: '16 / 9',
-          objectFit: 'contain',
           display: 'block',
+          margin: '0 auto',
           cursor: paused ? 'default' : 'crosshair',
           touchAction: 'none',
           userSelect: 'none',
