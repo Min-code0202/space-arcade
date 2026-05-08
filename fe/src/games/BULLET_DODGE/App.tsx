@@ -303,6 +303,7 @@ export default function App({
             "⬅ ➡ ⬆ ⬇ 화살표로 이동",
           ]}
           serverStartAt={introEndAt}
+          getServerTime={getServerTime}
         />
       ) : endResult ? (
         <FinalResultBoard
@@ -357,20 +358,26 @@ function IntroOverlay({
   title,
   lines,
   serverStartAt,
+  getServerTime,
 }: {
   title: string;
   lines: string[];
   serverStartAt: number;
+  getServerTime?: () => number;
 }): ReactElement {
+  // BE 시각 기준 — FE 시계 skew로 인해 introDone(getServerTime 기준)과 카운트다운(Date.now)이
+  // 어긋나 0초로 표시되는 버그 방지.
+  const nowFn = getServerTime ?? Date.now;
   const [remainingSec, setRemainingSec] = useState(() =>
-    Math.max(0, Math.ceil((serverStartAt - Date.now()) / 1000)),
+    Math.max(0, Math.ceil((serverStartAt - nowFn()) / 1000)),
   );
   useEffect(() => {
     const interval = setInterval(() => {
-      const r = Math.max(0, Math.ceil((serverStartAt - Date.now()) / 1000));
+      const r = Math.max(0, Math.ceil((serverStartAt - nowFn()) / 1000));
       setRemainingSec(r);
     }, 100);
     return () => clearInterval(interval);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serverStartAt]);
 
   return (
