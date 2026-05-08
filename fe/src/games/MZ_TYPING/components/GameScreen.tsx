@@ -421,10 +421,30 @@ export function GameScreen({
         Date.now() + Math.max(0, playEndsAtMs - serverNowMs());
       setMusicAnchor(playStartsAtMs);
       setPlayActive(true);
-      setTimeLeft(
-        Math.max(0, (roundEndMsRef.current - serverNowMs()) / 1000),
-      );
+      const initialTimeLeftSec = Math.max(0, (roundEndMsRef.current - serverNowMs()) / 1000);
+      setTimeLeft(initialTimeLeftSec);
       wordStartRef.current = Date.now();
+
+      // [DEBUG MZ resync 7s drop]
+      // 어디서 7초가 빠지는지 확인용. resync일 때 timeLeft가 23초로 시작한다면
+      // 아래 값들로 정체 추적 가능. 정상이면 다음 커밋에서 제거.
+      console.log("[MZ resync debug] playActive 진입", {
+        roundNumber,
+        isResync,
+        skipIntro,
+        timeLeft_표시될_초: initialTimeLeftSec.toFixed(2),
+        elapsed_play_ms: serverNowMs() - playStartsAtMs,
+        BE_payload_serverNow: serverNow,
+        BE_payload_scheduledStartAt: scheduledStartAt,
+        BE_payload_playStartsAtMs: playStartsAtMs,
+        BE_payload_playEndsAtMs: playEndsAtMs,
+        FE_Date_now: Date.now(),
+        FE_serverNowMs: serverNowMs(),
+        localOffsetRef_ms: localOffsetRef.current,
+        localOffset_의미: "양수면 FE 시계가 BE보다 빠름. serverNowMs() = Date.now() - localOffsetRef",
+        introWallStartRef_ms_ago: Date.now() - introWallStartRef.current,
+        ms_since_BE_payload_creation: Date.now() - serverNow + (Date.now() - serverNow > 0 ? localOffsetRef.current : 0),
+      });
 
       // 탭 백그라운드 등으로 50ms 인터벌이 멈출 때를 대비 — 플레이 시작 시점 기준으로 정확히 한 번만.
       if (roundHardEndTimerRef.current != null) {
