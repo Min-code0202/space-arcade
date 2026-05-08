@@ -12,9 +12,6 @@
 
 import {
   COLS,
-  CROC_SPACING_COL,
-  ROW_CLUSTER_PROB,
-  ROW_WEIGHTS,
   SMALL_LOTUS_SPEED_MULT,
   START_COL,
   START_ROW,
@@ -23,25 +20,7 @@ import {
 } from "./constants";
 import { getDifficulty } from "./difficulty";
 import { SeededRandom } from "./SeededRandom";
-import type { Crocodile, FlowDir, Row, RowKind, Tile } from "./types";
-
-const ALL_KINDS: RowKind[] = ["SAFE", "LOTUS", "CROC", "MIXED"];
-
-function pickRowKind(
-  rng: SeededRandom,
-  frogRow: number,
-  prevKind: RowKind | undefined,
-): RowKind {
-  if (prevKind && rng.next() < ROW_CLUSTER_PROB) return prevKind;
-  const diff = getDifficulty(frogRow);
-  const crocPct = Math.round(diff.crocRatio * 100);
-  const restTotal = ROW_WEIGHTS.SAFE + ROW_WEIGHTS.LOTUS + ROW_WEIGHTS.MIXED;
-  const restRoom = Math.max(0, 100 - crocPct);
-  const safeW = (ROW_WEIGHTS.SAFE / restTotal) * restRoom;
-  const lotusW = (ROW_WEIGHTS.LOTUS / restTotal) * restRoom;
-  const mixedW = (ROW_WEIGHTS.MIXED / restTotal) * restRoom;
-  return rng.weightedPick(ALL_KINDS, [safeW, lotusW, crocPct, mixedW]);
-}
+import type { Crocodile, FlowDir, Row, Tile } from "./types";
 
 // 출발 starter — START_COL에 stone 단 1개. 사용자가 그 위에서 시작, 주변엔 빈 늪.
 // row 0,1 둘 다 같은 패턴 — ↑ 점프 시 정확히 대응되는 stone 보장.
@@ -67,7 +46,7 @@ function buildMixedRow(
 ): Row {
   const diff = getDifficulty(frogRow);
 
-  const isStatic = rng.next() < 0.1;
+  const isStatic = rng.next() < 0.2;
   const flowDir: FlowDir = isStatic
     ? 1
     : prevDir != null
@@ -82,11 +61,15 @@ function buildMixedRow(
   // 모든 발판/악어 baseCol은 정수 — 사용자가 col 사이를 부드럽게 이동하면서
   // 발판/악어가 등장하는 정수 col을 피해 갈 수 있도록 (Crossy Road grid 컨셉).
   if (isStatic) {
-    // 정적 줄 — STONE_SPACING_COL 간격으로 stone 분포 (휴식 지점).
+    // 정적 줄 — stone을 랜덤 col에 흩뿌림 (균등 spacing이 아닌 자연스러운 분포).
+    // STONE_SPACING_COL 기반 평균 분포 + ±2 col jitter로 "정갈한 간격" 인상 제거.
     const stoneCount = Math.floor(COLS / STONE_SPACING_COL);
-    const offset = rng.nextInt(0, STONE_SPACING_COL - 1);
+    const offset = rng.nextFloat(0, STONE_SPACING_COL);
     for (let i = 0; i < stoneCount; i++) {
-      const c = (offset + i * STONE_SPACING_COL) % COLS;
+      const baseCol = offset + i * STONE_SPACING_COL;
+      const jittered = baseCol + rng.nextFloat(-2, 2);
+      const c = Math.round(((jittered % COLS) + COLS) % COLS);
+      if (tiles.some((t) => Math.abs(t.baseCol - c) < 1)) continue;
       tiles.push({ kind: "stone", baseCol: c });
     }
   } else {
@@ -99,17 +82,21 @@ function buildMixedRow(
       const c = (offset + i * TILE_SPACING_COL) % COLS;
       tiles.push({ kind: "lotus", baseCol: c });
     }
-    // 악어 — diff.crocRatio 확률로 CROC_SPACING_COL 정수 간격 분포.
+    // 악어 — diff.crocRatio 확률로 diff.crocSpacingCol 정수 간격 분포.
+    // 한 row의 모든 악어는 같은 dir/속도 → 절대 서로 마주치지 않음 (사용자가 사이 틈으로 지나갈 수 있음).
     if (rng.next() < diff.crocRatio) {
-      const crocCount = Math.floor(COLS / CROC_SPACING_COL);
-      const crocOffset = rng.nextInt(0, CROC_SPACING_COL - 1);
+      const spacing = diff.crocSpacingCol;
+      const crocCount = Math.floor(COLS / spacing);
+      const crocOffset = rng.nextInt(0, spacing - 1);
+      const crocSpeed = diff.crocSpeed; // jitter 제거 — 모두 같은 속도
       for (let i = 0; i < crocCount; i++) {
-        const c = (crocOffset + i * CROC_SPACING_COL) % COLS;
+        const c = (crocOffset + i * spacing) % COLS;
         crocs.push({
           col: c,
           dir: flowDir,
-          speed: diff.crocSpeed * speedJitter,
+          speed: crocSpeed,
           lastUpdateMs: now,
+          lastBounceMs: 0,
         });
       }
     }
@@ -124,24 +111,6 @@ function buildMixedRow(
     tiles,
     crocs,
   };
-}
-
-function pickDistinctCols(
-  rng: SeededRandom,
-  count: number,
-  min: number,
-  max: number,
-): number[] {
-  const pool: number[] = [];
-  for (let c = min; c <= max; c++) pool.push(c);
-  const result: number[] = [];
-  const n = Math.min(count, pool.length);
-  for (let i = 0; i < n; i++) {
-    const idx = rng.nextInt(0, pool.length - 1);
-    result.push(pool[idx]);
-    pool.splice(idx, 1);
-  }
-  return result;
 }
 
 export function generateRow(
@@ -174,6 +143,10 @@ export function tileCurrentCol(row: Row, tile: Tile, nowMs: number): number {
 
 // ── 악어 업데이트 (mutate) ──────────────────────────────────────────────
 // 매 프레임 호출. 발판과 만나면 dir 반전. 같은 row의 다른 악어와 너무 가까워도 둘 다 반전.
+// dir 반전 직후 BOUNCE_COOLDOWN_MS 동안엔 다시 반전 안 함 — 좁은 곳 끼임 무한 반전 방지.
+const BOUNCE_COOLDOWN_MS = 350;
+const CROC_GAP = 2.0;
+
 export function updateCrocs(row: Row, nowMs: number): void {
   // 1) 위치 진행 + 발판 충돌
   for (const c of row.crocs) {
@@ -181,31 +154,40 @@ export function updateCrocs(row: Row, nowMs: number): void {
     c.lastUpdateMs = nowMs;
     if (dt <= 0) continue;
     let nextCol = c.col + c.dir * c.speed * dt;
-    for (const tile of row.tiles) {
-      const tileCol = tileCurrentCol(row, tile, nowMs);
-      const d = wrapDelta(nextCol, tileCol);
-      if (Math.abs(d) < 1.4) {
-        c.dir = (-c.dir) as FlowDir;
-        nextCol = tileCol + c.dir * 1.5;
-        break;
+    if (nowMs - c.lastBounceMs >= BOUNCE_COOLDOWN_MS) {
+      for (const tile of row.tiles) {
+        const tileCol = tileCurrentCol(row, tile, nowMs);
+        const d = wrapDelta(nextCol, tileCol);
+        if (Math.abs(d) < 1.4) {
+          c.dir = (-c.dir) as FlowDir;
+          c.lastBounceMs = nowMs;
+          nextCol = tileCol + c.dir * 1.5;
+          break;
+        }
       }
     }
     c.col = wrapCol(nextCol);
   }
 
-  // 2) 악어끼리 충돌 — sprite 폭(약 1.9 col) 이내로 가까워지면 둘 다 dir 반전 + 분리.
-  // 마주 보고 다가오는 경우 자연스럽게 서로 멀어짐. 같은 dir이어도 추월 못 하게 함께 반대로.
-  const CROC_GAP = 2.0;
+  // 2) 악어끼리 충돌 — sprite 폭 이내로 가까워지면 둘 다 dir 반전 + 분리.
+  // 둘 다 쿨다운 안이면 skip — 두 악어가 좁은 곳에 끼어 무한 반전하는 케이스 방지.
   for (let i = 0; i < row.crocs.length; i++) {
     for (let j = i + 1; j < row.crocs.length; j++) {
       const a = row.crocs[i];
       const b = row.crocs[j];
+      if (
+        nowMs - a.lastBounceMs < BOUNCE_COOLDOWN_MS &&
+        nowMs - b.lastBounceMs < BOUNCE_COOLDOWN_MS
+      ) {
+        continue;
+      }
       const d = wrapDelta(a.col, b.col);
       const dist = Math.abs(d);
       if (dist < CROC_GAP) {
         a.dir = (-a.dir) as FlowDir;
         b.dir = (-b.dir) as FlowDir;
-        // 분리 — 절반씩 반대로 밀어냄.
+        a.lastBounceMs = nowMs;
+        b.lastBounceMs = nowMs;
         const overlap = (CROC_GAP - dist) / 2 + 0.05;
         const sign = d === 0 ? 1 : Math.sign(d);
         a.col = wrapCol(a.col - sign * overlap);

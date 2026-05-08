@@ -54,8 +54,10 @@ export function ResultBoard({
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        background:
-          "radial-gradient(ellipse at 50% 30%, #4ec3d6 0%, #2d8db4 35%, #1c5a7e 70%, #0f3c5a 100%)",
+        // 캔버스(마지막 게임 상태)를 그대로 두고 그 위에 blur + 어두운 overlay — "게임 종료" 시각.
+        background: "rgba(8, 28, 44, 0.45)",
+        backdropFilter: "blur(8px)",
+        WebkitBackdropFilter: "blur(8px)",
         zIndex: 40,
         color: "white",
         fontFamily: "Pretendard, sans-serif",
@@ -110,7 +112,7 @@ export function ResultBoard({
             textShadow: "0 0 12px rgba(123,227,199,0.55)",
           }}
         >
-          ❀ 연못 횡단 완료 ❀
+          ❀ 늪 횡단 완료 ❀
         </div>
         <h2
           style={{
@@ -235,7 +237,6 @@ export function ResultBoard({
             </div>
           )}
         </div>
-
       </div>
     </div>
   );
@@ -251,7 +252,10 @@ function CircleTimer({
 }) {
   const r = 18;
   const C = 2 * Math.PI * r;
-  const progress = Math.max(0, Math.min(1, secondsLeft / Math.max(1, totalSec)));
+  const progress = Math.max(
+    0,
+    Math.min(1, secondsLeft / Math.max(1, totalSec)),
+  );
   const dashOffset = C * (1 - progress);
   const isUrgent = secondsLeft <= 3;
   const stroke = isUrgent ? "#ff6b6b" : "#ffd166";
@@ -313,10 +317,7 @@ function RankRow({ row, isMe }: { row: FrogHopFinalRow; isMe: boolean }) {
         : row.rank === 3
           ? "#e5a064"
           : "rgba(255,255,255,0.55)";
-  const rankShadow =
-    row.rank <= 3
-      ? `0 0 8px ${rankColor}aa`
-      : "none";
+  const rankShadow = row.rank <= 3 ? `0 0 8px ${rankColor}aa` : "none";
   return (
     <div
       style={{
@@ -354,18 +355,6 @@ function RankRow({ row, isMe }: { row: FrogHopFinalRow; isMe: boolean }) {
         }}
       >
         {row.nickname}
-        {isMe && (
-          <span
-            style={{
-              marginLeft: 8,
-              fontSize: 11,
-              color: "rgba(255,221,102,0.8)",
-              letterSpacing: "0.2em",
-            }}
-          >
-            (나)
-          </span>
-        )}
       </span>
       <span style={{ fontVariantNumeric: "tabular-nums" }}>
         {row.score.toLocaleString()}

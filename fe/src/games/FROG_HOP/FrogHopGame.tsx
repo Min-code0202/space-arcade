@@ -36,6 +36,8 @@ interface Props {
   playStartAt: number;
   // play phase 길이(ms). 일반 PLAY_MS=60000. dev에선 단축 가능.
   playDurationMs?: number;
+  // true면 RAF 정지 → 캔버스가 마지막 frame에서 멈춤. result phase에 사용.
+  frozen?: boolean;
   liveRanking?: RankEntry[];
   myNickname?: string;
   onPlayEnd: (bestScore: number) => void;
@@ -51,6 +53,7 @@ export function FrogHopGame({
   phase,
   playStartAt,
   playDurationMs = PLAY_MS,
+  frozen = false,
   liveRanking,
   myNickname,
   onPlayEnd,
@@ -162,9 +165,12 @@ export function FrogHopGame({
 
       rafId = requestAnimationFrame(loop);
     };
+    // frozen=true면 RAF 안 시작 → 캔버스가 마지막 그려진 frame에서 정지.
+    // result phase에서 악어/lotus/카메라 모두 멈추는 효과.
+    if (frozen) return;
     rafId = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(rafId);
-  }, [assetsReady, rng, onPlayEnd, onScoreTick, playDurationMs]);
+  }, [assetsReady, rng, onPlayEnd, onScoreTick, playDurationMs, frozen]);
 
   // 키 입력 — play phase에서만. 모든 방향키 hold 모델 (keydown=시작, keyup=종료).
   useEffect(() => {
@@ -215,7 +221,7 @@ export function FrogHopGame({
           myNickname={myNickname}
         />
       )}
-      {phase === "ready" && (
+      {phase === "ready" && !frozen && (
         <>
           <GameHud
             remainingSec={playDurationMs / 1000}

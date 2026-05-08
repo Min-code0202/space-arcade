@@ -27,17 +27,9 @@ import WaitingForOthers from "../../components/WaitingForOthers";
 import type { RankEntry } from "../../types/game";
 import { FrogHopGame } from "./FrogHopGame";
 import { IntroOverlay } from "./components/IntroOverlay";
-import {
-  ResultBoard,
-  type FrogHopFinalRow,
-} from "./components/ResultBoard";
+import { ResultBoard, type FrogHopFinalRow } from "./components/ResultBoard";
 import { FROG_HOP_AUDIO } from "./render/assetRegistry";
-import {
-  INFO_MS,
-  PLAY_MS,
-  READY_MS,
-  RESULT_MS,
-} from "./core/constants";
+import { INFO_MS, PLAY_MS, READY_MS, RESULT_MS } from "./core/constants";
 
 // ── BE 이벤트 명 ─────────────────────────────────────────────────────────────
 const FROG_EVENTS = {
@@ -69,7 +61,12 @@ function normalizeFrogStart(raw: unknown): FrogHopMatchInfo | null {
   const serverNow = toEpochMs(r.serverNow);
   const scheduledStartAt = toEpochMs(r.scheduledStartAt);
   const seed = typeof r.seed === "number" ? r.seed : null;
-  if (matchId == null || serverNow == null || scheduledStartAt == null || seed == null) {
+  if (
+    matchId == null ||
+    serverNow == null ||
+    scheduledStartAt == null ||
+    seed == null
+  ) {
     return null;
   }
   return { matchId, serverNow, scheduledStartAt, seed };
@@ -104,6 +101,21 @@ export default function App({
   );
   const [, setTick] = useState(0); // 시간 흐름에 따른 phase 자동 재계산용
   const onEndSentRef = useRef(false);
+
+  // DEV 전용 — socket 없을 때만 mock liveRanking 주입. 운영에선 절대 안 들어감.
+  // BE liveRanking이 빈 배열일 땐 그냥 빈 배열을 GameHud에 전달 ("랭킹 대기 중" 표시).
+  // dev mock은 useState로 보관 — onScoreTick에서 본인 점수를 실시간 반영해 갱신한다.
+  const isDevMock = import.meta.env.DEV && !socket?.connected;
+  const [devLiveRanking, setDevLiveRanking] = useState<RankEntry[]>(() =>
+    buildDevMockLiveRanking(myNickname, 0),
+  );
+  useEffect(() => {
+    if (!isDevMock) return;
+    setDevLiveRanking(buildDevMockLiveRanking(myNickname, 0));
+  }, [isDevMock, myNickname]);
+  const effectiveLiveRanking: RankEntry[] = isDevMock
+    ? devLiveRanking
+    : liveRanking;
 
   // mount 직후 BE에 READY 송신 — BE가 모든 참가자 READY 받으면 START broadcast.
   // socket이 아직 안 붙었으면 connected 될 때까지 폴링 후 1회 송신.
@@ -208,43 +220,12 @@ export default function App({
         playStart: matchInfo.scheduledStartAt + INFO_MS + READY_MS,
         playEnd: matchInfo.scheduledStartAt + INFO_MS + READY_MS + PLAY_MS,
         resultEnd:
-          matchInfo.scheduledStartAt +
-          INFO_MS +
-          READY_MS +
-          PLAY_MS +
-          RESULT_MS,
+          matchInfo.scheduledStartAt + INFO_MS + READY_MS + PLAY_MS + RESULT_MS,
       }
     : null;
 
-  // DEV mock final ranking 주입 — result phase 진입 시 finalRanking이 없으면 더미 채움.
-  // BE 응답이 안 와도 결과 화면이 어떻게 보이는지 확인 가능. 본인은 7위로 배치(=5위 밖 케이스).
-  useEffect(() => {
-    if (!import.meta.env.DEV) return;
-    if (!phaseTimes) return;
-    const trigger = () => {
-      setFinalRanking((prev) => {
-        if (prev) return prev;
-        const meName = myNickname?.trim() || "나";
-        return [
-          { nickname: "황금개구리", rank: 1, score: 480 },
-          { nickname: "물보라", rank: 2, score: 420 },
-          { nickname: "수련왕", rank: 3, score: 360 },
-          { nickname: "악어조련사", rank: 4, score: 310 },
-          { nickname: "연꽃탐험가", rank: 5, score: 270 },
-          { nickname: "물장구#42", rank: 6, score: 220 },
-          { nickname: meName, rank: 7, score: 180 },
-          { nickname: "초록방랑자", rank: 8, score: 150 },
-        ];
-      });
-    };
-    const remain = phaseTimes.playEnd - Date.now();
-    if (remain <= 0) {
-      trigger();
-      return;
-    }
-    const t = window.setTimeout(trigger, remain);
-    return () => window.clearTimeout(t);
-  }, [phaseTimes?.playEnd, myNickname]);
+  // DEV mock final ranking은 handlePlayEnd 안에서 본인 score 받아 직접 생성.
+  // (시간 기반 useEffect로 미리 생성하면 handlePlayEnd 보다 먼저 실행되어 score=0 캡처됨.)
 
   // 시간 진행에 따라 phase 자동 갱신 — 매 phase 경계마다 setTimeout으로 강제 재렌더.
   useEffect(() => {
@@ -259,11 +240,14 @@ export default function App({
     const timeouts = boundaries
       .map((b) => b - now)
       .filter((d) => d > 0)
-      .map((d) =>
-        window.setTimeout(() => setTick((x) => x + 1), d),
-      );
+      .map((d) => window.setTimeout(() => setTick((x) => x + 1), d));
     return () => timeouts.forEach((t) => window.clearTimeout(t));
-  }, [phaseTimes?.readyStart, phaseTimes?.playStart, phaseTimes?.playEnd, phaseTimes?.resultEnd]);
+  }, [
+    phaseTimes?.readyStart,
+    phaseTimes?.playStart,
+    phaseTimes?.playEnd,
+    phaseTimes?.resultEnd,
+  ]);
 
   // ── 점수 송신 — 1초마다 throttled, 마지막 전송과 같으면 skip ───────────────
   // 수영 모델: 점수=highestRow×10. combo 폐기. row만 송신해도 충분.
@@ -303,8 +287,17 @@ export default function App({
   const handleScoreTick = useCallback(
     (snap: { score: number; bestScore: number; row: number }) => {
       pendingScoreRef.current = snap;
+      // dev mock liveRanking 본인 점수 실시간 반영 — bestScore로 mock 재정렬.
+      if (isDevMock) {
+        setDevLiveRanking((prev) => {
+          const me = myNickname?.trim() || "나";
+          const meRow = prev.find((r) => r.nickname === me);
+          if (meRow && meRow.score === snap.bestScore) return prev;
+          return buildDevMockLiveRanking(myNickname, snap.bestScore);
+        });
+      }
     },
-    [],
+    [isDevMock, myNickname],
   );
 
   // ── play 종료 — END publish ──────────────────────────────────────────────
@@ -321,8 +314,28 @@ export default function App({
           }),
         });
       }
+      // DEV: BE FINAL이 안 오는 환경 — 본인 실제 점수로 mock final ranking 생성.
+      // handlePlayEnd 시점에 bestScore가 확정이라 race condition 없음.
+      if (import.meta.env.DEV) {
+        setFinalRanking((prev) => {
+          if (prev) return prev;
+          const meName = myNickname?.trim() || "나";
+          const others: { nickname: string; score: number }[] = [
+            { nickname: "황금개구리", score: 480 },
+            { nickname: "물보라", score: 420 },
+            { nickname: "수련왕", score: 360 },
+            { nickname: "악어조련사", score: 310 },
+            { nickname: "연꽃탐험가", score: 270 },
+            { nickname: "물장구#42", score: 220 },
+            { nickname: "초록방랑자", score: 150 },
+          ];
+          const all = [...others, { nickname: meName, score: bestScore }];
+          all.sort((a, b) => b.score - a.score);
+          return all.map((r, i) => ({ ...r, rank: i + 1 }));
+        });
+      }
     },
-    [socket, roomId],
+    [socket, roomId, myNickname],
   );
 
   // ── result phase 종료 → onEnd(bestScore) ──────────────────────────────────
@@ -378,20 +391,20 @@ export default function App({
         overflow: "hidden",
       }}
     >
-      {/* ready/play/result 모두에서 캔버스 살아있음 — info만 캔버스 가림. */}
-      {phase !== "info" && (
-        <FrogHopGame
-          seed={matchInfo.seed}
-          phase={phase === "result" ? "play" : phase}
-          playStartAt={phaseTimes.playStart}
-          liveRanking={liveRanking}
-          myNickname={myNickname}
-          onPlayEnd={handlePlayEnd}
-          onScoreTick={handleScoreTick}
-        />
-      )}
+      {/* 캔버스는 항상 살아있음 — info(시작 안내)와 result(결과)에서도 캔버스를 그대로 두고
+          그 위에 blur overlay만 띄워 정지된 배경처럼 보이게 한다. */}
+      <FrogHopGame
+        seed={matchInfo.seed}
+        phase={phase}
+        playStartAt={phaseTimes.playStart}
+        frozen={phase === "result"}
+        liveRanking={effectiveLiveRanking}
+        myNickname={myNickname}
+        onPlayEnd={handlePlayEnd}
+        onScoreTick={handleScoreTick}
+      />
 
-      {phase === "info" && <IntroOverlay endAt={phaseTimes.readyStart} />}
+      {phase === "info" && <IntroOverlay />}
       {phase === "result" && (
         <ResultBoard
           myNickname={myNickname}
@@ -402,6 +415,25 @@ export default function App({
       )}
     </div>
   );
+}
+
+// DEV mock liveRanking — 좌상단 보드가 어떻게 보이는지 미리 확인용. 운영엔 안 들어감.
+// 본인 score는 onScoreTick에서 실시간 갱신해 ranking 자동 재정렬.
+function buildDevMockLiveRanking(
+  myNickname: string,
+  myScore: number,
+): RankEntry[] {
+  const me = myNickname?.trim() || "나";
+  const others = [
+    { nickname: "황금개구리", score: 380 },
+    { nickname: "물보라", score: 320 },
+    { nickname: "수련왕", score: 270 },
+    { nickname: "악어조련사", score: 210 },
+    { nickname: "초록방랑자", score: 110 },
+  ];
+  const all = [...others, { nickname: me, score: myScore }];
+  all.sort((a, b) => b.score - a.score);
+  return all.map((r, i) => ({ ...r, rank: i + 1 }));
 }
 
 // BE FINAL_RANKING payload → FrogHopFinalRow[]

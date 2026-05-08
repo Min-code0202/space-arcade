@@ -20,6 +20,8 @@ export interface Crocodile {
   dir: FlowDir;
   speed: number;
   lastUpdateMs: number;
+  // 마지막 dir 반전 시각 — 쿨다운 안에는 다시 반전 안 함 (좁은 곳 끼임 무한 반전 방지).
+  lastBounceMs: number;
 }
 
 export interface Row {

@@ -72,9 +72,9 @@ export const GAME_META: Record<
     author: "배재유",
   },
   FROG_HOP: {
-    color: "",
+    color: "#5fcf76",
     ko: "개굴개굴 점핑",
-    desc: "악어를 피해 연못 위를 건너가는 개굴씨의 점핑 생존기",
+    desc: "악어를 피해 늪을 지나가는 개굴씨의 점핑 생존기",
     author: "이효은",
   },
 };

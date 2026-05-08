@@ -115,9 +115,9 @@ function LiveRankingBoard({
   }
   const me = rankings.find((r) => r.nickname === myNickname);
   const myRank = me?.rank ?? 0;
-  const meInTop5 = myRank > 0 && myRank <= 5;
-  const top5 = rankings.slice(0, 5);
-  const showSelfRow = !meInTop5 && me !== undefined;
+  const meInTop3 = myRank > 0 && myRank <= 3;
+  const top3 = rankings.slice(0, 3);
+  const showSelfRow = !meInTop3 && me !== undefined;
   return (
     <div
       style={{
@@ -143,7 +143,7 @@ function LiveRankingBoard({
       >
         실시간 랭킹
       </div>
-      {top5.map((r) => (
+      {top3.map((r) => (
         <RankRowMini
           key={`top-${r.nickname}-${r.rank}`}
           row={r}

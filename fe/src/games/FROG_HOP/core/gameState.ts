@@ -11,6 +11,7 @@ import {
   CAMERA_FOLLOW_AHEAD,
   CAMERA_SCROLL_SPEED_BASE,
   COLS,
+  CROC_HIT_RANGE,
   DEATH_FALL_BEHIND,
   INPUT_DEBOUNCE_MS,
   JUMP_DURATION_MS,
@@ -31,7 +32,7 @@ import {
   wrapCol,
 } from "./mapGenerator";
 import { SeededRandom } from "./SeededRandom";
-import type { GameState, JumpDir, Row, Tile } from "./types";
+import type { GameState, JumpDir, Tile } from "./types";
 
 export function createInitialState(): GameState {
   return {
@@ -146,24 +147,43 @@ export function tryJump(
   if (perfNow - state.lastInputAt < INPUT_DEBOUNCE_MS) return;
   state.lastInputAt = perfNow;
 
+  // lotus 위에서 점프 직전 — 캐릭터 col을 lotus 시각 col(EXACT float)로 snap.
+  // (drawFrog가 lotus 시각 col을 따라 그리니, state.col을 그 값으로 맞춰야 fromCol이
+  //  시각 위치와 일치. round로 정수 snap하면 그 차이만큼 가시 점프 → 부자연스러움.)
+  if (state.landed && state.landed.kind !== "stone") {
+    const landedRow = state.rows.get(state.landed.rowIdx);
+    const landedTile = landedRow?.tiles.find(
+      (t) => Math.abs(t.baseCol - state.landed!.tileBaseCol) < 0.001,
+    );
+    if (landedRow && landedTile && landedRow.flowSpeed > 0) {
+      const tileCol = tileCurrentCol(landedRow, landedTile, perfNow);
+      state.col = wrapCol(tileCol);
+    }
+  }
+
   const fromCol = state.col;
   const fromRow = state.row;
-  let toCol = fromCol;
+  // toCol은 grid 정렬 — 시작이 float이어도 도착은 정수에 snap (grid 점프감 유지).
+  // 점프 보간이 fromCol(float) → toCol(int) 사이를 메워 시각상 끊김 없이 grid에 안착.
+  const baseInt = ((Math.round(fromCol) % COLS) + COLS) % COLS;
+  let toCol = baseInt;
   let toRow = fromRow;
   switch (dir) {
     case "FWD":
       toRow = fromRow + 1;
+      toCol = baseInt;
       break;
     case "BACK":
       toRow = fromRow - 1;
+      toCol = baseInt;
       break;
     case "LEFT":
-      toCol = fromCol - 1;
+      toCol = baseInt - 1;
       if (toCol < 0) toCol += COLS;
       state.facingDir = -1;
       break;
     case "RIGHT":
-      toCol = fromCol + 1;
+      toCol = baseInt + 1;
       if (toCol >= COLS) toCol -= COLS;
       state.facingDir = 1;
       break;
@@ -216,14 +236,49 @@ export function updateTick(
   const scrollSpeed = CAMERA_SCROLL_SPEED_BASE * diff.cameraSpeedMult;
   state.cameraRow += scrollSpeed * dt;
   // 캐릭터가 카메라 위로 CAMERA_FOLLOW_AHEAD 이상 가면 그 row까지 즉시 따라감.
-  const followTarget = state.row - CAMERA_FOLLOW_AHEAD;
+  // 점프 중에도 visual row(보간)를 기준 — state.row만 쓰면 점프 끝 frame에서만
+  // followTarget이 +1 step으로 점프해 카메라가 row 단위로 뚝뚝 끊겨 보임.
+  let visualRow = state.row;
+  if (state.jump) {
+    const t = Math.min(
+      1,
+      Math.max(0, (perfNow - state.jump.startMs) / state.jump.durationMs),
+    );
+    visualRow = state.jump.fromRow + (state.jump.toRow - state.jump.fromRow) * t;
+  }
+  const followTarget = visualRow - CAMERA_FOLLOW_AHEAD;
   if (followTarget > state.cameraRow) {
     state.cameraRow = followTarget;
   }
 
-  // 카메라 col은 캐릭터 col 따라 lerp.
+  // 카메라 col은 캐릭터 시각 col(visualCol) 따라 lerp.
+  // - 점프 중: from→to 보간
+  // - 흐름 lotus 위: lotus 시각 col (drawFrog가 같은 col에 그림 — 카메라도 같이 흘러야
+  //   lotus 침몰 후 state.col snap에서 카메라 점프 X)
+  // - 그 외: state.col
+  let visualCol = state.col;
+  if (state.jump) {
+    const t = Math.min(
+      1,
+      Math.max(0, (perfNow - state.jump.startMs) / state.jump.durationMs),
+    );
+    const colDiff = state.jump.toCol - state.jump.fromCol;
+    if (Math.abs(colDiff) <= COLS / 2) {
+      visualCol = state.jump.fromCol + colDiff * t;
+    } else {
+      visualCol = state.jump.toCol;
+    }
+  } else if (state.landed && state.landed.kind !== "stone") {
+    const landedRow = state.rows.get(state.landed.rowIdx);
+    const landedTile = landedRow?.tiles.find(
+      (t) => Math.abs(t.baseCol - state.landed!.tileBaseCol) < 0.001,
+    );
+    if (landedRow && landedTile) {
+      visualCol = tileCurrentCol(landedRow, landedTile, perfNow);
+    }
+  }
   const camLerp = 0.005;
-  let camDelta = state.col - state.cameraCol;
+  let camDelta = visualCol - state.cameraCol;
   while (camDelta > COLS / 2) camDelta -= COLS;
   while (camDelta < -COLS / 2) camDelta += COLS;
   state.cameraCol = wrapCol(
@@ -254,18 +309,9 @@ export function updateTick(
     }
   }
 
-  // ── 발판 위 lotus 흐름 — 캐릭터 col 따라가기 ─────────────────────
-  if (!state.jump && state.landed && state.landed.kind !== "stone") {
-    const row = state.rows.get(state.landed.rowIdx);
-    const tile = row?.tiles.find(
-      (t) => Math.abs(t.baseCol - state.landed!.tileBaseCol) < 0.001,
-    );
-    if (row && tile && row.flowSpeed > 0) {
-      const next = wrapCol(tileCurrentCol(row, tile, perfNow));
-      state.col = Math.round(next);
-      // col이 wrap 또는 흐름으로 격자 끝 넘어가면 추락 처리는 이번 모델에선 X (점프 모델).
-    }
-  }
+  // 발판 위 lotus 흐름 — state.col은 정수 격자 그대로 유지. drawFrog가 tileCurrentCol로
+  // 시각 col만 부드럽게 따라가 캐릭터-lotus 같이 흐르는 모습. state.col을 매 frame
+  // 변경하면 사용자 시각 위치가 step jump처럼 보여 어색.
 
   // ── 연꽃 fade tick (한 번 시작되면 끝까지) ─────────────────────────
   // 5초 후 lotus가 가라앉음. 그 위 캐릭터는 물 위 상태(landed=null)로 전환 — 죽지 않음.
@@ -278,14 +324,29 @@ export function updateTick(
         state.landed &&
         `${state.landed.rowIdx}:${state.landed.tileBaseCol}` === key
       ) {
+        // 가라앉기 직전 lotus 시각 col로 state.col snap — landed=null로 전환되면
+        // drawFrog가 state.col을 그리니 사용자 시각 위치가 변하지 않음.
+        const sinkRow = state.rows.get(state.landed.rowIdx);
+        const sinkTile = sinkRow?.tiles.find(
+          (t) => Math.abs(t.baseCol - state.landed!.tileBaseCol) < 0.001,
+        );
+        if (sinkRow && sinkTile) {
+          // 정수 round X — lotus 시각 col 그대로 유지해야 frog가 옆 col로 살짝 미끄러지지 않음.
+          // landed=null로 전환되면 drawFrog가 state.col을 그리니 사용자 시각 위치 변동 0.
+          const sinkCol = tileCurrentCol(sinkRow, sinkTile, perfNow);
+          state.col = wrapCol(sinkCol);
+        }
         state.landed = null;
       }
     }
   }
 
-  // ── sprite 클리핑 lerp — 점프 중에도 전신 보이도록 1.0. 발판 1.0, 늪 위 정지 0.92.
-  const targetRatio = state.jump || state.landed ? 1 : 0.92;
-  const lerpRate = 0.012;
+  // ── sprite 클리핑 lerp — 점프 중 1.0(전신), 발판 위 1.0(전신), 늪 위 정지 0.7.
+  // sprite 이미지 자체에 빈 여백이 있어 0.85 정도는 시각상 변화 X. 0.7로 더 잘라
+  // 캐릭터 다리/엉덩이까지 살짝 물에 잠긴 듯한 "찰박" 시각.
+  // lerpRate 작게(0.005) — 점프 끝 후 sprite가 천천히 잠기게 → 깜빡 X.
+  const targetRatio = state.jump || state.landed ? 1 : 0.7;
+  const lerpRate = 0.005;
   const ratioDiff = targetRatio - state.bodyVisibleRatio;
   state.bodyVisibleRatio += ratioDiff * Math.min(1, lerpRate * dt);
 
@@ -304,7 +365,7 @@ export function updateTick(
     if (row && row.crocs.length > 0) {
       for (const c of row.crocs) {
         const dCol = wrapShortest(c.col, state.col);
-        if (Math.abs(dCol) < TILE_HIT_RANGE) {
+        if (Math.abs(dCol) < CROC_HIT_RANGE) {
           triggerDeath(state, perfNow, "croc");
           return;
         }
@@ -343,6 +404,9 @@ function handleLanding(state: GameState, perfNow: number): void {
   }
 
   if (safeTile) {
+    // 점프 도착 col은 그대로 유지 (정수 격자). lotus 위 시각 부드러움은 drawFrog가
+    // tileCurrentCol로 시각 col만 따라가 보정 — state.col 강제 snap은 시각상 갑작스런
+    // 순간이동처럼 보임 → 점프 보간이 자연스럽게 끝나도록 snap 제거.
     state.landed = {
       rowIdx: row.index,
       tileBaseCol: safeTile.baseCol,
@@ -369,7 +433,7 @@ function handleLanding(state: GameState, perfNow: number): void {
       startMs: perfNow,
     };
     for (const c of row.crocs) {
-      if (Math.abs(wrapShortest(c.col, state.col)) < TILE_HIT_RANGE) {
+      if (Math.abs(wrapShortest(c.col, state.col)) < CROC_HIT_RANGE) {
         triggerDeath(state, perfNow, "croc");
         return;
       }
@@ -420,6 +484,10 @@ function respawn(
   state.facingDir = 1;
   state.lastInputAt = 0;
   state.splashFx = null;
+  // 현재 시도 점수/도달 row reset — bestScore는 그대로 유지(누적 결과 점수).
+  // 난이도(getDifficulty)는 highestRow 기준이라 reset해야 출발점부터 느린 속도로 다시.
+  state.score = 0;
+  state.highestRow = 0;
   state.rows.clear();
   state.furthestRow = -1;
   ensureRows(state, rng, perfNow);
