@@ -263,8 +263,9 @@ export function useMirrorTypingGame() {
       currentQuestionIndex?: number;
       sessionSeed?: number;
       savedAt?: number;
-    }) => {
+    }, getServerTime?: () => number) => {
       clearTransientTimers();
+      const nowFn = getServerTime ?? Date.now;
 
       const seedToUse =
         typeof saved.sessionSeed === "number" && saved.sessionSeed > 0
@@ -294,7 +295,7 @@ export function useMirrorTypingGame() {
 
       // 경과 시간만큼 질문/라운드를 advance해서 진행도 동기화.
       if (typeof saved.savedAt === "number" && saved.savedAt > 0) {
-        let elapsedMs = Math.max(0, Date.now() - saved.savedAt);
+        let elapsedMs = Math.max(0, nowFn() - saved.savedAt);
         while (elapsedMs > 0) {
           const roundData = restoredRoundSet[advanceRound - 1];
           if (!roundData) break;

@@ -14,6 +14,8 @@ interface UseWordMemoryGameParams {
   serverStartAt: number;
   onProgress: (score: number) => void;
   onComplete: (result: { score: number; detail: string; correctWords: string[] }) => void;
+  /** BE serverNow 기반 wall-clock 보정 함수. 미지정 시 Date.now() 사용. */
+  getServerTime?: () => number;
 }
 
 interface UseWordMemoryGameReturn {
@@ -43,7 +45,7 @@ interface UseWordMemoryGameReturn {
 export function useWordMemoryGame(
   params: UseWordMemoryGameParams,
 ): UseWordMemoryGameReturn {
-  const { words, serverStartAt, onProgress, onComplete } = params;
+  const { words, serverStartAt, onProgress, onComplete, getServerTime } = params;
 
   // --- 정답 데이터 구조 (한 번만 계산) ---
   const answerSet = useMemo(() => buildAnswerSet(words), [words]);
@@ -86,7 +88,7 @@ export function useWordMemoryGame(
 
   // --- 타이머 ---
   const totalDuration = MEMORIZE_DURATION_MS + INPUT_DURATION_MS;
-  const elapsedMs = useServerSyncedTimer(serverStartAt, totalDuration);
+  const elapsedMs = useServerSyncedTimer(serverStartAt, totalDuration, getServerTime);
 
   // --- 현재 단계 계산 (파생 상태) ---
   const phase: GamePhase = useMemo(() => {

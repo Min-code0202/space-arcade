@@ -18,6 +18,7 @@ import { registerRoomListener, unregisterRoomListener } from "../../lib/roomEven
 import {
   useMinigameSync,
   useScheduledFlowStart,
+  useServerClock,
   type MinigameStartCommon,
 } from "../../lib/minigameSync";
 import WaitingForOthers from "../../components/WaitingForOthers";
@@ -74,6 +75,9 @@ export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTy
 
   const matchInfo = matchInfoFromSync ?? devMatchInfo;
   const flowStarted = useScheduledFlowStart(matchInfo);
+
+  // BE serverNow 기반 wall-clock 보정.
+  const { getServerTime } = useServerClock(matchInfo);
 
   // 새로고침 재합류 보존 키 — 매치(scheduledStartAt) 단위.
   const persistKey = matchInfo
@@ -262,7 +266,8 @@ export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTy
     if (resyncedRef.current) return;
     if (!matchInfo || !flowStarted || !isIntro) return;
     // intro 5s + 약간의 여유(2s) — 정상 mount 시엔 elapsed가 0~3s 정도.
-    const elapsed = Date.now() - matchInfo.scheduledStartAt;
+    // BE 시각 기준으로 비교해 FE 시계 skew 영향 제거.
+    const elapsed = getServerTime() - matchInfo.scheduledStartAt;
     if (elapsed <= 7000) return;
     resyncedRef.current = true;
     // 복원할 진행도 읽기
@@ -297,7 +302,7 @@ export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTy
                 : undefined,
             savedAt:
               typeof parsed.savedAt === "number" ? parsed.savedAt : undefined,
-          });
+          }, getServerTime);
           // 복원된 score는 BE에 다시 전송하지 않음 — BE는 이미 같은 값을 누적해 갖고 있음.
           // prevScoreRef도 복원된 값으로 맞춰서 mount 직후 delta=score - 0 같은 거짓 송신 방지.
           if (typeof parsed.score === "number" && parsed.score > 0) {
@@ -319,6 +324,7 @@ export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTy
     hydrateProgress,
     resyncToSavedState,
     persistKey,
+    getServerTime,
   ]);
 
   // 점수/콤보/라운드/문제 인덱스를 localStorage에 보존 — 새로고침 재합류 복원용.
@@ -352,8 +358,8 @@ export function MirrorTypingGame({ roomId, myNickname, socket, onEnd }: MirrorTy
           currentRound,
           currentQuestionIndex,
           sessionSeed,
-          // 재합류 시 경과 시간 만큼 진행도 advance 하기 위한 wall-clock 앵커.
-          savedAt: Date.now(),
+          // 재합류 시 경과 시간 만큼 진행도 advance 하기 위한 wall-clock 앵커. BE 시각 기준.
+          savedAt: getServerTime(),
         }),
       );
     } catch {
