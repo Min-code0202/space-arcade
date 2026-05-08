@@ -362,20 +362,21 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
       ctx.fillRect(0, 0, CANVAS_W, CANVAS_H)
     }
 
-    // 카메라 transform 적용 — 표적/화살/활/시위 모두 영향
+    // ── 월드 레이어 (카메라 적용) ── 표적/화살/점수popup
     ctx.save()
     applyCamera(ctx)
-
     for (const t of activeTargets()) {
       const tx = targetCurrentX(t, elapsedMs)
       drawTarget(ctx, tx, t.cy, t.radius)
     }
     drawArrows(ctx)
+    drawScorePopups(ctx)
+    ctx.restore()
+
+    // ── UI 레이어 (transform 없음, 항상 같은 위치) ── 활/시위/드래그 가이드
+    // 카메라 zoom/pan에 영향 안 받음 → 화살이 화면 밖 날아가도 활은 항상 또렷이 보임.
     drawBow(ctx)
     if (drag) drawDragGuide(ctx)
-    drawScorePopups(ctx)
-
-    ctx.restore()
   }
 
   function drawTarget(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {
@@ -545,14 +546,17 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
     const angle = Math.atan2(-dy, -dx)
 
     // ── 1. 드래그 직선 (활 → 마우스, 시위 당김 표시) ──
-    // 굵은 골드 라인 + 외곽 그림자 → 또렷이 보이게.
+    // 3-layer: 외곽 흰색 8px + 검정 6px + 골드 본선 3px → 어떤 배경에서도 무조건 또렷.
     ctx.save()
     ctx.lineCap = 'round'
-    ctx.strokeStyle = 'rgba(0,0,0,0.55)'
-    ctx.lineWidth = 6
+    ctx.strokeStyle = 'rgba(255,255,255,0.7)'
+    ctx.lineWidth = 8
+    ctx.beginPath(); ctx.moveTo(BOW_X, BOW_Y); ctx.lineTo(drag.x, drag.y); ctx.stroke()
+    ctx.strokeStyle = 'rgba(0,0,0,0.85)'
+    ctx.lineWidth = 5
     ctx.beginPath(); ctx.moveTo(BOW_X, BOW_Y); ctx.lineTo(drag.x, drag.y); ctx.stroke()
     ctx.strokeStyle = COLOR.goldHi
-    ctx.lineWidth = 3
+    ctx.lineWidth = 2.5
     ctx.beginPath(); ctx.moveTo(BOW_X, BOW_Y); ctx.lineTo(drag.x, drag.y); ctx.stroke()
     ctx.restore()
 
@@ -565,28 +569,32 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
     ctx.restore()
 
     // ── 3. 발사 방향 직선 (Stickman Archer 스타일 — 화면 가로지르는 긴 직선) ──
-    // 파워에 따라 길이 240~640px → 화면(960×540)에서 또렷이 보임.
+    // 길이 240~640px / 3-layer 외곽으로 어떤 배경에서도 또렷.
     const len = 240 + power * 400
     const ex = BOW_X + Math.cos(angle) * len
     const ey = BOW_Y + Math.sin(angle) * len
     ctx.save()
     ctx.lineCap = 'round'
-    // 직선 그림자 (어두운 외곽)
-    ctx.strokeStyle = 'rgba(0,0,0,0.55)'
-    ctx.lineWidth = 6
+    // 외곽 흰색 (배경과 contrast 보장)
+    ctx.strokeStyle = 'rgba(255,255,255,0.6)'
+    ctx.lineWidth = 8
     ctx.beginPath(); ctx.moveTo(BOW_X, BOW_Y); ctx.lineTo(ex, ey); ctx.stroke()
-    // 직선 본선 (골드)
-    ctx.strokeStyle = `rgba(255,216,107,${0.8 + power * 0.2})`
-    ctx.lineWidth = 3.5
+    // 검은 외곽
+    ctx.strokeStyle = 'rgba(0,0,0,0.7)'
+    ctx.lineWidth = 5
+    ctx.beginPath(); ctx.moveTo(BOW_X, BOW_Y); ctx.lineTo(ex, ey); ctx.stroke()
+    // 본선 골드
+    ctx.strokeStyle = COLOR.goldHi
+    ctx.lineWidth = 3
     ctx.beginPath(); ctx.moveTo(BOW_X, BOW_Y); ctx.lineTo(ex, ey); ctx.stroke()
     // 화살촉 (방향)
     ctx.fillStyle = COLOR.goldHi
-    ctx.strokeStyle = 'rgba(0,0,0,0.7)'
-    ctx.lineWidth = 1.5
+    ctx.strokeStyle = 'rgba(0,0,0,0.85)'
+    ctx.lineWidth = 2
     ctx.translate(ex, ey)
     ctx.rotate(angle)
     ctx.beginPath()
-    ctx.moveTo(0, 0); ctx.lineTo(-18, -9); ctx.lineTo(-18, 9); ctx.closePath()
+    ctx.moveTo(0, 0); ctx.lineTo(-22, -11); ctx.lineTo(-22, 11); ctx.closePath()
     ctx.fill(); ctx.stroke()
     ctx.restore()
 
@@ -663,7 +671,11 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
         style={{
+          // aspect-ratio 16/9 + 컨테이너 내 contain — 비율 유지, stretch 방지.
           width: '100%', height: '100%',
+          maxWidth: '100%', maxHeight: '100%',
+          aspectRatio: '16 / 9',
+          objectFit: 'contain',
           display: 'block',
           cursor: paused ? 'default' : 'crosshair',
           touchAction: 'none',

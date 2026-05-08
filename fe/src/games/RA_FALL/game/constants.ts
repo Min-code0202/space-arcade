@@ -15,7 +15,7 @@ export const BOW_RADIUS = 32          // 활 그라픽 반경 (드래그 hit zon
 
 // 드래그
 export const MAX_DRAG_DIST = 180      // 드래그 거리 cap (이상은 같은 파워)
-export const MIN_DRAG_DIST = 18       // 너무 짧으면 발사 X
+export const MIN_DRAG_DIST = 5        // 짧은 드래그도 발사 (사용자 피드백)
 
 // 화살
 export const ARROW_SPEED_MAX = 1100   // px/s — MAX_DRAG_DIST일 때 초기 속도
