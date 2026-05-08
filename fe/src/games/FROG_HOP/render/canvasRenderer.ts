@@ -1,34 +1,37 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// FROG_HOP 한 프레임 렌더링.
+// FROG_HOP 한 프레임 렌더링 (수영 모델).
 //
-// 시점:  탑다운 정렬 (SKEW_X=0). row+1 = 화면 위, col+1 = 화면 오른쪽.
-// 카메라: col은 항상 가운데(START_COL=4) 고정. row만 캐릭터 따라 위/아래 이동.
-//   → 9칸이 화면 가로에 다 들어가므로 카메라 col 추적 불필요.
-//   → 흐름에 떠밀려 캐릭터가 col 0~8 사이를 좌우로 흐를 때 시각적으로 인지 가능
-//     (이전엔 카메라가 effective col을 따라가 캐릭터가 화면 중앙에 고정되어 있었음).
-// 그리기 순서: 배경 → 발판 → 악어 → 캐릭터(점프 호) → 팝업/HUD.
+// 시점:  탑다운. row+1 = 화면 위, col+1 = 화면 오른쪽.
+// 카메라: col/row 모두 캐릭터 추적. 양옆도 무한 확장 느낌.
+// 그리기 순서: 배경 → 발판(lotus 5초 fade) → 악어 → 캐릭터(수영 중엔 얼굴만) → 사망.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import {
   CAMERA_CX,
   CAMERA_CY,
+  COLS,
   DESIGN_H,
   DESIGN_W,
-  JUMP_ARC_HEIGHT_PX,
+  LOTUS_LAND_DURATION_MS,
   SMALL_LOTUS_SCALE,
-  START_COL,
   TILE_W,
   VISIBLE_ROWS,
 } from "../core/constants";
 import { worldOf } from "../core/coords";
-import { crocCurrentCol, tileCurrentCol } from "../core/mapGenerator";
-import type { GameState } from "../core/types";
+import { tileCurrentCol } from "../core/mapGenerator";
+import type { GameState, Tile } from "../core/types";
 import type { AssetLoader } from "./AssetLoader";
 import type { FrogHopAssetKey } from "./assetRegistry";
 
-// frog_jump.png는 3x3 시트 = 9프레임. 1행1열을 정상 idle, 나머지 8프레임을 점프 시퀀스로 사용.
 const FROG_SHEET_COLS = 3;
 const FROG_SHEET_ROWS = 3;
+
+// 수영 sprite 사이클 — 한 사이클(9프레임) 720ms로 반복.
+const SWIM_CYCLE_MS = 720;
+// 입력 burst — keypress가 짧아도 이 시간 동안은 sprite 시퀀스 강제 재생 (점프 모션 인지).
+const INPUT_BURST_MS = 280;
+// 착지 splash 효과 지속 시간.
+const SPLASH_MS = 500;
 
 interface RenderOpts {
   ctx: CanvasRenderingContext2D;
@@ -37,38 +40,11 @@ interface RenderOpts {
   perfNow: number;
 }
 
-// 캐릭터의 effective world 위치 — 점프 중엔 from/to 보간, 평소엔 (col + drift, row).
-function frogEffectivePos(state: GameState, perfNow: number): {
-  col: number;
-  row: number;
-  jumpProgress: number; // 0..1, jump 중일 때만 의미 있음
-  arcZ: number; // 화면 y에서 추가로 위로 띄울 px (점프 호)
-} {
-  if (state.jump) {
-    const t = Math.min(
-      1,
-      Math.max(0, (perfNow - state.jump.startMs) / state.jump.durationMs),
-    );
-    const col = state.jump.fromCol + (state.jump.toCol - state.jump.fromCol) * t;
-    const row = state.jump.fromRow + (state.jump.toRow - state.jump.fromRow) * t;
-    // 사인 호 — 0 → max → 0
-    const arcZ = JUMP_ARC_HEIGHT_PX * Math.sin(Math.PI * t);
-    return { col, row, jumpProgress: t, arcZ };
-  }
-  return {
-    col: state.col + state.driftCol,
-    row: state.row,
-    jumpProgress: 0,
-    arcZ: 0,
-  };
-}
-
 export function renderFrame({ ctx, state, loader, perfNow }: RenderOpts): void {
-  // 캔버스 dim — design 좌표계로 그리고 외부 transform: scale로 늘어남.
   ctx.save();
-  ctx.imageSmoothingEnabled = false; // voxel 픽셀 보존
+  ctx.imageSmoothingEnabled = false;
 
-  // 화면 흔들림 (사망 풍덩)
+  // 사망 흔들림
   let shakeX = 0;
   let shakeY = 0;
   if (state.shakeUntil > perfNow) {
@@ -79,46 +55,76 @@ export function renderFrame({ ctx, state, loader, perfNow }: RenderOpts): void {
   }
   ctx.translate(shakeX, shakeY);
 
-  // 캐릭터의 effective 위치 — 점프 보간 또는 (state.col + driftCol).
-  const frog = frogEffectivePos(state, perfNow);
+  // 카메라 — col은 lerp(cameraCol), row는 캐릭터 직접 추적.
+  // cameraCol이 state.col을 천천히 따라가 lotus drift 시 캐릭터-배경 상대 이동 시각 cue.
+  const camCol = state.cameraCol;
+  const camRow = state.row;
 
-  // 카메라 — col 가운데 고정, row만 캐릭터 따라감.
-  // (캐릭터가 흐름에 떠밀리면 화면 좌/우로 시각적으로 흘러가야 사용자가 인지 가능)
-  const camCol = START_COL;
-  const camRow = frog.row;
-
-  // ── 배경 (camRow 기준 시차) ──
   drawBackground(ctx, camCol, camRow, loader);
 
-  // ── 발판/악어 — 카메라 row 기준 표시 범위 ──
+  // 발판/악어 표시 범위 — col은 카메라 ±6 col만 가시.
   const minRow = Math.max(0, Math.floor(camRow) - 6);
   const maxRow = Math.floor(camRow) + VISIBLE_ROWS;
+  const colHalf = 6; // 화면 가시 col 반경
 
-  // 멀리 있는 row(큰 idx) 먼저 → 가까운 row가 위에 그려지도록.
   for (let rIdx = maxRow; rIdx >= minRow; rIdx--) {
     const row = state.rows.get(rIdx);
     if (!row) continue;
 
     for (const tile of row.tiles) {
+      // 가라앉은 lotus는 영영 안 그림 (영구 disable).
+      if (
+        tile.kind !== "stone" &&
+        state.depletedLotuses.has(`${rIdx}:${tile.baseCol}`)
+      ) {
+        continue;
+      }
       const col = tileCurrentCol(row, tile, perfNow);
-      const { sx, sy } = worldToScreen(col, rIdx, camCol, camRow);
-      drawTile(ctx, loader, tile.kind, sx, sy);
+      const dCol = wrapShortestCol(col, camCol);
+      if (Math.abs(dCol) > colHalf) continue;
+      const { sx, sy } = worldToScreen(camCol + dCol, rIdx, camCol, camRow);
+      // lotus fade — fadingLotuses에 등록된 lotus는 시작 시각부터 시간 따라 alpha 감소.
+      // 캐릭터가 그 lotus 위에 있든 없든 진행 (한 번 시작되면 계속).
+      let alpha = 1;
+      if (tile.kind !== "stone") {
+        const fadeStart = state.fadingLotuses.get(`${rIdx}:${tile.baseCol}`);
+        if (fadeStart != null) {
+          const elapsed = perfNow - fadeStart;
+          alpha = Math.max(0.1, 1 - elapsed / LOTUS_LAND_DURATION_MS);
+        }
+      }
+      drawTile(ctx, loader, tile.kind, sx, sy, alpha);
     }
 
     for (const c of row.crocs) {
-      const col = crocCurrentCol(row, c, perfNow);
-      const { sx, sy } = worldToScreen(col, rIdx, camCol, camRow);
-      drawCrocodile(ctx, loader, sx, sy, row.flowDir);
+      const dCol = wrapShortestCol(c.col, camCol);
+      if (Math.abs(dCol) > colHalf) continue;
+      const { sx, sy } = worldToScreen(camCol + dCol, rIdx, camCol, camRow);
+      drawCrocodile(ctx, loader, sx, sy, c.dir);
     }
   }
 
-  // ── 캐릭터 ──
+  // 캐릭터
   if (!state.dead) {
-    const { sx, sy } = worldToScreen(frog.col, frog.row, camCol, camRow);
-    drawFrog(ctx, loader, sx, sy - frog.arcZ, frog.jumpProgress, state);
+    const { sx, sy } = worldToScreen(state.col, state.row, camCol, camRow);
+    drawFrog(ctx, loader, sx, sy, state, perfNow);
   }
 
-  // ── 사망 풍덩 ──
+  // 착지 splash — 발판에 도착한 시점에 트리거된 찰박 효과.
+  if (state.splashFx) {
+    const elapsed = perfNow - state.splashFx.startMs;
+    if (elapsed < SPLASH_MS) {
+      const { sx, sy } = worldToScreen(
+        state.splashFx.col,
+        state.splashFx.row,
+        camCol,
+        camRow,
+      );
+      drawLandingSplash(ctx, sx, sy, elapsed);
+    }
+  }
+
+  // 사망 풍덩
   if (state.deathFx) {
     const elapsed = perfNow - state.deathFx.startMs;
     if (elapsed < 600) {
@@ -130,30 +136,6 @@ export function renderFrame({ ctx, state, loader, perfNow }: RenderOpts): void {
       );
       drawSplash(ctx, sx, sy, elapsed);
     }
-  }
-
-  // ── 점수 팝업 ──
-  for (const p of state.scorePopups) {
-    const elapsed = perfNow - p.startMs;
-    const t = elapsed / p.duration;
-    const alpha = 1 - t;
-    const { sx, sy } = worldToScreen(p.col, p.row, camCol, camRow);
-    drawScorePopup(ctx, p.text, sx, sy - 30 - t * 40, p.color, alpha);
-  }
-
-  // ── 콤보 팝업 (화면 중앙 살짝 좌측) ──
-  for (const p of state.comboPopups) {
-    const elapsed = perfNow - p.startMs;
-    const t = elapsed / p.duration;
-    const alpha = 1 - t * 0.6;
-    drawComboPopup(
-      ctx,
-      p.text,
-      DESIGN_W / 2 - 80,
-      DESIGN_H / 2 - 20 - t * 30,
-      p.color,
-      alpha,
-    );
   }
 
   ctx.restore();
@@ -173,75 +155,73 @@ function worldToScreen(
   };
 }
 
-// ── 배경 — 카메라 따라 시차 스크롤 ────────────────────────────────────────
+// wrap 거리(부호 포함, |result| <= COLS/2). camCol과의 가시성 판정용.
+function wrapShortestCol(c: number, ref: number): number {
+  let d = c - ref;
+  while (d > COLS / 2) d -= COLS;
+  while (d < -COLS / 2) d += COLS;
+  return d;
+}
+
+// ── 배경 ─────────────────────────────────────────────────────────────────
+// 배경 이미지를 자연 크기 그대로 타일링. 카메라 이동에 따라 흐르지 않음(고정) —
+// 그러면 wrap 시 끊김 자체가 안 보임. 캐릭터/발판/악어만 카메라 따라 흐름.
 function drawBackground(
   ctx: CanvasRenderingContext2D,
-  camCol: number,
-  camRow: number,
+  _camCol: number,
+  _camRow: number,
   loader: AssetLoader<FrogHopAssetKey>,
 ): void {
   const img = loader.get("back");
-  const camW = worldOf(camCol, camRow);
-
   if (!img) {
-    // fallback — 단색 물.
     ctx.fillStyle = "#3aa9d6";
     ctx.fillRect(0, 0, DESIGN_W, DESIGN_H);
     return;
   }
-
-  // 배경 이미지를 카메라에 맞춰 타일링. 가로 폭/세로 폭을 적당히 잡고 반복.
   const bgW = img.naturalWidth || 414;
   const bgH = img.naturalHeight || 231;
-  // 카메라 world 좌표를 배경 좌표로 매핑 — 1:1로 따라가지만 시차감 위해 약하게 (0.6).
-  const parallax = 0.6;
-  const offsetX = ((-camW.wx * parallax) % bgW + bgW) % bgW;
-  const offsetY = ((-camW.wy * parallax) % bgH + bgH) % bgH;
-
-  // 시작점을 음수 한 칸으로 잡아서 화면 전체 채움.
-  for (let y = offsetY - bgH; y < DESIGN_H; y += bgH) {
-    for (let x = offsetX - bgW; x < DESIGN_W; x += bgW) {
+  // (0,0) 정수 좌표부터 자연 크기로 반복 타일링.
+  for (let y = 0; y < DESIGN_H; y += bgH) {
+    for (let x = 0; x < DESIGN_W; x += bgW) {
       ctx.drawImage(img, x, y, bgW, bgH);
     }
   }
-
-  // 가독성 위해 살짝 어둡게 덮음.
   ctx.fillStyle = "rgba(0, 30, 60, 0.05)";
   ctx.fillRect(0, 0, DESIGN_W, DESIGN_H);
 }
 
 // ── 발판 ─────────────────────────────────────────────────────────────────
-// 한 칸을 살짝 넘어서는 크기로 그려서 발판이 충분히 큼직해 보이게 (1.05~1.15배).
-// 충돌 판정(TILE_HIT_RANGE 0.7)과 시각 크기를 맞춰 "밟은 것 같은데 죽음" 빈도 줄임.
+// sy는 캐릭터 발 위치에 매핑. 발판 sprite를 sy 약간 위쪽까지 더 그려서 "캐릭터 발이
+// 발판 sprite 상단부에 닿는" 시각 위치로 → 사용자가 보이는 곳에 도달하면 안전 판정 일치.
+// (이전엔 sy 중심이라 캐릭터가 발판 안으로 잠긴 듯 보였음.)
+const TILE_SY_RATIO = 0.7; // sprite 상단부터 70% 지점이 sy
 function drawTile(
   ctx: CanvasRenderingContext2D,
   loader: AssetLoader<FrogHopAssetKey>,
-  kind: "stone" | "lotus" | "lotusSmall",
+  kind: Tile["kind"],
   sx: number,
   sy: number,
+  alpha: number,
 ): void {
   const baseSize = TILE_W;
+  const prevAlpha = ctx.globalAlpha;
+  ctx.globalAlpha = prevAlpha * alpha;
   if (kind === "stone") {
     const img = loader.get("rock");
     const w = baseSize * 1.1;
     const h = baseSize * 0.78;
-    if (img) {
-      ctx.drawImage(img, sx - w / 2, sy - h / 2, w, h);
-    } else {
-      drawFallbackEllipse(ctx, sx, sy, w * 0.45, "#9ea4ad", "#5e6470");
-    }
+    if (img) ctx.drawImage(img, sx - w / 2, sy - h * TILE_SY_RATIO, w, h);
+    else drawFallbackEllipse(ctx, sx, sy, w * 0.45, "#9ea4ad", "#5e6470");
+    ctx.globalAlpha = prevAlpha;
     return;
   }
-  // lotus / lotusSmall — 같은 이미지 scale만 다르게. 큰 잎은 한 칸 살짝 초과.
   const img = loader.get("lotus");
   const scale = kind === "lotusSmall" ? SMALL_LOTUS_SCALE : 1.15;
   const w = baseSize * scale;
   const h = baseSize * 0.78 * scale;
-  if (img) {
-    ctx.drawImage(img, sx - w / 2, sy - h / 2, w, h);
-  } else {
-    drawFallbackEllipse(ctx, sx, sy, w * 0.5, "#3eb15d", "#1c6630");
-  }
+  if (img) ctx.drawImage(img, sx - w / 2, sy - h * TILE_SY_RATIO, w, h);
+  else drawFallbackEllipse(ctx, sx, sy, w * 0.5, "#3eb15d", "#1c6630");
+  ctx.globalAlpha = prevAlpha;
 }
 
 function drawFallbackEllipse(
@@ -267,68 +247,97 @@ function drawCrocodile(
   loader: AssetLoader<FrogHopAssetKey>,
   sx: number,
   sy: number,
-  flowDir: 1 | -1,
+  dir: 1 | -1,
 ): void {
   const img = loader.get("crocodile");
-  const w = TILE_W * 1.35;
-  const h = TILE_W * 0.95;
+  const w = TILE_W * 1.9;
+  const h = TILE_W * 1.35;
+  // 악어도 늪 위에서 머리/등 윗부분만 보이고 아랫부분은 살짝 잠긴다.
+  const visibleRatio = 0.78;
   if (img) {
+    const srcH = img.naturalHeight * visibleRatio;
+    const dstH = h * visibleRatio;
     ctx.save();
-    if (flowDir < 0) {
-      // 좌향 흐름이면 좌우 반전.
+    // 악어 이미지가 좌향이라 dir>0(오른쪽 진행) 시 좌우 반전.
+    if (dir > 0) {
       ctx.translate(sx, sy);
       ctx.scale(-1, 1);
-      ctx.drawImage(img, -w / 2, -h / 2, w, h);
-      ctx.restore();
-      return;
+      ctx.drawImage(img, 0, 0, img.naturalWidth, srcH, -w / 2, -h * TILE_SY_RATIO, w, dstH);
+    } else {
+      ctx.drawImage(img, 0, 0, img.naturalWidth, srcH, sx - w / 2, sy - h * TILE_SY_RATIO, w, dstH);
     }
-    ctx.drawImage(img, sx - w / 2, sy - h / 2, w, h);
+    // 잘린 하단에 가는 수면 라인.
+    const lineY = sy - h * TILE_SY_RATIO + dstH - 2;
+    ctx.fillStyle = "rgba(255,255,255,0.35)";
+    ctx.fillRect(sx - w / 2, lineY, w, 2);
     ctx.restore();
   } else {
     drawFallbackEllipse(ctx, sx, sy, w * 0.5, "#7a3838", "#3b1414");
   }
 }
 
-// ── 캐릭터 (frog) ────────────────────────────────────────────────────────
+// ── 캐릭터 ───────────────────────────────────────────────────────────────
+// 발판 위(landed): frame 0 idle 전체. 수영 중(landed=null): 얼굴(상단 55%)만 그려서
+// 몸이 물에 잠긴 듯 보이게. 좌우/앞뒤 hold 시 sprite 시퀀스 반복.
 function drawFrog(
   ctx: CanvasRenderingContext2D,
   loader: AssetLoader<FrogHopAssetKey>,
   sx: number,
   sy: number,
-  jumpProgress: number,
   state: GameState,
+  perfNow: number,
 ): void {
   const img = loader.get("frogSheet");
   const w = TILE_W * 0.95;
   const h = TILE_W * 0.95;
 
-  // 점프 시 좌우 반전 — 점프 방향이 LEFT면 flip.
-  const isLeftJump =
-    state.jump && state.jump.toCol < state.jump.fromCol ? true : false;
+  // 입력 hold 또는 짧은 keypress 직후 burst 시간 동안 sprite 시퀀스 재생 (점프 모션).
+  // 사이클은 frame 1~8만 반복 (frame 0=idle 제외) — 사이클 마지막에 idle 자세로 휙
+  // 돌아가는 깜빡임 방지. 점프 자세끼리 부드럽게 이어짐.
+  const heldNow =
+    state.upHeld || state.downHeld || state.leftHeld || state.rightHeld;
+  const burstActive = perfNow - state.lastInputAt < INPUT_BURST_MS;
+  const showSequence = heldNow || burstActive;
+  let frameIndex = 0;
+  if (showSequence) {
+    const t = (state.swimFrameMs % SWIM_CYCLE_MS) / SWIM_CYCLE_MS;
+    frameIndex = 1 + Math.min(7, Math.floor(t * 8));
+  }
+
+  const flip = state.facingDir === -1;
 
   if (img) {
-    // 시트는 3x3. jumpProgress=0이면 (0,0) idle, jumping이면 0..1 → 1..8 frame index.
-    let frameIndex = 0;
-    if (state.jump) {
-      // 1..8 매핑 (idle=0 제외).
-      frameIndex = 1 + Math.min(7, Math.floor(jumpProgress * 8));
-    }
     const cellW = img.naturalWidth / FROG_SHEET_COLS;
     const cellH = img.naturalHeight / FROG_SHEET_ROWS;
     const sx0 = (frameIndex % FROG_SHEET_COLS) * cellW;
     const sy0 = Math.floor(frameIndex / FROG_SHEET_COLS) * cellH;
 
+    // 클리핑 — state.bodyVisibleRatio 사용 (늪 위 0.92 ↔ 발판 1.0 사이 lerp).
+    // 늪이라 발가락만 살짝 잠김 → 전신 점프 모션이 보이도록.
+    const visibleRatio = Math.max(0.85, Math.min(1, state.bodyVisibleRatio));
+    const srcH = cellH * visibleRatio;
+    const dstH = h * visibleRatio;
+
+    // 늪 위에 있을 때 (발판 위 X) 발 주변 잔물결 — sprite 그리기 직전에 그려서 발 아래에 깔림.
+    if (state.landed == null) {
+      drawFootRipple(ctx, sx, sy, perfNow, showSequence);
+    }
+
     ctx.save();
-    if (isLeftJump) {
+    if (flip) {
       ctx.translate(sx, sy);
       ctx.scale(-1, 1);
-      ctx.drawImage(img, sx0, sy0, cellW, cellH, -w / 2, -h, w, h);
+      ctx.drawImage(img, sx0, sy0, cellW, srcH, -w / 2, -h, w, dstH);
     } else {
-      ctx.drawImage(img, sx0, sy0, cellW, cellH, sx - w / 2, sy - h, w, h);
+      ctx.drawImage(img, sx0, sy0, cellW, srcH, sx - w / 2, sy - h, w, dstH);
+    }
+    // 늪 위(=일부만 보일 때) 잘린 발 부분에 가는 white 라인 (수면).
+    if (visibleRatio < 0.99) {
+      ctx.fillStyle = "rgba(255,255,255,0.35)";
+      ctx.fillRect(sx - w / 2, sy - h + dstH - 2, w, 2);
     }
     ctx.restore();
   } else {
-    // fallback — 초록 원
     ctx.beginPath();
     ctx.arc(sx, sy - h * 0.5, w * 0.4, 0, Math.PI * 2);
     ctx.fillStyle = "#3eb15d";
@@ -337,9 +346,79 @@ function drawFrog(
     ctx.lineWidth = 3;
     ctx.stroke();
   }
+  void perfNow;
 }
 
-// ── 풍덩 이펙트 ──────────────────────────────────────────────────────────
+// ── 발 주변 잔물결 (늪 위 찰박) ────────────────────────────────────────
+// 시간 기반 위상으로 두 개의 ellipse pulse — 확장하며 fade. moving이면 더 강하게.
+function drawFootRipple(
+  ctx: CanvasRenderingContext2D,
+  sx: number,
+  sy: number,
+  perfNow: number,
+  moving: boolean,
+): void {
+  const period = moving ? 600 : 1100;
+  const baseR = (moving ? 28 : 18) * (TILE_W / 140); // TILE_W 비례
+  ctx.save();
+  ctx.strokeStyle = "#cdeaff";
+  ctx.lineWidth = 2;
+  for (let phase = 0; phase < 2; phase++) {
+    const t = ((perfNow + phase * period * 0.5) % period) / period;
+    const alpha = (1 - t) * (moving ? 0.55 : 0.32);
+    const r = baseR * (0.45 + t * 0.85);
+    ctx.globalAlpha = alpha;
+    ctx.beginPath();
+    ctx.ellipse(sx, sy + 2, r, r * 0.4, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// ── 착지 splash — 발판 도착 순간 찰박 ────────────────────────────────────
+// 빠르게 확장하는 ellipse 2개 + 사방으로 튀는 작은 물방울 6개.
+function drawLandingSplash(
+  ctx: CanvasRenderingContext2D,
+  sx: number,
+  sy: number,
+  elapsed: number,
+): void {
+  const t = Math.min(1, elapsed / SPLASH_MS);
+  const baseR = (TILE_W / 140) * 16;
+  ctx.save();
+  // 큰 잔물결 ring
+  ctx.strokeStyle = "#cdeaff";
+  ctx.lineWidth = 3;
+  const r1 = baseR + t * baseR * 4;
+  ctx.globalAlpha = (1 - t) * 0.85;
+  ctx.beginPath();
+  ctx.ellipse(sx, sy + 4, r1, r1 * 0.4, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  // 작은 ring
+  const r2 = baseR * 0.5 + t * baseR * 2.4;
+  ctx.globalAlpha = (1 - t) * 0.6;
+  ctx.beginPath();
+  ctx.ellipse(sx, sy + 6, r2, r2 * 0.35, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  // 물방울들 (사방으로 튀는)
+  ctx.fillStyle = "#cdeaff";
+  for (let i = 0; i < 6; i++) {
+    const angle = (i / 6) * Math.PI * 2 + 0.4;
+    const distance = baseR * 0.7 + t * baseR * 3;
+    const dx = Math.cos(angle) * distance;
+    const dy = Math.sin(angle) * distance * 0.45 - t * 14; // 살짝 위로 튐
+    const dropR = baseR * 0.18 * (1 - t);
+    if (dropR > 0.5) {
+      ctx.globalAlpha = (1 - t) * 0.85;
+      ctx.beginPath();
+      ctx.arc(sx + dx, sy + 2 + dy, dropR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+// ── 풍덩 ──────────────────────────────────────────────────────────────────
 function drawSplash(
   ctx: CanvasRenderingContext2D,
   sx: number,
@@ -356,53 +435,8 @@ function drawSplash(
   ctx.beginPath();
   ctx.ellipse(sx, sy, radius, radius * 0.5, 0, 0, Math.PI * 2);
   ctx.stroke();
-
   ctx.beginPath();
   ctx.ellipse(sx, sy, radius * 0.6, radius * 0.3, 0, 0, Math.PI * 2);
   ctx.stroke();
   ctx.restore();
 }
-
-// ── 점수/콤보 팝업 ───────────────────────────────────────────────────────
-function drawScorePopup(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  x: number,
-  y: number,
-  color: string,
-  alpha: number,
-): void {
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  ctx.font = "bold 22px Pretendard, sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = "rgba(0,0,0,0.7)";
-  ctx.strokeText(text, x, y);
-  ctx.fillStyle = color;
-  ctx.fillText(text, x, y);
-  ctx.restore();
-}
-
-function drawComboPopup(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  x: number,
-  y: number,
-  color: string,
-  alpha: number,
-): void {
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  ctx.font = "bold 44px Pretendard, sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.lineWidth = 6;
-  ctx.strokeStyle = "rgba(0,0,0,0.8)";
-  ctx.strokeText(text, x, y);
-  ctx.fillStyle = color;
-  ctx.fillText(text, x, y);
-  ctx.restore();
-}
-

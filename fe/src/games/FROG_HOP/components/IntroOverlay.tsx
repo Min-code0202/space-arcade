@@ -59,19 +59,33 @@ export function IntroOverlay({ endAt }: Props) {
       <style>{`
         @keyframes frog-pond-ripple { 0% { transform: translateX(0);} 100% { transform: translateX(-60px);} }
         @keyframes frog-pond-bob { 0%,100% { transform: translateY(0) rotate(-4deg);} 50% { transform: translateY(-6px) rotate(4deg);} }
-        @keyframes frog-demo-jump {
-          0%, 18%   { left: 18%; transform: translateY(0); }
-          22%, 24%  { left: 32%; transform: translateY(-22px); }
-          28%, 50%  { left: 50%; transform: translateY(0); }
-          54%, 56%  { left: 68%; transform: translateY(-22px); }
-          60%, 100% { left: 84%; transform: translateY(0); }
+        /* 개구리가 아래→위(앞으로) 수영 — 도중에 돌, 그 다음 연꽃에 차례로 착지 */
+        @keyframes frog-demo-swim-up {
+          0%   { bottom: 6%; }
+          18%  { bottom: 28%; }
+          /* 돌 위 정지 */
+          22%, 38% { bottom: 32%; }
+          /* 다시 수영 */
+          58%  { bottom: 58%; }
+          /* 연꽃 위 정지 */
+          62%, 78% { bottom: 62%; }
+          /* 다시 수영, 위로 빠져나감 */
+          82%  { bottom: 60%; }
+          100% { bottom: 96%; }
         }
-        @keyframes frog-demo-croc {
-          0%   { left: -16%; opacity: 0; }
-          10%  { opacity: 1; }
-          70%  { opacity: 1; }
-          80%  { opacity: 0; }
+        /* 좌→우 악어 (양옆 가로 흐름) */
+        @keyframes frog-demo-croc-right {
+          0%   { left: -25%; opacity: 0; }
+          8%   { opacity: 1; }
+          92%  { opacity: 1; }
           100% { left: 110%; opacity: 0; }
+        }
+        /* 우→좌 악어 */
+        @keyframes frog-demo-croc-left {
+          0%   { left: 110%; opacity: 0; }
+          8%   { opacity: 1; }
+          92%  { opacity: 1; }
+          100% { left: -25%; opacity: 0; }
         }
       `}</style>
 
@@ -130,26 +144,29 @@ export function IntroOverlay({ endAt }: Props) {
         {/* 인게임 시뮬 — 개구리 점프 + 악어 스윽 */}
         <DemoStrip />
 
-        {/* 입력 안내: 방향키 키캡 */}
+        {/* 입력 안내: 방향키 키캡 + 메커닉 설명 */}
         <div
           style={{
             marginTop: 22,
             display: "flex",
             alignItems: "center",
-            gap: 16,
+            gap: 18,
           }}
         >
           <KeyboardArrows />
           <div
             style={{
-              fontSize: 14,
-              color: "rgba(231,253,235,0.85)",
-              lineHeight: 1.6,
+              fontSize: 13.5,
+              color: "rgba(231,253,235,0.88)",
+              lineHeight: 1.7,
             }}
           >
-            <span style={{ color: "rgba(255,221,102,0.85)", fontWeight: 600 }}>
-              악어를 피해서 멀리 가세요
-            </span>
+            <div style={{ color: "rgba(167,233,192,0.9)", marginTop: 4 }}>
+              악어를 피해 지나가세요!
+            </div>
+            <div style={{ color: "rgba(255,150,150,0.88)" }}>
+              연꽃은 5초 후 가라앉아요
+            </div>
           </div>
         </div>
 
@@ -187,29 +204,21 @@ export function IntroOverlay({ endAt }: Props) {
   );
 }
 
-// 개구리가 lotus → stone → lotus → stone → lotus 순서로 점프, 그 위로 악어 한 마리 스윽 지나감.
+// 개구리가 아래→위(앞으로) 수영하다 돌에 잠시 착지 → 다시 수영 → 연꽃에 착지 → 위로 빠져나감.
+// 악어는 양옆에서 가로로 흐름 (좌→우, 우→좌).
 function DemoStrip() {
-  // 발판 5개를 가로로 배치. 인덱스 0,2,4 = lotus / 1,3 = stone (개구리가 번갈아 밟는 패턴).
-  const tileLefts = ["18%", "32%", "50%", "68%", "84%"];
-  const tileKinds: Array<"lotus" | "stone"> = [
-    "lotus",
-    "stone",
-    "lotus",
-    "stone",
-    "lotus",
-  ];
-
   return (
     <div
       style={{
         position: "relative",
-        width: 460,
-        height: 110,
+        width: 240,
+        height: 220,
         background:
           "linear-gradient(180deg, rgba(78,195,214,0.25), rgba(45,141,180,0.15))",
         borderRadius: 14,
         border: "1px solid rgba(167,233,192,0.25)",
         overflow: "hidden",
+        margin: "0 auto",
       }}
     >
       {/* 잔물결 */}
@@ -225,64 +234,94 @@ function DemoStrip() {
         }}
       />
 
-      {/* 발판 */}
-      {tileLefts.map((left, i) => (
-        <img
-          key={i}
-          src={
-            tileKinds[i] === "lotus"
-              ? FROG_HOP_ASSETS.lotus
-              : FROG_HOP_ASSETS.rock
-          }
-          alt=""
-          style={{
-            position: "absolute",
-            left,
-            bottom: 16,
-            transform: "translateX(-50%)",
-            width: 60,
-            height: 42,
-            objectFit: "contain",
-            imageRendering: "pixelated",
-            filter: "drop-shadow(0 4px 6px rgba(0,30,50,0.4))",
-          }}
-        />
-      ))}
+      {/* 아래쪽 가운데 돌멩이 — 첫 번째 착지 지점 */}
+      <img
+        src={FROG_HOP_ASSETS.rock}
+        alt=""
+        style={{
+          position: "absolute",
+          left: "50%",
+          bottom: "26%",
+          transform: "translate(-50%, 50%)",
+          width: 60,
+          height: 42,
+          objectFit: "contain",
+          imageRendering: "pixelated",
+          filter: "drop-shadow(0 4px 6px rgba(0,30,50,0.4))",
+          pointerEvents: "none",
+        }}
+      />
 
-      {/* 악어 — 위쪽 가로 흐름 */}
+      {/* 위쪽 가운데 연꽃잎 — 두 번째 착지 지점 */}
+      <img
+        src={FROG_HOP_ASSETS.lotus}
+        alt=""
+        style={{
+          position: "absolute",
+          left: "50%",
+          bottom: "56%",
+          transform: "translate(-50%, 50%)",
+          width: 64,
+          height: 46,
+          objectFit: "contain",
+          imageRendering: "pixelated",
+          filter: "drop-shadow(0 4px 6px rgba(0,30,50,0.4))",
+          pointerEvents: "none",
+        }}
+      />
+
+      {/* 악어 — 상단 좌→우. dir>0이라 sprite 좌우 반전 (게임 캔버스와 동일 룰) */}
       <img
         src={FROG_HOP_ASSETS.crocodile}
         alt=""
         style={{
           position: "absolute",
-          top: 14,
-          width: 70,
-          height: 50,
+          top: "8%",
+          width: 60,
+          height: 44,
           objectFit: "contain",
           imageRendering: "pixelated",
-          animation: "frog-demo-croc 4s linear infinite",
-          animationDelay: "1.5s",
+          animation: "frog-demo-croc-right 5s linear infinite",
+          animationDelay: "0.6s",
+          transform: "scaleX(-1)",
           filter: "drop-shadow(0 4px 8px rgba(0,30,50,0.45))",
           pointerEvents: "none",
         }}
       />
 
-      {/* 개구리 — 발판 위 점프 시퀀스. frog_jump.png 3x3 시트의 1행1열(idle) 셀만 노출. */}
+      {/* 악어 — 중간 우→좌 (반대 방향) */}
+      <img
+        src={FROG_HOP_ASSETS.crocodile}
+        alt=""
+        style={{
+          position: "absolute",
+          top: "42%",
+          width: 60,
+          height: 44,
+          objectFit: "contain",
+          imageRendering: "pixelated",
+          animation: "frog-demo-croc-left 6s linear infinite",
+          animationDelay: "2.4s",
+          filter: "drop-shadow(0 4px 8px rgba(0,30,50,0.45))",
+          pointerEvents: "none",
+        }}
+      />
+
+      {/* 개구리 — 아래→위 수영, 돌 → 연꽃 차례 착지 후 위로 빠져나감 */}
       <div
         aria-hidden
         style={{
           position: "absolute",
-          bottom: 36,
-          width: 56,
-          height: 56,
+          left: "50%",
+          width: 52,
+          height: 52,
           backgroundImage: `url(${FROG_HOP_ASSETS.frogSheet})`,
           backgroundRepeat: "no-repeat",
-          backgroundSize: "300% 300%", // 시트 3x3 → 한 셀이 컨테이너 크기와 동일
-          backgroundPosition: "0% 0%", // 1행1열 (idle)
+          backgroundSize: "300% 300%",
+          backgroundPosition: "0% 0%",
           imageRendering: "pixelated",
           transform: "translateX(-50%)",
-          left: "18%",
-          animation: "frog-demo-jump 4.5s ease-in-out infinite",
+          animation: "frog-demo-swim-up 7s ease-in-out infinite",
           filter: "drop-shadow(0 4px 8px rgba(0,30,50,0.45))",
           pointerEvents: "none",
         }}

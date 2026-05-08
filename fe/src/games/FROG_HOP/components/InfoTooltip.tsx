@@ -54,17 +54,19 @@ export function InfoTooltip({ blink = false }: Props) {
           }}
         >
           <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 10 }}>
-            점수 안내
+            게임 안내
           </div>
-          <Row img={FROG_HOP_ASSETS.lotus} label="연꽃잎(큰)" desc="안전, 흐름과 함께 이동" />
           <Row
             img={FROG_HOP_ASSETS.lotus}
-            imgScale={0.62}
-            label="연꽃잎(작은)"
-            desc="도착하면 +5 보너스"
+            label="연꽃잎"
+            desc="흐름과 함께 이동, 3초 후 가라앉음"
           />
           <Row img={FROG_HOP_ASSETS.rock} label="돌멩이" desc="안전, 고정 발판" />
-          <Row img={FROG_HOP_ASSETS.crocodile} label="악어 / 물" desc="닿으면 즉사" />
+          <Row
+            img={FROG_HOP_ASSETS.crocodile}
+            label="악어 / 물"
+            desc="수영 중 닿으면 즉사"
+          />
           <div
             style={{
               marginTop: 10,
@@ -74,8 +76,7 @@ export function InfoTooltip({ blink = false }: Props) {
               color: "rgba(255,255,255,0.75)",
             }}
           >
-            <div>한 칸 전진 +10 / 작은 잎 도착 +5</div>
-            <div>콤보 5+ +5, 10+ +10, 15+ +15</div>
+            <div>점수 = 도달한 가장 먼 row × 10</div>
           </div>
         </div>
       )}

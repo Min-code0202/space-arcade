@@ -1,73 +1,45 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// FROG_HOP 도메인 타입.
-// row = 진행 방향(앞), col = 좌우. 출발점 (col=4, row=0).
+// FROG_HOP 도메인 타입 (수영 모델).
+// 캐릭터는 수영(자동 row 전진) + 좌/우 hold로 col 부드러운 이동.
+// 발판(돌/연꽃) 위에선 정지·휴식. 돌 무제한, 연꽃 5초 fade-out.
+// 악어는 발판과 충돌하면 dir 반전.
 // ─────────────────────────────────────────────────────────────────────────────
 
 export type RowKind = "SAFE" | "LOTUS" | "CROC" | "MIXED";
 
 export type FlowDir = -1 | 1;
 
-// 발판: stone(고정) / lotus(흐름) / lotusSmall(흐름, 빠름, 보너스 +5).
 export type TileKind = "stone" | "lotus" | "lotusSmall";
 
 export interface Tile {
   kind: TileKind;
-  // 시간 t=0 기준 베이스 col 위치(소수). 흐름 줄에서는 col 값이 시간에 따라 변한다.
-  // 안전 줄(stone)은 baseCol 고정.
-  baseCol: number;
+  baseCol: number; // 흐름 시작 col (lotus는 흐르고, stone은 고정)
 }
 
+// 악어 — 매 프레임 mutate. 발판과 만나면 dir 반전.
 export interface Crocodile {
-  // 시간 t=0 기준 baseCol — 줄의 흐름 dir/speed에 따라 매 frame 갱신.
-  baseCol: number;
+  col: number; // 현재 col (소수)
+  dir: FlowDir;
+  speed: number; // col/ms (절대값)
+  lastUpdateMs: number;
 }
 
 export interface Row {
-  index: number; // row 인덱스 (출발점=0). 단조 증가.
+  index: number;
   kind: RowKind;
-  // 흐름 — SAFE는 0. LOTUS/CROC/MIXED는 ±1.
   flowDir: FlowDir;
-  // 흐름 속도 (col/ms) — col 단위로 환산. 0이면 정적.
-  flowSpeed: number;
-  // 줄 생성 시각 (ms, 게임 시작 0 기준). 매 frame col 위치 = baseCol + flowDir*flowSpeed*(now - createdAt)
+  flowSpeed: number; // lotus 흐름 속도 (col/ms)
   createdAt: number;
   tiles: Tile[];
   crocs: Crocodile[];
-  // 작은 연꽃잎(보너스) col — 플레이어가 도착했을 때 +5 1회 부여 후 소진.
-  // 도착해서 소진된 col은 set으로 추적해 중복 보너스 방지.
-  smallLotusUsed: Set<number>;
 }
 
-// 캐릭터 점프 상태.
-export interface JumpAnim {
-  fromCol: number;
-  fromRow: number;
-  toCol: number;
-  toRow: number;
-  startMs: number;
-  durationMs: number;
-}
-
-export type JumpDir = "FWD" | "BACK" | "LEFT" | "RIGHT";
-
-// 점수 팝업 — 도착 위치 위에서 +N 텍스트가 fade-out.
-export interface ScorePopup {
-  id: number;
-  text: string; // "+10", "+5"
-  // 격자 좌표 — 매 프레임 화면 좌표로 변환해서 그림.
-  col: number;
-  row: number;
-  startMs: number;
-  duration: number;
-  color: string;
-}
-
-export interface ComboPopup {
-  id: number;
-  text: string; // "Combo x5"
-  startMs: number;
-  duration: number;
-  color: string;
+// 발판 위 착지 상태.
+export interface LandedTile {
+  rowIdx: number;
+  tileBaseCol: number; // 어떤 tile에 착지했는지 식별 (lotus의 baseCol)
+  kind: TileKind;
+  landedAtMs: number; // 착지 시각 (perfNow 기준)
 }
 
 export interface DeathFx {
@@ -78,49 +50,66 @@ export interface DeathFx {
 
 // 매 프레임 mutate되는 게임 상태.
 export interface GameState {
-  // 시간 — performance.now() 기반, "게임 시작(=play 시작) 시각"을 0으로 본다.
-  // null이면 아직 시작 전.
+  // 시간
   startedAtPerf: number | null;
 
-  // 현재 캐릭터 격자 위치 (점프 중에는 from/to 보간).
-  col: number; // 정수
-  row: number;
+  // 위치 (둘 다 소수)
+  col: number; // 0..COLS-1
+  row: number; // 0.. (소수, 수영 중엔 부드럽게 증가)
+  // 카메라가 추적하는 col — state.col을 천천히 lerp로 따라간다. lotus drift처럼 빠른
+  // col 변화는 한 박자 늦게 따라가서 사용자가 lotus 흐름 시각 cue를 볼 수 있다.
+  cameraCol: number;
 
-  // 흐름에 떠밀린 X offset (col 단위, 소수). 한 줄 머무는 동안 떠밀린 값.
-  // 점프 도착 시 0으로 리셋되고 lotus 줄에 머무는 동안 누적되어 col에 반영.
-  driftCol: number;
+  // 입력 hold 상태 (좌우와 동일하게 ↑도 hold 모델).
+  upHeld: boolean; // ↑ hold — row 부드럽게 증가
+  downHeld: boolean; // ↓ hold — row 부드럽게 감소
+  leftHeld: boolean;
+  rightHeld: boolean;
 
-  jump: JumpAnim | null;
-  lastInputAt: number; // 입력 디바운스
-  lastForwardAt: number; // 콤보 idle reset 기준
+  // 현재 캐릭터 위치의 발판 추적 (lotus fade timer 위해).
+  // 매 프레임 derived로 갱신 — 캐릭터가 같은 lotus에 머물면 timer 유지.
+  landed: LandedTile | null;
+
+  // depleted lotus 추적 — fade 끝난 lotus는 더 이상 안전 발판이 아님 (영영 disable).
+  // key = `${rowIdx}:${baseCol}`.
+  depletedLotuses: Set<string>;
+  // 한 번 fade 시작된 lotus는 캐릭터가 떠나도 시간 진행. key → fade 시작 시각.
+  // 캐릭터가 다시 와도 처음부터 5초 X — 진행 중인 fade 그대로 이어진다.
+  fadingLotuses: Map<string, number>;
+  // depleted 직후 자동 착지 차단 시각 — 옆 lotus가 흘러 들어와 다시 자동 착지되는 것 방지.
+  // 사용자가 새 keydown 입력하면 즉시 unblock.
+  autoLandBlockedUntil: number;
+  // sprite 클리핑(수영 ↔ 발판 위) 부드러운 transition 위한 lerp ratio.
+  // 0 = 얼굴만(수영), 1 = 전신(발판). 매 frame target 향해 lerp.
+  bodyVisibleRatio: number;
+  // 발판 착지 splash 효과 — 자동 착지 시점에 한 번 트리거. canvasRenderer에서 0.5초간 그림.
+  splashFx: { col: number; row: number; startMs: number } | null;
+
+  // 시각
+  facingDir: 1 | -1; // 마지막 좌/우 — frog sprite flip
+  swimFrameMs: number; // sprite 시퀀스 위상 — 항상 누적 (시간 기반).
+  lastInputAt: number; // 마지막 hold 입력 감지 시각 — 이후 BURST_MS 동안 sprite 시퀀스 강제 재생.
 
   // 죽음/부활
   dead: boolean;
-  deathAt: number | null; // 사망 시각
-  respawnAt: number | null; // 부활할 시각 (deathAt + RESPAWN_DELAY)
+  deathAt: number | null;
+  respawnAt: number | null;
   deathFx: DeathFx | null;
 
-  // 점수
-  score: number; // 현재 시도 점수
-  bestScore: number; // 이번 게임 최고
-  combo: number;
-  highestRow: number; // 현재 시도에서 도달한 최고 row (난이도 곡선용 = 그냥 row)
+  // 점수 — 최고 도달 row × 10
+  score: number;
+  bestScore: number;
+  highestRow: number; // 도달한 최고 row (정수, ≥0)
 
-  // 룰: 죽으면 score/combo/위치 리셋. bestScore만 유지.
-  // 50초 만료 시 살아있는 시도 점수도 그 시점까지만 인정.
-
-  // 줄들 — index 단조 증가, 화면 밖 row는 폐기.
+  // 줄 streaming
   rows: Map<number, Row>;
-  // 가장 멀리까지 생성된 row index (다음에 생성할 idx = furthest+1)
   furthestRow: number;
 
-  // 팝업
-  scorePopups: ScorePopup[];
-  comboPopups: ComboPopup[];
-  popupId: number;
-
-  // 흔들림 (사망 풍덩)
+  // 흔들림
   shakeUntil: number;
+
+  // 입력 디바운스 (↑ 토글)
+  lastSwimToggleAt: number;
 }
 
 export type GamePhase = "info" | "ready" | "play" | "result";

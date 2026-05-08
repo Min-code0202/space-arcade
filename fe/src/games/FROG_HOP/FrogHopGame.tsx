@@ -1,30 +1,32 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// FrogHopGame — 캔버스 게임 본체.
+// FrogHopGame — 캔버스 게임 본체 (수영 모델).
 //
-// 외부 phase 관리는 App.tsx가 한다. 여기서는 ready/play 두 phase만 알면 됨:
-//   - ready: 캔버스에 출발 줄(stone)을 그려두고 카운트다운 표시 (입력 차단).
-//   - play : 입력 받으며 50초 진행. 끝나면 onPlayEnd(bestScore) 호출.
+// 입력:
+//   - ↑ keydown: 수영 토글 (시작/정지)
+//   - ← keydown/keyup: leftHeld 갱신 (꾹 누르고 있는 동안 col 부드럽게 좌)
+//   - → keydown/keyup: rightHeld 갱신
 //
 // 라이프사이클:
-//   1) 에셋 로드 후 initGame 호출 → row 생성 + 캐릭터를 stone 위에 위치 (ready phase 시각).
-//   2) playStartAt 도달 → markPlayStart(state, perfNow) 호출 → 50초 타이머 시작.
-//   3) updateTick은 startedAtPerf == null이면 캐릭터 영향 로직 skip.
-//
-// canvas는 1280x720 design 기준. 부모가 16:9 컨테이너 안에 transform: scale로 맞춘다.
+//   1) 에셋 로드 후 initGame → row 생성 + 출발 stone 위 착지 상태.
+//   2) playStartAt 도달 → markPlayStart → 50초 타이머.
+//   3) updateTick은 startedAtPerf == null이면 흐름/충돌 skip.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   createInitialState,
   initGame,
-  isPlayElapsed,
   markPlayStart,
-  tryJump,
+  setDownHeld,
+  setLeftHeld,
+  setRightHeld,
+  setUpHeld,
   updateTick,
 } from "./core/gameState";
 import { SeededRandom } from "./core/SeededRandom";
 import { DESIGN_H, DESIGN_W, PLAY_MS } from "./core/constants";
-import type { GamePhase, GameState, JumpDir } from "./core/types";
+import type { GamePhase, GameState } from "./core/types";
+import type { RankEntry } from "../../types/game";
 import { AssetLoader } from "./render/AssetLoader";
 import { FROG_HOP_ASSETS, type FrogHopAssetKey } from "./render/assetRegistry";
 import { renderFrame } from "./render/canvasRenderer";
@@ -33,14 +35,16 @@ import { ReadyOverlay } from "./components/ReadyOverlay";
 
 interface Props {
   seed: number;
-  phase: GamePhase; // "ready" | "play" — info/result는 App에서 처리
-  // play 시작 절대시각 (epoch ms). markPlayStart 트리거.
+  phase: GamePhase; // "ready" | "play"
   playStartAt: number;
+  // play phase 길이(ms). 일반 PLAY_MS=60000. dev에선 단축 가능.
+  playDurationMs?: number;
+  liveRanking?: RankEntry[];
+  myNickname?: string;
   onPlayEnd: (bestScore: number) => void;
   onScoreTick?: (snapshot: {
     score: number;
     bestScore: number;
-    combo: number;
     row: number;
   }) => void;
 }
@@ -49,6 +53,9 @@ export function FrogHopGame({
   seed,
   phase,
   playStartAt,
+  playDurationMs = PLAY_MS,
+  liveRanking,
+  myNickname,
   onPlayEnd,
   onScoreTick,
 }: Props) {
@@ -71,13 +78,12 @@ export function FrogHopGame({
     score: number;
     best: number;
     remaining: number;
-  }>({ score: 0, best: 0, remaining: PLAY_MS / 1000 });
+  }>({ score: 0, best: 0, remaining: playDurationMs / 1000 });
 
   const onPlayEndedRef = useRef(false);
   const initedRef = useRef(false);
   const playMarkedRef = useRef(false);
 
-  // 에셋 로드 직후 initGame — ready phase에서도 출발 stone이 보이도록.
   useEffect(() => {
     if (!assetsReady) return;
     if (initedRef.current) return;
@@ -85,7 +91,6 @@ export function FrogHopGame({
     initGame(stateRef.current, rng, performance.now());
   }, [assetsReady, rng]);
 
-  // playStartAt 도달 → markPlayStart로 50초 타이머 시작.
   useEffect(() => {
     if (!assetsReady) return;
     if (playMarkedRef.current) return;
@@ -103,7 +108,6 @@ export function FrogHopGame({
     return () => clearTimeout(t);
   }, [assetsReady, playStartAt]);
 
-  // RAF 루프 — ready/play 둘 다 RAF 진행. updateTick 자체가 startedAtPerf 가드.
   useEffect(() => {
     if (!assetsReady) return;
     let rafId = 0;
@@ -113,7 +117,11 @@ export function FrogHopGame({
       const state = stateRef.current;
       updateTick(state, rng, now);
 
-      if (!onPlayEndedRef.current && isPlayElapsed(state, now)) {
+      if (
+        !onPlayEndedRef.current &&
+        state.startedAtPerf != null &&
+        now - state.startedAtPerf >= playDurationMs
+      ) {
         onPlayEndedRef.current = true;
         onPlayEnd(state.bestScore);
       }
@@ -136,10 +144,12 @@ export function FrogHopGame({
         lastHudUpdate = now;
         const remaining =
           state.startedAtPerf == null
-            ? PLAY_MS / 1000
+            ? playDurationMs / 1000
             : Math.max(
                 0,
-                Math.ceil((PLAY_MS - (now - state.startedAtPerf)) / 1000),
+                Math.ceil(
+                  (playDurationMs - (now - state.startedAtPerf)) / 1000,
+                ),
               );
         setHudSnap({
           score: state.score,
@@ -149,7 +159,6 @@ export function FrogHopGame({
         onScoreTick?.({
           score: state.score,
           bestScore: state.bestScore,
-          combo: state.combo,
           row: state.highestRow,
         });
       }
@@ -158,19 +167,49 @@ export function FrogHopGame({
     };
     rafId = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(rafId);
-  }, [assetsReady, rng, onPlayEnd, onScoreTick]);
+  }, [assetsReady, rng, onPlayEnd, onScoreTick, playDurationMs]);
 
+  // 키 입력 — play phase에서만. 모든 방향키 hold 모델 (keydown=시작, keyup=종료).
   useEffect(() => {
     if (phase !== "play") return;
-    const onKey = (e: KeyboardEvent) => {
-      const dir = mapKeyToDir(e.key);
-      if (!dir) return;
+    const isUp = (k: string) => k === "ArrowUp" || k === "w" || k === "W";
+    const isDown = (k: string) => k === "ArrowDown" || k === "s" || k === "S";
+    const isLeft = (k: string) => k === "ArrowLeft" || k === "a" || k === "A";
+    const isRight = (k: string) =>
+      k === "ArrowRight" || k === "d" || k === "D";
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      const k = e.key;
+      if (!(isUp(k) || isDown(k) || isLeft(k) || isRight(k))) return;
       e.preventDefault();
-      if (e.repeat) return;
-      tryJump(stateRef.current, dir, performance.now(), rng);
+      if (e.repeat) return; // 반복 keydown 무시 — keyup까지 hold 유지.
+      if (isUp(k)) setUpHeld(stateRef.current, true);
+      else if (isDown(k)) setDownHeld(stateRef.current, true);
+      else if (isLeft(k)) setLeftHeld(stateRef.current, true);
+      else if (isRight(k)) setRightHeld(stateRef.current, true);
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    const onKeyUp = (e: KeyboardEvent) => {
+      const k = e.key;
+      if (isUp(k)) setUpHeld(stateRef.current, false);
+      else if (isDown(k)) setDownHeld(stateRef.current, false);
+      else if (isLeft(k)) setLeftHeld(stateRef.current, false);
+      else if (isRight(k)) setRightHeld(stateRef.current, false);
+    };
+    // 창 비활성/blur 시 hold 해제 (안 그러면 키 stuck).
+    const onBlur = () => {
+      setUpHeld(stateRef.current, false);
+      setDownHeld(stateRef.current, false);
+      setLeftHeld(stateRef.current, false);
+      setRightHeld(stateRef.current, false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onBlur);
+    };
   }, [phase, rng]);
 
   return (
@@ -199,42 +238,23 @@ export function FrogHopGame({
           remainingSec={hudSnap.remaining}
           currentScore={hudSnap.score}
           bestScore={hudSnap.best}
+          liveRanking={liveRanking}
+          myNickname={myNickname}
         />
       )}
       {phase === "ready" && (
         <>
           <GameHud
-            remainingSec={PLAY_MS / 1000}
+            remainingSec={playDurationMs / 1000}
             currentScore={0}
             bestScore={0}
             blinkInfo
+            liveRanking={liveRanking}
+            myNickname={myNickname}
           />
           <ReadyOverlay startAt={playStartAt} />
         </>
       )}
     </div>
   );
-}
-
-function mapKeyToDir(key: string): JumpDir | null {
-  switch (key) {
-    case "ArrowUp":
-    case "w":
-    case "W":
-      return "FWD";
-    case "ArrowDown":
-    case "s":
-    case "S":
-      return "BACK";
-    case "ArrowLeft":
-    case "a":
-    case "A":
-      return "LEFT";
-    case "ArrowRight":
-    case "d":
-    case "D":
-      return "RIGHT";
-    default:
-      return null;
-  }
 }

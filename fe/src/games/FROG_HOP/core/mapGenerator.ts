@@ -1,39 +1,63 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // 줄(row) 생성 — seed 기반.
 //
-// 새 모델: 한 줄에 stone(고정) + lotus(흐름) + lotusSmall(흐름, 보너스) + 악어(흐름)이
-//         자유롭게 섞여 등장. Crossy Road와 유사한 풍성한 row.
+// 새 모델 (수영): 한 줄에 stone(고정) + lotus(흐름) + lotusSmall(흐름) + 악어(흐름) 혼합.
+// 악어는 mutable Crocodile 객체로 매 프레임 갱신, 발판과 만나면 dir 반전.
 //
-// - stone은 줄 흐름과 무관하게 고정 (tileCurrentCol에서 stone 가드)
-// - lotus / lotusSmall / 악어는 줄의 flowDir/flowSpeed 따라 흐름
-// - 발판이 없는 빈 col은 물 (즉사)
-// - 줄이 정적(flowSpeed=0)이면 휴식 지점 — 가끔 등장
-//
-// row=0,1은 출발 안전 보장용 starter 줄로 강제.
-// 이후 줄 동시 생성 시 흐름 dir/속도는 매 줄 독립 — 클러스터 없음.
+// 길이 항상 열려있게:
+//  - lotus를 col 0..8 균등 간격으로 배치
+//  - 인접 흐름 줄 dir 교차 + ±15% speed jitter (phase 동기화 회피)
+//  - 정적 줄에는 stone 3~5개 흩뿌려 우회 보장
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { COLS, START_COL, START_ROW } from "./constants";
+import {
+  COLS,
+  CROC_SPACING_COL,
+  ROW_CLUSTER_PROB,
+  ROW_WEIGHTS,
+  SMALL_LOTUS_SPEED_MULT,
+  START_COL,
+  START_ROW,
+  STONE_SPACING_COL,
+  TILE_SPACING_COL,
+} from "./constants";
 import { getDifficulty } from "./difficulty";
 import { SeededRandom } from "./SeededRandom";
-import type { FlowDir, Row, Tile } from "./types";
+import type { Crocodile, FlowDir, Row, RowKind, Tile } from "./types";
 
-// ── 출발 starter (row 0,1) ──────────────────────────────────────────────
-// 출발점(col=4) 좌/우/위 점프가 모두 안전하도록 col 3,4,5에 stone 보장.
-// 양 끝에도 stone을 흩뿌려 시작 화면이 풍성해 보이게.
+const ALL_KINDS: RowKind[] = ["SAFE", "LOTUS", "CROC", "MIXED"];
+
+function pickRowKind(
+  rng: SeededRandom,
+  frogRow: number,
+  prevKind: RowKind | undefined,
+): RowKind {
+  if (prevKind && rng.next() < ROW_CLUSTER_PROB) return prevKind;
+  const diff = getDifficulty(frogRow);
+  const crocPct = Math.round(diff.crocRatio * 100);
+  const restTotal = ROW_WEIGHTS.SAFE + ROW_WEIGHTS.LOTUS + ROW_WEIGHTS.MIXED;
+  const restRoom = Math.max(0, 100 - crocPct);
+  const safeW = (ROW_WEIGHTS.SAFE / restTotal) * restRoom;
+  const lotusW = (ROW_WEIGHTS.LOTUS / restTotal) * restRoom;
+  const mixedW = (ROW_WEIGHTS.MIXED / restTotal) * restRoom;
+  return rng.weightedPick(ALL_KINDS, [safeW, lotusW, crocPct, mixedW]);
+}
+
+// 출발 starter — START_COL ±1에 stone + 좌우 spacing마다 stone 흩뿌림.
+// COLS가 매우 크니 starter도 spacing 기반으로 풍성하게.
 function buildSafeStarterRow(rng: SeededRandom, idx: number, now: number): Row {
   const tiles: Tile[] = [
     { kind: "stone", baseCol: START_COL - 1 },
     { kind: "stone", baseCol: START_COL },
     { kind: "stone", baseCol: START_COL + 1 },
   ];
-  const extras: number[] = [];
-  if (rng.next() < 0.7) extras.push(rng.nextInt(0, 1));
-  if (rng.next() < 0.7) extras.push(rng.nextInt(COLS - 2, COLS - 1));
-  for (const c of extras) {
-    if (!tiles.some((t) => t.baseCol === c)) {
-      tiles.push({ kind: "stone", baseCol: c });
-    }
+  const stoneCount = Math.floor(COLS / STONE_SPACING_COL);
+  const offset = rng.nextFloat(0, STONE_SPACING_COL);
+  for (let i = 0; i < stoneCount; i++) {
+    const c = (offset + i * STONE_SPACING_COL) % COLS;
+    // 이미 있는 col(±1 차이 이내)이면 스킵.
+    if (tiles.some((t) => Math.abs(t.baseCol - c) < 1.5)) continue;
+    tiles.push({ kind: "stone", baseCol: c });
   }
   return {
     index: idx,
@@ -43,22 +67,9 @@ function buildSafeStarterRow(rng: SeededRandom, idx: number, now: number): Row {
     createdAt: now,
     tiles,
     crocs: [],
-    smallLotusUsed: new Set(),
   };
 }
 
-// ── 일반 줄 ────────────────────────────────────────────────────────────
-// 매 줄 stone/lotus/lotusSmall/악어를 다양하게 배합.
-//
-// "길이 항상 열려있게" 보장:
-//  - 흐름 줄: lotus를 col 0..8에 균등 간격(spacing = 9/lotusCount)으로 배치.
-//    wrap-around로 모든 col이 (spacing / flowSpeed) 주기마다 lotus 통과.
-//  - 인접 row와 flowDir 교차 — Crossy Road처럼 한 줄 좌→우, 다음 줄 우→좌.
-//    같은 dir/속도로 흐르면 두 row의 lotus 사이 phase가 고정되어 영영 점프할 col이
-//    안 오는 케이스가 생긴다. 반대 dir이면 lotus가 서로 다가와 만남 빈도가 빨라짐.
-//  - flowSpeed에 미세 jitter — 같은 dir이어도 미묘하게 다른 속도라 phase가 결국 풀림.
-//  - 악어 baseCol은 lotus baseCol + spacing/2 → lotus와 phase 절반 차이.
-//  - 정적 줄: stone 3~5개를 col 0..8에 흩뿌려 어디로든 우회 가능.
 function buildMixedRow(
   rng: SeededRandom,
   idx: number,
@@ -68,57 +79,61 @@ function buildMixedRow(
 ): Row {
   const diff = getDifficulty(frogRow);
 
-  // 10% 확률로 정적 줄 (휴식 지점). 그 외엔 흐르는 줄.
   const isStatic = rng.next() < 0.1;
-  // 인접 흐름 줄과 반대 방향 강제. prevDir이 null(첫 흐름 줄 또는 직전이 정적)이면 자유.
   const flowDir: FlowDir = isStatic
     ? 1
     : prevDir != null
       ? ((-prevDir) as FlowDir)
       : rng.nextSign();
-  // 속도에 ±15% jitter — 같은 dir이어도 phase 동기화 회피.
   const speedJitter = rng.nextFloat(0.85, 1.15);
   const flowSpeed = isStatic ? 0 : diff.flowSpeed * speedJitter;
 
   const tiles: Tile[] = [];
-  const crocs: { baseCol: number }[] = [];
+  const crocs: Crocodile[] = [];
 
+  // 모든 발판/악어 baseCol은 정수 — 사용자가 col 사이를 부드럽게 이동하면서
+  // 발판/악어가 등장하는 정수 col을 피해 갈 수 있도록 (Crossy Road grid 컨셉).
   if (isStatic) {
-    // 정적 줄 — stone 3~5개를 흩뿌려 우회 보장. 흐름 없으니 악어 등장 안 함.
-    const stoneCount = rng.nextInt(3, 5);
-    const stoneCols = pickDistinctCols(rng, stoneCount, 0, COLS - 1);
-    for (const c of stoneCols) {
+    // 정적 줄 — STONE_SPACING_COL 간격으로 stone 분포 (휴식 지점).
+    const stoneCount = Math.floor(COLS / STONE_SPACING_COL);
+    const offset = rng.nextInt(0, STONE_SPACING_COL - 1);
+    for (let i = 0; i < stoneCount; i++) {
+      const c = (offset + i * STONE_SPACING_COL) % COLS;
       tiles.push({ kind: "stone", baseCol: c });
     }
-    // 가끔 정적 줄에도 작은 잎 보너스 (stone 하나를 lotusSmall로 교체).
-    if (rng.next() < 0.25 && tiles.length > 0) {
-      tiles[rng.nextInt(0, tiles.length - 1)].kind = "lotusSmall";
-    }
   } else {
-    // 흐름 줄 — lotus 2~3개 균등 분포.
-    const lotusCount = rng.nextInt(2, 3);
-    const spacing = COLS / lotusCount;
-    const offset = rng.nextFloat(0, spacing);
+    // 흐름 줄 — TILE_SPACING_COL 정수 간격으로 lotus 균등 분포.
+    const lotusCount = Math.floor(COLS / TILE_SPACING_COL);
+    const offset = rng.nextInt(0, TILE_SPACING_COL - 1);
     for (let i = 0; i < lotusCount; i++) {
-      const c = (offset + i * spacing) % COLS;
+      const c = (offset + i * TILE_SPACING_COL) % COLS;
       tiles.push({ kind: "lotus", baseCol: c });
     }
-    // 30% 확률로 lotus 하나 lotusSmall로 교체.
+    // 30% 확률로 흐름 줄에 stone 일부 추가 (안전 거점).
     if (rng.next() < 0.3) {
-      tiles[rng.nextInt(0, tiles.length - 1)].kind = "lotusSmall";
+      const stoneSpacing = STONE_SPACING_COL * 3;
+      const stoneCount = Math.floor(COLS / stoneSpacing);
+      const stoneOffset = rng.nextInt(0, stoneSpacing - 1);
+      for (let i = 0; i < stoneCount; i++) {
+        const c = (stoneOffset + i * stoneSpacing) % COLS;
+        const dup = tiles.find((t) => Math.abs(t.baseCol - c) < 1);
+        if (dup) dup.kind = "stone";
+        else tiles.push({ kind: "stone", baseCol: c });
+      }
     }
-    // 30% 확률로 흐름 줄에 stone 1개 추가 — 안전 거점. 흐름 안 받음.
-    if (rng.next() < 0.3) {
-      const c = rng.nextInt(0, COLS - 1);
-      const dup = tiles.find((t) => Math.abs(t.baseCol - c) < 0.5);
-      if (dup) dup.kind = "stone";
-      else tiles.push({ kind: "stone", baseCol: c });
-    }
-    // 악어 — diff.crocRatio 확률로 1마리. baseCol은 lotus와 phase 절반 차이.
+    // 악어 — diff.crocRatio 확률로 CROC_SPACING_COL 정수 간격 분포.
     if (rng.next() < diff.crocRatio) {
-      const lotusBase = tiles[0].baseCol; // 첫 lotus 기준
-      const crocBase = (lotusBase + spacing / 2) % COLS;
-      crocs.push({ baseCol: crocBase });
+      const crocCount = Math.floor(COLS / CROC_SPACING_COL);
+      const crocOffset = rng.nextInt(0, CROC_SPACING_COL - 1);
+      for (let i = 0; i < crocCount; i++) {
+        const c = (crocOffset + i * CROC_SPACING_COL) % COLS;
+        crocs.push({
+          col: c,
+          dir: flowDir,
+          speed: diff.crocSpeed * speedJitter,
+          lastUpdateMs: now,
+        });
+      }
     }
   }
 
@@ -130,11 +145,9 @@ function buildMixedRow(
     createdAt: now,
     tiles,
     crocs,
-    smallLotusUsed: new Set(),
   };
 }
 
-// 중복 없는 정수 col 선택. count > 범위면 가능한 만큼만.
 function pickDistinctCols(
   rng: SeededRandom,
   count: number,
@@ -153,8 +166,6 @@ function pickDistinctCols(
   return result;
 }
 
-// 다음 줄 생성. row 0,1은 starter 강제, 그 외는 buildMixedRow.
-// prevDir: 직전 흐름 줄의 방향. 새 줄이 흐름 줄이면 반대 dir로 강제 (phase 동기화 회피).
 export function generateRow(
   rng: SeededRandom,
   idx: number,
@@ -167,18 +178,12 @@ export function generateRow(
   return buildMixedRow(rng, idx, now, frogRow, prevDir);
 }
 
-// ── tile/croc 현재 col 계산 (시간 t 기준) ────────────────────────────────
-// stone은 흐름 영향 없음 (한 줄에 흐르는 lotus와 고정 stone이 함께 있으므로 가드).
-// lotus/lotusSmall/악어는 줄의 flowDir/flowSpeed 따라 wrap-around로 좌우 이동.
-import { SMALL_LOTUS_SPEED_MULT } from "./constants";
+// ── tile 현재 col 계산 ──────────────────────────────────────────────────
+// stone은 baseCol 고정, lotus/lotusSmall은 흐름 + wrap.
+export const WRAP_RANGE = COLS;
 
-const WRAP_PAD = 2;
-const WRAP_RANGE = COLS + WRAP_PAD * 2;
-
-function wrapCol(c: number): number {
-  const shifted = c + WRAP_PAD;
-  const mod = ((shifted % WRAP_RANGE) + WRAP_RANGE) % WRAP_RANGE;
-  return mod - WRAP_PAD;
+export function wrapCol(c: number): number {
+  return ((c % WRAP_RANGE) + WRAP_RANGE) % WRAP_RANGE;
 }
 
 export function tileCurrentCol(row: Row, tile: Tile, nowMs: number): number {
@@ -189,13 +194,53 @@ export function tileCurrentCol(row: Row, tile: Tile, nowMs: number): number {
   return wrapCol(raw);
 }
 
-export function crocCurrentCol(
-  row: Row,
-  croc: { baseCol: number },
-  nowMs: number,
-): number {
-  if (row.flowSpeed === 0) return croc.baseCol;
-  const elapsed = nowMs - row.createdAt;
-  const raw = croc.baseCol + row.flowDir * row.flowSpeed * elapsed;
-  return wrapCol(raw);
+// ── 악어 업데이트 (mutate) ──────────────────────────────────────────────
+// 매 프레임 호출. 발판과 만나면 dir 반전. 같은 row의 다른 악어와 너무 가까워도 둘 다 반전.
+export function updateCrocs(row: Row, nowMs: number): void {
+  // 1) 위치 진행 + 발판 충돌
+  for (const c of row.crocs) {
+    const dt = nowMs - c.lastUpdateMs;
+    c.lastUpdateMs = nowMs;
+    if (dt <= 0) continue;
+    let nextCol = c.col + c.dir * c.speed * dt;
+    for (const tile of row.tiles) {
+      const tileCol = tileCurrentCol(row, tile, nowMs);
+      const d = wrapDelta(nextCol, tileCol);
+      if (Math.abs(d) < 1.4) {
+        c.dir = (-c.dir) as FlowDir;
+        nextCol = tileCol + c.dir * 1.5;
+        break;
+      }
+    }
+    c.col = wrapCol(nextCol);
+  }
+
+  // 2) 악어끼리 충돌 — sprite 폭(약 1.9 col) 이내로 가까워지면 둘 다 dir 반전 + 분리.
+  // 마주 보고 다가오는 경우 자연스럽게 서로 멀어짐. 같은 dir이어도 추월 못 하게 함께 반대로.
+  const CROC_GAP = 2.0;
+  for (let i = 0; i < row.crocs.length; i++) {
+    for (let j = i + 1; j < row.crocs.length; j++) {
+      const a = row.crocs[i];
+      const b = row.crocs[j];
+      const d = wrapDelta(a.col, b.col);
+      const dist = Math.abs(d);
+      if (dist < CROC_GAP) {
+        a.dir = (-a.dir) as FlowDir;
+        b.dir = (-b.dir) as FlowDir;
+        // 분리 — 절반씩 반대로 밀어냄.
+        const overlap = (CROC_GAP - dist) / 2 + 0.05;
+        const sign = d === 0 ? 1 : Math.sign(d);
+        a.col = wrapCol(a.col - sign * overlap);
+        b.col = wrapCol(b.col + sign * overlap);
+      }
+    }
+  }
+}
+
+// wrap 고려한 두 col 간 가장 가까운 거리(부호 포함). a 기준 b와의 차.
+function wrapDelta(a: number, b: number): number {
+  let d = b - a;
+  while (d > WRAP_RANGE / 2) d -= WRAP_RANGE;
+  while (d < -WRAP_RANGE / 2) d += WRAP_RANGE;
+  return d;
 }

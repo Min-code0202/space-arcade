@@ -97,6 +97,11 @@ export function ResultBoard({
           gap: 20,
         }}
       >
+        {/* 우상단 원형 타이머 — 당근 게임 스타일 */}
+        <CircleTimer
+          secondsLeft={secondsLeft}
+          totalSec={Math.ceil(holdMs / 1000)}
+        />
         <div
           style={{
             fontSize: 12,
@@ -124,7 +129,6 @@ export function ResultBoard({
             display: "flex",
             alignItems: "baseline",
             gap: 12,
-            marginTop: 8,
           }}
         >
           {myRank != null && (
@@ -160,46 +164,65 @@ export function ResultBoard({
           }}
         />
 
-        <div style={{ width: "100%", display: "flex", flexDirection: "column", gap: 6 }}>
+        <div
+          style={{
+            width: "100%",
+            display: "flex",
+            flexDirection: "column",
+            gap: 6,
+          }}
+        >
           {rankings ? (
-            rankings.slice(0, 8).map((r) => {
-              const isMe = r.nickname === myNickname;
+            (() => {
+              const me = rankings.find((r) => r.nickname === myNickname);
+              const myRank = me?.rank ?? 0;
+              const meInTop5 = myRank > 0 && myRank <= 5;
+              const top5 = rankings.slice(0, 5);
+              const showSelfRow = !meInTop5 && me !== undefined;
               return (
-                <div
-                  key={r.nickname}
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "44px 1fr auto",
-                    alignItems: "center",
-                    gap: 12,
-                    padding: "10px 16px",
-                    borderRadius: 10,
-                    background: isMe
-                      ? "rgba(255,221,102,0.12)"
-                      : "rgba(255,255,255,0.04)",
-                    border: isMe
-                      ? "1px solid rgba(255,221,102,0.4)"
-                      : "1px solid rgba(255,255,255,0.06)",
-                  }}
-                >
-                  <span style={{ fontWeight: 700, textAlign: "center" }}>
-                    {r.rank === 1 ? "🥇" : r.rank === 2 ? "🥈" : r.rank === 3 ? "🥉" : `#${r.rank}`}
-                  </span>
-                  <span
-                    style={{
-                      whiteSpace: "nowrap",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                    }}
-                  >
-                    {r.nickname}
-                  </span>
-                  <span style={{ fontVariantNumeric: "tabular-nums" }}>
-                    {r.score.toLocaleString()}
-                  </span>
-                </div>
+                <>
+                  {top5.map((r) => (
+                    <RankRow
+                      key={`top-${r.nickname}-${r.rank}`}
+                      row={r}
+                      isMe={r.nickname === myNickname}
+                    />
+                  ))}
+                  {showSelfRow && me && (
+                    <>
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 8,
+                          margin: "4px 0 2px",
+                          color: "rgba(255,255,255,0.3)",
+                          fontSize: 11,
+                          letterSpacing: "0.3em",
+                        }}
+                      >
+                        <div
+                          style={{
+                            flex: 1,
+                            height: 1,
+                            background: "rgba(255,255,255,0.12)",
+                          }}
+                        />
+                        <span>...</span>
+                        <div
+                          style={{
+                            flex: 1,
+                            height: 1,
+                            background: "rgba(255,255,255,0.12)",
+                          }}
+                        />
+                      </div>
+                      <RankRow row={me} isMe />
+                    </>
+                  )}
+                </>
               );
-            })
+            })()
           ) : (
             <div
               style={{
@@ -213,23 +236,140 @@ export function ResultBoard({
           )}
         </div>
 
-        <div
-          style={{
-            marginTop: 12,
-            display: "flex",
-            alignItems: "baseline",
-            gap: 8,
-            color: "rgba(255,255,255,0.5)",
-            fontSize: 13,
-            letterSpacing: "0.2em",
-          }}
-        >
-          <span style={{ fontSize: 22, fontWeight: 700, color: "#ffd166" }}>
-            {secondsLeft}
-          </span>
-          <span>초 후 다음 차원</span>
-        </div>
       </div>
+    </div>
+  );
+}
+
+// 우상단 원형 타이머 — 당근을 지켜라 게임 스타일.
+function CircleTimer({
+  secondsLeft,
+  totalSec,
+}: {
+  secondsLeft: number;
+  totalSec: number;
+}) {
+  const r = 18;
+  const C = 2 * Math.PI * r;
+  const progress = Math.max(0, Math.min(1, secondsLeft / Math.max(1, totalSec)));
+  const dashOffset = C * (1 - progress);
+  const isUrgent = secondsLeft <= 3;
+  const stroke = isUrgent ? "#ff6b6b" : "#ffd166";
+  return (
+    <svg
+      width={48}
+      height={48}
+      viewBox="0 0 48 48"
+      style={{
+        position: "absolute",
+        top: 14,
+        right: 14,
+        filter: `drop-shadow(0 0 6px ${stroke}55)`,
+      }}
+    >
+      <circle
+        cx={24}
+        cy={24}
+        r={r}
+        fill="rgba(8,38,52,0.55)"
+        stroke="rgba(255,255,255,0.15)"
+        strokeWidth={3}
+      />
+      <circle
+        cx={24}
+        cy={24}
+        r={r}
+        fill="none"
+        stroke={stroke}
+        strokeWidth={3}
+        strokeLinecap="round"
+        strokeDasharray={C}
+        strokeDashoffset={dashOffset}
+        transform="rotate(-90 24 24)"
+        style={{ transition: "stroke-dashoffset 0.25s linear, stroke 0.2s" }}
+      />
+      <text
+        x={24}
+        y={28}
+        textAnchor="middle"
+        fontSize={14}
+        fontWeight={800}
+        fill="#fff"
+        style={{ fontFamily: "Pretendard, sans-serif" }}
+      >
+        {secondsLeft}
+      </text>
+    </svg>
+  );
+}
+
+function RankRow({ row, isMe }: { row: FrogHopFinalRow; isMe: boolean }) {
+  // 1, 2, 3위만 색상 다르게 — gold/silver/bronze.
+  const rankColor =
+    row.rank === 1
+      ? "#ffd54a"
+      : row.rank === 2
+        ? "#d8e2ec"
+        : row.rank === 3
+          ? "#e5a064"
+          : "rgba(255,255,255,0.55)";
+  const rankShadow =
+    row.rank <= 3
+      ? `0 0 8px ${rankColor}aa`
+      : "none";
+  return (
+    <div
+      style={{
+        display: "grid",
+        gridTemplateColumns: "44px 1fr auto",
+        alignItems: "center",
+        gap: 12,
+        padding: "10px 16px",
+        borderRadius: 10,
+        background: isMe ? "rgba(255,221,102,0.18)" : "rgba(255,255,255,0.04)",
+        border: isMe
+          ? "1.5px solid rgba(255,221,102,0.6)"
+          : "1px solid rgba(255,255,255,0.06)",
+        boxShadow: isMe ? "0 0 18px rgba(255,221,102,0.25)" : "none",
+        color: isMe ? "#fff7b3" : "rgba(255,255,255,0.85)",
+        fontWeight: isMe ? 700 : 500,
+      }}
+    >
+      <span
+        style={{
+          fontWeight: 800,
+          textAlign: "center",
+          color: rankColor,
+          textShadow: rankShadow,
+          fontSize: row.rank <= 3 ? 17 : 15,
+        }}
+      >
+        #{row.rank}
+      </span>
+      <span
+        style={{
+          whiteSpace: "nowrap",
+          overflow: "hidden",
+          textOverflow: "ellipsis",
+        }}
+      >
+        {row.nickname}
+        {isMe && (
+          <span
+            style={{
+              marginLeft: 8,
+              fontSize: 11,
+              color: "rgba(255,221,102,0.8)",
+              letterSpacing: "0.2em",
+            }}
+          >
+            (나)
+          </span>
+        )}
+      </span>
+      <span style={{ fontVariantNumeric: "tabular-nums" }}>
+        {row.score.toLocaleString()}
+      </span>
     </div>
   );
 }

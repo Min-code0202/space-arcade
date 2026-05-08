@@ -1,69 +1,84 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// 게임 상태 초기화 / 입력 처리 / tick 업데이트 / 사망 / 부활.
-// 호출자(FrogHopGame.tsx)는 매 프레임 updateTick(state, rng, now)만 부르면 된다.
+// 수영 모델 v2 — 모든 방향키 hold 기반.
 //
-// 라이프사이클:
-//   1) initGame(state, rng, perfNow)  ← ready phase 진입 시 호출. row 생성 + 캐릭터 출발점.
-//      startedAtPerf는 아직 null이므로 updateTick은 흐름/충돌 처리 skip (정적 미리보기).
-//   2) markPlayStart(state, perfNow)   ← play phase 진입 시 호출. startedAtPerf 설정.
-//      이후 updateTick이 입력/흐름/충돌/사망/부활 풀 진행.
+// 입력:
+//   - ↑ keydown/keyup  → setUpHeld(true/false)    : row 부드럽게 증가
+//   - ↓ keydown/keyup  → setDownHeld(true/false)  : row 부드럽게 감소
+//   - ← / → keydown/keyup → setLeftHeld/setRightHeld : col 부드럽게 변화 (wrap)
+//
+// hold 떼면 row/col 그 자리 정지. 자동 진행 없음.
+//
+// 안전 판정 (매 프레임 derived):
+//   - 캐릭터 row 정수 부근(±0.45)에 발판이 있고 col이 가까우면 발판 위 → 안전 (악어 무시)
+//   - 그 외엔 물 위 → 악어와 col/row 거리 < TILE_HIT_RANGE면 즉사
+//
+// 연꽃 fade (5초):
+//   - 같은 lotus에 머무는 시간 추적. 5초 경과 → state.depletedLotuses에 추가
+//   - depletedLotuses에 있는 lotus는 안전 판정에서 제외 (= 가라앉음)
 // ─────────────────────────────────────────────────────────────────────────────
 
 import {
+  COL_MOVE_SPEED,
   COLS,
-  COMBO_IDLE_RESET_MS,
-  COMBO_POPUP_MS,
-  INPUT_DEBOUNCE_MS,
-  JUMP_DURATION_MS,
+  LOTUS_LAND_DURATION_MS,
   PLAY_MS,
   RESPAWN_DELAY_MS,
-  SCORE_FORWARD,
-  SCORE_POPUP_MS,
-  SCORE_SMALL_LOTUS_BONUS,
+  SCORE_PER_ROW,
   START_COL,
   START_ROW,
+  SWIM_SPEED_BASE,
   TILE_HIT_RANGE,
   VISIBLE_ROWS,
-  comboBonus,
 } from "./constants";
+import { getDifficulty } from "./difficulty";
 import {
-  crocCurrentCol,
   generateRow,
   tileCurrentCol,
+  updateCrocs,
+  wrapCol,
 } from "./mapGenerator";
 import { SeededRandom } from "./SeededRandom";
-import type { GameState, JumpDir, Row, Tile } from "./types";
+import type { GameState, Row, Tile } from "./types";
 
-const COMBO_COLORS = ["#ffd166", "#ff9f1c", "#ff85a1", "#7be3c7"];
+// 캐릭터 row와 발판 row 사이 안전 판정 거리.
+// 발판 sprite는 캐릭터 sprite보다 큰 영역이라(±0.78 row 정도 시각 점유), 사용자 인지에
+// "닿으면 착지"가 되도록 0.85로 관대하게.
+const SAFE_ROW_RANGE = 0.85;
 
 export function createInitialState(): GameState {
   return {
     startedAtPerf: null,
     col: START_COL,
     row: START_ROW,
-    driftCol: 0,
-    jump: null,
+    cameraCol: START_COL,
+    upHeld: false,
+    downHeld: false,
+    leftHeld: false,
+    rightHeld: false,
+    landed: null,
+    depletedLotuses: new Set(),
+    fadingLotuses: new Map(),
+    autoLandBlockedUntil: 0,
+    bodyVisibleRatio: 1, // 출발 stone 위
+    splashFx: null,
+    facingDir: 1,
+    swimFrameMs: 0,
     lastInputAt: 0,
-    lastForwardAt: 0,
     dead: false,
     deathAt: null,
     respawnAt: null,
     deathFx: null,
     score: 0,
     bestScore: 0,
-    combo: 0,
     highestRow: 0,
     rows: new Map(),
     furthestRow: -1,
-    scorePopups: [],
-    comboPopups: [],
-    popupId: 0,
     shakeUntil: 0,
+    lastSwimToggleAt: 0,
   };
 }
 
-// ready phase에서 호출 — 줄 생성 + 캐릭터 출발점 세팅. startedAtPerf는 null 유지.
-// 캐릭터가 출발 stone 위에 서있는 모습이 카운트다운 동안 보여진다.
+// ready phase 진입 시.
 export function initGame(
   state: GameState,
   rng: SeededRandom,
@@ -74,33 +89,42 @@ export function initGame(
   state.furthestRow = -1;
   state.col = START_COL;
   state.row = START_ROW;
-  state.score = 0;
-  state.bestScore = 0;
-  state.combo = 0;
-  state.highestRow = 0;
+  state.cameraCol = START_COL;
+  state.upHeld = false;
+  state.downHeld = false;
+  state.leftHeld = false;
+  state.rightHeld = false;
+  state.landed = null;
+  state.depletedLotuses = new Set();
+  state.fadingLotuses = new Map();
+  state.autoLandBlockedUntil = 0;
+  state.bodyVisibleRatio = 1;
+  state.splashFx = null;
+  state.facingDir = 1;
+  state.swimFrameMs = 0;
+  state.lastInputAt = 0;
   state.dead = false;
   state.deathAt = null;
   state.respawnAt = null;
   state.deathFx = null;
-  state.driftCol = 0;
-  state.jump = null;
+  state.score = 0;
+  state.bestScore = 0;
+  state.highestRow = 0;
+  state.shakeUntil = 0;
+  state.lastSwimToggleAt = 0;
   ensureRows(state, rng, perfNow);
 }
 
-// play phase 진입 시 호출 — 50초 타이머 시작.
 export function markPlayStart(state: GameState, perfNow: number): void {
   state.startedAtPerf = perfNow;
-  state.lastForwardAt = perfNow;
 }
 
-// state.row 기준 위로 VISIBLE_ROWS 만큼 미리, 아래로 VISIBLE_ROWS/2 정도 보관.
-// 직전 row의 흐름 방향을 generateRow에 전달해 인접 흐름 줄을 반대 dir로 강제.
 function ensureRows(
   state: GameState,
   rng: SeededRandom,
   perfNow: number,
 ): void {
-  const need = state.row + VISIBLE_ROWS;
+  const need = Math.floor(state.row) + VISIBLE_ROWS;
   while (state.furthestRow < need) {
     const next = state.furthestRow + 1;
     const prev = state.rows.get(next - 1);
@@ -110,202 +134,252 @@ function ensureRows(
     state.rows.set(next, r);
     state.furthestRow = next;
   }
-  const minKeep = state.row - Math.ceil(VISIBLE_ROWS / 2);
+  const minKeep = Math.floor(state.row) - Math.ceil(VISIBLE_ROWS / 2);
   for (const idx of state.rows.keys()) {
     if (idx < minKeep) state.rows.delete(idx);
   }
 }
 
-// 입력 → 점프 시작. play phase에서만 호출자가 부른다 (FrogHopGame이 phase 가드).
-export function tryJump(
-  state: GameState,
-  dir: JumpDir,
-  perfNow: number,
-  rng: SeededRandom,
-): void {
-  if (state.startedAtPerf == null) return;
-  if (state.dead) return;
-  if (state.jump) return;
-  if (perfNow - state.lastInputAt < INPUT_DEBOUNCE_MS) return;
-  state.lastInputAt = perfNow;
-
-  const fromCol = state.col;
-  const fromRow = state.row;
-  let toCol = fromCol;
-  let toRow = fromRow;
-  switch (dir) {
-    case "FWD":
-      toRow = fromRow + 1;
-      break;
-    case "BACK":
-      toRow = fromRow - 1;
-      break;
-    case "LEFT":
-      toCol = fromCol - 1;
-      break;
-    case "RIGHT":
-      toCol = fromCol + 1;
-      break;
+// ── 입력 hold setter ────────────────────────────────────────────────────
+// 새 keydown은 자동 착지 차단 즉시 해제 (사용자가 다시 게임 진행 의지 표명).
+export function setUpHeld(state: GameState, held: boolean): void {
+  state.upHeld = held;
+  if (held) state.autoLandBlockedUntil = 0;
+}
+export function setDownHeld(state: GameState, held: boolean): void {
+  state.downHeld = held;
+  if (held) state.autoLandBlockedUntil = 0;
+}
+export function setLeftHeld(state: GameState, held: boolean): void {
+  state.leftHeld = held;
+  if (held) {
+    state.facingDir = -1;
+    state.autoLandBlockedUntil = 0;
   }
-  if (toRow < 0) return; // 출발점 아래는 의미 없음
-
-  state.jump = {
-    fromCol,
-    fromRow,
-    toCol,
-    toRow,
-    startMs: perfNow,
-    durationMs: JUMP_DURATION_MS,
-  };
-  state.driftCol = 0;
-
-  if (dir === "FWD") {
-    state.combo += 1;
-    state.lastForwardAt = perfNow;
-  } else {
-    state.combo = 0;
-  }
-
-  if (toRow > state.highestRow) {
-    state.highestRow = toRow;
-    ensureRows(state, rng, perfNow);
+}
+export function setRightHeld(state: GameState, held: boolean): void {
+  state.rightHeld = held;
+  if (held) {
+    state.facingDir = 1;
+    state.autoLandBlockedUntil = 0;
   }
 }
 
-// 매 프레임 호출. startedAtPerf == null (=ready phase)이면 흐름/충돌 등 캐릭터 영향
-// 로직을 모두 skip — row 생성·렌더만 진행.
+// ── 매 프레임 ────────────────────────────────────────────────────────────
+let _lastTickMs = 0;
 export function updateTick(
   state: GameState,
   rng: SeededRandom,
   perfNow: number,
 ): void {
-  if (state.startedAtPerf == null) return;
+  if (state.startedAtPerf == null) {
+    _lastTickMs = perfNow;
+    return;
+  }
+  const dt = Math.min(64, perfNow - _lastTickMs);
+  _lastTickMs = perfNow;
 
-  // ── 점프 종료 ───────────────────────────────────────────────────────
-  if (state.jump && perfNow >= state.jump.startMs + state.jump.durationMs) {
-    const j = state.jump;
-    state.col = j.toCol;
-    state.row = j.toRow;
-    state.jump = null;
-    state.driftCol = 0;
-
-    // 전진 점수
-    if (j.toRow > j.fromRow) {
-      addScore(state, SCORE_FORWARD, j.toCol, j.toRow, "#ffffff");
-      const bonus = comboBonus(state.combo);
-      if (bonus > 0) {
-        addScore(state, bonus, j.toCol, j.toRow, "#ffd166");
-        addComboPopup(state, state.combo, perfNow, rng);
-      }
+  if (state.dead) {
+    if (state.respawnAt != null && perfNow >= state.respawnAt) {
+      respawn(state, rng, perfNow);
     }
-    handleSmallLotusBonus(state, perfNow);
-
-    if (checkLandingDeath(state, perfNow)) return;
+    return;
   }
 
-  // ── 발판 추적 + 흐름 떠밀림 ────────────────────────────────────────
-  // 줄에 stone(고정) + lotus(흐름)이 섞여 있을 수 있다.
-  // 캐릭터가 stone 위면 drift=0, 흐르는 발판 위면 그 발판과 함께 이동.
-  // 발판이 없으면 즉사 (떠밀려 발판을 놓쳤거나 빈자리에 떨어진 경우).
-  if (!state.jump && !state.dead) {
-    const row = state.rows.get(state.row);
-    if (row) {
-      const tile = findTileUnderFrog(row, state, perfNow);
-      if (!tile) {
-        triggerDeath(state, perfNow);
-      } else if (tile.kind === "stone" || row.flowSpeed === 0) {
-        state.driftCol = 0;
-      } else {
-        const cur = tileCurrentCol(row, tile, perfNow);
-        state.driftCol = cur - state.col;
-        const effectiveCol = state.col + state.driftCol;
-        if (effectiveCol < 0 || effectiveCol > COLS - 1) {
-          triggerDeath(state, perfNow);
+  // ── 좌/우 col 이동 ────────────────────────────────────────────────
+  let dx = 0;
+  if (state.leftHeld) dx -= 1;
+  if (state.rightHeld) dx += 1;
+  if (dx !== 0) {
+    state.col = wrapCol(state.col + dx * COL_MOVE_SPEED * dt);
+  }
+
+  // ── 앞/뒤 row 이동 ────────────────────────────────────────────────
+  let dy = 0;
+  if (state.upHeld) dy += 1;
+  if (state.downHeld) dy -= 1;
+
+  // 입력이 한 번이라도 감지된 frame이면 lastInputAt 갱신 — 짧은 keypress라도
+  // BURST 시간 동안 sprite 시퀀스가 보이도록 drawFrog가 활용.
+  if (dx !== 0 || dy !== 0) state.lastInputAt = perfNow;
+
+  // sprite 위상은 항상 누적 (시간 기반).
+  state.swimFrameMs += dt;
+
+  if (dy !== 0) {
+    const diff = getDifficulty(state.highestRow);
+    const v = SWIM_SPEED_BASE * diff.swimSpeedMult;
+    const next = state.row + dy * v * dt;
+    state.row = Math.max(START_ROW, next); // 출발점 아래로는 못 감
+
+    // 새 row 도달 — highestRow 갱신
+    const flooredRow = Math.floor(state.row);
+    if (flooredRow > state.highestRow) {
+      state.highestRow = flooredRow;
+      state.score = state.highestRow * SCORE_PER_ROW;
+      ensureRows(state, rng, perfNow);
+    }
+  }
+
+  // ── 발판/안전 판정 (매 프레임 derived) ─────────────────────────────
+  // 자동 착지: 수영 중(landed=null) + autoLandBlockedUntil 경과 → 발판 도달 시 snap.
+  // 같은 발판이면 prevKey === newKey라 landed 유지(timer 리셋 안 함).
+  // depleted 직후엔 차단 timer로 옆 lotus 자동 착지 방지 (사용자 keydown 시 해제).
+  const safeTile =
+    perfNow >= state.autoLandBlockedUntil ? findSafeTile(state, perfNow) : null;
+  if (safeTile) {
+    const newKey = `${safeTile.rowIdx}:${safeTile.tile.baseCol}`;
+    const prevKey = state.landed
+      ? `${state.landed.rowIdx}:${state.landed.tileBaseCol}`
+      : null;
+    if (newKey !== prevKey) {
+      state.landed = {
+        rowIdx: safeTile.rowIdx,
+        tileBaseCol: safeTile.tile.baseCol,
+        kind: safeTile.tile.kind,
+        landedAtMs: perfNow,
+      };
+      if (prevKey === null) {
+        // 수영 → 착지 자동 정지 + splash 효과 트리거.
+        state.row = safeTile.rowIdx;
+        state.upHeld = false;
+        state.downHeld = false;
+        state.splashFx = {
+          col: state.col,
+          row: safeTile.rowIdx,
+          startMs: perfNow,
+        };
+      }
+    }
+    // 발판 위 — lotus면 흐름 따라 캐릭터 col도 같이 이동.
+    if (state.landed) {
+      const row = state.rows.get(state.landed.rowIdx);
+      const tile = row?.tiles.find(
+        (t) => Math.abs(t.baseCol - state.landed!.tileBaseCol) < 0.001,
+      );
+      if (
+        row &&
+        tile &&
+        row.flowSpeed > 0 &&
+        (tile.kind === "lotus" || tile.kind === "lotusSmall")
+      ) {
+        // 사용자가 좌/우 입력 중이 아니면 lotus와 함께 흘러감.
+        if (!state.leftHeld && !state.rightHeld) {
+          state.col = wrapCol(tileCurrentCol(row, tile, perfNow));
         }
       }
     }
+    // 연꽃 fade — 한 번 시작되면 캐릭터가 떠나도 끝까지 진행.
+    // fadingLotuses에 등록 (없으면 첫 착지 → 시작). 시간은 캐릭터 머무름과 무관.
+    if (state.landed && state.landed.kind !== "stone") {
+      if (!state.fadingLotuses.has(newKey)) {
+        state.fadingLotuses.set(newKey, perfNow);
+      }
+    }
+  } else {
+    state.landed = null;
   }
 
-  // ── 악어 충돌 (서있는 동안 위로 지나감) ───────────────────────────
-  if (!state.jump && !state.dead) {
-    const row = state.rows.get(state.row);
-    if (row && row.crocs.length > 0) {
-      const fx = state.col + state.driftCol;
+  // ── 진행 중인 lotus fade tick ───────────────────────────────────
+  // 등록된 모든 fading lotus의 시간 체크. 5초 경과 → depleted 등록 + fading에서 제거.
+  // 캐릭터가 그 위에 있든 없든 진행.
+  for (const [key, startMs] of state.fadingLotuses) {
+    if (perfNow - startMs >= LOTUS_LAND_DURATION_MS) {
+      state.depletedLotuses.add(key);
+      state.fadingLotuses.delete(key);
+      // 만약 캐릭터가 그 lotus 위에 있으면 강제 떨어뜨림.
+      if (
+        state.landed &&
+        `${state.landed.rowIdx}:${state.landed.tileBaseCol}` === key
+      ) {
+        state.landed = null;
+        state.autoLandBlockedUntil = perfNow + 1000;
+      }
+    }
+  }
+  // ── sprite 클리핑 부드러운 lerp (수영 ↔ 발판 깜빡임 방지) ────────────
+  // 늪이라 발가락만 살짝 잠김 — 전신 점프 모션이 보이도록 0.92 (이전엔 0.55라 몸 절반 잠겨 모션 가려짐).
+  const targetRatio = state.landed ? 1 : 0.92;
+  const lerpRate = 0.012; // ratio 변화 per ms (≈83ms 안에 도달)
+  const diff = targetRatio - state.bodyVisibleRatio;
+  state.bodyVisibleRatio += diff * Math.min(1, lerpRate * dt);
+
+  // ── 카메라 col lerp ──────────────────────────────────────────────
+  // state.col을 천천히 따라간다. lotus drift처럼 작은 자동 col 변화는 lerp가 느려서
+  // 카메라가 한 박자 늦게 따라가 사용자가 lotus 흐름 시각 cue를 볼 수 있다.
+  // wrap-around 거리(부호 포함)로 가까운 방향으로만 따라감.
+  const camLerp = 0.0035; // per ms — 약 285ms 안에 1 col 추적
+  let camDelta = state.col - state.cameraCol;
+  while (camDelta > COLS / 2) camDelta -= COLS;
+  while (camDelta < -COLS / 2) camDelta += COLS;
+  state.cameraCol = wrapCol(
+    state.cameraCol + camDelta * Math.min(1, camLerp * dt),
+  );
+
+  // ── 악어 업데이트 + 충돌 (수영 중일 때만 위협) ─────────────────────
+  const minRow = Math.max(0, Math.floor(state.row) - 4);
+  const maxRow = Math.floor(state.row) + VISIBLE_ROWS;
+  for (let r = minRow; r <= maxRow; r++) {
+    const row = state.rows.get(r);
+    if (row && row.crocs.length > 0) updateCrocs(row, perfNow);
+  }
+
+  if (!state.landed && !state.dead) {
+    // 캐릭터 위치 ±1 row 안의 악어 검사
+    for (let r = Math.floor(state.row) - 1; r <= Math.floor(state.row) + 1; r++) {
+      const row = state.rows.get(r);
+      if (!row) continue;
       for (const c of row.crocs) {
-        const ccol = crocCurrentCol(row, c, perfNow);
-        if (Math.abs(ccol - fx) < TILE_HIT_RANGE) {
+        const dCol = wrapShortest(c.col, state.col);
+        const dRow = Math.abs(state.row - r);
+        if (Math.abs(dCol) < TILE_HIT_RANGE && dRow < TILE_HIT_RANGE) {
           triggerDeath(state, perfNow);
           break;
         }
       }
+      if (state.dead) break;
     }
   }
 
-  // ── 콤보 idle reset ────────────────────────────────────────────────
-  if (
-    !state.dead &&
-    state.combo > 0 &&
-    perfNow - state.lastForwardAt > COMBO_IDLE_RESET_MS
-  ) {
-    state.combo = 0;
-  }
-
-  // ── 부활 ───────────────────────────────────────────────────────────
-  if (state.dead && state.respawnAt != null && perfNow >= state.respawnAt) {
-    respawn(state, rng, perfNow);
-  }
-
-  // ── 베스트 갱신 ────────────────────────────────────────────────────
   if (state.score > state.bestScore) state.bestScore = state.score;
-
-  // ── 팝업 정리 ──────────────────────────────────────────────────────
-  state.scorePopups = state.scorePopups.filter(
-    (p) => perfNow - p.startMs < p.duration,
-  );
-  state.comboPopups = state.comboPopups.filter(
-    (p) => perfNow - p.startMs < p.duration,
-  );
 }
 
-// 점프가 도착한 직후 — 도착지 col에 발판/악어/물 충돌 판정.
-function checkLandingDeath(state: GameState, perfNow: number): boolean {
-  const row = state.rows.get(state.row);
-  if (!row) return false;
-
-  if (state.col < 0 || state.col >= COLS) {
-    triggerDeath(state, perfNow);
-    return true;
-  }
-
-  // 도착지 col 근처에 발판이 있어야 안전 (없으면 물 = 즉사).
-  const tile = findTileNearCol(row, state.col, perfNow);
-  if (!tile) {
-    triggerDeath(state, perfNow);
-    return true;
-  }
-
-  // 도착지 col에 악어가 있으면 즉사 (발판 위든 아니든).
-  for (const c of row.crocs) {
-    const ccol = crocCurrentCol(row, c, perfNow);
-    if (Math.abs(ccol - state.col) < TILE_HIT_RANGE) {
-      triggerDeath(state, perfNow);
-      return true;
-    }
-  }
-  return false;
+interface SafeTileRef {
+  rowIdx: number;
+  tile: Tile;
 }
 
-// col(정수) 근처 TILE_HIT_RANGE 이내 발판 반환.
-function findTileNearCol(
+// 캐릭터 위치 ±SAFE_ROW_RANGE 안의 row 발판 중 col이 TILE_HIT_RANGE 이내인 것.
+// depleted lotus는 제외.
+function findSafeTile(
+  state: GameState,
+  nowMs: number,
+): SafeTileRef | null {
+  const candidateRows = [
+    Math.floor(state.row),
+    Math.ceil(state.row),
+  ];
+  for (const rIdx of candidateRows) {
+    const row = state.rows.get(rIdx);
+    if (!row) continue;
+    if (Math.abs(state.row - rIdx) > SAFE_ROW_RANGE) continue;
+    const tile = bestTileNearCol(state, row, nowMs);
+    if (tile) return { rowIdx: rIdx, tile };
+  }
+  return null;
+}
+
+function bestTileNearCol(
+  state: GameState,
   row: Row,
-  col: number,
   nowMs: number,
 ): Tile | null {
   let best: Tile | null = null;
   let bestDist = TILE_HIT_RANGE;
   for (const t of row.tiles) {
+    if (state.depletedLotuses.has(`${row.index}:${t.baseCol}`)) continue;
     const c = tileCurrentCol(row, t, nowMs);
-    const d = Math.abs(c - col);
+    const d = Math.abs(wrapShortest(c, state.col));
     if (d < bestDist) {
       bestDist = d;
       best = t;
@@ -314,75 +388,11 @@ function findTileNearCol(
   return best;
 }
 
-// 캐릭터 effective col(state.col + driftCol) 근처 발판.
-function findTileUnderFrog(
-  row: Row,
-  state: GameState,
-  nowMs: number,
-): Tile | null {
-  const fx = state.col + state.driftCol;
-  let best: Tile | null = null;
-  let bestDist = TILE_HIT_RANGE;
-  for (const t of row.tiles) {
-    const c = tileCurrentCol(row, t, nowMs);
-    const d = Math.abs(c - fx);
-    if (d < bestDist) {
-      bestDist = d;
-      best = t;
-    }
-  }
-  return best;
-}
-
-function handleSmallLotusBonus(state: GameState, perfNow: number): void {
-  const row = state.rows.get(state.row);
-  if (!row) return;
-  for (const t of row.tiles) {
-    if (t.kind !== "lotusSmall") continue;
-    const c = tileCurrentCol(row, t, perfNow);
-    if (
-      Math.abs(c - state.col) < TILE_HIT_RANGE &&
-      !row.smallLotusUsed.has(t.baseCol)
-    ) {
-      row.smallLotusUsed.add(t.baseCol);
-      addScore(state, SCORE_SMALL_LOTUS_BONUS, state.col, state.row, "#7be3c7");
-      break;
-    }
-  }
-}
-
-function addScore(
-  state: GameState,
-  pts: number,
-  col: number,
-  row: number,
-  color: string,
-): void {
-  state.score += pts;
-  state.scorePopups.push({
-    id: ++state.popupId,
-    text: `+${pts}`,
-    col,
-    row,
-    startMs: performance.now(),
-    duration: SCORE_POPUP_MS,
-    color,
-  });
-}
-
-function addComboPopup(
-  state: GameState,
-  combo: number,
-  perfNow: number,
-  rng: SeededRandom,
-): void {
-  state.comboPopups.push({
-    id: ++state.popupId,
-    text: `Combo x${combo}`,
-    startMs: perfNow,
-    duration: COMBO_POPUP_MS,
-    color: COMBO_COLORS[rng.nextInt(0, COMBO_COLORS.length - 1)],
-  });
+function wrapShortest(a: number, b: number): number {
+  let d = b - a;
+  while (d > COLS / 2) d -= COLS;
+  while (d < -COLS / 2) d += COLS;
+  return d;
 }
 
 function triggerDeath(state: GameState, perfNow: number): void {
@@ -391,15 +401,18 @@ function triggerDeath(state: GameState, perfNow: number): void {
   state.deathAt = perfNow;
   state.respawnAt = perfNow + RESPAWN_DELAY_MS;
   state.deathFx = {
-    col: state.col + state.driftCol,
+    col: state.col,
     row: state.row,
     startMs: perfNow,
   };
   state.shakeUntil = perfNow + 400;
-  state.combo = 0;
-  state.score = 0;
-  state.highestRow = 0;
-  state.jump = null;
+  state.upHeld = false;
+  state.downHeld = false;
+  state.leftHeld = false;
+  state.rightHeld = false;
+  state.landed = null;
+  // bestScore는 유지 — highestRow 룰에 따라 결과 점수 보존.
+  // 사망해도 highestRow 자체는 reset 안 함 (=점수 보존). 캐릭터만 출발점에서 다시.
 }
 
 function respawn(
@@ -413,8 +426,15 @@ function respawn(
   state.deathFx = null;
   state.col = START_COL;
   state.row = START_ROW;
-  state.driftCol = 0;
-  state.lastForwardAt = perfNow;
+  state.cameraCol = START_COL;
+  state.facingDir = 1;
+  state.swimFrameMs = 0;
+  state.lastInputAt = 0;
+  state.splashFx = null;
+  state.autoLandBlockedUntil = 0;
+  // 사망 직전 멀리 갔으면 row 0~N이 폐기됐을 수 있음 → 출발점 주변이 빈 화면.
+  state.rows.clear();
+  state.furthestRow = -1;
   ensureRows(state, rng, perfNow);
 }
 

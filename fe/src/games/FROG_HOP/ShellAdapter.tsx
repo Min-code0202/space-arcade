@@ -21,6 +21,7 @@ export default function FrogHopShellAdapter(props: GameModuleProps) {
         roomId={roomId ?? ""}
         myNickname={props.myNickname}
         socket={props.socket}
+        liveRanking={props.liveRanking}
         onEnd={props.onEnd}
       />
     </div>

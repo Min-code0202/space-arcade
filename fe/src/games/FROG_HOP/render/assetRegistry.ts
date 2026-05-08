@@ -7,6 +7,7 @@ import frogJumpUrl from "../assets/frog_jump.png";
 import lotusUrl from "../assets/lotus_leaf.png";
 import rockUrl from "../assets/rock.png";
 import crocodileUrl from "../assets/crocodile.png";
+import bgmUrl from "../assets/frog_bgm.mp3";
 
 export const FROG_HOP_ASSETS = {
   back: backUrl,
@@ -17,3 +18,7 @@ export const FROG_HOP_ASSETS = {
 } as const;
 
 export type FrogHopAssetKey = keyof typeof FROG_HOP_ASSETS;
+
+export const FROG_HOP_AUDIO = {
+  bgm: bgmUrl,
+} as const;

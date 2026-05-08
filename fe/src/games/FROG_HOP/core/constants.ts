@@ -1,130 +1,102 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// FROG_HOP 상수
-// 게임 좌표계 / 화면 좌표계 / 점수 / 페이즈 / 난이도 곡선
+// FROG_HOP 상수 (수영 모델).
+// 캐릭터: 수영(자동 row 전진 토글) + 좌/우 hold로 col 부드러운 이동.
+// 발판 착지 시 일시 정지(돌 무제한, 연꽃 5초 fade-out).
 // ─────────────────────────────────────────────────────────────────────────────
 
 // 디자인 캔버스 (다른 게임과 동일한 1280x720 기준).
-// 게임 module은 16:9 컨테이너 안에서 transform: scale로 늘어남.
 export const DESIGN_W = 1280;
 export const DESIGN_H = 720;
 
 // ── 게임 격자 ────────────────────────────────────────────────────────────────
-export const COLS = 9; // col 0..8
-export const START_COL = 4;
+// 좌우 무한 확장 컨셉. COLS는 wrap이 일어나도 거의 인지 안 되는 큰 수.
+// 카메라가 캐릭터 col을 추적해 양옆이 무한처럼 보임.
+// 50초간 좌/우 hold(=3 col/s) 최대 ±150 col → COLS=200이면 0.75바퀴 wrap (거의 인지 X).
+export const COLS = 200;
+export const START_COL = Math.floor(COLS / 2); // 100
 export const START_ROW = 0;
+// 발판 spacing — lotus 한 줄에 정수 col 간격으로 분포 (정수 grid → 사용자가 col 사이를 피해 진행).
+// spacing 9 = 한 화면(7 col) 안에 lotus 약 0.78개. sparse.
+export const TILE_SPACING_COL = 9;
+// 정적 줄(휴식) stone 분포 spacing.
+export const STONE_SPACING_COL = 5;
+// 악어 spacing — 작을수록 줄 위에 더 빽빽. spacing 4 = 한 화면(7 col)에 약 1.75마리.
+export const CROC_SPACING_COL = 4;
 
 // ── 좌표 변환 ────────────────────────────────────────────────────────────────
-// 게임좌표 (col, row) → 화면좌표 (sx, sy)
-//   sx = col * TILE_W + row * SKEW_X
-//   sy = -row * TILE_H            (row 증가 = 화면상 위로)
-//
-// TILE_W : 가로 한 칸 (col +1) 만큼의 X 이동.
-// TILE_H : 세로 한 칸 (row +1) 만큼의 Y 이동 (화면상 위로).
-// SKEW_X : row +1 시 추가되는 X shift.
-//
-// SKEW_X=0 — 격자 자체는 정북쪽 정렬: ↑ 키 = 화면상 정북 발판으로 점프.
-// 사선 voxel "느낌"은 발판/캐릭터 스프라이트 디자인과 배경 띠 패턴이 담당.
-// (SKEW_X>0이면 ↑ 키가 화면상 우상단으로 가서 사용자 직관과 어긋남.)
-//
-// 한 칸 사이즈 — 9 col x TILE_W = 1260, 화면 1280에 거의 꽉. 발판/캐릭터가 충분히 큼.
-// 화면 세로 720 / TILE_H = 9 row 정도 보임 (카메라 중심 ±4~5 row).
-export const TILE_W = 140;
-export const TILE_H = 80;
+// 탑다운 정렬 (SKEW_X=0). row+1 = 화면 위, col+1 = 화면 오른쪽.
+// 9 col x TILE_W = 1260, 1280 캔버스에 거의 꽉. 카메라 col은 가운데(START_COL) 고정.
+// 한 칸 사이즈 — Crossy Road처럼 sprite를 크게. 화면(1280) 가로에 약 7 col 보임.
+export const TILE_W = 180;
+export const TILE_H = 110;
 export const SKEW_X = 0;
 
-// 캐릭터/발판 충돌 판정 — col 단위. 0.5면 인접 col과 겹치는 경계, 1.0이면 완전 겹침.
-// 너무 작으면 정확히 도착해야 안전 → 사용자가 빡빡함을 느낌.
+// 캐릭터/발판 충돌 판정 — col 단위.
 export const TILE_HIT_RANGE = 0.7;
+// 자동 착지 row 거리 — 수영 중 row가 발판 row와 이만큼 가까우면 발판 위로 자동 snap.
+export const LANDING_ROW_RANGE = 0.35;
 
-// 카메라 정책: 캐릭터를 항상 화면 중앙에 둔다.
-// 화면 중앙(좌표): (DESIGN_W/2, DESIGN_H/2)
+// 카메라 — 캐릭터를 화면 정중앙이 아니라 약간 아래쪽(65%)에 두어 앞으로 갈 영역을 더 많이 보임.
 export const CAMERA_CX = DESIGN_W / 2;
-export const CAMERA_CY = DESIGN_H / 2;
+export const CAMERA_CY = DESIGN_H * 0.7;
 
-// 화면 한 프레임에 보일 row 개수 (대략) — 위/아래로 이만큼 미리 만들고 나머지는 폐기.
 export const VISIBLE_ROWS = 14;
-
-// 격자 밖 — col이 -1 또는 COLS+ 면 추락 (즉사).
-// 흐름에 떠밀려 col 0 또는 col 8 "넘김" — col < 0 또는 col >= COLS
 
 // ── 페이즈 (각 페이즈 ms) ────────────────────────────────────────────────────
 export const INFO_MS = 5_000;
-export const READY_MS = 3_000; // 카운트다운 3-2-1
-export const PLAY_MS = 50_000;
+export const READY_MS = 3_000;
+export const PLAY_MS = 60_000;
 export const RESULT_MS = 7_000;
-// 총 65s. info → ready → play → result.
 
 // ── 점수 ────────────────────────────────────────────────────────────────────
-export const SCORE_FORWARD = 10; // row +1
-export const SCORE_SMALL_LOTUS_BONUS = 5;
+// 단순화 — 최고 도달 row × 10. 콤보 / 작은 잎 보너스 없음.
+export const SCORE_PER_ROW = 10;
 
-// 콤보 보너스 — 콤보 카운트가 N이 됐을 때 추가로 더해지는 점수.
-// 1~4: 0, 5~9: +5, 10~14: +10, 15+: +15
-export function comboBonus(combo: number): number {
-  if (combo >= 15) return 15;
-  if (combo >= 10) return 10;
-  if (combo >= 5) return 5;
-  return 0;
+// ── 수영 / 이동 속도 ────────────────────────────────────────────────────────
+// ↑/↓/←/→ hold 시 부드러운 이동. 사용자가 좌우와 앞뒤 속도 차이를 느끼지 않게 동등하게.
+// 4 row/초 = 0.004 row/ms — 50초 동안 사용자가 계속 누르면 최대 200 row 가능.
+export const SWIM_SPEED_BASE = 0.004;
+// 좌/우 hold 시 col 변화 속도 — 4 col/초 = 0.004 col/ms.
+export const COL_MOVE_SPEED = 0.004;
+
+// 난이도 — 도달 row가 늘수록 수영 속도 약간 빨라짐 (자연스러운 가속).
+// 동시에 lotus/악어 흐름도 빨라짐.
+export interface DifficultyTier {
+  fromRow: number;
+  swimSpeedMult: number; // SWIM_SPEED_BASE에 곱
+  flowSpeed: number; // lotus col/ms
+  crocRatio: number; // 0..1 줄에 악어 등장 비율
+  crocSpeed: number; // 악어 col/ms (절대값)
 }
 
-// 콤보 끊김: 좌/우/뒤 이동, 5초 idle, 사망
-export const COMBO_IDLE_RESET_MS = 5_000;
+export const DIFFICULTY_TIERS: DifficultyTier[] = [
+  // flow/croc 속도 0.6~0.7배 (이전엔 너무 빨랐음). croc 비율 ↑ (사용자가 "악어 더 많게").
+  { fromRow: 0, swimSpeedMult: 1.0, flowSpeed: 0.0005, crocRatio: 0.55, crocSpeed: 0.001 },
+  { fromRow: 10, swimSpeedMult: 1.1, flowSpeed: 0.0009, crocRatio: 0.6, crocSpeed: 0.0017 },
+  { fromRow: 25, swimSpeedMult: 1.2, flowSpeed: 0.0015, crocRatio: 0.65, crocSpeed: 0.0027 },
+  { fromRow: 50, swimSpeedMult: 1.35, flowSpeed: 0.0025, crocRatio: 0.7, crocSpeed: 0.004 },
+];
 
 // ── 입력 ────────────────────────────────────────────────────────────────────
-export const INPUT_DEBOUNCE_MS = 80;
-// 점프 한 번에 1칸 — 사용자가 frog_jump 9프레임 시퀀스를 인지할 수 있도록 충분히 길게.
-export const JUMP_DURATION_MS = 250;
+// ↑ 토글 디바운스 (실수 더블 토글 방지).
+export const SWIM_TOGGLE_DEBOUNCE_MS = 150;
+
+// ── 발판 ────────────────────────────────────────────────────────────────────
+// 연꽃 위 머무는 최대 시간. 이 시간 동안 점점 alpha 감소. 시간 끝나면 가라앉음.
+export const LOTUS_LAND_DURATION_MS = 3_000;
+// 작은 잎 흐름 배수 (보너스 폐지로 점수 영향 없지만 시각적 차별성 유지).
+export const SMALL_LOTUS_SPEED_MULT = 1.6;
+export const SMALL_LOTUS_SCALE = 0.78;
 
 // ── 사망/부활 ───────────────────────────────────────────────────────────────
 export const DEATH_FADE_MS = 400;
 export const RESPAWN_DELAY_MS = 1_000;
 
-// ── 점수 팝업 ───────────────────────────────────────────────────────────────
-export const SCORE_POPUP_MS = 700;
-export const COMBO_POPUP_MS = 500;
-
-// ── 줄 타입 가중치 ──────────────────────────────────────────────────────────
-// 안전(돌멩이) / 연꽃 / 악어 / 혼합. CROC 비율은 DIFFICULTY_TIERS.crocRatio가
-// 덮어쓰므로 여기서는 SAFE/LOTUS/MIXED 비율만 의미가 있다.
-//
-// Crossy Road 분위기 — 잔디(SAFE)가 충분히 자주 나와 휴식 지점이 흩뿌려져 있고,
-// 도로(CROC)도 빈번하게 등장한다. LOTUS는 메인 진행 발판.
+// ── 줄 종류 가중치 (mapGenerator 내부 — 균형 위해 보존) ────────────────────
 export const ROW_WEIGHTS = {
   SAFE: 25,
   LOTUS: 35,
-  CROC: 25, // (실제로는 difficulty.crocRatio가 우선)
+  CROC: 25,
   MIXED: 15,
 } as const;
-
-// 직전 row와 같은 종류가 연속될 확률 — Crossy Road식 "잔디 잔디 도로 도로 물 잔디" 군집.
-// 0이면 매 row 독립, 0.6이면 평균 2.5 row 연속.
 export const ROW_CLUSTER_PROB = 0.55;
-
-// ── 난이도 곡선 (도달 row 기준) ─────────────────────────────────────────────
-// flowSpeed/crocSpeed 단위는 col/ms — 즉 1ms당 이동하는 col 수.
-// 0.001 col/ms = 1초당 1칸. 9칸 가로지르려면 9초.
-//
-// 단위 수정 전엔 0.025 col/ms = 1초당 25칸 = 9칸을 0.36초만에 가로질러
-// 시작 직후 모든 lotus가 한쪽 끝으로 밀려 사라지는 듯이 보였음.
-export interface DifficultyTier {
-  fromRow: number;
-  flowSpeed: number;
-  crocRatio: number;
-  crocSpeed: number;
-}
-
-export const DIFFICULTY_TIERS: DifficultyTier[] = [
-  // 9칸 가로지르는 데 약 11초 / 6초 / 3.6초 / 2.25초.
-  // crocRatio: Crossy Road처럼 도로 줄(악어)이 충분히 자주 등장하도록 상향.
-  { fromRow: 0, flowSpeed: 0.0008, crocRatio: 0.3, crocSpeed: 0.0015 },
-  { fromRow: 10, flowSpeed: 0.0015, crocRatio: 0.35, crocSpeed: 0.0025 },
-  { fromRow: 25, flowSpeed: 0.0025, crocRatio: 0.4, crocSpeed: 0.004 },
-  { fromRow: 50, flowSpeed: 0.004, crocRatio: 0.45, crocSpeed: 0.0065 },
-];
-
-// 발판 종류
-export const SMALL_LOTUS_SPEED_MULT = 1.6; // 작은 잎은 큰 잎보다 빠르게 흐름
-export const SMALL_LOTUS_SCALE = 0.62; // 동일 이미지를 스케일로만 작게
-
-// 점프 사선 호 — 점프 중에 화면상 살짝 떠올랐다가 도착.
-export const JUMP_ARC_HEIGHT_PX = 22;

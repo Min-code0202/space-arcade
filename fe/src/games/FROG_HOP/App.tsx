@@ -31,6 +31,7 @@ import {
   ResultBoard,
   type FrogHopFinalRow,
 } from "./components/ResultBoard";
+import { FROG_HOP_AUDIO } from "./render/assetRegistry";
 import {
   INFO_MS,
   PLAY_MS,
@@ -84,15 +85,43 @@ interface AppProps {
   roomId: string;
   myNickname: string;
   socket: Client;
+  liveRanking: RankEntry[];
   onEnd: (score: number, finalRanking?: RankEntry[]) => void;
 }
 
-export default function App({ roomId, myNickname, socket, onEnd }: AppProps) {
+export default function App({
+  roomId,
+  myNickname,
+  socket,
+  liveRanking,
+  onEnd,
+}: AppProps) {
   const [finalRanking, setFinalRanking] = useState<FrogHopFinalRow[] | null>(
     null,
   );
   const [, setTick] = useState(0); // 시간 흐름에 따른 phase 자동 재계산용
   const onEndSentRef = useRef(false);
+
+  // 배경음 — 매치 동안 loop, unmount 시 release.
+  // 브라우저 autoplay 정책 때문에 사용자 인터랙션 없이 거부될 수 있어 .catch로 무시.
+  // (게임 진입 자체가 클릭 직후라 대부분 통과.)
+  useEffect(() => {
+    const audio = new Audio(FROG_HOP_AUDIO.bgm);
+    audio.loop = true;
+    audio.volume = 0.4;
+    audio.play().catch(() => {
+      /* autoplay block 무시 */
+    });
+    return () => {
+      try {
+        audio.pause();
+        audio.removeAttribute("src");
+        audio.load();
+      } catch {
+        /* noop */
+      }
+    };
+  }, []);
 
   const matchInfoFromSync = useMinigameSync<FrogHopMatchInfo>({
     startEvent: FROG_EVENTS.START,
@@ -130,8 +159,7 @@ export default function App({ roomId, myNickname, socket, onEnd }: AppProps) {
   const flowStarted = useScheduledFlowStart(matchInfo);
 
   // ── 페이즈 절대시각 계산 ───────────────────────────────────────────────────
-  // matchInfo.scheduledStartAt = info 시작 시각.
-  // info 끝 = +INFO_MS, ready 끝 = +READY_MS, play 끝 = +PLAY_MS, result 끝 = +RESULT_MS.
+  // info 5s + ready 3s + play 50s + result 7s = 65s 고정.
   const phaseTimes = matchInfo
     ? {
         infoStart: matchInfo.scheduledStartAt,
@@ -146,6 +174,36 @@ export default function App({ roomId, myNickname, socket, onEnd }: AppProps) {
           RESULT_MS,
       }
     : null;
+
+  // DEV mock final ranking 주입 — result phase 진입 시 finalRanking이 없으면 더미 채움.
+  // BE 응답이 안 와도 결과 화면이 어떻게 보이는지 확인 가능. 본인은 7위로 배치(=5위 밖 케이스).
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    if (!phaseTimes) return;
+    const trigger = () => {
+      setFinalRanking((prev) => {
+        if (prev) return prev;
+        const meName = myNickname?.trim() || "나";
+        return [
+          { nickname: "황금개구리", rank: 1, score: 480 },
+          { nickname: "물보라", rank: 2, score: 420 },
+          { nickname: "수련왕", rank: 3, score: 360 },
+          { nickname: "악어조련사", rank: 4, score: 310 },
+          { nickname: "연꽃탐험가", rank: 5, score: 270 },
+          { nickname: "물장구#42", rank: 6, score: 220 },
+          { nickname: meName, rank: 7, score: 180 },
+          { nickname: "초록방랑자", rank: 8, score: 150 },
+        ];
+      });
+    };
+    const remain = phaseTimes.playEnd - Date.now();
+    if (remain <= 0) {
+      trigger();
+      return;
+    }
+    const t = window.setTimeout(trigger, remain);
+    return () => window.clearTimeout(t);
+  }, [phaseTimes?.playEnd, myNickname]);
 
   // 시간 진행에 따라 phase 자동 갱신 — 매 phase 경계마다 setTimeout으로 강제 재렌더.
   useEffect(() => {
@@ -167,10 +225,10 @@ export default function App({ roomId, myNickname, socket, onEnd }: AppProps) {
   }, [phaseTimes?.readyStart, phaseTimes?.playStart, phaseTimes?.playEnd, phaseTimes?.resultEnd]);
 
   // ── 점수 송신 — 1초마다 throttled, 마지막 전송과 같으면 skip ───────────────
+  // 수영 모델: 점수=highestRow×10. combo 폐기. row만 송신해도 충분.
   const pendingScoreRef = useRef<{
     score: number;
     bestScore: number;
-    combo: number;
     row: number;
   } | null>(null);
   const lastSentRef = useRef<typeof pendingScoreRef.current>(null);
@@ -185,7 +243,6 @@ export default function App({ roomId, myNickname, socket, onEnd }: AppProps) {
         last &&
         last.score === p.score &&
         last.bestScore === p.bestScore &&
-        last.combo === p.combo &&
         last.row === p.row
       ) {
         return;
@@ -203,7 +260,7 @@ export default function App({ roomId, myNickname, socket, onEnd }: AppProps) {
   }, [socket, roomId]);
 
   const handleScoreTick = useCallback(
-    (snap: { score: number; bestScore: number; combo: number; row: number }) => {
+    (snap: { score: number; bestScore: number; row: number }) => {
       pendingScoreRef.current = snap;
     },
     [],
@@ -286,6 +343,8 @@ export default function App({ roomId, myNickname, socket, onEnd }: AppProps) {
           seed={matchInfo.seed}
           phase={phase === "result" ? "play" : phase}
           playStartAt={phaseTimes.playStart}
+          liveRanking={liveRanking}
+          myNickname={myNickname}
           onPlayEnd={handlePlayEnd}
           onScoreTick={handleScoreTick}
         />
