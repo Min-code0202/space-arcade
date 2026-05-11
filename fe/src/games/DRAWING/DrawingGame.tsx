@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Client } from "@stomp/stompjs";
 import { DrawingCanvas, type DrawingCanvasHandle } from "./game/components/DrawingCanvas";
 import { Toolbar } from "./game/components/Toolbar";
 import { RoundHud } from "./game/components/RoundHud";
@@ -9,52 +10,93 @@ import { MuteToggle } from "./game/components/MuteToggle";
 import { useDrawingModel } from "./game/hooks/useDrawingModel";
 import { useDrawingGame } from "./game/hooks/useDrawingGame";
 import { useBgm } from "./game/hooks/useBgm";
-import type { LiveParticipant, RoundResult } from "./game/types";
-import { KO, EMOJI } from "./game/data/classes";
+import type {
+  DrawingEndPayload,
+  DrawingRoundClosePayload,
+  DrawingRoundRankPayload,
+  DrawingStartPayload,
+  LiveParticipant,
+  RoundResult,
+} from "./game/types";
+import { KO } from "./game/data/classes";
 import { fireSmallBurst } from "./game/utils/confetti";
 import { DRAWING_MODEL_BASE, DRAWING_SOUNDS } from "./assets";
 import "./drawing.css";
 
 interface Props {
+  socket: Client;
+  roomId: string;
   myNickname: string;
-  liveRanking: LiveParticipant[];
-  /** 게임 종료 시 호출. score는 총점 0~300. */
-  onEnd: (totalScore: number, perRound: RoundResult[]) => void;
+  /** BE의 DRAWING_START (각 라운드) — ShellAdapter가 useMinigameSync로 수신 */
+  matchInfo: DrawingStartPayload | null;
+  roundClose: DrawingRoundClosePayload | null;
+  roundRank: DrawingRoundRankPayload | null;
+  endData: DrawingEndPayload | null;
+  // onEnd는 받지 않음 — PLAGUE_APOTHECARY/MZ_TYPING 패턴. 화면 전환은 BE 주도.
 }
 
-// 컨셉 A 레이아웃: 1280×720 안.
-// 세로 합산(상단패딩 + HUD + gap + 캔버스 + gap + 도구바 + 하단패딩)이 720을 넘지 않게 캔버스 높이 조정.
-// 캔버스 높이를 460으로 두면 약 16+150+10+460+10+52+16 ≈ 714 < 720 OK.
+// 컨셉 A 레이아웃: 1280×720 안 — 캔버스 좌측 720×460, 우측 AI 패널 320×460.
 const CANVAS_W = 720;
 const CANVAS_H = 460;
 const AI_PANEL_W = 320;
 /** stroke 종료 후 이만큼 안 그리면 실시간 predict 실행 */
 const PREDICT_DEBOUNCE_MS = 400;
 
-export function DrawingGame({ myNickname, liveRanking, onEnd }: Props) {
+export function DrawingGame({
+  socket,
+  roomId,
+  myNickname,
+  matchInfo,
+  roundClose,
+  roundRank,
+  endData,
+}: Props) {
   const canvasHandleRef = useRef<DrawingCanvasHandle>(null);
   const canvasActionsRef = useRef<{ undo: () => void; redo: () => void; clear: () => void } | null>(null);
   const [thickness, setThickness] = useState(12);
   const [history, setHistory] = useState({ canUndo: false, canRedo: false });
-  // 빈 캔버스 가이드 노출 여부. 라운드 시작 시 true, 첫 stroke 끝나면 false.
   const [showGuide, setShowGuide] = useState(true);
+  const [secondsLeft, setSecondsLeft] = useState(20);
 
   const { state: modelState, predict } = useDrawingModel(DRAWING_MODEL_BASE);
-  // BGM — DrawingGame이 마운트되어 있는 동안 loop 재생. 언마운트 시 자동 해제.
   const { muted, toggleMute } = useBgm({ src: DRAWING_SOUNDS.bgm, volume: 0.35 });
 
   const [finalSummary, setFinalSummary] = useState<{ total: number; perRound: RoundResult[] } | null>(null);
 
-  const handleComplete = useCallback(
+  // 라운드 종료 → 점수 publish.
+  const handleSubmitScore = useCallback(
+    (roundNumber: number, score: number) => {
+      if (!socket?.connected || !roomId) return;
+      socket.publish({
+        destination: `/app/room/${roomId}`,
+        body: JSON.stringify({
+          eventType: "DRAWING_SUBMIT",
+          payload: { roundNumber, score },
+        }),
+      });
+    },
+    [socket, roomId],
+  );
+
+  // 모든 라운드 종료 → final 화면 데이터 캡처만.
+  // onEnd 호출 X — PLAGUE_APOTHECARY/MZ_TYPING/PLUM_BLOSSOM 등 다중 라운드 게임의 표준 패턴.
+  // 화면 전환은 BE의 GAME_INTERMEDIATE_RANK 도착 시 셸이 GameModule을 unmount하며 자동 처리.
+  // BE의 DrawingHandler.end()가 FINAL_RESULT_HOLD_SECONDS(7s) dwell 후 GameEndedEvent를 발행하므로
+  // 그동안 FinalView(등급 호칭 + 라운드 카드 + 색종이)가 충분히 노출된다.
+  const handleGameOver = useCallback(
     (total: number, perRound: RoundResult[]) => {
       setFinalSummary({ total, perRound });
-      onEnd(total, perRound);
     },
-    [onEnd],
+    [],
   );
 
   const game = useDrawingGame({
-    onComplete: handleComplete,
+    matchInfo,
+    roundClose,
+    roundRank,
+    endData,
+    onSubmitScore: handleSubmitScore,
+    onGameOver: handleGameOver,
     ready: modelState.kind === "ready",
   });
 
@@ -69,7 +111,7 @@ export function DrawingGame({ myNickname, liveRanking, onEnd }: Props) {
     setShowGuide(true);
   }, [game.phase]);
 
-  // 80% 처음 도달한 라운드에서 한 번만 작은 색종이 burst.
+  // 80% 처음 도달 라운드에 1회 작은 색종이.
   useEffect(() => {
     if (game.phase.kind !== "round") return;
     if (game.maxProb < 0.8) return;
@@ -77,6 +119,18 @@ export function DrawingGame({ myNickname, liveRanking, onEnd }: Props) {
     confettiFiredRoundRef.current = game.phase.index;
     fireSmallBurst();
   }, [game.maxProb, game.phase]);
+
+  // 라운드 카운트다운 — matchInfo의 playStartsAt/playEndsAt 기준.
+  useEffect(() => {
+    if (game.phase.kind !== "round" || !matchInfo) return;
+    const tick = window.setInterval(() => {
+      const elapsedMs = Date.now() - matchInfo.playStartsAtEpochMs;
+      const totalMs = matchInfo.durationSeconds * 1000;
+      const leftMs = totalMs - elapsedMs;
+      setSecondsLeft(Math.max(0, Math.ceil(leftMs / 1000)));
+    }, 250);
+    return () => window.clearInterval(tick);
+  }, [game.phase, matchInfo]);
 
   // stroke 끝났을 때 → 가이드 토글 + 400ms debounce → predict → reportPrediction.
   const predictTimer = useRef<number | null>(null);
@@ -94,12 +148,21 @@ export function DrawingGame({ myNickname, liveRanking, onEnd }: Props) {
     }, PREDICT_DEBOUNCE_MS);
   }, [predict, game]);
 
-  // 라운드 종료/언마운트 시 pending predict 취소.
   useEffect(() => {
     return () => {
       if (predictTimer.current) window.clearTimeout(predictTimer.current);
     };
   }, []);
+
+  // round-result phase에서 표시할 BE 랭킹.
+  // useMemo로 안정화 — 같은 roundRank 객체 ref면 재계산 X.
+  const roundLeaderboard: LiveParticipant[] = useMemo(() => {
+    if (!roundRank) return [];
+    return roundRank.leaderboard.map((e) => ({
+      nickname: e.nickname,
+      totalScore: e.totalScore,
+    }));
+  }, [roundRank]);
 
   return (
     <div
@@ -112,8 +175,7 @@ export function DrawingGame({ myNickname, liveRanking, onEnd }: Props) {
         overflow: "hidden",
       }}
     >
-
-      {/* BGM 음소거 토글 — 우상단 absolute. 모든 phase에서 노출. */}
+      {/* BGM 음소거 토글 — 우상단 absolute, 모든 phase에서 노출. */}
       <MuteToggle muted={muted} onToggle={toggleMute} />
 
       {/* 모델 로딩/에러 */}
@@ -124,7 +186,12 @@ export function DrawingGame({ myNickname, liveRanking, onEnd }: Props) {
         <CenterMessage title="모델 로드 실패" subtitle={modelState.message} error />
       )}
 
-      {/* 게임 진행 (round / round-result 둘 다 같은 레이아웃, round-result에만 오버레이) */}
+      {/* 모델 로드는 됐는데 아직 BE의 DRAWING_START 안 도착한 상태 */}
+      {modelState.kind === "ready" && game.phase.kind === "loading" && (
+        <CenterMessage title="라운드 시작 대기" subtitle="다른 플레이어를 기다리는 중…" />
+      )}
+
+      {/* 게임 진행 (round / round-result) */}
       {(game.phase.kind === "round" || game.phase.kind === "round-result") && (
         <div
           style={{
@@ -139,7 +206,7 @@ export function DrawingGame({ myNickname, liveRanking, onEnd }: Props) {
           <RoundHud
             roundIndex={game.phase.kind === "round" ? game.phase.index : game.phase.index}
             target={game.phase.kind === "round" ? game.phase.target : game.phase.result.target}
-            secondsLeft={game.secondsLeft}
+            secondsLeft={secondsLeft}
             totalScore={
               game.totalScore +
               (game.phase.kind === "round" ? game.currentScore : 0)
@@ -156,7 +223,7 @@ export function DrawingGame({ myNickname, liveRanking, onEnd }: Props) {
               minHeight: 0,
             }}
           >
-            {/* 좌측 — 캔버스 + 하단 슬림 도구바 */}
+            {/* 좌측 — 캔버스 + 도구바 */}
             <div style={{ display: "flex", flexDirection: "column", gap: 10, minHeight: 0 }}>
               <div
                 style={{
@@ -178,7 +245,7 @@ export function DrawingGame({ myNickname, liveRanking, onEnd }: Props) {
                   }}
                   disabled={game.phase.kind === "round-result"}
                 />
-                {/* 빈 캔버스 가이드 — pointer-events 차단 안 함 */}
+                {/* 빈 캔버스 가이드 — 정답 이모지 노출 X. 중립 ✏️. */}
                 {showGuide && game.phase.kind === "round" && (
                   <div
                     style={{
@@ -194,12 +261,13 @@ export function DrawingGame({ myNickname, liveRanking, onEnd }: Props) {
                       animation: "dgGuideFade 2s ease-in-out infinite",
                     }}
                   >
-                    <div style={{ fontSize: 56, opacity: 0.55 }}>
-                      {EMOJI[game.phase.target] ?? "✏️"}
-                    </div>
+                    <div style={{ fontSize: 56, opacity: 0.55 }}>✏️</div>
                     <div style={{ fontSize: 18 }}>
-                      여기에 <strong style={{ color: "#a0aec0" }}>{KO[game.phase.target] ?? game.phase.target}</strong>
-                      를 그려보세요
+                      여기에{" "}
+                      <strong style={{ color: "#a0aec0" }}>
+                        {KO[game.phase.target] ?? game.phase.target}
+                      </strong>
+                      을(를) 그려보세요
                     </div>
                   </div>
                 )}
@@ -228,11 +296,11 @@ export function DrawingGame({ myNickname, liveRanking, onEnd }: Props) {
         </div>
       )}
 
-      {/* 라운드 결과 오버레이 — 5초 노출 */}
+      {/* 라운드 결과 오버레이 — round-result phase. BE의 roundRank.leaderboard 표시. */}
       {game.phase.kind === "round-result" && (
         <RoundResultView
           result={game.phase.result}
-          liveRanking={liveRanking}
+          liveRanking={roundLeaderboard}
           myNickname={myNickname}
         />
       )}
@@ -256,20 +324,20 @@ function CenterMessage({ title, subtitle, error }: { title: string; subtitle: st
         alignItems: "center",
         justifyContent: "center",
         gap: 12,
-        color: "white",
+        color: "#2d3748",
       }}
     >
       <div
         style={{
-          fontSize: 11,
+          fontSize: 12,
           letterSpacing: "0.4em",
-          color: error ? "#fca5a5" : "rgba(255,255,255,0.6)",
+          color: error ? "#ef4444" : "#a0aec0",
         }}
       >
         {error ? "ERROR" : "LOADING"}
       </div>
-      <div style={{ fontSize: 24, fontWeight: 700 }}>{title}</div>
-      <div style={{ fontSize: 14, color: "rgba(255,255,255,0.6)" }}>{subtitle}</div>
+      <div style={{ fontSize: 24, fontWeight: 700, color: "#e84b83" }}>{title}</div>
+      <div style={{ fontSize: 14, color: "#718096" }}>{subtitle}</div>
     </div>
   );
 }
