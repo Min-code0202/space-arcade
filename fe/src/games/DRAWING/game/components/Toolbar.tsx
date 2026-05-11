@@ -1,4 +1,8 @@
+import type { DrawingTool } from "./DrawingCanvas";
+
 interface Props {
+  tool: DrawingTool;
+  setTool: (t: DrawingTool) => void;
   thickness: number;
   setThickness: (n: number) => void;
   canUndo: boolean;
@@ -9,9 +13,11 @@ interface Props {
 }
 
 /**
- * 도구바 — 굵기 슬라이더 + undo/redo + 전체 지우기.
+ * 도구바 — 연필/지우개 토글 + 굵기 슬라이더 + undo/redo + 전체 지우기.
  */
 export function Toolbar({
+  tool,
+  setTool,
   thickness,
   setThickness,
   canUndo,
@@ -34,6 +40,21 @@ export function Toolbar({
         boxShadow: "0 4px 14px rgba(255, 107, 157, 0.12)",
       }}
     >
+      <ToolToggle
+        label="✏️"
+        title="연필"
+        active={tool === "pencil"}
+        onClick={() => setTool("pencil")}
+      />
+      <ToolToggle
+        label="🩹"
+        title="지우개"
+        active={tool === "eraser"}
+        onClick={() => setTool("eraser")}
+      />
+
+      <div style={{ width: 1, height: 22, background: "#ffe4ec" }} />
+
       <div
         style={{
           display: "flex",
@@ -43,7 +64,7 @@ export function Toolbar({
           fontSize: 14,
         }}
       >
-        <span>✏️ 굵기</span>
+        <span>굵기</span>
         <input
           type="range"
           min={8}
@@ -98,6 +119,59 @@ export function Toolbar({
         🗑️ 다시 그리기
       </button>
     </div>
+  );
+}
+
+/** 연필/지우개 토글. 원형 + 이모지. active면 핑크 채움. */
+function ToolToggle({
+  label,
+  title,
+  active,
+  onClick,
+}: {
+  label: string;
+  title: string;
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={title}
+      aria-label={title}
+      style={{
+        width: 38,
+        height: 38,
+        borderRadius: "50%",
+        fontSize: 18,
+        lineHeight: 1,
+        border: "2px solid",
+        borderColor: active ? "#ff6b9d" : "#ffc2d7",
+        background: active ? "linear-gradient(135deg, #ff6b9d, #ff8db7)" : "white",
+        color: active ? "white" : "#e84b83",
+        cursor: "pointer",
+        fontFamily: "inherit",
+        transition: "all 0.15s",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: 0,
+        boxShadow: active ? "0 4px 12px rgba(255, 107, 157, 0.35)" : undefined,
+      }}
+      onMouseEnter={(e) => {
+        if (active) return;
+        e.currentTarget.style.background = "#fff5f7";
+        e.currentTarget.style.transform = "translateY(-1px)";
+      }}
+      onMouseLeave={(e) => {
+        if (active) return;
+        e.currentTarget.style.background = "white";
+        e.currentTarget.style.transform = "translateY(0)";
+      }}
+    >
+      {label}
+    </button>
   );
 }
 
