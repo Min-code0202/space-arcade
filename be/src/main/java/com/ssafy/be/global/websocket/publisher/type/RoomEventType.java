@@ -102,7 +102,6 @@ public enum RoomEventType {
     PLAGUE_APOTHECARY_FINAL_RANKING("역병 약제사 최종 랭킹 (PRIVATE)"),
 
     // FROG HOP (개굴개굴 점핑)
-    FROG_HOP_READY("개굴개굴 점핑 준비"),
     FROG_HOP_START("개굴개굴 점핑 시작"),
     FROG_HOP_SCORE_UPDATE("개굴개굴 점핑 점수 갱신"),
     FROG_HOP_END_MINIGAME("개굴개굴 점핑 종료"),

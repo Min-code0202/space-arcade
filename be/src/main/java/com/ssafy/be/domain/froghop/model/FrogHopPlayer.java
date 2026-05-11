@@ -11,7 +11,6 @@ public record FrogHopPlayer(
         int score,
         int bestScore,
         int row,
-        boolean ready,
         boolean finished,
         boolean disconnected,
         Instant lastUpdatedAt,
@@ -24,30 +23,14 @@ public record FrogHopPlayer(
                 .score(0)
                 .bestScore(0)
                 .row(0)
-                .ready(false)
                 .finished(false)
                 .disconnected(false)
                 .lastUpdatedAt(now)
                 .build();
     }
 
-    public FrogHopPlayer markReady(Instant now) {
-        return FrogHopPlayer.builder()
-                .userId(userId)
-                .nickname(nickname)
-                .score(score)
-                .bestScore(bestScore)
-                .row(row)
-                .ready(true)
-                .finished(finished)
-                .disconnected(false)
-                .lastUpdatedAt(now)
-                .finishedAt(finishedAt)
-                .build();
-    }
-
     public FrogHopPlayer updateLiveScore(int score, int bestScore, int row, Instant now) {
-        // 단조 증가만 허용 (사망 시 score=0/row=0 일시적 리셋이 들어와도 bestScore는 보존)
+        // bestScore는 단조 증가만 허용 (사망 시 score=0/row=0 일시적 리셋이 들어와도 bestScore는 보존)
         int monotonicBest = Math.max(this.bestScore, bestScore);
         return FrogHopPlayer.builder()
                 .userId(userId)
@@ -55,7 +38,6 @@ public record FrogHopPlayer(
                 .score(Math.max(0, score))
                 .bestScore(monotonicBest)
                 .row(Math.max(0, row))
-                .ready(ready)
                 .finished(finished)
                 .disconnected(false)
                 .lastUpdatedAt(now)
@@ -71,7 +53,6 @@ public record FrogHopPlayer(
                 .score(resolved)
                 .bestScore(resolved)
                 .row(row)
-                .ready(ready)
                 .finished(true)
                 .disconnected(false)
                 .lastUpdatedAt(now)
@@ -86,7 +67,6 @@ public record FrogHopPlayer(
                 .score(score)
                 .bestScore(bestScore)
                 .row(row)
-                .ready(ready)
                 .finished(finished)
                 .disconnected(true)
                 .lastUpdatedAt(now)

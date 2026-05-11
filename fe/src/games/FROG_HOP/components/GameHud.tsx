@@ -71,7 +71,7 @@ export function GameHud({
       >
         <HudRow
           label="남은 시간"
-          value={`${remainingSec}s`}
+          value={`${remainingSec}초`}
           valueColor={remainingSec <= 10 ? "#ff6b6b" : "#ffd166"}
           big
         />
@@ -186,13 +186,7 @@ function LiveRankingBoard({
   );
 }
 
-function RankRowMini({
-  row,
-  isMe,
-}: {
-  row: RankEntry;
-  isMe: boolean;
-}) {
+function RankRowMini({ row, isMe }: { row: RankEntry; isMe: boolean }) {
   const rankColor =
     row.rank === 1
       ? "#ffd54a"

@@ -340,12 +340,12 @@ function drawFly(
     ctx.beginPath();
     ctx.ellipse(fx + 4, fy - 2.5, 5, 3.2, 0.4, 0, Math.PI * 2);
     ctx.fill();
-    // body — 세로 타원
+    // body — 동그란 몸통
     ctx.fillStyle = "#ffd84a";
     ctx.strokeStyle = "#7a4f00";
     ctx.lineWidth = 1.3;
     ctx.beginPath();
-    ctx.ellipse(fx, fy, 4, 6, 0, 0, Math.PI * 2);
+    ctx.arc(fx, fy, 4.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
   }
