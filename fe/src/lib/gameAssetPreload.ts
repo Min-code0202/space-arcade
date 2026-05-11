@@ -61,6 +61,8 @@ const SLOT_ICONS = [
   "plum_blossom_slash", "dash_dash", "in_the_hexagon",
   "bubble_boom", "mirror_typing", "spell_casting",
   "plague_apothecary", "frog_hop", "ra_fall",
+  // DRAWING은 lower_snake가 아닌 camelCase 파일명 (drawAI.webp / drawAI.png)
+  "drawAI",
 ].map((name) => `${SLOT_ICON_BASE}/${name}.webp`)
 
 const COMMON_PRELOAD: string[] = [

@@ -69,6 +69,10 @@ function getGameLogo(gameType: string): string {
   if (gameType === "ELEMENT_CLASH") {
     return "https://d2org2i71ujebd.cloudfront.net/element/slot-logo.png";
   }
+  // DRAWING은 lower_snake가 아닌 camelCase 파일명(drawAI)으로 업로드됨.
+  if (gameType === "DRAWING") {
+    return "https://d2org2i71ujebd.cloudfront.net/common/slot_asset/drawAI.png";
+  }
   return `https://d2org2i71ujebd.cloudfront.net/common/slot_asset/${gameType.toLowerCase()}.png`;
 }
 
