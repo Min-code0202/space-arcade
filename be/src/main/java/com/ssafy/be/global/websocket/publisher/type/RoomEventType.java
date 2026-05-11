@@ -93,6 +93,13 @@ public enum RoomEventType {
     SPELL_CASTING_LEADERBOARD("마법 영창 개인화 랭킹 (500ms 틱)"),
     SPELL_CASTING_END("마법 영창 라운드 종료"),
 
+    // DRAWING (그려라, AI — 5라운드 그림 인식 게임. 점수는 클라 TF.js 추론 결과 0~100을 BE가 그대로 저장)
+    DRAWING_START("그려라AI 라운드 시작 (BROADCAST: scheduledStartAt + target 키워드)"),
+    DRAWING_ROUND_CLOSE("그려라AI 라운드 입력 종료 (BROADCAST: 클라 즉시 SUBMIT 유도)"),
+    DRAWING_SUBMIT("그려라AI 점수 제출 (클라→서버, PRIVATE 응답)"),
+    DRAWING_ROUND_RANK("그려라AI 라운드별 랭킹 (BROADCAST)"),
+    DRAWING_END("그려라AI 게임 종료 누적 랭킹 (BROADCAST)"),
+
     // PLAGUE APOTHECARY (역병 약제사 — 약병 합 = TARGET dram, 시드 기반 페이즈별 TARGET)
     PLAGUE_APOTHECARY_JOIN("역병 약제사 입장"),
     PLAGUE_APOTHECARY_SCORE_UPDATE("역병 약제사 점수 갱신"),
@@ -100,6 +107,29 @@ public enum RoomEventType {
     PLAGUE_APOTHECARY_START("역병 약제사 시작 (BROADCAST + 시드)"),
     PLAGUE_APOTHECARY_RANKING_UPDATE("역병 약제사 라이브 랭킹"),
     PLAGUE_APOTHECARY_FINAL_RANKING("역병 약제사 최종 랭킹 (PRIVATE)"),
+
+    // FROG HOP (개굴개굴 점핑)
+    FROG_HOP_START("개굴개굴 점핑 시작"),
+    FROG_HOP_SCORE_UPDATE("개굴개굴 점핑 점수 갱신"),
+    FROG_HOP_END_MINIGAME("개굴개굴 점핑 종료"),
+    FROG_HOP_RANKING_UPDATE("개굴개굴 점핑 라이브 랭킹"),
+    FROG_HOP_FINAL_RANKING("개굴개굴 점핑 최종 랭킹 (PRIVATE)"),
+
+    // RA FALL (라 떨구기 — 이집트 벽화 톤, 활쏘기로 태양 표적 명중. 시드 기반 spawn 시퀀스)
+    RA_FALL_JOIN("라 떨구기 입장"),
+    RA_FALL_SCORE_UPDATE("라 떨구기 점수 갱신"),
+    RA_FALL_END_MINIGAME("라 떨구기 종료"),
+    RA_FALL_START("라 떨구기 시작 (BROADCAST + 시드)"),
+    RA_FALL_RANKING_UPDATE("라 떨구기 라이브 랭킹"),
+    RA_FALL_FINAL_RANKING("라 떨구기 최종 랭킹 (PRIVATE)"),
+
+    // ELEMENT CLASH (원소팡 — 6원소 매치-3 보드)
+    ELEMENT_READY("원소팡 준비"),
+    ELEMENT_SCORE_UPDATE("원소팡 점수 갱신"),
+    ELEMENT_END_MINIGAME("원소팡 종료"),
+    ELEMENT_START("원소팡 시작 (BROADCAST + 시드)"),
+    ELEMENT_RANKING_UPDATE("원소팡 라이브 랭킹"),
+    ELEMENT_FINAL_RANKING("원소팡 최종 랭킹 (PRIVATE)"),
     ;
 
     private final String description;

@@ -1,0 +1,475 @@
+/* ──────────────────────────────────────────────
+   원소팡 (ELEMENT_CLASH) — 6원소 매치-3 마법 퍼즐.
+   배경: 픽셀 아트 마법 연구실. 가운데 칠판 영역에 보드가 자리잡음.
+   ShellAdapter root(.element-clash-root)가 16:9 게임 영역만 채우고 외부는 SpaceBackground.
+   ────────────────────────────────────────────── */
+
+/* 원소팡 전용 폰트 — 둥근모꼴(RoundedFixedsys). 픽셀 RPG 레트로 톤. */
+@font-face {
+  font-family: "RoundedFixedsys";
+  src: url("https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_six@1.2/DungGeunMo.woff")
+    format("woff");
+  font-weight: normal;
+  font-display: swap;
+}
+
+.element-clash-root,
+.element-clash-root * {
+  font-family: "RoundedFixedsys", "Pretendard", "Noto Sans KR", "Malgun Gothic",
+    monospace;
+}
+
+/* ── 배경: 픽셀 아트 자연 풍경 (하늘/나무/풀/흙) ──
+   밝은 배경이라 글자 가시성을 위해 보드/HUD/사이드바에 그림자/배경 글래스 처리됨. */
+.element-clash-root {
+  background-color: #87ceeb; /* 이미지 로드 전 하늘색 fallback */
+  background-image: url("https://d2org2i71ujebd.cloudfront.net/element/nature-bg.png");
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  /* 픽셀 아트 이미지가 보간으로 흐려지지 않도록 nearest-neighbor 강제. */
+  image-rendering: pixelated;
+}
+
+/* 비네팅 — 가장자리에 매우 약한 어둠(밝은 배경이라 거의 안 보임). */
+.element-clash-root::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background: radial-gradient(
+    ellipse at center,
+    transparent 75%,
+    rgba(0, 0, 0, 0.1) 100%
+  );
+}
+
+/* 게임 본체. */
+.element-clash-game {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  color: #fff;
+}
+
+/* ── 보드 외곽 보더 — 자연/우드 톤 그라데이션 ── */
+.element-board-shell {
+  position: relative;
+  border-radius: 1.25rem;
+  padding: 3px;
+  background: conic-gradient(
+    from 45deg,
+    #84cc16, /* lime */
+    #fbbf24, /* gold */
+    #f59e0b, /* amber */
+    #92400e, /* dark wood */
+    #84cc16,
+    #fbbf24
+  );
+  box-shadow:
+    0 0 24px rgba(251, 191, 36, 0.45),
+    0 0 56px rgba(132, 204, 22, 0.3),
+    0 8px 24px rgba(0, 0, 0, 0.35);
+}
+.element-board-inner {
+  border-radius: calc(1.25rem - 3px);
+  /* 어두운 우드 톤 — 풀밭 위 보드 게임 보드 느낌 */
+  background: linear-gradient(135deg, #3e2723 0%, #5d4037 100%);
+  overflow: hidden;
+  position: relative;
+}
+
+/* ── 매치 폭발 (팡팡!) ── */
+@keyframes element-tile-pop {
+  0% {
+    transform: scale(1) rotate(0);
+    opacity: 1;
+    filter: brightness(1);
+  }
+  30% {
+    transform: scale(1.7) rotate(8deg);
+    opacity: 1;
+    filter: brightness(2.4) drop-shadow(0 0 20px currentColor);
+  }
+  60% {
+    transform: scale(1.5) rotate(-12deg);
+    opacity: 0.9;
+    filter: brightness(2.8);
+  }
+  100% {
+    transform: scale(0) rotate(40deg);
+    opacity: 0;
+    filter: brightness(3);
+  }
+}
+
+.element-tile-pop {
+  position: relative;
+  animation: element-tile-pop 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+.element-tile-pop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 0.75rem;
+  pointer-events: none;
+  animation: element-burst-ring 0.7s ease-out forwards;
+  z-index: 60;
+}
+@keyframes element-burst-ring {
+  0% {
+    box-shadow:
+      0 0 0 0 rgba(251, 191, 36, 0.95),  /* gold */
+      0 0 0 0 rgba(132, 204, 22, 0.7),   /* lime */
+      0 0 0 0 rgba(255, 255, 255, 0.55); /* white sparkle */
+    opacity: 1;
+  }
+  100% {
+    box-shadow:
+      0 0 0 50px rgba(251, 191, 36, 0),
+      0 0 0 70px rgba(132, 204, 22, 0),
+      0 0 0 90px rgba(255, 255, 255, 0);
+    opacity: 0;
+  }
+}
+
+/* ── 잘못된 스왑 흔들기 ── */
+@keyframes element-tile-shake {
+  0%, 100% { transform: translateX(0); }
+  15% { transform: translateX(-9px) rotate(-3deg); }
+  35% { transform: translateX(9px) rotate(3deg); }
+  55% { transform: translateX(-6px) rotate(-2deg); }
+  75% { transform: translateX(6px) rotate(2deg); }
+  90% { transform: translateX(-2px); }
+}
+
+/* ── 새 타일 드롭 ── */
+@keyframes element-tile-drop {
+  0%   { transform: translateY(-60px) scale(0.6); opacity: 0; }
+  60%  { transform: translateY(8px) scale(1.08); opacity: 1; }
+  100% { transform: translateY(0) scale(1); opacity: 1; }
+}
+
+/* ── 타이머 펄스 ── */
+@keyframes element-timer-pulse {
+  0%, 100% { transform: scale(1); }
+  50%      { transform: scale(1.08); }
+}
+
+/* ── floating "+점수" 폭발 ── */
+@keyframes element-score-pop {
+  0%   { transform: translate(-50%, -50%) scale(0.4) rotate(-15deg); opacity: 0; }
+  20%  { transform: translate(-50%, -50%) scale(1.6) rotate(8deg);   opacity: 1; }
+  60%  { transform: translate(-50%, -100%) scale(1.4) rotate(-4deg); opacity: 1; }
+  100% { transform: translate(-50%, -180%) scale(1.2) rotate(0);     opacity: 0; }
+}
+
+/* ── 콤보 텍스트 펀치 ── */
+@keyframes element-combo-punch {
+  0%   { transform: scale(0.4) rotate(-10deg); opacity: 0; }
+  40%  { transform: scale(1.3) rotate(6deg);   opacity: 1; }
+  60%  { transform: scale(1.1) rotate(-4deg);  opacity: 1; }
+  100% { transform: scale(1) rotate(0);        opacity: 1; }
+}
+
+/* ── 점수 갱신 punch — 황금 → 흰색으로 따뜻하게 펀치. ── */
+@keyframes element-score-bump {
+  0%   { transform: scale(1.5); color: #fbbf24; text-shadow: 0 0 24px #fbbf24; }
+  100% { transform: scale(1);   color: #ffffff; text-shadow: 0 0 0 transparent; }
+}
+
+.element-tile-shake { animation: element-tile-shake 0.5s ease-in-out; }
+.element-tile-drop  { animation: element-tile-drop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.element-timer-pulse { animation: element-timer-pulse 0.55s ease-in-out infinite; }
+
+/* HUD 카드 — 우드 글래스 (자연 배경 매칭). 현재 미사용이지만 후속 확장용 보존. */
+.element-hud-card {
+  background: linear-gradient(
+    135deg,
+    rgba(62, 39, 35, 0.7) 0%,
+    rgba(93, 64, 55, 0.55) 100%
+  );
+  border: 1px solid rgba(251, 191, 36, 0.32);
+  border-radius: 1rem;
+  padding: 0.75rem 1rem;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 4px 20px rgba(92, 51, 23, 0.3);
+}
+
+/* 사이드바 — 어두운 우드 글래스 (자연 배경 위에 또렷). */
+.element-rank-panel {
+  background: rgba(45, 30, 20, 0.88);
+  border: 1px solid rgba(251, 191, 36, 0.32);
+  border-radius: 0.75rem;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 8px 24px rgba(92, 51, 23, 0.4);
+}
+
+/* 본인 행 강조 — 따뜻한 황금 백라이트 */
+.element-rank-me {
+  background: rgba(251, 191, 36, 0.18);
+  border: 1px solid rgba(251, 191, 36, 0.6);
+}
+
+/* ── 라인 블록 ──
+   4개 이상 매치 시 셀 하나가 라인블록이 됨. 매치되면 가로/세로 한 줄 전체 폭발.
+   원소 이미지 위에 빛나는 줄무늬 오버레이로 표시.
+   생성 순간에는 flash → starburst → burst → stripe로 이어지는 4-레이어 폭발 시퀀스. */
+
+/* 1) 화이트아웃 플래시 — 셀 내부가 짧게 새하얗게 번쩍.
+      mix-blend-mode: screen으로 원소 이미지 위에서 빛이 더해지는 느낌. */
+.element-line-flash {
+  position: absolute;
+  inset: 0;
+  border-radius: 0.75rem;
+  pointer-events: none;
+  z-index: 5;
+  background: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 1) 0%,
+    rgba(255, 250, 220, 0.95) 35%,
+    rgba(255, 240, 180, 0.55) 65%,
+    transparent 100%
+  );
+  mix-blend-mode: screen;
+  animation: element-line-flash 0.5s ease-out forwards;
+}
+@keyframes element-line-flash {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  60% {
+    opacity: 0.7;
+    transform: scale(1.4);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.85);
+  }
+}
+
+/* 2) 8방향 스타버스트 광선 — 셀 중심에서 사방으로 뻗어나가는 빛줄기. */
+.element-line-starburst {
+  position: absolute;
+  inset: -30%;
+  pointer-events: none;
+  z-index: 6;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    rgba(255, 255, 240, 0.95) 4deg,
+    transparent 8deg,
+    transparent 41deg,
+    rgba(255, 255, 240, 0.95) 45deg,
+    transparent 49deg,
+    transparent 82deg,
+    rgba(255, 255, 240, 0.95) 86deg,
+    transparent 90deg,
+    transparent 123deg,
+    rgba(255, 255, 240, 0.95) 127deg,
+    transparent 131deg,
+    transparent 164deg,
+    rgba(255, 255, 240, 0.95) 168deg,
+    transparent 172deg,
+    transparent 205deg,
+    rgba(255, 255, 240, 0.95) 209deg,
+    transparent 213deg,
+    transparent 246deg,
+    rgba(255, 255, 240, 0.95) 250deg,
+    transparent 254deg,
+    transparent 287deg,
+    rgba(255, 255, 240, 0.95) 291deg,
+    transparent 295deg,
+    transparent 328deg,
+    rgba(255, 255, 240, 0.95) 332deg,
+    transparent 336deg,
+    transparent 360deg
+  );
+  /* 중심부와 외곽 fade로 광선이 안쪽에서 뻗어나가는 느낌. */
+  -webkit-mask: radial-gradient(
+    circle,
+    black 0%,
+    black 25%,
+    transparent 65%
+  );
+  mask: radial-gradient(circle, black 0%, black 25%, transparent 65%);
+  filter: blur(0.6px) drop-shadow(0 0 6px rgba(255, 240, 180, 0.9));
+  animation: element-line-starburst 0.95s cubic-bezier(0.25, 0.46, 0.45, 0.94)
+    forwards;
+}
+@keyframes element-line-starburst {
+  0% {
+    opacity: 0.95;
+    transform: scale(0.25) rotate(0deg);
+  }
+  30% {
+    opacity: 1;
+    transform: scale(1.05) rotate(20deg);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.85) rotate(55deg);
+  }
+}
+
+/* 3) 멀티 컬러 링 burst — 셀 주변으로 강한 빛이 퍼지는 1회성 효과.
+      기본 3-매치 burst-ring보다 훨씬 멀리(120px+), 4단계 다층 그라데이션. */
+.element-line-burst {
+  position: absolute;
+  inset: -20%;
+  border-radius: 1.5rem;
+  pointer-events: none;
+  z-index: 7;
+  animation: element-line-burst-spawn 1.05s cubic-bezier(0.22, 0.61, 0.36, 1)
+    forwards;
+}
+@keyframes element-line-burst-spawn {
+  0% {
+    opacity: 1;
+    transform: scale(0.5);
+    background: radial-gradient(
+      circle,
+      rgba(255, 255, 255, 1) 0%,
+      rgba(255, 245, 200, 0.95) 20%,
+      rgba(255, 220, 120, 0.7) 40%,
+      rgba(255, 180, 60, 0.4) 60%,
+      transparent 80%
+    );
+    box-shadow:
+      0 0 0 0 rgba(255, 255, 255, 1),
+      0 0 0 0 rgba(255, 240, 150, 0.9),
+      0 0 0 0 rgba(255, 200, 80, 0.7),
+      0 0 0 0 rgba(255, 150, 0, 0.45);
+  }
+  25% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+  60% {
+    opacity: 0.65;
+    transform: scale(1.75);
+    background: radial-gradient(
+      circle,
+      rgba(255, 255, 255, 0.35) 0%,
+      rgba(255, 245, 200, 0.25) 20%,
+      rgba(255, 220, 120, 0.15) 40%,
+      rgba(255, 180, 60, 0.08) 60%,
+      transparent 80%
+    );
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.6);
+    background: radial-gradient(circle, transparent 0%, transparent 80%);
+    box-shadow:
+      0 0 0 42px rgba(255, 255, 255, 0),
+      0 0 0 70px rgba(255, 240, 150, 0),
+      0 0 0 100px rgba(255, 200, 80, 0),
+      0 0 0 130px rgba(255, 150, 0, 0);
+  }
+}
+
+/* 4) 스트라이프 — 폭발이 어느 정도 정리된 뒤(0.4s) 안쪽에서 펼쳐지며 등장.
+      이후 펄스 glow로 지속 표시. */
+.element-line-stripe {
+  position: absolute;
+  pointer-events: none;
+  border-radius: 999px;
+  z-index: 8;
+}
+.element-line-stripe-h {
+  left: 4%;
+  right: 4%;
+  top: 46%;
+  height: 8%;
+  transform-origin: center;
+  background: linear-gradient(
+    to right,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 240, 1) 30%,
+    rgba(255, 255, 240, 1) 70%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  animation:
+    element-line-stripe-spawn-h 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) 0.4s
+      both,
+    element-line-glow 1.2s ease-in-out 0.95s infinite;
+}
+.element-line-stripe-v {
+  top: 4%;
+  bottom: 4%;
+  left: 46%;
+  width: 8%;
+  transform-origin: center;
+  background: linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 240, 1) 30%,
+    rgba(255, 255, 240, 1) 70%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  animation:
+    element-line-stripe-spawn-v 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) 0.4s
+      both,
+    element-line-glow 1.2s ease-in-out 0.95s infinite;
+}
+@keyframes element-line-stripe-spawn-h {
+  0% {
+    transform: scaleX(0);
+    opacity: 0;
+  }
+  40% {
+    transform: scaleX(1.18);
+    opacity: 1;
+  }
+  70% {
+    transform: scaleX(0.92);
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 0.95;
+  }
+}
+@keyframes element-line-stripe-spawn-v {
+  0% {
+    transform: scaleY(0);
+    opacity: 0;
+  }
+  40% {
+    transform: scaleY(1.18);
+    opacity: 1;
+  }
+  70% {
+    transform: scaleY(0.92);
+  }
+  100% {
+    transform: scaleY(1);
+    opacity: 0.95;
+  }
+}
+@keyframes element-line-glow {
+  0%,
+  100% {
+    opacity: 0.85;
+    box-shadow:
+      0 0 8px rgba(255, 255, 200, 0.7),
+      0 0 18px rgba(255, 230, 100, 0.55);
+  }
+  50% {
+    opacity: 1;
+    box-shadow:
+      0 0 14px rgba(255, 255, 200, 1),
+      0 0 30px rgba(255, 230, 100, 0.85);
+  }
+}
