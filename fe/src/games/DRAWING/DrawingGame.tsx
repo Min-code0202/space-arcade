@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Client } from "@stomp/stompjs";
-import { DrawingCanvas, type DrawingCanvasHandle } from "./game/components/DrawingCanvas";
+import { DrawingCanvas, type DrawingCanvasHandle, type DrawingTool } from "./game/components/DrawingCanvas";
 import { Toolbar } from "./game/components/Toolbar";
 import { RoundHud } from "./game/components/RoundHud";
 import { AIThinkingPanel } from "./game/components/AIThinkingPanel";
@@ -16,7 +16,6 @@ import type {
   DrawingRoundRankPayload,
   DrawingStartPayload,
   LiveParticipant,
-  RoundResult,
 } from "./game/types";
 import { KO } from "./game/data/classes";
 import { fireSmallBurst } from "./game/utils/confetti";
@@ -53,6 +52,7 @@ export function DrawingGame({
 }: Props) {
   const canvasHandleRef = useRef<DrawingCanvasHandle>(null);
   const canvasActionsRef = useRef<{ undo: () => void; redo: () => void; clear: () => void } | null>(null);
+  const [tool, setTool] = useState<DrawingTool>("pencil");
   const [thickness, setThickness] = useState(12);
   const [history, setHistory] = useState({ canUndo: false, canRedo: false });
   const [showGuide, setShowGuide] = useState(true);
@@ -60,8 +60,6 @@ export function DrawingGame({
 
   const { state: modelState, predict } = useDrawingModel(DRAWING_MODEL_BASE);
   const { muted, toggleMute } = useBgm({ src: DRAWING_SOUNDS.bgm, volume: 0.35 });
-
-  const [finalSummary, setFinalSummary] = useState<{ total: number; perRound: RoundResult[] } | null>(null);
 
   // 라운드 종료 → 점수 publish.
   const handleSubmitScore = useCallback(
@@ -78,17 +76,12 @@ export function DrawingGame({
     [socket, roomId],
   );
 
-  // 모든 라운드 종료 → final 화면 데이터 캡처만.
-  // onEnd 호출 X — PLAGUE_APOTHECARY/MZ_TYPING/PLUM_BLOSSOM 등 다중 라운드 게임의 표준 패턴.
+  // 모든 라운드 종료 시점 — 별도 처리 없음.
+  // FinalView는 BE의 endData.leaderboard로 렌더, onEnd 호출 X (PLAGUE_APOTHECARY 패턴).
   // 화면 전환은 BE의 GAME_INTERMEDIATE_RANK 도착 시 셸이 GameModule을 unmount하며 자동 처리.
-  // BE의 DrawingHandler.end()가 FINAL_RESULT_HOLD_SECONDS(7s) dwell 후 GameEndedEvent를 발행하므로
-  // 그동안 FinalView(등급 호칭 + 라운드 카드 + 색종이)가 충분히 노출된다.
-  const handleGameOver = useCallback(
-    (total: number, perRound: RoundResult[]) => {
-      setFinalSummary({ total, perRound });
-    },
-    [],
-  );
+  const handleGameOver = useCallback(() => {
+    /* no-op — useDrawingGame이 final phase 자체적으로 전환 */
+  }, []);
 
   const game = useDrawingGame({
     matchInfo,
@@ -237,6 +230,7 @@ export function DrawingGame({
                   ref={canvasHandleRef}
                   width={CANVAS_W}
                   height={CANVAS_H}
+                  tool={tool}
                   thickness={thickness}
                   onStrokeEnd={handleStrokeEnd}
                   onHistoryChange={setHistory}
@@ -274,6 +268,8 @@ export function DrawingGame({
               </div>
               <div style={{ display: "flex", justifyContent: "center" }}>
                 <Toolbar
+                  tool={tool}
+                  setTool={setTool}
                   thickness={thickness}
                   setThickness={setThickness}
                   canUndo={history.canUndo}
@@ -305,9 +301,12 @@ export function DrawingGame({
         />
       )}
 
-      {/* 최종 결과 */}
-      {game.phase.kind === "final" && finalSummary && (
-        <FinalView totalScore={finalSummary.total} perRound={finalSummary.perRound} />
+      {/* 최종 결과 — 전체 유저 랭킹 표시 (BE endData.leaderboard) */}
+      {game.phase.kind === "final" && (
+        <FinalView
+          leaderboard={endData?.leaderboard ?? []}
+          myNickname={myNickname}
+        />
       )}
     </div>
   );
