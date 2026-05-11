@@ -54,9 +54,6 @@ function buildMixedRow(
   frogCol: number,
   seed: number,
 ): Row {
-  // [TEST MODE] deterministicHash01 + seed는 fly spawn 정상 로직에서 다시 사용됨.
-  void deterministicHash01;
-  void seed;
   const diff = getDifficulty(frogRow);
 
   const tiles: Tile[] = [];
