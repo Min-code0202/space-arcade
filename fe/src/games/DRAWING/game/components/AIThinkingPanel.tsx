@@ -232,9 +232,8 @@ export function AIThinkingPanel({ target, predictions, maxProb, currentScore }: 
             color: "#718096",
           }}
         >
-          <span>
-            {EMOJI[target] ?? ""} {KO[target] ?? target} 최고
-          </span>
+          {/* 정답 이모지 노출 X — 따라 그리기 방지. KO만 표시. */}
+          <span>{KO[target] ?? target} 최고</span>
           <span
             style={{
               fontSize: 16,
