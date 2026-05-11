@@ -1,8 +1,4 @@
-import type { Tool } from "../types";
-
 interface Props {
-  tool: Tool;
-  setTool: (t: Tool) => void;
   thickness: number;
   setThickness: (n: number) => void;
   canUndo: boolean;
@@ -12,88 +8,109 @@ interface Props {
   onClear: () => void;
 }
 
-const TOOL_BUTTONS: Array<{ tool: Tool; label: string }> = [
-  { tool: "pencil", label: "✏️ 연필" },
-  { tool: "eraser", label: "🩹 지우개" },
-  { tool: "rect", label: "⬛ 네모" },
-  { tool: "circle", label: "⭕ 원" },
-  { tool: "triangle", label: "🔺 세모" },
-];
-
+/**
+ * 도구바 — 굵기 슬라이더 + undo/redo + 전체 지우기.
+ */
 export function Toolbar({
-  tool, setTool, thickness, setThickness,
-  canUndo, canRedo, onUndo, onRedo, onClear,
+  thickness,
+  setThickness,
+  canUndo,
+  canRedo,
+  onUndo,
+  onRedo,
+  onClear,
 }: Props) {
   return (
     <div
       style={{
-        position: "absolute",
-        bottom: 16,
-        left: 16,
-        right: 16,
         display: "flex",
-        flexWrap: "wrap",
-        gap: 8,
         alignItems: "center",
-        justifyContent: "center",
-        background: "rgba(15,23,42,0.75)",
-        backdropFilter: "blur(8px)",
-        borderRadius: 12,
-        padding: "10px 16px",
-        zIndex: 10,
+        gap: 14,
+        background: "rgba(255, 255, 255, 0.9)",
+        backdropFilter: "blur(10px)",
+        borderRadius: 999,
+        padding: "10px 18px",
+        border: "2px solid rgba(255, 107, 157, 0.15)",
+        boxShadow: "0 4px 14px rgba(255, 107, 157, 0.12)",
       }}
     >
-      {TOOL_BUTTONS.map((t) => (
-        <ToolButton key={t.tool} active={tool === t.tool} onClick={() => setTool(t.tool)}>
-          {t.label}
-        </ToolButton>
-      ))}
-
-      <div style={{ width: 1, height: 24, background: "rgba(255,255,255,0.15)" }} />
-
-      <ToolButton onClick={onUndo} disabled={!canUndo}>↶ Undo</ToolButton>
-      <ToolButton onClick={onRedo} disabled={!canRedo}>↷ Redo</ToolButton>
-      <ToolButton onClick={onClear} danger>🗑️ 전체</ToolButton>
-
-      <div style={{ width: 1, height: 24, background: "rgba(255,255,255,0.15)" }} />
-
-      <div style={{ display: "flex", alignItems: "center", gap: 8, color: "rgba(255,255,255,0.8)", fontSize: 12 }}>
-        <span>굵기</span>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 10,
+          color: "#2d3748",
+          fontSize: 14,
+        }}
+      >
+        <span>✏️ 굵기</span>
         <input
           type="range"
           min={8}
           max={16}
           value={thickness}
           onChange={(e) => setThickness(Number(e.target.value))}
-          style={{ width: 120, accentColor: "#a78bfa" }}
+          style={{ width: 120, accentColor: "#ff6b9d" }}
         />
         <span
           style={{
-            fontVariantNumeric: "tabular-nums",
-            fontWeight: 600,
-            color: "white",
-            minWidth: 18,
+            minWidth: 22,
             textAlign: "right",
+            fontVariantNumeric: "tabular-nums",
+            color: "#e84b83",
           }}
         >
           {thickness}
         </span>
       </div>
+
+      <div style={{ width: 1, height: 22, background: "#ffe4ec" }} />
+
+      <IconBtn label="↶" title="실행 취소" disabled={!canUndo} onClick={onUndo} />
+      <IconBtn label="↷" title="다시 실행" disabled={!canRedo} onClick={onRedo} />
+
+      <div style={{ width: 1, height: 22, background: "#ffe4ec" }} />
+
+      <button
+        type="button"
+        onClick={onClear}
+        style={{
+          padding: "8px 18px",
+          borderRadius: 999,
+          fontSize: 14,
+          border: "none",
+          background: "linear-gradient(135deg, #ff8e8e, #ff6b6b)",
+          color: "white",
+          cursor: "pointer",
+          fontFamily: "inherit",
+          transition: "all 0.2s",
+          boxShadow: "0 4px 12px rgba(255, 107, 107, 0.3)",
+        }}
+        onMouseEnter={(e) => {
+          e.currentTarget.style.transform = "translateY(-2px)";
+          e.currentTarget.style.boxShadow = "0 6px 16px rgba(255, 107, 107, 0.45)";
+        }}
+        onMouseLeave={(e) => {
+          e.currentTarget.style.transform = "translateY(0)";
+          e.currentTarget.style.boxShadow = "0 4px 12px rgba(255, 107, 107, 0.3)";
+        }}
+      >
+        🗑️ 다시 그리기
+      </button>
     </div>
   );
 }
 
-function ToolButton({
-  children,
-  active,
+/** 보조 버튼 — undo/redo. 원형 + 큰 기호. 호버 시 title 툴팁. */
+function IconBtn({
+  label,
+  title,
   disabled,
-  danger,
   onClick,
 }: {
-  children: React.ReactNode;
-  active?: boolean;
+  label: string;
+  title: string;
   disabled?: boolean;
-  danger?: boolean;
   onClick: () => void;
 }) {
   return (
@@ -101,29 +118,38 @@ function ToolButton({
       type="button"
       onClick={onClick}
       disabled={disabled}
+      title={title}
+      aria-label={title}
       style={{
-        padding: "8px 14px",
-        borderRadius: 8,
-        fontSize: 13,
-        fontWeight: 600,
-        border: "1px solid",
+        width: 38,
+        height: 38,
+        borderRadius: "50%",
+        fontSize: 22,
+        lineHeight: 1,
+        border: "2px solid #ffc2d7",
+        background: "white",
+        color: disabled ? "#cbd5e0" : "#e84b83",
         cursor: disabled ? "not-allowed" : "pointer",
-        opacity: disabled ? 0.4 : 1,
+        opacity: disabled ? 0.5 : 1,
+        fontFamily: "inherit",
         transition: "all 0.15s",
-        background: active
-          ? "rgba(168,85,247,0.85)"
-          : danger
-            ? "rgba(244,63,94,0.15)"
-            : "rgba(255,255,255,0.05)",
-        borderColor: active
-          ? "rgba(168,85,247,0.9)"
-          : danger
-            ? "rgba(244,63,94,0.5)"
-            : "rgba(255,255,255,0.18)",
-        color: active ? "white" : danger ? "#fda4af" : "rgba(255,255,255,0.85)",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: 0,
+      }}
+      onMouseEnter={(e) => {
+        if (disabled) return;
+        e.currentTarget.style.background = "#fff5f7";
+        e.currentTarget.style.transform = "translateY(-1px)";
+      }}
+      onMouseLeave={(e) => {
+        if (disabled) return;
+        e.currentTarget.style.background = "white";
+        e.currentTarget.style.transform = "translateY(0)";
       }}
     >
-      {children}
+      {label}
     </button>
   );
 }

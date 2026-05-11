@@ -1,0 +1,92 @@
+@import url("https://fonts.googleapis.com/css2?family=Jua&display=swap");
+
+/*
+ * Draw-AI 게임 전용 스타일.
+ *
+ * 스코프: 모든 변수/애니메이션은 .drawing-game 컨테이너 내부에서만 적용.
+ * 다른 게임 모듈/전역 스타일을 침범하지 않음.
+ *
+ * 컨셉: 딸기우유 — 핑크 + 따뜻한 노랑, 둥근 모서리, 컬러풀한 그림자.
+ * 폰트: Jua (Google Fonts) — 둥글둥글한 한국어 폰트. dev/index.html과 production
+ *      ShellAdapter에서 <link>로 로드됨.
+ */
+
+.drawing-game {
+  /* 색상 팔레트 */
+  --dg-bg-main: #fff5f7;
+  --dg-bg-card: #ffffff;
+  --dg-bg-canvas: #fffafa;
+
+  --dg-primary: #ff6b9d;
+  --dg-primary-light: #ffc2d7;
+  --dg-primary-dark: #e84b83;
+  --dg-primary-soft: #ffe4ec;
+
+  --dg-accent-yellow: #ffd93d;
+  --dg-accent-yellow-soft: #fff3a8;
+  --dg-accent-mint: #6bcb77;
+  --dg-accent-coral: #ff8e8e;
+  --dg-accent-sky: #87ceeb;
+
+  --dg-text-main: #2d3748;
+  --dg-text-soft: #718096;
+  --dg-text-light: #a0aec0;
+
+  --dg-shadow-soft: 0 8px 24px rgba(255, 107, 157, 0.15);
+  --dg-shadow-card: 0 4px 16px rgba(255, 107, 157, 0.1);
+  --dg-shadow-button: 0 4px 12px rgba(255, 107, 157, 0.3);
+  --dg-shadow-yellow: 0 8px 24px rgba(255, 217, 61, 0.35);
+
+  --dg-radius-sm: 12px;
+  --dg-radius-md: 20px;
+  --dg-radius-lg: 28px;
+  --dg-radius-full: 999px;
+
+  font-family: "Jua", "Apple SD Gothic Neo", system-ui, sans-serif;
+  color: var(--dg-text-main);
+}
+
+/* 둥실둥실 — AI 캐릭터 등 */
+@keyframes dgFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
+}
+
+/* 키워드 박스 살짝 흔들 */
+@keyframes dgWiggle {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(-1.5deg); }
+  75% { transform: rotate(1.5deg); }
+}
+
+/* 점수 펑 */
+@keyframes dgScorePop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.3); }
+  100% { transform: scale(1); }
+}
+
+/* 정답/축하 — 좌우로 흔들리며 살짝 커짐 */
+@keyframes dgCelebrate {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  25% { transform: rotate(-5deg) scale(1.08); }
+  75% { transform: rotate(5deg) scale(1.08); }
+}
+
+/* 타이머 5초 이하 빨간 펄스 */
+@keyframes dgUrgentPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.6; }
+}
+
+/* 라운드 진행 점 — 현재 라운드 빛남 */
+@keyframes dgPulseDot {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.3); }
+}
+
+/* 빈 캔버스 가이드 — 부드러운 fade in/out */
+@keyframes dgGuideFade {
+  0%, 100% { opacity: 0.5; }
+  50% { opacity: 0.9; }
+}

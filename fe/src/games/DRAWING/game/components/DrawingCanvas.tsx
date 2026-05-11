@@ -1,56 +1,60 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
-import type { Tool } from "../types";
+import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 
 /**
- * 그림판.
+ * 그림판 — 연필 + undo/redo + 전체 지우기.
  *
- * 도구:
- *   - pencil: 자유선 (black stroke on white background — 학습 데이터 분포에 맞춤)
- *   - eraser: 흰색 stroke (배경 복원)
- *   - rect / circle / triangle: 드래그로 외곽선만 그림 (채움 X)
+ * Undo/Redo:
+ *   stroke 시작 직전 ImageData를 history stack에 push (최대 HISTORY_LIMIT).
+ *   undo는 history pop → ctx에 putImageData, redo stack에 현재 상태 push.
+ *   redo는 반대. clear도 history에 쌓여서 undo로 복구 가능.
  *
- * 히스토리:
- *   stroke 끝날 때마다 ImageData를 stack에 push. 최대 30개. undo/redo는 그 stack을 이동.
- *
- * 좌표:
- *   부모는 1280×720 기준이지만 캔버스 실제 픽셀은 그대로 native size로 둠 (디자인 기준 좌표).
- *   상위에서 transform: scale로 줄어들면 pointer event는 자동으로 비율 맞게 들어옴.
+ * 외부 노출:
+ *   - getCanvas / isEmpty: 추론용
+ *   - onMountActions: undo / redo / clear 함수
+ *   - onHistoryChange: canUndo / canRedo 변경 알림
+ *   - onStrokeEnd: stroke 끝났을 때 (부모가 debounce 후 predict 트리거)
  */
 
 export interface DrawingCanvasHandle {
-  /** 현재 캔버스를 새 흰 배경으로 리셋. 히스토리도 비움. */
   reset: () => void;
-  /** 추론용 — 원본 canvas element 반환. 전처리 유틸이 픽셀 읽음. */
   getCanvas: () => HTMLCanvasElement | null;
-  /** 빈 캔버스 여부 (흰 배경만 있는지). 점수 0 처리에 사용. */
   isEmpty: () => boolean;
 }
 
 interface Props {
   width: number;
   height: number;
-  tool: Tool;
   thickness: number;
-  /** undo/redo 가능 여부가 바뀌면 부모에 알림 — 버튼 disabled UI에 사용. */
-  onHistoryChange?: (info: { canUndo: boolean; canRedo: boolean }) => void;
-  /** 외부에서 호출 (toolbar 버튼) */
+  disabled?: boolean;
+  onStrokeEnd?: () => void;
+  /** 부모(DrawingGame)가 undo/redo/clear 버튼을 wiring할 수 있도록 mount 시 1회 호출 */
   onMountActions?: (actions: { undo: () => void; redo: () => void; clear: () => void }) => void;
+  /** undo/redo 가능 여부 변화 시 호출 — 버튼 disabled UI에 사용 */
+  onHistoryChange?: (info: { canUndo: boolean; canRedo: boolean }) => void;
 }
 
-const HISTORY_LIMIT = 30;
+const HISTORY_LIMIT = 40;
 
 export const DrawingCanvas = forwardRef<DrawingCanvasHandle, Props>(function DrawingCanvas(
-  { width, height, tool, thickness, onHistoryChange, onMountActions },
+  { width, height, thickness, disabled, onStrokeEnd, onMountActions, onHistoryChange },
   ref,
 ) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const ctxRef = useRef<CanvasRenderingContext2D | null>(null);
+  const drawingRef = useRef(false);
   const historyRef = useRef<ImageData[]>([]);
   const redoRef = useRef<ImageData[]>([]);
-  const snapshotRef = useRef<ImageData | null>(null);
-  const startRef = useRef<{ x: number; y: number } | null>(null);
-  const drawingRef = useRef(false);
-  const [, forceRender] = useState(0);
+  const onStrokeEndRef = useRef(onStrokeEnd);
+  onStrokeEndRef.current = onStrokeEnd;
+
+  const fillBackground = () => {
+    const ctx = ctxRef.current;
+    if (!ctx) return;
+    // #fffafa 살짝 따뜻한 흰색 — 캔버스 background와 매칭.
+    // isEmpty/preprocess는 RGB 합으로 판단해 모델에 영향 X.
+    ctx.fillStyle = "#fffafa";
+    ctx.fillRect(0, 0, width, height);
+  };
 
   const notifyHistory = () => {
     onHistoryChange?.({
@@ -59,13 +63,7 @@ export const DrawingCanvas = forwardRef<DrawingCanvasHandle, Props>(function Dra
     });
   };
 
-  const fillBackground = () => {
-    const ctx = ctxRef.current;
-    if (!ctx) return;
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, width, height);
-  };
-
+  /** stroke 시작 또는 clear 직전에 현재 상태를 history에 push. redo stack은 비움. */
   const pushHistory = () => {
     const ctx = ctxRef.current;
     if (!ctx) return;
@@ -84,7 +82,8 @@ export const DrawingCanvas = forwardRef<DrawingCanvasHandle, Props>(function Dra
     const prev = historyRef.current.pop()!;
     ctx.putImageData(prev, 0, 0);
     notifyHistory();
-    forceRender((n) => n + 1);
+    // undo 후 AI가 다시 추측하도록 부모에게 알림.
+    onStrokeEndRef.current?.();
   };
 
   const redo = () => {
@@ -95,19 +94,19 @@ export const DrawingCanvas = forwardRef<DrawingCanvasHandle, Props>(function Dra
     const next = redoRef.current.pop()!;
     ctx.putImageData(next, 0, 0);
     notifyHistory();
-    forceRender((n) => n + 1);
+    onStrokeEndRef.current?.();
   };
 
   const clear = () => {
     const ctx = ctxRef.current;
     if (!ctx) return;
-    // clear도 history에 쌓여서 undo로 복구 가능하도록
     pushHistory();
     fillBackground();
-    forceRender((n) => n + 1);
+    // clear는 빈 캔버스라 predict 호출 불필요 (isEmpty 가드에 막힘) — 그냥 알림만 보냄.
+    onStrokeEndRef.current?.();
   };
 
-  // 캔버스 초기화 — 첫 mount 시 흰 배경 채우기.
+  // 첫 mount — 흰 배경 + 액션 함수 외부 노출.
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -116,6 +115,7 @@ export const DrawingCanvas = forwardRef<DrawingCanvasHandle, Props>(function Dra
     ctxRef.current = ctx;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
+    ctx.strokeStyle = "#000000";
     fillBackground();
     historyRef.current = [];
     redoRef.current = [];
@@ -126,21 +126,21 @@ export const DrawingCanvas = forwardRef<DrawingCanvasHandle, Props>(function Dra
 
   useImperativeHandle(ref, () => ({
     reset: () => {
+      // 라운드 reset — 히스토리 비우고 흰 배경.
       historyRef.current = [];
       redoRef.current = [];
       fillBackground();
       notifyHistory();
-      forceRender((n) => n + 1);
     },
     getCanvas: () => canvasRef.current,
     isEmpty: () => {
       const ctx = ctxRef.current;
       if (!ctx) return true;
-      // 흰 배경(255,255,255)만 있으면 empty. 한 픽셀이라도 다르면 false.
-      // 성능: 4픽셀씩 step으로 빠르게 검사 (작은 점 누락 위험은 game-acceptable).
+      // 배경 #fffafa = (255, 250, 250). 합 755. stroke는 검정 (합 0).
+      // 합 < 700이면 stroke 픽셀로 간주.
       const data = ctx.getImageData(0, 0, width, height).data;
       for (let i = 0; i < data.length; i += 16) {
-        if (data[i] !== 255 || data[i + 1] !== 255 || data[i + 2] !== 255) return false;
+        if (data[i] + data[i + 1] + data[i + 2] < 700) return false;
       }
       return true;
     },
@@ -149,7 +149,6 @@ export const DrawingCanvas = forwardRef<DrawingCanvasHandle, Props>(function Dra
   const getPos = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current!;
     const rect = canvas.getBoundingClientRect();
-    // CSS 크기 → 캔버스 픽셀 좌표 (transform: scale 영향 자동 보정).
     const scaleX = canvas.width / rect.width;
     const scaleY = canvas.height / rect.height;
     return {
@@ -159,68 +158,36 @@ export const DrawingCanvas = forwardRef<DrawingCanvasHandle, Props>(function Dra
   };
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (disabled) return;
     const ctx = ctxRef.current;
     if (!ctx) return;
     e.currentTarget.setPointerCapture(e.pointerId);
+    // stroke 시작 직전에 history push — undo로 이 stroke를 되돌릴 수 있게.
     pushHistory();
     const p = getPos(e);
-    startRef.current = p;
     drawingRef.current = true;
     ctx.lineWidth = thickness;
-    ctx.strokeStyle = tool === "eraser" ? "#ffffff" : "#000000";
-
-    if (tool === "pencil" || tool === "eraser") {
-      ctx.beginPath();
-      ctx.moveTo(p.x, p.y);
-      // 점 찍기만 해도 보이도록 한 픽셀 그어줌
-      ctx.lineTo(p.x + 0.01, p.y + 0.01);
-      ctx.stroke();
-    } else {
-      snapshotRef.current = ctx.getImageData(0, 0, width, height);
-    }
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+    // 단일 클릭(점)도 보이도록 미세 선분 추가
+    ctx.lineTo(p.x + 0.01, p.y + 0.01);
+    ctx.stroke();
   };
 
   const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!drawingRef.current) return;
     const ctx = ctxRef.current;
-    if (!ctx || !drawingRef.current) return;
+    if (!ctx) return;
     const p = getPos(e);
-    const start = startRef.current!;
-
-    if (tool === "pencil" || tool === "eraser") {
-      ctx.lineTo(p.x, p.y);
-      ctx.stroke();
-      return;
-    }
-
-    // 도형 — 매 move마다 snapshot 복원 후 다시 그림 (preview rubber-band).
-    if (snapshotRef.current) ctx.putImageData(snapshotRef.current, 0, 0);
-    ctx.beginPath();
-    if (tool === "rect") {
-      ctx.strokeRect(start.x, start.y, p.x - start.x, p.y - start.y);
-    } else if (tool === "circle") {
-      const dx = p.x - start.x;
-      const dy = p.y - start.y;
-      const r = Math.sqrt(dx * dx + dy * dy);
-      ctx.arc(start.x, start.y, r, 0, Math.PI * 2);
-      ctx.stroke();
-    } else if (tool === "triangle") {
-      // 정삼각형 비슷하게 — start를 윗꼭짓점, p를 아랫변 가운데로 가정해 좌우 대칭.
-      const baseHalf = Math.abs(p.x - start.x);
-      const baseY = p.y;
-      ctx.moveTo(start.x, start.y);
-      ctx.lineTo(start.x - baseHalf, baseY);
-      ctx.lineTo(start.x + baseHalf, baseY);
-      ctx.closePath();
-      ctx.stroke();
-    }
+    ctx.lineTo(p.x, p.y);
+    ctx.stroke();
   };
 
   const onPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!drawingRef.current) return;
     drawingRef.current = false;
-    startRef.current = null;
-    snapshotRef.current = null;
     e.currentTarget.releasePointerCapture(e.pointerId);
+    onStrokeEnd?.();
   };
 
   return (
@@ -233,14 +200,15 @@ export const DrawingCanvas = forwardRef<DrawingCanvasHandle, Props>(function Dra
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
       style={{
-        background: "#ffffff",
-        border: "2px solid rgba(168,85,247,0.35)",
-        borderRadius: "12px",
-        cursor: tool === "eraser" ? "cell" : "crosshair",
+        background: "#fffafa",
+        borderRadius: "24px",
+        border: "3px solid #ffc2d7",
+        cursor: disabled ? "not-allowed" : "crosshair",
         touchAction: "none",
         width: "100%",
         height: "100%",
         display: "block",
+        boxShadow: "0 12px 32px rgba(255, 107, 157, 0.18)",
       }}
     />
   );

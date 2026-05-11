@@ -44,22 +44,23 @@ export function AIPreview({ preview, size = 168 }: Props) {
       <div
         style={{
           fontSize: 11,
-          color: "rgba(255,255,255,0.6)",
-          letterSpacing: "0.2em",
+          color: "#ff6b9d",
+          letterSpacing: "0.15em",
           marginBottom: 6,
         }}
       >
-        AI가 본 그림
+        🤖 AI가 본 그림
       </div>
       <canvas
         ref={canvasRef}
         width={size}
         height={size}
         style={{
-          border: "2px solid rgba(168,85,247,0.5)",
-          borderRadius: 8,
+          border: "3px solid #ffc2d7",
+          borderRadius: 16,
           imageRendering: "pixelated",
           background: "#000",
+          boxShadow: "0 4px 14px rgba(255, 107, 157, 0.18)",
         }}
       />
     </div>

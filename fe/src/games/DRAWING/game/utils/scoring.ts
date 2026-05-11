@@ -1,12 +1,9 @@
 /**
  * AI 확신도 → 점수 변환.
  *
- * 기획안:
- *   확신도 × 100, 단 80% 이상이면 100점으로 보정.
- *   0.0~100.0 (소수점 1자리).
+ * 캡 없이 정확도(0~1) × 100을 정수로 반올림.
+ * 라운드 동안 정답 클래스의 max 확률에 적용 — 더 잘 그릴수록 점수 갱신.
  */
 export function probToScore(probOfTarget: number): number {
-  if (probOfTarget >= 0.8) return 100;
-  const raw = probOfTarget * 100;
-  return Math.round(raw * 10) / 10;
+  return Math.round(probOfTarget * 100);
 }

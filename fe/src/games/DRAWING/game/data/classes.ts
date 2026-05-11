@@ -33,3 +33,17 @@ export const KO: Record<string, string> = {
 // 클래스 자체는 모델 출력에 그대로 살아있어 Top-5 표시에는 등장할 수 있다.
 const EXCLUDED_FROM_PROMPT = new Set(["bench", "moon", "dog", "table", "bridge"]);
 export const PROMPT_POOL: string[] = CLASSES.filter((c) => !EXCLUDED_FROM_PROMPT.has(c));
+
+// 키워드 배너/결과 화면에 이모지로 시각화. 49개 모두 매핑.
+export const EMOJI: Record<string, string> = {
+  airplane: "✈️", apple: "🍎", banana: "🍌", bed: "🛏️", bench: "🪑",
+  bicycle: "🚲", bird: "🐦", bridge: "🌉", bus: "🚌", butterfly: "🦋",
+  camera: "📷", car: "🚗", cat: "🐱", chair: "🪑", clock: "🕐",
+  cloud: "☁️", cup: "🥤", dog: "🐶", door: "🚪", eye: "👁️",
+  fish: "🐟", flower: "🌸", hamburger: "🍔", hat: "👒", helicopter: "🚁",
+  house: "🏠", "ice cream": "🍦", key: "🔑", knife: "🔪", lightning: "⚡",
+  moon: "🌙", mountain: "⛰️", pants: "👖", pencil: "✏️", pizza: "🍕",
+  radio: "📻", rainbow: "🌈", scissors: "✂️", snowman: "⛄", "soccer ball": "⚽",
+  spoon: "🥄", star: "⭐", sun: "☀️", "t-shirt": "👕", table: "🪟",
+  telephone: "📞", train: "🚂", tree: "🌳", umbrella: "☂️",
+};
