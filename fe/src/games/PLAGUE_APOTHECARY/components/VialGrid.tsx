@@ -136,6 +136,13 @@ export function VialGrid({ seed, currentTarget, onScoreChange, paused, persistKe
       setDragStart(null); setDragEnd(null)
       return
     }
+    // 단일 셀 클릭(드래그 X)은 무시 — 사용자가 mousedown 후 바로 mouseup하면
+    // dragStart===dragEnd, 단일 vial이 우연히 TARGET 합과 일치할 때 의도치 않게 사라지는 버그 방지.
+    // 의도된 처방은 항상 드래그(여러 셀)로 구성되어야 함.
+    if (dragStart.col === dragEnd.col && dragStart.row === dragEnd.row) {
+      setDragStart(null); setDragEnd(null)
+      return
+    }
     const result = evaluateSelection(grid, dragStart.col, dragStart.row, dragEnd.col, dragEnd.row)
     if (result.sum === currentTarget && result.vials.length > 0) {
       // 합 = TARGET → 처방 완성, 약병 제거 + success flash + craft SFX

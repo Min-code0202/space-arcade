@@ -77,4 +77,16 @@ export const GAME_META: Record<
     desc: "악어를 피해 늪을 지나가는 개굴씨의 점핑 생존기",
     author: "이효은",
   },
+  RA_FALL: {
+    color: "#d4a857",
+    ko: "라 떨구기",
+    desc: "이집트 사수가 60초간 활을 당겨 양궁 표적을 맞춰 태양을 떨구는 게임",
+    author: "배재유",
+  },
+  ELEMENT_CLASH: {
+    color: "#4ade80",
+    ko: "원소팡",
+    desc: "8x8 보드에서 인접한 원소를 바꿔 같은 원소 3개를 맞추는 마법 퍼즐",
+    author: "김채윤",
+  },
 };
