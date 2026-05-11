@@ -134,8 +134,8 @@ export function renderFrame({ ctx, state, loader, perfNow }: RenderOpts): void {
     }
 
     // 3) 황금파리 — 발판 위에 떠있는 보너스. lotus 위 layer.
-    // 무적 중엔 fly 렌더링 X (사용자 요청).
-    if (perfNow >= state.goldenUntil) {
+    // 무적 중엔 fly 렌더링 X. 플레이어 현재 row 이하(뒤쪽)는 안 보임 — 항상 앞으로 가야 먹게.
+    if (perfNow >= state.goldenUntil && rIdx > state.row) {
       for (const fly of row.flies) {
         if (fly.eaten) continue;
         const dCol = wrapShortestCol(fly.col, camCol);

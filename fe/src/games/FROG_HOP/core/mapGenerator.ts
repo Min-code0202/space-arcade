@@ -168,7 +168,7 @@ function buildMixedRow(
   // (seed, rowIdx) 해시로 결정 → 모든 player가 같은 row에서 동일하게 등장 (공정성).
   // 18% 확률로 lotusLight(사라지는 연잎)에만 1마리. cluster zone 안에서만.
   const flies: Fly[] = [];
-  if (deterministicHash01(seed, idx) < 0.18) {
+  if (deterministicHash01(seed, idx) < 0.35) {
     const candidates = tiles.filter((t) => {
       if (t.kind !== "lotusLight") return false;
       let d = Math.abs(t.baseCol - frogCol);
