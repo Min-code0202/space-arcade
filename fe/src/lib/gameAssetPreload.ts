@@ -20,6 +20,7 @@ import {
   BACKGROUND_IMAGE as ELEMENT_CLASH_BG,
   BGM_URL as ELEMENT_CLASH_BGM,
 } from "../games/ELEMENT_CLASH/assets";
+import { GAME_FILES as SLOT_GAME_FILES, slotIconUrl } from "../components/SlotReveal";
 
 // 중첩된 객체에서 모든 string 값을 평탄화.
 function flattenUrls(obj: unknown): string[] {
@@ -58,6 +59,18 @@ const COMMON_PRELOAD: string[] = [
   "https://d2org2i71ujebd.cloudfront.net/common/portal_assets/wormhole_2.mp4",
   "https://d2org2i71ujebd.cloudfront.net/common/portal_assets/wormhole_3.mp4",
 ];
+
+// 슬롯 머신 아이콘 — 모든 게임의 default+nuki variant. 새 게임 추가 시 SlotReveal.GAME_FILES에만 등록하면
+// 이 리스트에 자동 포함. 슬롯 회전 시작 전에 캐시 적중 보장해 첫 게임에서도 로고 표시.
+const SLOT_ICON_PRELOAD: string[] = (() => {
+  const urls = new Set<string>();
+  for (const name of Object.values(SLOT_GAME_FILES)) {
+    urls.add(slotIconUrl(name, "default"));
+    urls.add(slotIconUrl(name, "nuki"));
+  }
+  // element_clash는 slotIconUrl 내부에서 별도 경로로 매핑되므로 위 loop가 동일 결과 반환.
+  return Array.from(urls);
+})();
 
 // 같은 URL을 중복 prefetch 안 하도록 메모리.
 const requested = new Set<string>();
@@ -106,7 +119,14 @@ export function preloadGameAssets(gameType: string): void {
  */
 export function preloadAllGameAssets(): void {
   for (const url of COMMON_PRELOAD) preloadUrl(url);
+  for (const url of SLOT_ICON_PRELOAD) preloadUrl(url);
   for (const gameType of Object.keys(PRELOAD_REGISTRY)) {
     preloadGameAssets(gameType);
   }
+}
+
+// 슬롯 아이콘만 별도 트리거 — 룸 진입 시점에 호출하면 GAME_LOAD 시점엔 캐시 적중.
+// 첫 게임에서도 새로 추가한 게임 로고가 즉시 표시되게 하기 위함. idempotent.
+export function preloadSlotIcons(): void {
+  for (const url of SLOT_ICON_PRELOAD) preloadUrl(url);
 }

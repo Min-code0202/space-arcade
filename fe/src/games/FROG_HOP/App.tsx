@@ -104,6 +104,9 @@ export default function App({
   // FROG_HOP_RANKING_UPDATE 자체 수신용 — 게임 진행 중 실시간 갱신. props.liveRanking은 게임 간 누적이라 stale.
   const [inGameRanking, setInGameRanking] = useState<RankEntry[] | null>(null);
   const [, setTick] = useState(0); // 시간 흐름에 따른 phase 자동 재계산용
+  // 최종 점수 — state로 보관해 ResultBoard 재렌더 trigger. ref 하나만 쓰면 ResultBoard 마운트
+  // 시점에 0 캡처돼 화면에 0점 표기되는 버그 발생 (handlePlayEnd가 phase 전환과 한 프레임 어긋날 때).
+  const [finalScore, setFinalScore] = useState<number>(0);
   const onEndSentRef = useRef(false);
 
   // DEV 전용 — socket 없을 때만 mock liveRanking 주입. 운영에선 절대 안 들어감.
@@ -297,6 +300,7 @@ export default function App({
   const handlePlayEnd = useCallback(
     (bestScore: number) => {
       finalScoreRef.current = bestScore;
+      setFinalScore(bestScore);
       // 무적 상태로 게임 종료된 케이스 — onScoreTick이 더 안 불려 playbackRate가 1.5배에 stuck.
       // 여기서 명시적으로 1배 복귀.
       if (bgmAudioRef.current) bgmAudioRef.current.playbackRate = 1;
@@ -359,9 +363,17 @@ export default function App({
   }, [matchInfo?.matchId, onEnd]);
 
   // ── 매치 변경 시 상태 리셋 ───────────────────────────────────────────────
+  // setState는 render 중 직접 호출 (React 공식 "props 변경 시 state 조정" 패턴) — useEffect로
+  // 미루면 cascading render lint 트리거. ref만 effect에서 reset (cascade 없음).
+  const [lastMatchId, setLastMatchId] = useState<string | null>(null);
+  const currentMatchId = matchInfo?.matchId ?? null;
+  if (currentMatchId !== lastMatchId) {
+    setLastMatchId(currentMatchId);
+    setFinalRanking(null);
+    setFinalScore(0);
+  }
   useEffect(() => {
     if (!matchInfo) return;
-    setFinalRanking(null);
     finalScoreRef.current = 0;
     onEndSentRef.current = false;
     pendingScoreRef.current = null;
@@ -410,13 +422,10 @@ export default function App({
       {phase === "result" && (
         <ResultBoard
           myNickname={myNickname}
-          myScore={finalScoreRef.current}
-          // BE FINAL_RANKING 도착 전엔 좌측 live ranking을 그대로 fallback —
-          // BE 응답까지 ~3s 공백을 없애 즉시 표시. FINAL 도착하면 자동 교체.
-          rankings={
-            finalRanking ??
-            (effectiveLiveRanking.length > 0 ? effectiveLiveRanking : null)
-          }
+          myScore={finalScore}
+          // BE FINAL_RANKING 도착 전엔 좌측 live ranking을 그대로 fallback (빈 배열도 그대로 넘김).
+          // ResultBoard가 본인 1행 합성으로 즉시 표시 — BE 응답까지 공백 없음. FINAL 도착하면 자동 교체.
+          rankings={finalRanking ?? effectiveLiveRanking}
           onComplete={handleResultDone}
         />
       )}

@@ -30,7 +30,8 @@ export function slotIconUrl(
 
 // 게임별 메타 — GAME_LOAD payload의 gameType과 1:1.
 // 게임 코드 → asset 파일명(lower_snake) 매핑. 새 게임 추가 시 동일 패턴으로 등록.
-const GAME_FILES: Record<string, string> = {
+// gameAssetPreload에서 slot icon preload용으로 import. 같은 매핑 두 군데서 유지하지 않기 위해 export.
+export const GAME_FILES: Record<string, string> = {
   BULLET_DODGE: "bullet_dodge",
   MZ_TYPING: "mz_typing",
   WORD_MEMORY: "word_memory",

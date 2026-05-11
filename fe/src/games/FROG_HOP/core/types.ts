@@ -137,6 +137,10 @@ export interface GameState {
   // 마지막 fly가 spawn된 row. 이 row와 새 row 거리가 MIN_FLY_ROW_GAP 이상일 때만 새 fly 허용.
   // 무적 중에도 새 fly 안 나옴 (이 값을 future로 밀어버려 차단).
   lastFlySpawnRow: number;
+  // 무적 상태 중에 매 frame state.row로 갱신되는 값 — 무적 종료 시점의 row를 자동 기록.
+  // 무적 종료 후 (lastGoldenRow + MIN_GOLDEN_END_GAP) row 까지는 새 fly 안 나옴.
+  // 부스터 체인 방지: 무적 끝나자마자 다음 fly 만나서 또 무적 시작되는 흐름 차단.
+  lastGoldenRow: number;
   // 부활 보너스 — 죽기 전 highestRow가 기준 이상이면 respawn 시 (state.row + 3)으로 세팅됨.
   // 이 row 이상에서 처음 fly 후보 row를 만나면 golden/gap 게이트 무시하고 강제 통과.
   // null이면 강제 없음. suicide farming 방지를 위해 신선 시작·짧은 진행 사망에는 안 부여.
