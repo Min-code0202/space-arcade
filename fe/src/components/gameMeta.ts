@@ -89,4 +89,10 @@ export const GAME_META: Record<
     desc: "8x8 보드에서 인접한 원소를 바꿔 같은 원소 3개를 맞추는 마법 퍼즐",
     author: "김채윤",
   },
+  DRAWING: {
+    color: "#ff6b9d",
+    ko: "그려라, AI",
+    desc: "20초 동안 키워드를 그리면 AI가 알아맞히는 정확도가 점수가 되는 5라운드 그림 게임",
+    author: "정재민",
+  },
 };
