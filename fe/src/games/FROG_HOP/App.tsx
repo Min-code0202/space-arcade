@@ -411,7 +411,12 @@ export default function App({
         <ResultBoard
           myNickname={myNickname}
           myScore={finalScoreRef.current}
-          rankings={finalRanking}
+          // BE FINAL_RANKING 도착 전엔 좌측 live ranking을 그대로 fallback —
+          // BE 응답까지 ~3s 공백을 없애 즉시 표시. FINAL 도착하면 자동 교체.
+          rankings={
+            finalRanking ??
+            (effectiveLiveRanking.length > 0 ? effectiveLiveRanking : null)
+          }
           onComplete={handleResultDone}
         />
       )}
