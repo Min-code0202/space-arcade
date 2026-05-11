@@ -274,7 +274,10 @@ export function updateTick(
     _lastTickMs = perfNow;
     return;
   }
-  const dt = Math.min(64, perfNow - _lastTickMs);
+  // rawDt — 탭이 background로 가있던 시간도 포함. camera scroll/death 체크에 사용해 catch-up.
+  const rawDt = perfNow - _lastTickMs;
+  // dt — animation/lerp용. 큰 점프 시 끊김 방지 위해 cap.
+  const dt = Math.min(64, rawDt);
   _lastTickMs = perfNow;
 
   if (state.dead) {
@@ -285,10 +288,11 @@ export function updateTick(
   }
 
   // ── 카메라 자동 스크롤 ─────────────────────────────────────────────
-  // cameraRow는 시간에 따라 + 캐릭터 row가 카메라 앞쪽이면 따라가기.
+  // rawDt 사용 — 탭이 백그라운드 동안에도 RAF 멈추지만, 복귀 시 큰 dt가 한 번에 적용되어
+  // 그 사이 흘렀어야 할 만큼 카메라가 즉시 앞으로 진행 → frog가 캐멜 뒤로 떨어져 즉사.
   const diff = getDifficulty(state.highestRow);
   const scrollSpeed = CAMERA_SCROLL_SPEED_BASE * diff.cameraSpeedMult;
-  state.cameraRow += scrollSpeed * dt;
+  state.cameraRow += scrollSpeed * rawDt;
   // 캐릭터가 카메라 위로 CAMERA_FOLLOW_AHEAD 이상 가면 그 row까지 즉시 따라감.
   // 점프 중에도 visual row(보간)를 기준 — state.row만 쓰면 점프 끝 frame에서만
   // followTarget이 +1 step으로 점프해 카메라가 row 단위로 뚝뚝 끊겨 보임.

@@ -224,11 +224,12 @@ export function tileCurrentCol(_row: Row, tile: Tile, _nowMs: number): number {
 // 매 프레임 호출. stone/lotus 발판과 만나면 dir 반전. 같은 row의 다른 악어와도 마찬가지.
 // dir 반전 직후 BOUNCE_COOLDOWN_MS 동안엔 다시 반전 안 함 — 좁은 곳 끼임 무한 반전 방지.
 const BOUNCE_COOLDOWN_MS = 350;
-// 악어 sprite 폭 1.7 → 두 sprite edge 닿는 center 거리 1.7. CROC_GAP 2.6이면 sprite 사이 ~0.9 col 여유.
-const CROC_GAP = 2.6;
-// bounce 후 분리 거리 — cooldown 350ms 동안 max 상대 속도(2.4x-0.65x = 1.75x) drift 흡수.
-// top tier 0.00175 * 1.75 * 350 ≈ 1.07 col. 3.7로 두면 cooldown 끝 시점에도 CROC_GAP 위.
-const CROC_POST_BOUNCE_SEP = 3.7;
+// 악어 sprite 폭 1.7 → 두 sprite edge 닿는 center 거리 1.7. 머리끼리 sprite 닿을 때 반전.
+// 사이 공간 없게 두 sprite가 거의 붙은 상태에서 반전 → frog가 그 틈으로 빠져나갈 수 없음.
+const CROC_GAP = 1.7;
+// bounce 후 분리 거리 — 두 croc 반전 후 서로 멀어지는 방향이라 drift 걱정 X.
+// CROC_GAP 살짝 위로만 두어 즉시 re-bounce 방지.
+const CROC_POST_BOUNCE_SEP = 2.2;
 
 export function updateCrocs(
   row: Row,

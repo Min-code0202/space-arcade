@@ -178,7 +178,16 @@ export function renderFrame({ ctx, state, loader, perfNow }: RenderOpts): void {
       }
     }
     const { sx, sy } = worldToScreen(drawCol, drawRow, camCol, camRow);
+    // 무적 중 frog 주변 파리 — 뒤쪽 파리 + 자취 먼저 (frog 뒤로 가려짐).
+    const flyOrbitCy = sy - TILE_W * 0.45;
+    if (perfNow < state.goldenUntil) {
+      drawFlyOrbit(ctx, sx, flyOrbitCy, perfNow, "trailsAndBehind");
+    }
     drawFrog(ctx, loader, sx, sy, state, perfNow);
+    // 무적 중 frog 앞쪽 파리 (frog 위로 그려짐).
+    if (perfNow < state.goldenUntil) {
+      drawFlyOrbit(ctx, sx, flyOrbitCy, perfNow, "front");
+    }
   }
 
   // 착지 splash 제거 — 사용자 요청. drawFootRipple만 개구리 몸 위치에 표시.
@@ -252,103 +261,8 @@ function drawFly(
   ctx.arc(cx, cy, 36, 0, Math.PI * 2);
   ctx.fill();
 
-  // 3마리 — 각자 독립된 진폭/주파수/방향/phase로 윙윙. 서로 따라가는 느낌 X.
-  const FLY_COUNT = 3;
-  const FLY_CONFIGS = [
-    {
-      ax: 26,
-      bx: 9,
-      ay: 14,
-      by: 7,
-      fx1: 2.7,
-      fx2: 4.5,
-      fy1: 2.1,
-      fy2: 5.1,
-      dir: 1,
-      phase: 0.0,
-    },
-    {
-      ax: 17,
-      bx: 13,
-      ay: 22,
-      by: 5,
-      fx1: 3.6,
-      fx2: 2.9,
-      fy1: 3.3,
-      fy2: 4.2,
-      dir: -1,
-      phase: 1.9,
-    },
-    {
-      ax: 30,
-      bx: 6,
-      ay: 11,
-      by: 10,
-      fx1: 2.2,
-      fx2: 5.4,
-      fy1: 4.0,
-      fy2: 3.0,
-      dir: 1,
-      phase: 3.4,
-    },
-  ];
-  const flyPos = (i: number, t: number): { x: number; y: number } => {
-    const c = FLY_CONFIGS[i];
-    const ts = t * 0.001 * c.dir;
-    const x =
-      Math.sin(ts * c.fx1 + c.phase) * c.ax +
-      Math.cos(ts * c.fx2 + c.phase * 0.7) * c.bx;
-    const y =
-      Math.cos(ts * c.fy1 + c.phase * 1.3) * c.ay +
-      Math.sin(ts * c.fy2 + c.phase * 0.5) * c.by;
-    return { x, y };
-  };
-
-  // 1) trail — 가늘고 회색빛으로 자취가 부드럽게.
-  const TRAIL_SAMPLES = 36;
-  const TRAIL_STEP_MS = 18;
-  ctx.lineWidth = 0.8;
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-  for (let i = 0; i < FLY_COUNT; i++) {
-    for (let s = 1; s < TRAIL_SAMPLES; s++) {
-      const t1 = perfNow - (s - 1) * TRAIL_STEP_MS;
-      const t2 = perfNow - s * TRAIL_STEP_MS;
-      const p1 = flyPos(i, t1);
-      const p2 = flyPos(i, t2);
-      const segAlpha = (1 - s / TRAIL_SAMPLES) * 0.75;
-      ctx.strokeStyle = `rgba(90,90,90,${segAlpha})`;
-      ctx.beginPath();
-      ctx.moveTo(cx + p1.x, cy + p1.y);
-      ctx.lineTo(cx + p2.x, cy + p2.y);
-      ctx.stroke();
-    }
-  }
-  ctx.lineCap = "butt";
-  ctx.lineJoin = "miter";
-
-  // 2) 파리 본체 — 작은 몸통 + 원본 날개 + 검정 눈.
-  for (let i = 0; i < FLY_COUNT; i++) {
-    const p = flyPos(i, perfNow);
-    const fx = cx + p.x;
-    const fy = cy + p.y;
-    // 날개 — 키움
-    ctx.fillStyle = "rgba(255,255,255,0.55)";
-    ctx.beginPath();
-    ctx.ellipse(fx - 4, fy - 2.5, 5, 3.2, -0.4, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(fx + 4, fy - 2.5, 5, 3.2, 0.4, 0, Math.PI * 2);
-    ctx.fill();
-    // body — 동그란 몸통
-    ctx.fillStyle = "#ffd84a";
-    ctx.strokeStyle = "#7a4f00";
-    ctx.lineWidth = 1.3;
-    ctx.beginPath();
-    ctx.arc(fx, fy, 4.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-  }
+  // 3마리 + 자취
+  drawFlyOrbit(ctx, cx, cy, perfNow);
 
   // "무적!" 라벨 — 중심 위쪽.
   ctx.font = '900 18px Pretendard, "Apple SD Gothic Neo", sans-serif';
@@ -360,6 +274,115 @@ function drawFly(
   ctx.shadowOffsetY = 1;
   ctx.fillText("무적!", cx, cy - 55);
   ctx.restore();
+}
+
+// 3마리 파리 + 회색 자취만 그리는 공용 helper. 호출자가 halo/label은 자체 처리.
+const FLY_CONFIGS = [
+  {
+    ax: 26,
+    bx: 9,
+    ay: 14,
+    by: 7,
+    fx1: 2.7,
+    fx2: 4.5,
+    fy1: 2.1,
+    fy2: 5.1,
+    dir: 1,
+    phase: 0.0,
+  },
+  {
+    ax: 17,
+    bx: 13,
+    ay: 22,
+    by: 5,
+    fx1: 3.6,
+    fx2: 2.9,
+    fy1: 3.3,
+    fy2: 4.2,
+    dir: -1,
+    phase: 1.9,
+  },
+  {
+    ax: 30,
+    bx: 6,
+    ay: 11,
+    by: 10,
+    fx1: 2.2,
+    fx2: 5.4,
+    fy1: 4.0,
+    fy2: 3.0,
+    dir: 1,
+    phase: 3.4,
+  },
+];
+function flyPosLocal(i: number, t: number): { x: number; y: number } {
+  const c = FLY_CONFIGS[i];
+  const ts = t * 0.001 * c.dir;
+  const x =
+    Math.sin(ts * c.fx1 + c.phase) * c.ax +
+    Math.cos(ts * c.fx2 + c.phase * 0.7) * c.bx;
+  const y =
+    Math.cos(ts * c.fy1 + c.phase * 1.3) * c.ay +
+    Math.sin(ts * c.fy2 + c.phase * 0.5) * c.by;
+  return { x, y };
+}
+// mode: 'all' = trail+모든 fly. 'trailsAndBehind' = trail + 뒤쪽 fly만(p.y<0).
+// 'front' = 앞쪽 fly만(p.y>=0). frog buff에선 frog 그리기 전후로 두 번 호출해 depth 효과.
+function drawFlyOrbit(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  perfNow: number,
+  mode: "all" | "trailsAndBehind" | "front" = "all",
+): void {
+  const FLY_COUNT = FLY_CONFIGS.length;
+  const drawTrails = mode === "all" || mode === "trailsAndBehind";
+  if (drawTrails) {
+    const TRAIL_SAMPLES = 36;
+    const TRAIL_STEP_MS = 18;
+    ctx.lineWidth = 0.8;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    for (let i = 0; i < FLY_COUNT; i++) {
+      for (let s = 1; s < TRAIL_SAMPLES; s++) {
+        const t1 = perfNow - (s - 1) * TRAIL_STEP_MS;
+        const t2 = perfNow - s * TRAIL_STEP_MS;
+        const p1 = flyPosLocal(i, t1);
+        const p2 = flyPosLocal(i, t2);
+        const segAlpha = (1 - s / TRAIL_SAMPLES) * 0.75;
+        ctx.strokeStyle = `rgba(90,90,90,${segAlpha})`;
+        ctx.beginPath();
+        ctx.moveTo(cx + p1.x, cy + p1.y);
+        ctx.lineTo(cx + p2.x, cy + p2.y);
+        ctx.stroke();
+      }
+    }
+    ctx.lineCap = "butt";
+    ctx.lineJoin = "miter";
+  }
+
+  for (let i = 0; i < FLY_COUNT; i++) {
+    const p = flyPosLocal(i, perfNow);
+    const isBehind = p.y < 0; // orbit center보다 위 = 뒤
+    if (mode === "trailsAndBehind" && !isBehind) continue;
+    if (mode === "front" && isBehind) continue;
+    const fx = cx + p.x;
+    const fy = cy + p.y;
+    ctx.fillStyle = "rgba(255,255,255,0.55)";
+    ctx.beginPath();
+    ctx.ellipse(fx - 4, fy - 2.5, 5, 3.2, -0.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(fx + 4, fy - 2.5, 5, 3.2, 0.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#ffd84a";
+    ctx.strokeStyle = "#7a4f00";
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.arc(fx, fy, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
 }
 
 // ── 떠다니는 텍스트 ──────────────────────────────────────────────────────
