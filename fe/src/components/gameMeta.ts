@@ -71,4 +71,10 @@ export const GAME_META: Record<
     desc: "역병 약방에서 합이 TARGET dram인 약병 묶음을 사각형으로 골라 처방하는 게임",
     author: "배재유",
   },
+  ELEMENT_CLASH: {
+    color: "#4ade80",
+    ko: "원소팡",
+    desc: "8x8 보드에서 인접한 원소를 바꿔 같은 원소 3개를 맞추는 마법 퍼즐",
+    author: "김채윤",
+  },
 };

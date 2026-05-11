@@ -15,6 +15,11 @@ import { DASH_DASH_ASSETS } from "../games/DASH_DASH/cdn";
 import { ASSETS as SPELL_ASSETS } from "../games/SPELL_CASTING/assetRegistry";
 import { SOUND_URLS as WORD_SOUNDS } from "../games/WORD_MEMORY/assets/cdn";
 import { IN_THE_HEXAGON_ASSETS } from "../games/IN_THE_HEXAGON/cdn";
+import {
+  ELEMENT_IMAGES as ELEMENT_CLASH_IMAGES,
+  BACKGROUND_IMAGE as ELEMENT_CLASH_BG,
+  BGM_URL as ELEMENT_CLASH_BGM,
+} from "../games/ELEMENT_CLASH/assets";
 
 // 중첩된 객체에서 모든 string 값을 평탄화.
 function flattenUrls(obj: unknown): string[] {
@@ -38,6 +43,11 @@ const PRELOAD_REGISTRY: Record<string, string[]> = {
   SPELL_CASTING: flattenUrls(SPELL_ASSETS),
   WORD_MEMORY: flattenUrls(WORD_SOUNDS),
   IN_THE_HEXAGON: flattenUrls(IN_THE_HEXAGON_ASSETS), // 스프라이트만, BGM 제외
+  ELEMENT_CLASH: [
+    ...flattenUrls(ELEMENT_CLASH_IMAGES),
+    ELEMENT_CLASH_BG,
+    ELEMENT_CLASH_BGM,
+  ],
 };
 
 // 공통 자산 — 슬롯/포탈 전환에 쓰여 GAME_LOAD 즉시 prefetch 필요.
