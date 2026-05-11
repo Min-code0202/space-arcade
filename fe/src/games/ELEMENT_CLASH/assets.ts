@@ -2,9 +2,14 @@
 // 컨셉: 자연 풍경에서 5개 원소를 매치. 같은 원소 3개 이상 인접 스왑으로 점수 누적.
 //
 // 자산 처리 정책:
-// 다른 게임은 CloudFront CDN을 사용하지만, 우리는 자체 호스팅 정적 파일로 동등한 효과.
-// fe/public/games/ELEMENT_CLASH/ 에 두고 절대 경로(/games/...)로 참조.
-// → src/ 안에 자산 import하지 않음. Vite가 처리하지 않고 그대로 정적 서빙.
+// 다른 게임과 동일하게 CloudFront CDN(s3://.../element/) 사용.
+// 자산 교체 시 같은 파일명으로 S3에 덮어쓰면 캐시 invalidation 필요.
+//
+// S3 키 명세:
+//   element/nature-bg.png
+//   element/slot-logo.png
+//   element/elements/{fire,water,leaf,thunder,ice}.png
+//   element/audio/bgm.mp3
 
 export const ELEMENTS = ["🔥", "💧", "🌿", "⚡", "❄️"] as const;
 export type Element = (typeof ELEMENTS)[number];
@@ -18,7 +23,7 @@ export const ELEMENT_COLORS: Record<Element, string> = {
   "❄️": "#c7ceea", // pastel periwinkle — ice
 };
 
-const ASSET_BASE = "/games/ELEMENT_CLASH";
+const ASSET_BASE = "https://d2org2i71ujebd.cloudfront.net/element";
 
 export const ELEMENT_IMAGES: Record<Element, string> = {
   "🔥": `${ASSET_BASE}/elements/fire.png`,

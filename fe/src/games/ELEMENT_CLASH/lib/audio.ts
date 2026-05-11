@@ -1,5 +1,5 @@
 // 원소팡 (ELEMENT_CLASH) 사운드 모듈.
-//   - BGM: 자체 정적 호스팅 mp3 (fe/public/games/ELEMENT_CLASH/audio/bgm.mp3).
+//   - BGM: CloudFront CDN (s3://.../element/audio/bgm.mp3).
 //          Mixkit "Games Worldbeat" — 발랄/경쾌.
 //   - SFX: Mixkit 무료 CDN(active_storage/sfx 경로는 외부 fetch 허용).
 // HTML <audio> element 기반 — Web Audio API 대신. CORS 안 와있어도 재생 가능.
