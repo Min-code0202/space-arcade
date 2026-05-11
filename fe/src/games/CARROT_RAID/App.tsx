@@ -6,6 +6,7 @@ import WaitingForOthers from "../../components/WaitingForOthers";
 import {
   useMinigameSync,
   useScheduledFlowStart,
+  useServerClock,
   toEpochMs,
   type MinigameStartCommon,
 } from "../../lib/minigameSync";
@@ -170,6 +171,11 @@ export default function CarrotRaidApp({
   // 도달 전엔 WaitingForOthers, 도달 후엔 CarrotDefenseGame 자기 ready phase 시작.
   const flowStarted = useScheduledFlowStart(matchInfo);
 
+  // BE serverNow 기반 wall-clock 보정 — matchInfo 도착 시점에 동기 캡처.
+  // CarrotDefenseGame mount 시점(flowStarted=true)이 아니라 matchInfo 받은 시점 기준이라
+  // offset이 정확함. matchInfo가 scheduledStartAt 전에 도착해도 ready phase 부풀어보임 방지.
+  const { getServerTime } = useServerClock(matchInfo);
+
   // 에러 전용 구독 (useMinigameSync는 ROOM_TOPIC + PRIVATE만 다룸)
   useEffect(() => {
     if (!socket || !roomId) return;
@@ -260,6 +266,7 @@ export default function CarrotRaidApp({
       finalRanking={finalRanking}
       sendScore={sendScore}
       sendEnd={sendEnd}
+      getServerTime={getServerTime}
     />
   );
 }

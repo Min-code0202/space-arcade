@@ -71,6 +71,30 @@ export const GAME_META: Record<
     desc: "역병 약방에서 합이 TARGET dram인 약병 묶음을 사각형으로 골라 처방하는 게임",
     author: "배재유",
   },
+  FROG_HOP: {
+    color: "#5fcf76",
+    ko: "개굴개굴 점핑",
+    desc: "악어를 피해 늪을 지나가는 개굴씨의 점핑 생존기",
+    author: "이효은",
+  },
+  RA_FALL: {
+    color: "#d4a857",
+    ko: "라 떨구기",
+    desc: "이집트 사수가 60초간 활을 당겨 양궁 표적을 맞춰 태양을 떨구는 게임",
+    author: "배재유",
+  },
+  ELEMENT_CLASH: {
+    color: "#4ade80",
+    ko: "원소팡",
+    desc: "8x8 보드에서 인접한 원소를 바꿔 같은 원소 3개를 맞추는 마법 퍼즐",
+    author: "김채윤",
+  },
+  DRAWING: {
+    color: "#ff6b9d",
+    ko: "그려라, AI",
+    desc: "20초 동안 키워드를 그리면 AI가 알아맞히는 정확도가 점수가 되는 5라운드 그림 게임",
+    author: "정재민",
+  },
   DRILL_DOWN: {
     color: "#c89060",
     ko: "드릴 다운",

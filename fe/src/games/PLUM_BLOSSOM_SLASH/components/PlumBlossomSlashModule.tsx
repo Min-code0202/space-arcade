@@ -16,6 +16,7 @@ import type {
 export function PlumBlossomSlashModule(props: PlumBlossomSlashModuleProps) {
   const renderTickRef = useRef<(() => void) | null>(null);
   const playerName = props.playerName ?? "나";
+  // getServerTime은 ...props로 usePlumBlossomSlashGame에 전달됨.
   const { sendScore, sendEnd, gameLoadAt, liveRanking } = props;
 
   const handleFinish = (result: PlumBlossomSlashResult) => {

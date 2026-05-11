@@ -15,6 +15,10 @@ import type {
 import { WORD_MOTIONS, type WordMotion } from "../constants";
 import { MS_PER_BEAT, useBeatPhase, useKickOnBeat } from "../hooks/useBeatClock";
 import { useRaveAudio } from "../hooks/useRaveAudio";
+import {
+  getServerClockOffset,
+  isServerClockInitialized,
+} from "../../../lib/serverClock";
 
 interface GameScreenProps {
   roundData: TypingStartPayload;
@@ -95,8 +99,11 @@ function isAsciiPrintableOnly(s: string): boolean {
   return /^[\x20-\x7E]+$/.test(s);
 }
 
-/** 게임 규칙 안내(카운트다운 전) */
-const INTRO_HOLD_MS = 7000;
+/** 게임 규칙 안내 hold time. BE의 GO_SEQUENCE_SECONDS(4s)는 카운트다운(3.4s) + 작은 버퍼만
+ *  허용하므로 별도 intro overlay는 0s로 — flowStarted 직후 바로 3,2,1,GO 카운트다운 시작.
+ *  이전 7s는 BE play_start보다 7s 늦어 round 1 timer가 23s로 어긋나던 버그 원인.
+ *  게임 규칙 안내는 WaitingForOthers 단계(scheduledStartAt 도달 전)에서 표시하는 게 이상적. */
+const INTRO_HOLD_MS = 0;
 /** BE MzTypingHandler.GO_SEQUENCE_SECONDS — 실제 타이핑 시작은 scheduledStartAt + 이 값(ms) */
 const BE_PLAY_START_AFTER_SCHEDULED_MS = 4000;
 const COUNTDOWN_STEP_MS = 850;
@@ -223,7 +230,15 @@ export function GameScreen({
 
   const durationMs = durationSeconds * 1000;
 
-  const localOffsetRef = useRef(Date.now() - serverNow);
+  // 글로벌 offset 우선 — STOMP 메시지 도착 시점에 캡처되어 chunk lazy load 지연이 빠진 정확한 값.
+  // 미초기화 시(예: 첫 진입 직후 캐시 hydration만 된 경우) match.serverNow로 fallback.
+  // localOffsetRef.current 의미: serverNowMs() = Date.now() - localOffsetRef.current
+  // 즉 localOffsetRef = -globalOffset (부호 반전).
+  const localOffsetRef = useRef(
+    isServerClockInitialized()
+      ? -getServerClockOffset()
+      : Date.now() - serverNow,
+  );
   const serverNowMs = useCallback(
     () => Date.now() - localOffsetRef.current,
     [],
@@ -234,8 +249,10 @@ export function GameScreen({
 
   // 새로고침 재합류 감지 — scheduledStartAt이 이미 한참 전이면 intro 7s 다시 안 본다.
   // (BE는 timer를 절대시각으로 anchor하지만 FE intro replay는 사용자 경험만 망침)
+  // serverNowMs() = BE 시각 기준이라 FE 시계 skew 영향 없음.
   const isResync =
-    typeof scheduledStartAt === "number" && Date.now() > scheduledStartAt + 1500;
+    typeof scheduledStartAt === "number" &&
+    serverNowMs() > scheduledStartAt + 1500;
 
   const [introDone, setIntroDone] = useState(() => skipIntro || isResync);
   const [countdownLabel, setCountdownLabel] = useState<
@@ -330,7 +347,13 @@ export function GameScreen({
   }, [roundNumber]);
 
   useEffect(() => {
-    localOffsetRef.current = Date.now() - serverNow;
+    // 새 라운드/매치마다 글로벌 offset으로 갱신 — 메시지 도착 시점에 캡처된 정확한 값.
+    // 미초기화 시 match.serverNow로 fallback.
+    if (isServerClockInitialized()) {
+      localOffsetRef.current = -getServerClockOffset();
+    } else {
+      localOffsetRef.current = Date.now() - serverNow;
+    }
   }, [serverNow, roundNumber]);
 
   /** 1라운드: 안내 최소 시간 + 서버 scheduledStartAt 이후에만 카운트다운으로 진행 */
@@ -400,21 +423,26 @@ export function GameScreen({
 
       if (cancelled) return;
 
-      // 키보드 해제 순간에 서버 절대시각을 스냅 — intro/카운트다운 동안 누적된 오프셋 오차로 타이머가 TYPING_END보다 느리게 가는 현상 완화.
-      // 단 재합류 시엔 playStartsAtMs는 이미 과거 → localOffsetRef를 거기에 스냅하면 serverNowMs()가 playStartsAtMs로 고정되어 timeLeft가 풀 duration으로 표시됨.
-      // 재합류는 현재 시각 그대로 두고 wall-clock 기준으로 남은시간 계산.
-      if (!isResync) {
-        localOffsetRef.current = Date.now() - playStartsAtMs;
+      // 카운트다운 종료 시점에 글로벌 offset으로 재동기화 — intro 대기 동안 chunk 지연 등으로
+      // 어긋났을 수 있는 localOffsetRef를 메시지 수신 시점 기준 정확한 값으로 다시 맞춤.
+      // 이전엔 `Date.now() - playStartsAtMs` 식으로 wall clock을 BE의 playStartsAtMs와 강제
+      // 일치시켰는데, mount 자체가 chunk 지연으로 늦어지면 offset이 chunk_delay 만큼 어긋났음
+      // (round 1 timer가 BE 실제 잔여 시간보다 6-7초 더 많이 보이던 버그의 원인).
+      // 재합류는 이미 useRef 초기화에서 글로벌 offset을 썼으므로 재스냅 불필요.
+      if (!isResync && isServerClockInitialized()) {
+        localOffsetRef.current = -getServerClockOffset();
       }
       playStartMsRef.current = playStartsAtMs;
       roundEndMsRef.current = playEndsAtMs;
+      // wallEnd는 FE 시각 기준이어야 함 — playEndsAtMs는 BE 시각이므로 BE→FE 변환 필요.
+      // Date.now() + (BE_end - BE_now) = FE_end (FE 시계가 BE보다 N초 앞/뒤여도 정확).
+      // 이전엔 (playEndsAtMs - Date.now())로 BE/FE 시각 혼용해 wallRemaining이
+      // localOffset만큼 어긋나 round 1 timer가 23s로 시작되던 버그 원인.
       roundEndWallClockMsRef.current =
-        Date.now() + Math.max(0, playEndsAtMs - Date.now());
+        Date.now() + Math.max(0, playEndsAtMs - serverNowMs());
       setMusicAnchor(playStartsAtMs);
       setPlayActive(true);
-      setTimeLeft(
-        Math.max(0, (roundEndMsRef.current - serverNowMs()) / 1000),
-      );
+      setTimeLeft(Math.max(0, (roundEndMsRef.current - serverNowMs()) / 1000));
       wordStartRef.current = Date.now();
 
       // 탭 백그라운드 등으로 50ms 인터벌이 멈출 때를 대비 — 플레이 시작 시점 기준으로 정확히 한 번만.

@@ -11,9 +11,10 @@ public record DashStartPayload(
         int seed
 ) {
     public static DashStartPayload from(DashMatch match) {
+        // serverNow는 송신 직전 현재 시각 — FE clockOffset 계산용.
         return DashStartPayload.builder()
                 .matchId(match.matchId())
-                .serverNow(match.serverNow().toEpochMilli())
+                .serverNow(System.currentTimeMillis())
                 .scheduledStartAt(match.scheduledStartAt().toEpochMilli())
                 .seed(match.seed())
                 .build();

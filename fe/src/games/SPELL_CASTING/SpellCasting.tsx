@@ -40,6 +40,8 @@ export interface SpellCastingProps {
    * 모든 클라이언트가 동일 wall-clock에 라운드 종료.
    */
   scheduledStartAtMs?: number;
+  /** BE serverNow 기반 wall-clock 보정 함수. 미지정 시 Date.now() 사용. */
+  getServerTime?: () => number;
 }
 
 /**
@@ -57,7 +59,10 @@ export function SpellCasting({
   leaderboard,
   autoStart = true,
   scheduledStartAtMs,
+  getServerTime,
 }: SpellCastingProps): ReactElement {
+  const nowFnRef = useRef<() => number>(getServerTime ?? Date.now);
+  nowFnRef.current = getServerTime ?? Date.now;
   const gameRef = useRef<SpellCastingGame | null>(null);
   const [snapshot, setSnapshot] = useState<GameSnapshot | null>(null);
   const [result, setResult] = useState<GameResult | null>(null);
@@ -221,7 +226,7 @@ export function SpellCasting({
       // 늦게 mount된 경우 wall-clock 기준으로 phase 진행도 catch-up.
       const scheduledMs = scheduledStartAtMsRef.current;
       if (scheduledMs) {
-        game.catchUpToScheduledStart(scheduledMs);
+        game.catchUpToScheduledStart(scheduledMs, nowFnRef.current);
       }
     }
 
@@ -298,7 +303,7 @@ export function SpellCasting({
     const game = gameRef.current;
     const scheduledMs = scheduledStartAtMsRef.current;
     if (!game || !scheduledMs) return;
-    game.catchUpToScheduledStart(scheduledMs);
+    game.catchUpToScheduledStart(scheduledMs, nowFnRef.current);
   }, []);
   useVisibilitySync(handleVisibilityResume);
 

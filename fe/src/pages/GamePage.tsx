@@ -65,6 +65,14 @@ function preloadGameModule(gameType: string): void {
 }
 
 function getGameLogo(gameType: string): string {
+  // ELEMENT_CLASH는 common/slot_asset이 아닌 element/ 폴더에 PNG로 업로드됨.
+  if (gameType === "ELEMENT_CLASH") {
+    return "https://d2org2i71ujebd.cloudfront.net/element/slot-logo.png";
+  }
+  // DRAWING은 lower_snake가 아닌 camelCase 파일명(drawAI)으로 업로드됨.
+  if (gameType === "DRAWING") {
+    return "https://d2org2i71ujebd.cloudfront.net/common/slot_asset/drawAI.png";
+  }
   return `https://d2org2i71ujebd.cloudfront.net/common/slot_asset/${gameType.toLowerCase()}.png`;
 }
 
@@ -355,13 +363,9 @@ export default function GamePage() {
   }, []);
 
   const handleGameEnd = (score: number, finalRanking?: RankEntry[]) => {
-    const client = useSocketStore.getState().client;
-    if (!client?.connected || !roomId) return;
-    client.publish({
-      destination: `/app/room/${roomId}`,
-      body: JSON.stringify({ eventType: "END_MINIGAME", payload: { score } }),
-    });
-
+    // 각 게임 모듈이 자체 {GAME}_END_MINIGAME 이벤트를 따로 보내므로 wrapper의 generic publish는
+    // 불필요 + BE enum에 "END_MINIGAME" 없음(deserialize 에러 발생). 제거.
+    void score;
     setPhase((prev) => {
       if (prev.kind !== "playing") return prev;
       if (finalRanking && finalRanking.length > 0) {
@@ -660,7 +664,7 @@ export default function GamePage() {
                 serverNow: new Date().toISOString(),
                 serverStartedAt: new Date().toISOString(),
               };
-              const targetGameType = "CARROT_RAID";
+              const targetGameType = "FROG_HOP";
               const store = useRoomStore.getState();
               store.setRoom(store.roomId ?? "dev", store.title ?? "DEV", 10);
               store.setCurrentGameLoad({

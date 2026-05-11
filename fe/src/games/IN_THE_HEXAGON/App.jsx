@@ -9,6 +9,7 @@ import { useToastStore } from "../../store/toastStore.ts";
 import {
   useMinigameSync,
   useScheduledFlowStart,
+  useServerClock,
 } from "../../lib/minigameSync.ts";
 import WaitingForOthers from "../../components/WaitingForOthers";
 
@@ -208,6 +209,9 @@ export default function App({ roomId, myNickname, socket, onEnd }) {
   // scheduledStartAt까지 대기 — 도달 후 GameCanvas mount.
   const flowStarted = useScheduledFlowStart(matchInfo);
 
+  // BE serverNow 기반 wall-clock 보정.
+  const { getServerTime } = useServerClock(matchInfo);
+
   return (
     <div
       style={{
@@ -250,6 +254,7 @@ export default function App({ roomId, myNickname, socket, onEnd }) {
               onEngineReady={setEngine}
               scheduledStartAtMs={matchInfo?.scheduledStartAt}
               persistKey={persistKey}
+              getServerTime={getServerTime}
             />
             <HUD
               elapsedMs={state.elapsedMs}
