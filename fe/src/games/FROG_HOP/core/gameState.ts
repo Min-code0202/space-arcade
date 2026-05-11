@@ -63,6 +63,7 @@ export function createInitialState(): GameState {
     // 시작 직후엔 fly 등장 지연 — lastFlySpawnRow=8 이면 첫 fly 가능 row 가 13+ (MIN_FLY_ROW_GAP=5).
     // suicide farming 방지용 — 시작하자마자 무적 효과 받고 시작 X.
     lastFlySpawnRow: 8,
+    lastGoldenRow: -100,
     forceFlySpawnAtRow: null,
     seed: 0,
   };
@@ -103,6 +104,7 @@ export function initGame(
   state.goldenUntil = 0;
   // 시작 직후 fly 등장 지연 — createInitialState와 동일.
   state.lastFlySpawnRow = 8;
+  state.lastGoldenRow = -100;
   state.forceFlySpawnAtRow = null;
   ensureRows(state, rng, perfNow);
   // 출발 stone 위 자동 안전 판정 — 매 frame derived.
@@ -169,6 +171,8 @@ function ensureRows(
 const FLY_BIND_CLUSTER_RADIUS = 5;
 const FLY_BIND_WINDOW_AHEAD = 12;
 const MIN_FLY_ROW_GAP = 5;
+// 무적 상태가 끝난 row 부터 8 row가 지나야 다음 fly 등장 — 부스터 체인 방지.
+const MIN_GOLDEN_END_GAP = 8;
 
 function findLotusLightNearCol(row: { tiles: { kind: string; baseCol: number }[] }, col: number): number | null {
   let bestCol: number | null = null;
@@ -187,6 +191,8 @@ function findLotusLightNearCol(row: { tiles: { kind: string; baseCol: number }[]
 
 function bindPendingFlies(state: GameState, perfNow: number): void {
   const golden = perfNow < state.goldenUntil;
+  // 무적 중 매 frame state.row로 갱신 → 무적 종료 시점의 row가 자동으로 기록됨.
+  if (golden) state.lastGoldenRow = state.row;
 
   // 1) 부활 보너스 — golden/gap 무시. 사용자가 target row를 지나치면 다음 row로 자동 이월.
   if (state.forceFlySpawnAtRow != null) {
@@ -228,6 +234,8 @@ function bindPendingFlies(state: GameState, perfNow: number): void {
     }
     if (golden) continue; // 무적 중이면 새 fly 안 나옴
     if (row.index - state.lastFlySpawnRow < MIN_FLY_ROW_GAP) continue;
+    // 무적 종료 후 MIN_GOLDEN_END_GAP row 동안엔 새 fly 차단 — 부스터 체인 방지.
+    if (row.index - state.lastGoldenRow < MIN_GOLDEN_END_GAP) continue;
     const col = findLotusLightNearCol(row, state.col);
     if (col == null) continue; // 사용자 cluster에 lotusLight 없음 — 다음 frame 재시도
     row.flies.push({ col, eaten: false });
@@ -671,6 +679,7 @@ function respawn(
   state.goldenUntil = 0;
   // 부활 직후엔 gap 게이트 풀어둠 — 부활 보너스가 정상 게이트와 충돌하지 않도록.
   state.lastFlySpawnRow = -100;
+  state.lastGoldenRow = -100;
   // 보너스 자격이 있을 때만 (state.row + 3 = 3)에 강제 binding 예약.
   state.forceFlySpawnAtRow = earnedBonus ? state.row + 3 : null;
   // 현재 시도 점수/도달 row reset — bestScore는 그대로 유지(누적 결과 점수).

@@ -169,6 +169,7 @@ function buildMixedRow(
   // (seed, rowIdx) 해시로 row의 fly 보유 여부만 결정. 실제 col은 binding 시점에 결정 —
   // bindPendingFlies(gameState)가 player가 가까워질 때 현재 frogCol 기준 cluster에서 lotusLight를 픽.
   // 이렇게 해야 player가 좌/우로 이동해도 그 시점 viewport에 fly가 자연스럽게 들어옴.
+  // 35% — 등장 빈도. 부스터 체인 방지는 bindPendingFlies의 MIN_GOLDEN_END_GAP으로 분리.
   const flyPending = deterministicHash01(seed, idx) < 0.35;
 
   return {

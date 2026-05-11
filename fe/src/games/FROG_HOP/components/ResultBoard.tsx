@@ -43,7 +43,22 @@ export function ResultBoard({
     };
   }, [holdMs]);
 
-  const myRow = rankings?.find((r) => r.nickname === myNickname);
+  // BE FINAL_RANKING 또는 live ranking 어느 쪽도 본인을 포함 못 하는 케이스가 있어 (1인 매치,
+  // RANKING_UPDATE 미수신 등) 본인을 항상 합성해 즉시 표시. 외부 rankings에 본인이 있으면 그대로 사용.
+  const ensuredRankings: FrogHopFinalRow[] = (() => {
+    const base = rankings ?? [];
+    const hasMe = base.some((r) => r.nickname === myNickname);
+    if (hasMe) return base;
+    const meRow: FrogHopFinalRow = {
+      nickname: myNickname,
+      score: myScore,
+      rank: 0,
+    };
+    const all = [...base, meRow].sort((a, b) => b.score - a.score);
+    return all.map((r, i) => ({ ...r, rank: i + 1 }));
+  })();
+
+  const myRow = ensuredRankings.find((r) => r.nickname === myNickname);
   const myRank = myRow?.rank ?? null;
 
   return (
@@ -161,68 +176,56 @@ export function ResultBoard({
             gap: 6,
           }}
         >
-          {rankings ? (
-            (() => {
-              const me = rankings.find((r) => r.nickname === myNickname);
-              const myRank = me?.rank ?? 0;
-              const meInTop5 = myRank > 0 && myRank <= 5;
-              const top5 = rankings.slice(0, 5);
-              const showSelfRow = !meInTop5 && me !== undefined;
-              return (
-                <>
-                  {top5.map((r) => (
-                    <RankRow
-                      key={`top-${r.nickname}-${r.rank}`}
-                      row={r}
-                      isMe={r.nickname === myNickname}
-                    />
-                  ))}
-                  {showSelfRow && me && (
-                    <>
+          {(() => {
+            const me = ensuredRankings.find((r) => r.nickname === myNickname);
+            const myRank = me?.rank ?? 0;
+            const meInTop5 = myRank > 0 && myRank <= 5;
+            const top5 = ensuredRankings.slice(0, 5);
+            const showSelfRow = !meInTop5 && me !== undefined;
+            return (
+              <>
+                {top5.map((r) => (
+                  <RankRow
+                    key={`top-${r.nickname}-${r.rank}`}
+                    row={r}
+                    isMe={r.nickname === myNickname}
+                  />
+                ))}
+                {showSelfRow && me && (
+                  <>
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 8,
+                        margin: "4px 0 2px",
+                        color: "rgba(255,255,255,0.3)",
+                        fontSize: 11,
+                        letterSpacing: "0.3em",
+                      }}
+                    >
                       <div
                         style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: 8,
-                          margin: "4px 0 2px",
-                          color: "rgba(255,255,255,0.3)",
-                          fontSize: 11,
-                          letterSpacing: "0.3em",
+                          flex: 1,
+                          height: 1,
+                          background: "rgba(255,255,255,0.12)",
                         }}
-                      >
-                        <div
-                          style={{
-                            flex: 1,
-                            height: 1,
-                            background: "rgba(255,255,255,0.12)",
-                          }}
-                        />
-                        <span>...</span>
-                        <div
-                          style={{
-                            flex: 1,
-                            height: 1,
-                            background: "rgba(255,255,255,0.12)",
-                          }}
-                        />
-                      </div>
-                      <RankRow row={me} isMe />
-                    </>
-                  )}
-                </>
-              );
-            })()
-          ) : (
-            <div
-              style={{
-                textAlign: "center",
-                color: "rgba(255,255,255,0.6)",
-                padding: 12,
-              }}
-            >
-              랭킹 집계 중...
-            </div>
-          )}
+                      />
+                      <span>...</span>
+                      <div
+                        style={{
+                          flex: 1,
+                          height: 1,
+                          background: "rgba(255,255,255,0.12)",
+                        }}
+                      />
+                    </div>
+                    <RankRow row={me} isMe />
+                  </>
+                )}
+              </>
+            );
+          })()}
         </div>
       </div>
     </div>
