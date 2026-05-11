@@ -219,7 +219,7 @@ export function ElementClashGame({
     return (
       <motion.button
         key={cell.id}
-        layoutId={cell.id}
+        layout
         onClick={() => handleCellClick({ row: r, col: c })}
         disabled={processingMatch}
         className={[
@@ -250,9 +250,9 @@ export function ElementClashGame({
               }
             : { scale: 1 }
         }
-        // 스왑 시 layoutId 자동 애니 + 클릭 piek scale을 spring으로 매끄럽게.
+        // layout: 두 셀이 자리를 바꿀 때 새 격자 위치로 부드럽게 슬라이드.
         transition={{
-          layout: { type: "spring", stiffness: 320, damping: 28, mass: 0.5 },
+          layout: { type: "spring", stiffness: 200, damping: 26, mass: 0.6 },
           scale: { type: "spring", stiffness: 360, damping: 22, mass: 0.4 },
         }}
       >
@@ -270,6 +270,22 @@ export function ElementClashGame({
             imageRendering: "pixelated",
           }}
         />
+        {cell.lineBlock && (
+          <>
+            {/* 생성 순간 1회 재생되는 다층 폭발 — 셀이 같은 React 노드로 유지되므로 재생성되지 않음.
+                flash(화이트아웃) → starburst(8방향 광선) → burst(컬러 링) → stripe(슬라이드인) 순으로 겹침. */}
+            <div className="element-line-flash" />
+            <div className="element-line-starburst" />
+            <div className="element-line-burst" />
+            <div
+              className={
+                cell.lineBlock === "horizontal"
+                  ? "element-line-stripe element-line-stripe-h"
+                  : "element-line-stripe element-line-stripe-v"
+              }
+            />
+          </>
+        )}
       </motion.button>
     );
   };
