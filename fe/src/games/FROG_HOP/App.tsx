@@ -101,6 +101,8 @@ export default function App({
   const [finalRanking, setFinalRanking] = useState<FrogHopFinalRow[] | null>(
     null,
   );
+  // FROG_HOP_RANKING_UPDATE 자체 수신용 — 게임 진행 중 실시간 갱신. props.liveRanking은 게임 간 누적이라 stale.
+  const [inGameRanking, setInGameRanking] = useState<RankEntry[] | null>(null);
   const [, setTick] = useState(0); // 시간 흐름에 따른 phase 자동 재계산용
   const onEndSentRef = useRef(false);
 
@@ -115,9 +117,10 @@ export default function App({
     if (!isDevMock) return;
     setDevLiveRanking(buildDevMockLiveRanking(myNickname, 0));
   }, [isDevMock, myNickname]);
+  // 우선순위: DEV mock → BE 실시간 (FROG_HOP_RANKING_UPDATE) → props (게임 간 누적, stale).
   const effectiveLiveRanking: RankEntry[] = isDevMock
     ? devLiveRanking
-    : liveRanking;
+    : (inGameRanking ?? liveRanking);
 
   // READY publish 제거 — BE는 절대시각 broadcast 모델 (다른 게임과 동일).
   // BE는 자체 schedule로 scheduledStartAt 절대시각을 정해 START를 broadcast하고,
@@ -153,8 +156,11 @@ export default function App({
         const rows = parseFinalRankings(payload);
         if (rows) setFinalRanking(rows);
       },
-      // RANKING_UPDATE는 게임 내부 랭킹 보드용 — 현재는 GameModuleProps.liveRanking을 별도 사용.
-      // 필요 시 여기서 받아서 좌측 사이드 패널에 띄울 수 있음.
+      // 게임 진행 중 실시간 랭킹 — props.liveRanking은 게임 간 누적(stale)이므로 자체 수신해 갱신.
+      [FROG_EVENTS.RANKING_UPDATE]: (payload) => {
+        const rows = parseRankingUpdate(payload);
+        if (rows) setInGameRanking(rows);
+      },
     },
   });
 
@@ -430,6 +436,28 @@ function buildDevMockLiveRanking(
   const all = [...others, { nickname: me, score: myScore }];
   all.sort((a, b) => b.score - a.score);
   return all.map((r, i) => ({ ...r, rank: i + 1 }));
+}
+
+// BE RANKING_UPDATE payload → RankEntry[]
+// 기대 형태: { rankings: [{ nickname, rank, score }, ...] } 또는 배열 그대로.
+function parseRankingUpdate(raw: unknown): RankEntry[] | null {
+  let arr: unknown;
+  if (Array.isArray(raw)) arr = raw;
+  else if (raw && typeof raw === "object" && "rankings" in raw) {
+    arr = (raw as { rankings: unknown }).rankings;
+  } else return null;
+  if (!Array.isArray(arr)) return null;
+  const out: RankEntry[] = [];
+  for (const item of arr) {
+    if (!item || typeof item !== "object") continue;
+    const r = item as Record<string, unknown>;
+    const nickname = typeof r.nickname === "string" ? r.nickname : null;
+    const rank = typeof r.rank === "number" ? r.rank : null;
+    const score = typeof r.score === "number" ? r.score : null;
+    if (nickname == null || rank == null || score == null) continue;
+    out.push({ nickname, rank, score });
+  }
+  return out;
 }
 
 // BE FINAL_RANKING payload → FrogHopFinalRow[]

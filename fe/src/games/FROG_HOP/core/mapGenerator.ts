@@ -17,7 +17,7 @@ import {
 } from "./constants";
 import { getDifficulty } from "./difficulty";
 import { SeededRandom } from "./SeededRandom";
-import type { Crocodile, Fly, FlowDir, Row, Tile } from "./types";
+import type { Crocodile, FlowDir, Row, Tile } from "./types";
 
 // 출발 starter — START_COL에 lotusDark 단 1개. 사용자가 그 위에서 시작, 주변엔 빈 늪.
 // row 0,1 둘 다 같은 패턴 — ↑ 점프 시 정확히 대응되는 발판 보장.
@@ -32,6 +32,7 @@ function buildSafeStarterRow(_rng: SeededRandom, idx: number, now: number): Row 
     tiles,
     crocs: [],
     flies: [],
+    flyPending: false,
   };
 }
 
@@ -164,23 +165,11 @@ function buildMixedRow(
     }
   }
 
-  // ── 황금파리 spawn ────────────────────────────────────────────────────
-  // (seed, rowIdx) 해시로 결정 → 모든 player가 같은 row에서 동일하게 등장 (공정성).
-  // 18% 확률로 lotusLight(사라지는 연잎)에만 1마리. cluster zone 안에서만.
-  const flies: Fly[] = [];
-  if (deterministicHash01(seed, idx) < 0.35) {
-    const candidates = tiles.filter((t) => {
-      if (t.kind !== "lotusLight") return false;
-      let d = Math.abs(t.baseCol - frogCol);
-      if (d > COLS / 2) d = COLS - d;
-      return d <= 13;
-    });
-    if (candidates.length > 0) {
-      const hash2 = deterministicHash01(seed + 1, idx);
-      const pickedIdx = Math.floor(hash2 * candidates.length) % candidates.length;
-      flies.push({ col: candidates[pickedIdx].baseCol, eaten: false });
-    }
-  }
+  // ── 황금파리 후보 표시 ────────────────────────────────────────────────
+  // (seed, rowIdx) 해시로 row의 fly 보유 여부만 결정. 실제 col은 binding 시점에 결정 —
+  // bindPendingFlies(gameState)가 player가 가까워질 때 현재 frogCol 기준 cluster에서 lotusLight를 픽.
+  // 이렇게 해야 player가 좌/우로 이동해도 그 시점 viewport에 fly가 자연스럽게 들어옴.
+  const flyPending = deterministicHash01(seed, idx) < 0.35;
 
   return {
     index: idx,
@@ -190,7 +179,8 @@ function buildMixedRow(
     createdAt: now,
     tiles,
     crocs,
-    flies,
+    flies: [],
+    flyPending,
   };
 }
 
