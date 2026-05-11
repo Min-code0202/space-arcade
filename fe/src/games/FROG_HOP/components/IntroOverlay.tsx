@@ -96,43 +96,91 @@ export function IntroOverlay() {
           }}
         />
 
-        {/* 가로 레이아웃 — 왼쪽 DemoStrip(애니메이션), 오른쪽 키캡 + 설명 */}
+        {/* 가로 레이아웃 — 왼쪽: DemoStrip + 키캡 / 오른쪽: 연잎 범례(세로) */}
         <div
           style={{
             display: "flex",
             alignItems: "center",
-            gap: 28,
+            gap: 32,
             marginTop: 6,
           }}
         >
+          {/* 왼쪽 — 데모 애니메이션만 */}
           <DemoStrip />
+
+          {/* 오른쪽 — 연잎 두개 세로 배치 + 그 아래 키캡 */}
           <div
             style={{
               display: "flex",
               flexDirection: "column",
               alignItems: "center",
-              gap: 18,
+              gap: 22,
             }}
           >
+            <LegendVertical
+              imgSrc={FROG_HOP_ASSETS.lotus}
+              desc="빨리 사라져요"
+              descColor="rgba(255,200,210,0.98)"
+            />
+            <LegendVertical
+              imgSrc={FROG_HOP_ASSETS.lotus}
+              imgFilter="brightness(0.65) saturate(1.35)"
+              desc="안전해요!"
+              descColor="rgba(167,233,192,0.98)"
+            />
             <KeyboardArrows />
-            <div
-              style={{
-                fontSize: 18,
-                color: "rgba(231,253,235,0.88)",
-                lineHeight: 1.7,
-                textAlign: "center",
-              }}
-            >
-              <div style={{ color: "rgba(167,233,192,0.95)" }}>
-                악어를 피하세요!
-              </div>
-              <div style={{ color: "rgba(255,200,210,0.95)", marginTop: 2 }}>
-                연한 연잎은 빨리 사라져요
-              </div>
-            </div>
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+// 튜토리얼 범례 — 큰 아이콘 위, 설명 아래 세로 배치.
+function LegendVertical({
+  imgSrc,
+  imgW = 90,
+  imgH = 62,
+  imgFilter,
+  desc,
+  descColor,
+}: {
+  imgSrc: string;
+  imgW?: number;
+  imgH?: number;
+  imgFilter?: string;
+  desc: string;
+  descColor: string;
+}) {
+  return (
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        gap: 6,
+      }}
+    >
+      <img
+        src={imgSrc}
+        alt=""
+        style={{
+          width: imgW,
+          height: imgH,
+          objectFit: "contain",
+          imageRendering: "pixelated",
+          filter: imgFilter,
+        }}
+      />
+      <span
+        style={{
+          color: descColor,
+          fontWeight: 700,
+          fontSize: 16,
+        }}
+      >
+        {desc}
+      </span>
     </div>
   );
 }

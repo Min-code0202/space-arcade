@@ -147,7 +147,7 @@ function ensureRows(
     // 1) 무적 중이면 새 fly 안 나옴.
     // 2) 마지막 fly spawn에서 MIN_FLY_ROW_GAP row 안 지났으면 skip.
     if (r.flies.length > 0) {
-      const MIN_FLY_ROW_GAP = 8;
+      const MIN_FLY_ROW_GAP = 5;
       const golden = perfNow < state.goldenUntil;
       const tooSoon = next - state.lastFlySpawnRow < MIN_FLY_ROW_GAP;
       if (golden || tooSoon) {

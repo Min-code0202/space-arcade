@@ -50,7 +50,7 @@ export const CAMERA_CY = DESIGN_H * 0.7;
 export const VISIBLE_ROWS = 14;
 
 // ── 페이즈 (각 페이즈 ms) ────────────────────────────────────────────────────
-export const INFO_MS = 5_000;
+export const INFO_MS = 7_000;
 export const READY_MS = 3_000;
 export const PLAY_MS = 60_000;
 export const RESULT_MS = 7_000;
