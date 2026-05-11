@@ -109,6 +109,9 @@ public enum RoomEventType {
     PLAGUE_APOTHECARY_FINAL_RANKING("역병 약제사 최종 랭킹 (PRIVATE)"),
 
     // FROG HOP (개굴개굴 점핑)
+    // READY: FE 호환용 — BE는 더 이상 READY wait 패턴 안 씀(즉시 START broadcast).
+    // FE 구버전이 송신해도 enum/handler 매핑 실패 → 에러 토스트 방지 위해 no-op로 흡수.
+    FROG_HOP_READY("개굴개굴 점핑 준비 (FE 호환 no-op)"),
     FROG_HOP_START("개굴개굴 점핑 시작"),
     FROG_HOP_SCORE_UPDATE("개굴개굴 점핑 점수 갱신"),
     FROG_HOP_END_MINIGAME("개굴개굴 점핑 종료"),

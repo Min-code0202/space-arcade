@@ -116,12 +116,6 @@ export interface PlumBlossomSlashResult {
   floor: number;
   realm: RealmName;
   lastSuccessAt: number;
-  platformPayload: {
-    type: "END_MINIGAME";
-    payload: {
-      score: number;
-    };
-  };
 }
 
 export interface PlumBlossomSlashSnapshot {

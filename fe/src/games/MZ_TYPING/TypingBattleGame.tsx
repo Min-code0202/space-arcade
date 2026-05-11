@@ -66,28 +66,11 @@ export function TypingBattleGame({
   const stableTotalRoundsRef = useRef(0);
   const roundResultEnterTimerRef = useRef<number | null>(null);
   const gameOverRequestedAtRef = useRef<number | null>(null);
-  const endMinigameSentRef = useRef(false);
   /** 라운드 랭킹(roundResult) 진입 시각 — 다음 라운드 전 최소 체류(MIN_ROUND_RESULT_DWELL_MS) */
   const roundResultEnteredAtRef = useRef<number | null>(null);
 
-  /** GamePage.handleGameEnd 대신 MZ 모듈에서만 END_MINIGAME 발행(셸 phase 변경 없음). */
-  useEffect(() => {
-    if (phase !== "gameOver") return;
-    if (!roomId || !socket.connected) return;
-    if (endMinigameSentRef.current) return;
-    endMinigameSentRef.current = true;
-    try {
-      socket.publish({
-        destination: `/app/room/${roomId}`,
-        body: JSON.stringify({
-          eventType: "END_MINIGAME",
-          payload: { score: Math.round(totalScore) },
-        }),
-      });
-    } catch {
-      endMinigameSentRef.current = false;
-    }
-  }, [phase, roomId, socket, totalScore]);
+  // 이전엔 FE에서 generic "END_MINIGAME" publish 했지만, BE enum에 없어 deserialize 실패하던 dead publish.
+  // BE는 라운드별 TYPING_SUBMIT/TYPING_RESULT/GAME_END 흐름으로 자체 종료 처리 → FE publish 불필요. 제거.
 
   useEffect(() => {
     const tr = currentRound?.totalRounds;

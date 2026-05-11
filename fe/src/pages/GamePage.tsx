@@ -363,13 +363,9 @@ export default function GamePage() {
   }, []);
 
   const handleGameEnd = (score: number, finalRanking?: RankEntry[]) => {
-    const client = useSocketStore.getState().client;
-    if (!client?.connected || !roomId) return;
-    client.publish({
-      destination: `/app/room/${roomId}`,
-      body: JSON.stringify({ eventType: "END_MINIGAME", payload: { score } }),
-    });
-
+    // 각 게임 모듈이 자체 {GAME}_END_MINIGAME 이벤트를 따로 보내므로 wrapper의 generic publish는
+    // 불필요 + BE enum에 "END_MINIGAME" 없음(deserialize 에러 발생). 제거.
+    void score;
     setPhase((prev) => {
       if (prev.kind !== "playing") return prev;
       if (finalRanking && finalRanking.length > 0) {

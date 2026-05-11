@@ -1,16 +1,12 @@
 package com.ssafy.be.domain.froghop.service;
 
-import com.ssafy.be.domain.auth.exception.AuthErrorType;
 import com.ssafy.be.domain.froghop.dto.request.FrogHopEndMinigamePayload;
 import com.ssafy.be.domain.froghop.dto.request.FrogHopScoreUpdatePayload;
 import com.ssafy.be.domain.froghop.dto.request.FrogHopSocketRequest;
-import com.ssafy.be.domain.froghop.dto.response.FrogHopErrorPayload;
 import com.ssafy.be.domain.froghop.dto.response.FrogHopFinalRankingPayload;
 import com.ssafy.be.domain.froghop.dto.response.FrogHopParticipantResponse;
 import com.ssafy.be.domain.froghop.dto.response.FrogHopRankingUpdatePayload;
-import com.ssafy.be.domain.froghop.dto.response.FrogHopSocketMessage;
 import com.ssafy.be.domain.froghop.dto.response.FrogHopStartPayload;
-import com.ssafy.be.domain.froghop.exception.FrogHopErrorType;
 import com.ssafy.be.domain.froghop.model.FrogHopMatch;
 import com.ssafy.be.domain.froghop.model.FrogHopPlayer;
 import com.ssafy.be.domain.froghop.repository.FrogHopMatchRepository;
@@ -25,8 +21,6 @@ import com.ssafy.be.domain.room.util.RankBasedScoreCalculator;
 import com.ssafy.be.domain.user.model.Guest;
 import com.ssafy.be.domain.user.repository.GuestRepository;
 import com.ssafy.be.global.infra.redis.RedisOperator;
-import com.ssafy.be.global.response.error.BaseErrorType;
-import com.ssafy.be.global.response.error.GlobalErrorType;
 import com.ssafy.be.global.util.JsonConverter;
 import com.ssafy.be.global.websocket.dto.RoomPublishTask;
 import com.ssafy.be.global.websocket.exception.WebSocketException;
@@ -36,7 +30,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.messaging.simp.SimpAttributesContextHolder;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 
 import java.security.Principal;
@@ -66,8 +59,6 @@ import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.FROG_HO
 public class FrogHopSocketService {
     private static final String FROG_HOP_SCORE_UPDATE = "FROG_HOP_SCORE_UPDATE";
     private static final String END_MINIGAME = "END_MINIGAME";
-    private static final String ERROR_TYPE = "FROG_HOP_ERROR";
-    private static final String ERROR_DESTINATION = "/queue/errors";
 
     // 라이브 랭킹 broadcast 주기 (PROTOCOL.md 권장)
     private static final long RANK_BROADCAST_INTERVAL_MS = 1500L;
@@ -80,7 +71,6 @@ public class FrogHopSocketService {
     private final GuestRepository guestRepository;
     private final RedisOperator redisOperator;
     private final JsonConverter jsonConverter;
-    private final SimpMessagingTemplate messagingTemplate;
     private final RoomPublisher roomPublisher;
     private final RoomTotalScoreRepository roomTotalScoreRepository;
     private final ObjectProvider<FrogHopHandler> handlerProvider;
@@ -97,15 +87,29 @@ public class FrogHopSocketService {
         Long userId = null;
         String requestType = request != null ? request.type() : null;
 
+        // 활성 사용자에게 에러 토스트가 보이지 않도록 모든 비정상 케이스를 silent drop으로 처리.
+        // (이탈/디스커넥트 race, FE 구버전 이벤트, 검증 실패 등 → 서버 로그만 남기고 client에는 응답 X)
         try {
             if (requestType == null || requestType.isBlank()) {
-                userId = extractUserId(principal);
-                sendError(userId, FrogHopErrorType.INVALID_MESSAGE_TYPE);
+                log.debug("FROG_HOP empty message type. roomId={}", roomId);
                 return;
             }
 
             userId = extractUserId(principal);
-            validateRoomContext(roomId, userId);
+            if (userId == null) {
+                log.debug("FROG_HOP missing principal. roomId={}, type={}", roomId, requestType);
+                return;
+            }
+
+            // Soft membership 검증: 방 멤버가 아니면 조용히 드롭.
+            // (이탈/disconnect cleanup race 시 활성 유저까지 PLAYER_NOT_IN_ROOM이 노출되는 것을 막음.
+            //  진짜 비-멤버가 호출해도 게임 진행에 영향 없음 — 점수도 누적 안 됨.)
+            if (!isRoomMember(roomId, userId)) {
+                log.debug("FROG_HOP message from non-member ignored. roomId={}, userId={}, type={}",
+                        roomId, userId, requestType);
+                return;
+            }
+
             frogHopSessionRegistry.bind(sessionId, roomId, userId);
 
             Room room = roomRepository.findById(roomId).orElse(null);
@@ -116,14 +120,29 @@ public class FrogHopSocketService {
             switch (requestType) {
                 case FROG_HOP_SCORE_UPDATE -> handleScoreUpdate(roomId, userId, request);
                 case END_MINIGAME -> handleGameEnd(roomId, userId, request);
-                default -> throw new WebSocketException(FrogHopErrorType.INVALID_MESSAGE_TYPE);
+                default -> {
+                    // 구버전 FROG_HOP_READY 등 미지원 타입은 silent drop.
+                    log.debug("FROG_HOP unsupported message type. roomId={}, userId={}, type={}",
+                            roomId, userId, requestType);
+                }
             }
-        } catch (WebSocketException exception) {
-            sendError(userId, exception.getErrorType());
         } catch (Exception exception) {
-            log.error("Unexpected frog hop socket error. roomId={}, userId={}, type={}", roomId, userId, requestType, exception);
-            sendError(userId, GlobalErrorType.INTERNAL_SERVER_ERROR);
+            // 사용자에게 에러 메시지를 노출하지 않음. 서버 로그만.
+            log.error("Unexpected frog hop socket error. roomId={}, userId={}, type={}",
+                    roomId, userId, requestType, exception);
         }
+    }
+
+    /**
+     * host 또는 participant Redis 엔트리가 있으면 멤버.
+     * Race condition(이탈 cleanup 중간 상태)에 대비해 host check를 우선 수행.
+     */
+    private boolean isRoomMember(String roomId, Long userId) {
+        if (userId == null) return false;
+        Room room = roomRepository.findById(roomId).orElse(null);
+        if (room == null) return false;
+        if (room.hostId() != null && room.hostId().equals(userId)) return true;
+        return roomParticipantRepository.existsBy(roomId, userId);
     }
 
     public void handleDisconnect(String sessionId) {
@@ -273,6 +292,7 @@ public class FrogHopSocketService {
 
     private void handleScoreUpdate(String roomId, Long userId, FrogHopSocketRequest request) {
         FrogHopScoreUpdatePayload payload = convertPayload(request, FrogHopScoreUpdatePayload.class);
+        if (payload == null) return;
         Instant now = Instant.now();
 
         FrogHopPlayer current = frogHopPlayerRepository.findByRoomIdAndUserId(roomId, userId)
@@ -300,6 +320,7 @@ public class FrogHopSocketService {
 
     private void handleGameEnd(String roomId, Long userId, FrogHopSocketRequest request) {
         FrogHopEndMinigamePayload payload = convertPayload(request, FrogHopEndMinigamePayload.class);
+        if (payload == null) return;
         Instant now = Instant.now();
 
         FrogHopPlayer current = frogHopPlayerRepository.findByRoomIdAndUserId(roomId, userId)
@@ -406,16 +427,6 @@ public class FrogHopSocketService {
                 .toList();
     }
 
-    private void validateRoomContext(String roomId, Long userId) {
-        Room room = roomRepository.findById(roomId)
-                .orElseThrow(() -> new WebSocketException(RoomErrorType.ROOM_NOT_FOUND));
-
-        boolean isHost = room.hostId() != null && room.hostId().equals(userId);
-        if (!isHost && !roomParticipantRepository.existsBy(roomId, userId)) {
-            throw new WebSocketException(FrogHopErrorType.PLAYER_NOT_IN_ROOM);
-        }
-    }
-
     private void ensurePlayersInitialized(String roomId) {
         Instant now = Instant.now();
         for (Long participantUserId : resolveRoomUserIds(roomId)) {
@@ -472,15 +483,20 @@ public class FrogHopSocketService {
                 .orElse("Player-" + userId);
     }
 
+    /**
+     * payload 변환 실패 시 null 반환 — 호출 측에서 null 체크 후 silent drop.
+     * 에러 토스트를 사용자에게 띄우지 않기 위함.
+     */
     private <T> T convertPayload(FrogHopSocketRequest request, Class<T> payloadType) {
         if (request.payload() == null) {
-            throw new WebSocketException(FrogHopErrorType.INVALID_PAYLOAD);
+            return null;
         }
 
         try {
             return jsonConverter.convert(request.payload(), payloadType);
         } catch (IllegalArgumentException exception) {
-            throw new WebSocketException(FrogHopErrorType.INVALID_PAYLOAD);
+            log.debug("FROG_HOP payload convert failed. type={}", payloadType.getSimpleName());
+            return null;
         }
     }
 
@@ -492,31 +508,19 @@ public class FrogHopSocketService {
         }
     }
 
+    /**
+     * Principal에서 userId 추출. 인증 실패 시 null — 호출 측에서 silent drop.
+     * 다른 게임은 throw하지만 FROG_HOP은 에러 토스트 노출 방지를 위해 null 반환.
+     */
     private Long extractUserId(Principal principal) {
         if (principal == null || principal.getName() == null || principal.getName().isBlank()) {
-            throw new WebSocketException(AuthErrorType.FAILED_AUTHENTICATION);
+            return null;
         }
-
         try {
             return Long.parseLong(principal.getName());
         } catch (NumberFormatException exception) {
-            throw new WebSocketException(AuthErrorType.FAILED_AUTHENTICATION);
+            return null;
         }
-    }
-
-    private void sendError(Long userId, BaseErrorType errorType) {
-        if (userId == null || errorType == null) {
-            return;
-        }
-
-        messagingTemplate.convertAndSendToUser(
-                String.valueOf(userId),
-                ERROR_DESTINATION,
-                FrogHopSocketMessage.of(
-                        ERROR_TYPE,
-                        new FrogHopErrorPayload(errorType.getMessage(), errorType.getCode())
-                )
-        );
     }
 
     private record PlayerScoreEntry(

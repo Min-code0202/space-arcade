@@ -270,12 +270,6 @@ function finalizeSession(runtime: GameRuntime) {
     floor: runtime.bestFloor,
     realm: getCurrentRealm(runtime.bestFloor),
     lastSuccessAt: runtime.bestLastSuccessAt,
-    platformPayload: {
-      type: "END_MINIGAME",
-      payload: {
-        score: runtime.bestScore,
-      },
-    },
   };
   updateRankingState(runtime);
 }

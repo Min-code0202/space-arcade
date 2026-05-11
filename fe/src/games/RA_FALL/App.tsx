@@ -29,9 +29,9 @@ const RA_EVENTS = {
 } as const
 
 const SCORE_SEND_INTERVAL_MS = 1000
-// 튜토리얼 5s — 6s 데모 루프를 거의 한 바퀴 볼 수 있도록 (PLAGUE 3s보다 길게).
-// 데모가 메커니즘 자체를 보여주기 때문에 텍스트는 짧고 시간으로 보완.
-const TUTORIAL_PHASE_MS = 5000
+// 튜토리얼 3s — PLAGUE 패턴 일치. 5s는 mount 늦은 클라이언트가 wall-clock 기반이라
+// 거의 못 볼 수 있어 줄임. (mount 2s 늦어도 1s는 보임 / 정상 mount는 3s 풀)
+const TUTORIAL_PHASE_MS = 3000
 const COUNTDOWN_STEPS = ['3', '2', '1'] as const
 const COUNTDOWN_STEP_MS = 1000
 const COUNTDOWN_TOTAL_MS = COUNTDOWN_STEPS.length * COUNTDOWN_STEP_MS
