@@ -17,7 +17,7 @@ import {
 } from "./constants";
 import { getDifficulty } from "./difficulty";
 import { SeededRandom } from "./SeededRandom";
-import type { Crocodile, FlowDir, Row, Tile } from "./types";
+import type { Crocodile, Fly, FlowDir, Row, Tile } from "./types";
 
 // 출발 starter — START_COL에 lotusDark 단 1개. 사용자가 그 위에서 시작, 주변엔 빈 늪.
 // row 0,1 둘 다 같은 패턴 — ↑ 점프 시 정확히 대응되는 발판 보장.
@@ -31,7 +31,17 @@ function buildSafeStarterRow(_rng: SeededRandom, idx: number, now: number): Row 
     createdAt: now,
     tiles,
     crocs: [],
+    flies: [],
   };
+}
+
+// (seed, rowIdx) 기반 deterministic 해시 → 0..1. fly 출현 결정에 사용해
+// 모든 player가 같은 row에서 동일한 fly 출현을 보장 (multiplayer 공정성).
+function deterministicHash01(seed: number, rowIdx: number): number {
+  let h = (Math.imul(seed >>> 0, 374761393) ^ ((rowIdx + 1) * 668265263)) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 2246822519) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 3266489917) >>> 0;
+  return (h >>> 0) / 0xffffffff;
 }
 
 // 한 row에 stone(장애물) + lotusDark(영구) + lotusLight(fade) + 악어 혼합.
@@ -41,7 +51,12 @@ function buildMixedRow(
   idx: number,
   now: number,
   frogRow: number,
+  frogCol: number,
+  seed: number,
 ): Row {
+  // [TEST MODE] deterministicHash01 + seed는 fly spawn 정상 로직에서 다시 사용됨.
+  void deterministicHash01;
+  void seed;
   const diff = getDifficulty(frogRow);
 
   const tiles: Tile[] = [];
@@ -60,9 +75,9 @@ function buildMixedRow(
     tiles.push({ kind, baseCol: c });
   }
 
-  // stone — lotus 두 개 사이 중앙에 ~30% 확률로 배치 (낮춰서 stone-free region 늘려 악어 자리 ↑).
+  // stone — lotus 두 개 사이 중앙에 ~55% 확률로 배치.
   for (let i = 0; i < lotusCount; i++) {
-    if (rng.next() >= 0.3) continue;
+    if (rng.next() >= 0.55) continue;
     const midC =
       (lotusOffset + i * TILE_SPACING_COL + TILE_SPACING_COL / 2) % COLS;
     const jittered = midC + rng.nextFloat(-0.5, 0.5);
@@ -105,8 +120,23 @@ function buildMixedRow(
     };
     const occupiedRegions = new Set<string>();
 
+    // 사용자 col 주변 ±CROC_CLUSTER_RADIUS 외부엔 악어 X — viewport(8col)보다 약간 넓게.
+    // row 생성 시점 frogCol snapshot 기준이라, 이후 사용자가 col 이동해도 그 row의 악어 위치는 고정.
+    const CROC_CLUSTER_RADIUS = 13;
+
+    // 진한(=빠른) 악어 비율 progression — row↑에 따라 tint 분포가 1쪽으로 편중.
+    // row 0: exp=1.0 균등(진한=33%). row 50: exp≈0.63 진한≈50%. row 75+: exp=0.45 cap 진한≈62%.
+    const tintBias = Math.max(0.45, 1.0 - (frogRow / 75) * 0.55);
+
     for (let i = 0; i < crocCount; i++) {
       const c = (crocOffset + i * spacing) % COLS;
+
+      // 사용자 주변 cluster 검사 (wrap 고려)
+      let dFromFrog = c - frogCol;
+      while (dFromFrog > COLS / 2) dFromFrog -= COLS;
+      while (dFromFrog < -COLS / 2) dFromFrog += COLS;
+      if (Math.abs(dFromFrog) > CROC_CLUSTER_RADIUS) continue;
+
       // 발판 위 시작 X — 시작 즉시 bounce 발생, 시각상 버그처럼 보임.
       const onTile = tiles.some((t) => {
         let d = Math.abs(t.baseCol - c);
@@ -124,8 +154,7 @@ function buildMixedRow(
       occupiedRegions.add(key);
 
       // tint 0..1 — 0=옅은(느림), 1=짙은(빠름). 속도 0.65x ~ 2.4x 분산.
-      // 짙은 악어는 초기 티어에서도 매우 빠름 → 사용자가 색으로 위험도 식별.
-      const tint = rng.next();
+      const tint = rng.next() ** tintBias;
       const speedMult = 0.65 + tint * 1.75;
       crocs.push({
         col: c,
@@ -138,6 +167,17 @@ function buildMixedRow(
     }
   }
 
+  // ── 황금파리 spawn ────────────────────────────────────────────────────
+  // [TEST MODE] cluster zone 안 모든 lotusLight 위에 fly 배치. UI 테스트용. 나중에 원복 예정.
+  const flies: Fly[] = [];
+  for (const t of tiles) {
+    if (t.kind !== "lotusLight") continue;
+    let d = Math.abs(t.baseCol - frogCol);
+    if (d > COLS / 2) d = COLS - d;
+    if (d > 13) continue;
+    flies.push({ col: t.baseCol, eaten: false });
+  }
+
   return {
     index: idx,
     kind: "MIXED",
@@ -146,6 +186,7 @@ function buildMixedRow(
     createdAt: now,
     tiles,
     crocs,
+    flies,
   };
 }
 
@@ -154,11 +195,13 @@ export function generateRow(
   idx: number,
   now: number,
   frogRow: number,
+  frogCol: number,
+  seed: number,
   _prevDir: FlowDir | null = null,
 ): Row {
   if (idx === START_ROW) return buildSafeStarterRow(rng, idx, now);
   if (idx === START_ROW + 1) return buildSafeStarterRow(rng, idx, now);
-  return buildMixedRow(rng, idx, now, frogRow);
+  return buildMixedRow(rng, idx, now, frogRow, frogCol, seed);
 }
 
 // ── tile 현재 col 계산 ──────────────────────────────────────────────────

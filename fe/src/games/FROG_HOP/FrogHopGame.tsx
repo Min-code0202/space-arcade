@@ -49,6 +49,7 @@ interface Props {
     score: number;
     bestScore: number;
     row: number;
+    goldenActive: boolean;
   }) => void;
 }
 
@@ -92,7 +93,7 @@ export function FrogHopGame({
     if (!assetsReady) return;
     if (initedRef.current) return;
     initedRef.current = true;
-    initGame(stateRef.current, rng, performance.now());
+    initGame(stateRef.current, rng, performance.now(), seed);
   }, [assetsReady, rng]);
 
   useEffect(() => {
@@ -164,6 +165,7 @@ export function FrogHopGame({
           score: state.score,
           bestScore: state.bestScore,
           row: state.highestRow,
+          goldenActive: now < state.goldenUntil,
         });
       }
 

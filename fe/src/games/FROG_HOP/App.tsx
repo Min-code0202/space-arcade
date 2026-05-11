@@ -47,6 +47,7 @@ const ROOM_DEST = (roomId: string) => `/app/room/${roomId}`;
 
 // 점수 송신 throttle — 1초마다, 변경 없으면 skip.
 const SCORE_SEND_INTERVAL_MS = 1000;
+
 // BE FINAL이 늦게 와도 결과 phase는 끝나야 하므로 안전망.
 const SAFETY_TIMEOUT_MS = INFO_MS + READY_MS + PLAY_MS + RESULT_MS + 8_000;
 
@@ -155,17 +156,16 @@ export default function App({
     }
   }, [socket, roomId]);
 
-  // 배경음 — 매치 동안 loop, unmount 시 release.
-  // 브라우저 autoplay 정책 때문에 사용자 인터랙션 없이 거부될 수 있어 .catch로 무시.
-  // (게임 진입 자체가 클릭 직후라 대부분 통과.)
+  // 배경음 — 매치 동안 loop. 무적 중엔 1.5배속.
+  const bgmAudioRef = useRef<HTMLAudioElement | null>(null);
   useEffect(() => {
     const audio = new Audio(FROG_HOP_AUDIO.bgm);
     audio.loop = true;
     audio.volume = 0.2;
-    audio.play().catch(() => {
-      /* autoplay block 무시 */
-    });
+    bgmAudioRef.current = audio;
+    audio.play().catch(() => {});
     return () => {
+      bgmAudioRef.current = null;
       try {
         audio.pause();
         audio.removeAttribute("src");
@@ -285,8 +285,23 @@ export default function App({
   }, [socket, roomId]);
 
   const handleScoreTick = useCallback(
-    (snap: { score: number; bestScore: number; row: number }) => {
-      pendingScoreRef.current = snap;
+    (snap: {
+      score: number;
+      bestScore: number;
+      row: number;
+      goldenActive: boolean;
+    }) => {
+      pendingScoreRef.current = {
+        score: snap.score,
+        bestScore: snap.bestScore,
+        row: snap.row,
+      };
+      // 무적 상태면 BGM 1.5배속, 아니면 1배속. 매 tick 적용 (저렴).
+      const a = bgmAudioRef.current;
+      if (a) {
+        const target = snap.goldenActive ? 1.5 : 1;
+        if (a.playbackRate !== target) a.playbackRate = target;
+      }
       // dev mock liveRanking 본인 점수 실시간 반영 — bestScore로 mock 재정렬.
       if (isDevMock) {
         setDevLiveRanking((prev) => {
@@ -305,6 +320,9 @@ export default function App({
   const handlePlayEnd = useCallback(
     (bestScore: number) => {
       finalScoreRef.current = bestScore;
+      // 무적 상태로 게임 종료된 케이스 — onScoreTick이 더 안 불려 playbackRate가 1.5배에 stuck.
+      // 여기서 명시적으로 1배 복귀.
+      if (bgmAudioRef.current) bgmAudioRef.current.playbackRate = 1;
       if (socket?.connected && roomId) {
         socket.publish({
           destination: ROOM_DEST(roomId),

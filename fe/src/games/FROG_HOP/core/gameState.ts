@@ -58,6 +58,10 @@ export function createInitialState(): GameState {
     shakeUntil: 0,
     bodyVisibleRatio: 1,
     splashFx: null,
+    floatingTexts: [],
+    goldenUntil: 0,
+    lastFlySpawnRow: -100, // 시작 시 즉시 spawn 가능 (실제 spawn은 ensureRows에서 row gen 후 gate)
+    seed: 0,
   };
 }
 
@@ -66,7 +70,9 @@ export function initGame(
   state: GameState,
   rng: SeededRandom,
   perfNow: number,
+  seed: number,
 ): void {
+  state.seed = seed;
   state.startedAtPerf = null;
   state.rows.clear();
   state.furthestRow = -1;
@@ -90,6 +96,9 @@ export function initGame(
   state.shakeUntil = 0;
   state.bodyVisibleRatio = 1;
   state.splashFx = null;
+  state.floatingTexts = [];
+  state.goldenUntil = 0;
+  state.lastFlySpawnRow = -100;
   ensureRows(state, rng, perfNow);
   // 출발 stone 위 자동 안전 판정 — 매 frame derived.
   const startRow = state.rows.get(START_ROW);
@@ -123,7 +132,30 @@ function ensureRows(
     const prev = state.rows.get(next - 1);
     const prevDir =
       prev && prev.flowSpeed > 0 ? (prev.flowDir as 1 | -1) : null;
-    const r = generateRow(rng, next, perfNow, state.highestRow, prevDir);
+    // 사용자 col snapshot 전달 — 새 row의 악어는 그 col 주변에만 cluster.
+    const frogCol = Math.round(state.col);
+    const r = generateRow(
+      rng,
+      next,
+      perfNow,
+      state.highestRow,
+      frogCol,
+      state.seed,
+      prevDir,
+    );
+    // ── fly gating ─────────────────────────────────────────────────────
+    // 1) 무적 중이면 새 fly 안 나옴.
+    // 2) 마지막 fly spawn에서 MIN_FLY_ROW_GAP row 안 지났으면 skip.
+    if (r.flies.length > 0) {
+      const MIN_FLY_ROW_GAP = 8;
+      const golden = perfNow < state.goldenUntil;
+      const tooSoon = next - state.lastFlySpawnRow < MIN_FLY_ROW_GAP;
+      if (golden || tooSoon) {
+        r.flies = [];
+      } else {
+        state.lastFlySpawnRow = next;
+      }
+    }
     state.rows.set(next, r);
     state.furthestRow = next;
   }
@@ -202,13 +234,15 @@ export function tryJump(
     }
   }
 
+  // 황금 상태면 점프 속도 2배 (duration 절반).
+  const isGolden = perfNow < state.goldenUntil;
   state.jump = {
     fromCol,
     fromRow,
     toCol,
     toRow,
     startMs: perfNow,
-    durationMs: JUMP_DURATION_MS,
+    durationMs: isGolden ? JUMP_DURATION_MS / 2 : JUMP_DURATION_MS,
   };
 
   // 점프 시작과 동시에 발판 떠남 — 도착 시 발판 검사.
@@ -218,6 +252,14 @@ export function tryJump(
     state.highestRow = toRow;
     state.score = state.highestRow * SCORE_PER_ROW;
     ensureRows(state, rng, perfNow);
+    // 착지 시점에 떠오를 +10 텍스트 — 도착지 위치에 등장.
+    state.floatingTexts.push({
+      kind: "score",
+      col: toCol,
+      row: toRow,
+      startMs: perfNow + JUMP_DURATION_MS,
+      value: SCORE_PER_ROW,
+    });
   }
 }
 
@@ -375,9 +417,13 @@ export function updateTick(
       updateCrocs(row, perfNow, state.depletedLotuses);
   }
 
-  // 점프 중 X + 살아있음 + 발판 위 X (= 물 위)에서만 같은 row 악어 충돌 검사.
-  // 발판(landed) 위면 악어 무시 = 안전.
-  if (!state.jump && !state.dead && !state.landed) {
+  // 점프 중 X + 살아있음 + 발판 위 X + 황금 X (= 물 위 + 무적 아님)에서만 악어 충돌 검사.
+  if (
+    !state.jump &&
+    !state.dead &&
+    !state.landed &&
+    perfNow >= state.goldenUntil
+  ) {
     const row = state.rows.get(state.row);
     if (row && row.crocs.length > 0) {
       for (const c of row.crocs) {
@@ -391,6 +437,13 @@ export function updateTick(
   }
 
   if (state.score > state.bestScore) state.bestScore = state.score;
+
+  // 만료된 floating text 정리 (perfNow 기준 800ms 지난 것).
+  if (state.floatingTexts.length > 0) {
+    state.floatingTexts = state.floatingTexts.filter(
+      (t) => perfNow - t.startMs < 800,
+    );
+  }
 }
 
 // 점프 도착 시 발판/악어 검사.
@@ -436,19 +489,57 @@ function handleLanding(state: GameState, perfNow: number): void {
       }
     }
   } else {
-    // 발판 없음 = 물 위. 죽지 않음. 단 도착 col에 악어가 있으면 즉사.
+    // 발판 없음 = 물 위. 죽지 않음. 단 도착 col에 악어가 있고 황금 아니면 즉사.
     state.landed = null;
     state.splashFx = {
       col: state.col,
       row: state.row,
       startMs: perfNow,
     };
-    for (const c of row.crocs) {
-      if (Math.abs(wrapShortest(c.col, state.col)) < CROC_HIT_RANGE) {
-        triggerDeath(state, perfNow, "croc");
-        return;
+    if (perfNow >= state.goldenUntil) {
+      for (const c of row.crocs) {
+        if (Math.abs(wrapShortest(c.col, state.col)) < CROC_HIT_RANGE) {
+          triggerDeath(state, perfNow, "croc");
+          return;
+        }
       }
     }
+  }
+
+  // ── 황금파리 픽업 ─────────────────────────────────────────────────────
+  // 도착 col이 fly와 겹치고 아직 안 먹혔으면 흡수. 이미 무적 중이면 효과 X (체인 방지).
+  for (const fly of row.flies) {
+    if (fly.eaten) continue;
+    if (Math.abs(wrapShortest(fly.col, state.col)) < TILE_HIT_RANGE) {
+      fly.eaten = true;
+      if (perfNow >= state.goldenUntil) {
+        state.goldenUntil = perfNow + 5000;
+        state.floatingTexts.push({
+          kind: "golden",
+          col: state.col,
+          row: state.row,
+          startMs: perfNow,
+        });
+      }
+      break;
+    }
+  }
+
+  // ── 근접! 검출 ────────────────────────────────────────────────────────
+  // 같은 row에 악어가 hit range 밖이지만 매우 가까우면 (CROC_HIT_RANGE ~ 1.8) 근접 표시.
+  let minCrocDist = Infinity;
+  for (const c of row.crocs) {
+    const d = Math.abs(wrapShortest(c.col, state.col));
+    if (d < minCrocDist) minCrocDist = d;
+  }
+  const NEAR_MISS_OUTER = 1.1;
+  if (minCrocDist >= CROC_HIT_RANGE && minCrocDist < NEAR_MISS_OUTER) {
+    state.floatingTexts.push({
+      kind: "nearMiss",
+      col: state.col,
+      row: state.row,
+      startMs: perfNow,
+    });
   }
 }
 
@@ -495,6 +586,9 @@ function respawn(
   state.facingDir = 1;
   state.lastInputAt = 0;
   state.splashFx = null;
+  state.floatingTexts = [];
+  state.goldenUntil = 0;
+  state.lastFlySpawnRow = -100;
   // 현재 시도 점수/도달 row reset — bestScore는 그대로 유지(누적 결과 점수).
   // 난이도(getDifficulty)는 highestRow 기준이라 reset해야 출발점부터 느린 속도로 다시.
   state.score = 0;

@@ -60,20 +60,38 @@ export function renderFrame({ ctx, state, loader, perfNow }: RenderOpts): void {
   const maxRow = Math.floor(camRow) + VISIBLE_ROWS;
   const colHalf = 6; // 화면 가시 col 반경
 
-  // ── 격자 row 가로 stripe — 짝수 row에 살짝 어두운 overlay (행 구분 시각화) ──
-  // 카메라 중심으로 ctx.rotate 적용 → fillRect가 회전된 strip으로 화면에 나타남.
+  // ── 격자 row 경계선 — 끊기는 sine 물결 ────────────────────────────────
+  // 곡선을 dash로 끊어 잔물결 줄기처럼 보이게. row마다 phase·dashOffset 어긋나 자연.
   ctx.save();
   ctx.translate(CAMERA_CX, CAMERA_CY);
   ctx.rotate(CAM_ROT_RAD);
   ctx.translate(-CAMERA_CX, -CAMERA_CY);
-  ctx.fillStyle = "rgba(0,0,0,0.08)";
+  ctx.strokeStyle = "rgba(170, 230, 195, 0.3)";
+  ctx.lineWidth = 1;
+  ctx.setLineDash([55, 28, 32, 20]); // 긴 곡선 줄기 + 빈공간 + 짧은 줄기 + 빈공간 — 진짜 물결 같은 흐름
   const camWorld = worldOf(camCol, camRow);
-  for (let rIdx = minRow; rIdx <= maxRow; rIdx++) {
-    if (rIdx % 2 !== 0) continue;
+  const WAVE_AMP = 3.5;
+  const WAVE_LAMBDA = 55;
+  const WAVE_STEP = 6;
+  for (let rIdx = minRow; rIdx <= maxRow + 1; rIdx++) {
     const rowWorld = worldOf(camCol, rIdx);
     const baseY = rowWorld.wy - camWorld.wy + CAMERA_CY;
-    ctx.fillRect(-DESIGN_W, baseY - TILE_H, DESIGN_W * 3, TILE_H);
+    const phase = rIdx * 1.7;
+    ctx.lineDashOffset = (rIdx * 17) % 135; // row마다 dash 시작점 달리해 정렬감 제거 (총 패턴 135)
+    ctx.beginPath();
+    let first = true;
+    for (let x = -DESIGN_W; x <= DESIGN_W * 2; x += WAVE_STEP) {
+      const y = baseY + Math.sin(x / WAVE_LAMBDA + phase) * WAVE_AMP;
+      if (first) {
+        ctx.moveTo(x, y);
+        first = false;
+      } else {
+        ctx.lineTo(x, y);
+      }
+    }
+    ctx.stroke();
   }
+  ctx.setLineDash([]); // reset
   ctx.restore();
 
   for (let rIdx = maxRow; rIdx >= minRow; rIdx--) {
@@ -113,6 +131,18 @@ export function renderFrame({ ctx, state, loader, perfNow }: RenderOpts): void {
         }
       }
       drawTile(ctx, loader, tile.kind, sx, sy, alpha);
+    }
+
+    // 3) 황금파리 — 발판 위에 떠있는 보너스. lotus 위 layer.
+    // 무적 중엔 fly 렌더링 X (사용자 요청).
+    if (perfNow >= state.goldenUntil) {
+      for (const fly of row.flies) {
+        if (fly.eaten) continue;
+        const dCol = wrapShortestCol(fly.col, camCol);
+        if (Math.abs(dCol) > colHalf) continue;
+        const { sx, sy } = worldToScreen(camCol + dCol, rIdx, camCol, camRow);
+        drawFly(ctx, sx, sy, perfNow);
+      }
     }
   }
 
@@ -167,6 +197,228 @@ export function renderFrame({ ctx, state, loader, perfNow }: RenderOpts): void {
     }
   }
 
+  // 떠다니는 +10 / 근접! 텍스트 — 캐릭터/발판 위로.
+  for (const ft of state.floatingTexts) {
+    const elapsed = perfNow - ft.startMs;
+    if (elapsed < 0 || elapsed > 800) continue;
+    const { sx, sy } = worldToScreen(ft.col, ft.row, camCol, camRow);
+    drawFloatingText(ctx, sx, sy, elapsed, ft);
+  }
+
+  ctx.restore();
+
+  // 악어 사망 빨간 vignette — ctx.restore 밖에서 직접 screen 좌표로 (shake 영향 X).
+  if (state.deathFx && state.deathFx.reason === "croc") {
+    const elapsed = perfNow - state.deathFx.startMs;
+    if (elapsed < 800) {
+      const t = elapsed / 800;
+      const alpha = (1 - t) * 0.55;
+      const gradient = ctx.createRadialGradient(
+        DESIGN_W / 2,
+        DESIGN_H / 2,
+        DESIGN_W * 0.25,
+        DESIGN_W / 2,
+        DESIGN_H / 2,
+        DESIGN_W * 0.7,
+      );
+      gradient.addColorStop(0, "rgba(255,0,0,0)");
+      gradient.addColorStop(1, `rgba(220,30,30,${alpha})`);
+      ctx.save();
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, DESIGN_W, DESIGN_H);
+      ctx.restore();
+    }
+  }
+}
+
+// ── 황금파리 ─────────────────────────────────────────────────────────────
+// 작은 파리 3마리가 한 점 주변을 윙윙 도는 효과 + 공통 glow + "무적!" 라벨.
+// 픽업 판정은 단일 col에 대해 1번만 (gameState handleLanding).
+function drawFly(
+  ctx: CanvasRenderingContext2D,
+  sx: number,
+  sy: number,
+  perfNow: number,
+): void {
+  const cx = sx;
+  const cy = sy - TILE_W * 0.35;
+  ctx.save();
+  // 공통 glow halo
+  const glow = ctx.createRadialGradient(cx, cy, 4, cx, cy, 36);
+  glow.addColorStop(0, "rgba(255,230,80,0.62)");
+  glow.addColorStop(1, "rgba(255,230,80,0)");
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 36, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 3마리 — 각자 독립된 진폭/주파수/방향/phase로 윙윙. 서로 따라가는 느낌 X.
+  const FLY_COUNT = 3;
+  const FLY_CONFIGS = [
+    {
+      ax: 26,
+      bx: 9,
+      ay: 14,
+      by: 7,
+      fx1: 2.7,
+      fx2: 4.5,
+      fy1: 2.1,
+      fy2: 5.1,
+      dir: 1,
+      phase: 0.0,
+    },
+    {
+      ax: 17,
+      bx: 13,
+      ay: 22,
+      by: 5,
+      fx1: 3.6,
+      fx2: 2.9,
+      fy1: 3.3,
+      fy2: 4.2,
+      dir: -1,
+      phase: 1.9,
+    },
+    {
+      ax: 30,
+      bx: 6,
+      ay: 11,
+      by: 10,
+      fx1: 2.2,
+      fx2: 5.4,
+      fy1: 4.0,
+      fy2: 3.0,
+      dir: 1,
+      phase: 3.4,
+    },
+  ];
+  const flyPos = (i: number, t: number): { x: number; y: number } => {
+    const c = FLY_CONFIGS[i];
+    const ts = t * 0.001 * c.dir;
+    const x =
+      Math.sin(ts * c.fx1 + c.phase) * c.ax +
+      Math.cos(ts * c.fx2 + c.phase * 0.7) * c.bx;
+    const y =
+      Math.cos(ts * c.fy1 + c.phase * 1.3) * c.ay +
+      Math.sin(ts * c.fy2 + c.phase * 0.5) * c.by;
+    return { x, y };
+  };
+
+  // 1) trail — 가늘고 회색빛으로 자취가 부드럽게.
+  const TRAIL_SAMPLES = 36;
+  const TRAIL_STEP_MS = 18;
+  ctx.lineWidth = 0.8;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  for (let i = 0; i < FLY_COUNT; i++) {
+    for (let s = 1; s < TRAIL_SAMPLES; s++) {
+      const t1 = perfNow - (s - 1) * TRAIL_STEP_MS;
+      const t2 = perfNow - s * TRAIL_STEP_MS;
+      const p1 = flyPos(i, t1);
+      const p2 = flyPos(i, t2);
+      const segAlpha = (1 - s / TRAIL_SAMPLES) * 0.75;
+      ctx.strokeStyle = `rgba(90,90,90,${segAlpha})`;
+      ctx.beginPath();
+      ctx.moveTo(cx + p1.x, cy + p1.y);
+      ctx.lineTo(cx + p2.x, cy + p2.y);
+      ctx.stroke();
+    }
+  }
+  ctx.lineCap = "butt";
+  ctx.lineJoin = "miter";
+
+  // 2) 파리 본체 — 작은 몸통 + 원본 날개 + 검정 눈.
+  for (let i = 0; i < FLY_COUNT; i++) {
+    const p = flyPos(i, perfNow);
+    const fx = cx + p.x;
+    const fy = cy + p.y;
+    // 날개 — 키움
+    ctx.fillStyle = "rgba(255,255,255,0.55)";
+    ctx.beginPath();
+    ctx.ellipse(fx - 4, fy - 2.5, 5, 3.2, -0.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(fx + 4, fy - 2.5, 5, 3.2, 0.4, 0, Math.PI * 2);
+    ctx.fill();
+    // body — 세로 타원
+    ctx.fillStyle = "#ffd84a";
+    ctx.strokeStyle = "#7a4f00";
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.ellipse(fx, fy, 4, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // 검정 눈 2개 — 키움
+    ctx.fillStyle = "rgba(20,15,0,0.95)";
+    ctx.beginPath();
+    ctx.arc(fx - 1.7, fy - 2.4, 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(fx + 1.7, fy - 2.4, 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // "무적!" 라벨 — 중심 위쪽.
+  ctx.font = '900 18px Pretendard, "Apple SD Gothic Neo", sans-serif';
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#fff5b0";
+  ctx.shadowColor = "rgba(255,160,30,0.95)";
+  ctx.shadowBlur = 11;
+  ctx.shadowOffsetY = 1;
+  ctx.fillText("무적!", cx, cy - 55);
+  ctx.restore();
+}
+
+// ── 떠다니는 텍스트 ──────────────────────────────────────────────────────
+function drawFloatingText(
+  ctx: CanvasRenderingContext2D,
+  sx: number,
+  sy: number,
+  elapsed: number,
+  ft: { kind: "score" | "nearMiss" | "golden"; value?: number },
+): void {
+  const T = ft.kind === "golden" ? 1100 : 800;
+  const t = elapsed / T;
+  const rise = t * 50; // 위로 떠오름
+  const alpha = Math.max(0, 1 - t * t); // ease-out fade
+  // 살짝 위 + 좌우 흔들림. score는 오른쪽, nearMiss는 왼쪽으로 충분히 벌어지게.
+  const wobble = Math.sin(elapsed * 0.02) * 3;
+  const sideOffset =
+    ft.kind === "score" ? 60 : ft.kind === "nearMiss" ? -60 : 0;
+  const textY = sy - rise - TILE_W * 0.55;
+  const textX = sx + wobble + sideOffset;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.lineJoin = "round";
+  if (ft.kind === "score") {
+    ctx.font = '900 32px Pretendard, "Apple SD Gothic Neo", sans-serif';
+    ctx.fillStyle = "#ffe066";
+    // 검정 테두리 대신 부드러운 그림자로 가독성 확보.
+    ctx.shadowColor = "rgba(0,40,60,0.85)";
+    ctx.shadowBlur = 8;
+    ctx.shadowOffsetY = 2;
+    ctx.fillText(`+${ft.value ?? 10}`, textX, textY);
+  } else if (ft.kind === "nearMiss") {
+    // 흰 글자 + 주황 glow.
+    ctx.font = '900 22px Pretendard, "Apple SD Gothic Neo", sans-serif';
+    ctx.fillStyle = "#ffffff";
+    ctx.shadowColor = "rgba(255,90,40,0.95)";
+    ctx.shadowBlur = 12;
+    ctx.shadowOffsetY = 1;
+    ctx.fillText("근접!", textX, textY);
+  } else {
+    // golden — 황금파리 픽업. 크고 화려한 노란 텍스트.
+    const pulse = 1 + Math.sin(elapsed * 0.012) * 0.08;
+    ctx.font = `900 ${Math.round(40 * pulse)}px Pretendard, "Apple SD Gothic Neo", sans-serif`;
+    ctx.fillStyle = "#fff5b0";
+    ctx.shadowColor = "rgba(255,170,30,1)";
+    ctx.shadowBlur = 20;
+    ctx.shadowOffsetY = 2;
+    ctx.fillText("부스터!", textX, textY);
+  }
   ctx.restore();
 }
 
@@ -325,7 +577,17 @@ function drawCrocodile(
     ctx.translate(sx, centerSy);
     ctx.rotate(CAM_ROT_RAD);
     if (dir > 0) ctx.scale(-1, 1);
-    ctx.drawImage(img, 0, 0, img.naturalWidth, srcH, -w / 2, -dstH / 2, w, dstH);
+    ctx.drawImage(
+      img,
+      0,
+      0,
+      img.naturalWidth,
+      srcH,
+      -w / 2,
+      -dstH / 2,
+      w,
+      dstH,
+    );
     ctx.restore();
   } else {
     drawFallbackEllipse(ctx, sx, sy, w * 0.5, "#7a3838", "#3b1414");
@@ -397,7 +659,36 @@ function drawFrog(
       drawFootRipple(ctx, sx, sy - h * 0.4, perfNow, false);
     }
 
+    // 황금 상태 — 주변 노란 후광 + sprite 가 노란빛으로 변색.
+    const isGolden = perfNow < state.goldenUntil;
+    if (isGolden) {
+      const remain = state.goldenUntil - perfNow;
+      // 종료 임박(1초 전)엔 깜빡이는 alpha — 곧 끝남을 알림.
+      const blink = remain < 1000 ? 0.5 + 0.5 * Math.sin(perfNow * 0.025) : 1;
+      const drawSyForGlow = sy - arcZ;
+      const glowGrad = ctx.createRadialGradient(
+        sx,
+        drawSyForGlow - h * 0.5,
+        4,
+        sx,
+        drawSyForGlow - h * 0.5,
+        h * 0.85,
+      );
+      glowGrad.addColorStop(0, `rgba(255,230,80,${0.55 * blink})`);
+      glowGrad.addColorStop(1, "rgba(255,230,80,0)");
+      ctx.fillStyle = glowGrad;
+      ctx.beginPath();
+      ctx.arc(sx, drawSyForGlow - h * 0.5, h * 0.85, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     ctx.save();
+    if (isGolden) {
+      const remain = state.goldenUntil - perfNow;
+      const blink = remain < 1000 ? 0.5 + 0.5 * Math.sin(perfNow * 0.025) : 1;
+      // sprite를 확실히 황금빛으로 — 초록(120°) → 황금(50°)이라 hue -70°.
+      ctx.filter = `hue-rotate(${-70 * blink}deg) saturate(${1.0 + 0.7 * blink}) brightness(${1.0 + 0.35 * blink})`;
+    }
     if (flip) {
       ctx.translate(sx, drawSy);
       ctx.scale(-1, 1);
@@ -419,7 +710,17 @@ function drawFrog(
         );
       }
     } else {
-      ctx.drawImage(img, sx0, sy0, cellW, upperSrcH, sx - w / 2, drawSy - h, w, upperDstH);
+      ctx.drawImage(
+        img,
+        sx0,
+        sy0,
+        cellW,
+        upperSrcH,
+        sx - w / 2,
+        drawSy - h,
+        w,
+        upperDstH,
+      );
       if (lowerSrcH > 0) {
         ctx.globalAlpha = 0.35;
         ctx.drawImage(
@@ -444,6 +745,33 @@ function drawFrog(
     ctx.strokeStyle = "#1c6630";
     ctx.lineWidth = 3;
     ctx.stroke();
+  }
+
+  // ── 무적 타이머 ring — frog 머리 위에 ───────────────────────────────────
+  // 5초 동안 시계 방향으로 줄어듦 (남은 시간 시각화). 종료 1초 전부터 깜빡.
+  if (perfNow < state.goldenUntil) {
+    const remain = state.goldenUntil - perfNow;
+    const progress = Math.max(0, Math.min(1, remain / 5000));
+    const cx = sx;
+    const cy = sy - arcZ - h - 14;
+    const ringR = 16;
+    const blink =
+      remain < 1000 ? 0.4 + 0.6 * Math.abs(Math.sin(perfNow * 0.02)) : 1;
+    ctx.save();
+    // 배경 ring — 옅은 늪 톤.
+    ctx.strokeStyle = "rgba(40,70,55,0.35)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
+    ctx.stroke();
+    // 남은 시간 ring — 옅은 모스 그린, 시계 방향 줄어듦.
+    ctx.strokeStyle = `rgba(180, 220, 150, ${0.55 * blink})`;
+    ctx.lineWidth = 3;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.arc(cx, cy, ringR, -Math.PI / 2, -Math.PI / 2 + progress * Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
   }
   void perfNow;
 }

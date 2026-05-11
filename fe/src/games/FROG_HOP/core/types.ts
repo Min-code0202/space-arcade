@@ -37,6 +37,7 @@ export interface Row {
   createdAt: number;
   tiles: Tile[];
   crocs: Crocodile[];
+  flies: Fly[];
 }
 
 // 발판 위 착지 상태 — 한 칸 점프 도착 후 그 발판 위에 머무름.
@@ -58,6 +59,21 @@ export interface JumpAnim {
 }
 
 export type JumpDir = "FWD" | "BACK" | "LEFT" | "RIGHT";
+
+// 화면에 떠다니는 텍스트 — +10 점수, 근접! 알림, 황금! 보너스 등.
+export interface FloatingText {
+  kind: "score" | "nearMiss" | "golden";
+  col: number;
+  row: number;
+  startMs: number; // 등장 시각. 미래 시각이면 그 시각까지 안 보임.
+  value?: number; // score용
+}
+
+// 황금파리 — lotus 위에 놓이는 보너스. 먹으면 5초 동안 무적+속도 2배.
+export interface Fly {
+  col: number;
+  eaten: boolean;
+}
 
 export interface DeathFx {
   col: number;
@@ -110,6 +126,14 @@ export interface GameState {
   shakeUntil: number;
   bodyVisibleRatio: number; // sprite 클리핑 (수영/늪 위 = 작게, 발판 = 크게)
   splashFx: { col: number; row: number; startMs: number } | null;
+  floatingTexts: FloatingText[];
+  // 황금파리 먹으면 이 timestamp까지 무적 + 속도 2배. 0이면 비활성.
+  goldenUntil: number;
+  // 마지막 fly가 spawn된 row. 이 row와 새 row 거리가 MIN_FLY_ROW_GAP 이상일 때만 새 fly 허용.
+  // 무적 중에도 새 fly 안 나옴 (이 값을 future로 밀어버려 차단).
+  lastFlySpawnRow: number;
+  // 매치 seed — fly spawn 결정에 사용해 모든 player가 같은 row에서 동일하게 fly 등장.
+  seed: number;
 }
 
 export type GamePhase = "info" | "ready" | "play" | "result";
