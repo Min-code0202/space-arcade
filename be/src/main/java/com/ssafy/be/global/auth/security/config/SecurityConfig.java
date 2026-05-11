@@ -19,6 +19,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import java.util.List;
 
+import static com.ssafy.be.global.auth.security.constants.SecurityConstants.ACTUATOR_ENDPOINTS;
 import static com.ssafy.be.global.auth.security.constants.SecurityConstants.PUBLIC_ENDPOINTS;
 import static com.ssafy.be.global.auth.security.constants.SecurityConstants.READ_ONLY_ENDPOINTS;
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
@@ -52,6 +53,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(PUBLIC_ENDPOINTS).permitAll()
                         .requestMatchers(GET, READ_ONLY_ENDPOINTS).permitAll()
+                        // Prometheus scrape + LB healthcheck. 네트워크 레벨(SG/방화벽)에서 별도 차단 필요.
+                        .requestMatchers(ACTUATOR_ENDPOINTS).permitAll()
                         .anyRequest().authenticated())
 
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
