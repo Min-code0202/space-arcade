@@ -30,6 +30,7 @@ export function slotIconUrl(
 
 // 게임별 메타 — GAME_LOAD payload의 gameType과 1:1.
 // 게임 코드 → asset 파일명(lower_snake) 매핑. 새 게임 추가 시 동일 패턴으로 등록.
+// DRAWING은 예외적으로 camelCase 파일명 (drawAI) — S3에 그 이름으로 업로드됨.
 const GAME_FILES: Record<string, string> = {
   BULLET_DODGE: "bullet_dodge",
   MZ_TYPING: "mz_typing",
@@ -45,6 +46,7 @@ const GAME_FILES: Record<string, string> = {
   FROG_HOP: "frog_hop",
   RA_FALL: "ra_fall",
   ELEMENT_CLASH: "element_clash",
+  DRAWING: "drawAI",
 };
 
 // GAME_META는 별도 파일(gameMeta.ts)로 분리되어 다른 컴포넌트에서도 재사용.

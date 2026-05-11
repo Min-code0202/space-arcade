@@ -69,8 +69,11 @@ function getGameLogo(gameType: string): string {
   if (gameType === "ELEMENT_CLASH") {
     return "https://d2org2i71ujebd.cloudfront.net/element/slot-logo.png";
   }
-  // 슬롯 아이콘은 .webp (lossless 256×256). 일부 옛 게임은 .png도 함께 있지만 .webp가 정식.
-  return `https://d2org2i71ujebd.cloudfront.net/common/slot_asset/${gameType.toLowerCase()}.webp`;
+  // DRAWING은 lower_snake가 아닌 camelCase 파일명(drawAI)으로 업로드됨.
+  if (gameType === "DRAWING") {
+    return "https://d2org2i71ujebd.cloudfront.net/common/slot_asset/drawAI.png";
+  }
+  return `https://d2org2i71ujebd.cloudfront.net/common/slot_asset/${gameType.toLowerCase()}.png`;
 }
 
 // 점수 기준 내림차순 정렬 후 1224 (competition) 랭킹 부여 — 동점은 같은 등수, 다음 등수는 인원수만큼 건너뜀.

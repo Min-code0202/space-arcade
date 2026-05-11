@@ -85,11 +85,18 @@ public class DrawingHandler implements GameHandler {
     /** 플레이 종료 직후 STOMP 제출이 도착하기 전에 RANK가 나가면 전원 0이 되는 레이스 완화(ms). */
     private static final int ROUND_END_SUBMIT_GRACE_MS = 2_000;
     /**
-     * 마지막 라운드 후 FE 자체 FinalView(등급 호칭 + 라운드 카드 + 색종이) 노출 시간(초).
-     * 이 시간 뒤 GameEndedEvent 발행 → 셸이 GAME_INTERMEDIATE_RANK broadcast → 다음 미니게임.
-     * BUBBLE_BOOM/CARROT/BLOSSOM/BULLET 등 다른 게임과 동일한 7초.
+     * 마지막 라운드 후 GameEndedEvent까지의 dwell(초).
+     *
+     * 타임라인:
+     *   T+0   DRAWING_END broadcast
+     *   T+0~5 FE round-result phase (마지막 라운드 카드, useDrawingGame.ROUND_RESULT_HOLD_MS=5s)
+     *   T+5   FE final phase → FinalView 표시 (등급 호칭 + 라운드 카드 + 색종이)
+     *   T+12  GameEndedEvent 발행 → 셸 GAME_INTERMEDIATE_RANK → between-games로 전환
+     *
+     * → FinalView 순수 노출 시간 = 12 - 5 = 7초.
+     * (BUBBLE_BOOM/CARROT 등 단일 라운드 게임은 round-result 단계가 없어 7s만으로도 OK)
      */
-    private static final int FINAL_RESULT_HOLD_SECONDS = 7;
+    private static final int FINAL_RESULT_HOLD_SECONDS = 12;
 
     /** RoomScheduler는 초 단위만 — 라운드 종료 시각은 ms 정확도로 별도 풀 사용 */
     private static final ScheduledExecutorService DRAWING_ROUND_END_TIMER = Executors.newScheduledThreadPool(
