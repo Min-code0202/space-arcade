@@ -93,6 +93,13 @@ public enum RoomEventType {
     SPELL_CASTING_LEADERBOARD("마법 영창 개인화 랭킹 (500ms 틱)"),
     SPELL_CASTING_END("마법 영창 라운드 종료"),
 
+    // DRAWING (그려라, AI — 5라운드 그림 인식 게임. 점수는 클라 TF.js 추론 결과 0~100을 BE가 그대로 저장)
+    DRAWING_START("그려라AI 라운드 시작 (BROADCAST: scheduledStartAt + target 키워드)"),
+    DRAWING_ROUND_CLOSE("그려라AI 라운드 입력 종료 (BROADCAST: 클라 즉시 SUBMIT 유도)"),
+    DRAWING_SUBMIT("그려라AI 점수 제출 (클라→서버, PRIVATE 응답)"),
+    DRAWING_ROUND_RANK("그려라AI 라운드별 랭킹 (BROADCAST)"),
+    DRAWING_END("그려라AI 게임 종료 누적 랭킹 (BROADCAST)"),
+
     // PLAGUE APOTHECARY (역병 약제사 — 약병 합 = TARGET dram, 시드 기반 페이즈별 TARGET)
     PLAGUE_APOTHECARY_JOIN("역병 약제사 입장"),
     PLAGUE_APOTHECARY_SCORE_UPDATE("역병 약제사 점수 갱신"),
