@@ -64,12 +64,12 @@ export interface TargetSpec {
 const PERSISTENT_LIFETIME_MS = 999_999
 
 export const TARGET_SPECS: Record<TargetKind, TargetSpec> = {
-  // sun — 25% / 작음 (40-56) / cy 고정(110-180) / swing X / **영구 표적 (맞을 때까지 유지)**
-  sun:  { weight: 0.25, rMin: 40, rMax: 56, cyMin: 110, cyMax: 180, lifetimeMinMs: PERSISTENT_LIFETIME_MS, lifetimeMaxMs: PERSISTENT_LIFETIME_MS, score: 10, comboGain: 1, swingFactor: 0 },
+  // sun — 25% / 작음 (40-56) / cy 80~320(넓게 분산, 한 곳 몰림 방지) / swing X (정적) / 영구
+  sun:  { weight: 0.25, rMin: 40, rMax: 56, cyMin: 80,  cyMax: 320, lifetimeMinMs: PERSISTENT_LIFETIME_MS, lifetimeMaxMs: PERSISTENT_LIFETIME_MS, score: 10, comboGain: 1, swingFactor: 0 },
   // moon — 50% / 중간 (28-38) / cy 넓게 / swing 큼
-  moon: { weight: 0.50, rMin: 28, rMax: 38, cyMin: 80,  cyMax: 320, lifetimeMinMs: 2000, lifetimeMaxMs: 3500, score: 20, comboGain: 2, swingFactor: 1.2 },
+  moon: { weight: 0.50, rMin: 28, rMax: 38, cyMin: 60,  cyMax: 360, lifetimeMinMs: 2000, lifetimeMaxMs: 3500, score: 20, comboGain: 2, swingFactor: 1.2 },
   // star — 25% / 작음 (14-20) / cy 가장 넓음 / 약한 swing
-  star: { weight: 0.25, rMin: 14, rMax: 20, cyMin: 60,  cyMax: 400, lifetimeMinMs: 1500, lifetimeMaxMs: 2500, score: 50, comboGain: 3, swingFactor: 0.6 },
+  star: { weight: 0.25, rMin: 14, rMax: 20, cyMin: 50,  cyMax: 410, lifetimeMinMs: 1500, lifetimeMaxMs: 2500, score: 50, comboGain: 3, swingFactor: 0.6 },
 }
 
 // 가중치 누적 → 무작위 kind 선택 (FEVER 페이즈 등 랜덤 spawn용)
