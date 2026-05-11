@@ -42,6 +42,7 @@ const GAME_FILES: Record<string, string> = {
   MIRROR_TYPING: "mirror_typing",
   SPELL_CASTING: "spell_casting",
   PLAGUE_APOTHECARY: "plague_apothecary",
+  RA_FALL: "ra_fall",
   ELEMENT_CLASH: "element_clash",
 };
 
