@@ -165,14 +165,21 @@ function buildMixedRow(
   }
 
   // ── 황금파리 spawn ────────────────────────────────────────────────────
-  // [TEST MODE] cluster zone 안 모든 lotusLight 위에 fly 배치. UI 테스트용. 나중에 원복 예정.
+  // (seed, rowIdx) 해시로 결정 → 모든 player가 같은 row에서 동일하게 등장 (공정성).
+  // 18% 확률로 lotusLight(사라지는 연잎)에만 1마리. cluster zone 안에서만.
   const flies: Fly[] = [];
-  for (const t of tiles) {
-    if (t.kind !== "lotusLight") continue;
-    let d = Math.abs(t.baseCol - frogCol);
-    if (d > COLS / 2) d = COLS - d;
-    if (d > 13) continue;
-    flies.push({ col: t.baseCol, eaten: false });
+  if (deterministicHash01(seed, idx) < 0.18) {
+    const candidates = tiles.filter((t) => {
+      if (t.kind !== "lotusLight") return false;
+      let d = Math.abs(t.baseCol - frogCol);
+      if (d > COLS / 2) d = COLS - d;
+      return d <= 13;
+    });
+    if (candidates.length > 0) {
+      const hash2 = deterministicHash01(seed + 1, idx);
+      const pickedIdx = Math.floor(hash2 * candidates.length) % candidates.length;
+      flies.push({ col: candidates[pickedIdx].baseCol, eaten: false });
+    }
   }
 
   return {
