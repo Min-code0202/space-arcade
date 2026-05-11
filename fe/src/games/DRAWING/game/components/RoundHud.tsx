@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { KO, EMOJI } from "../data/classes";
+import { KO } from "../data/classes";
 import { ROUND_SECONDS, TOTAL_ROUNDS } from "../hooks/useDrawingGame";
 
 interface Props {
@@ -63,8 +63,7 @@ export function RoundHud({ roundIndex, target, secondsLeft, totalScore }: Props)
             }}
           >
             <span style={{ fontSize: 16, opacity: 0.85 }}>🎯 이 단어!</span>
-            <span style={{ fontSize: 36, lineHeight: 1 }}>{EMOJI[target] ?? "❓"}</span>
-            <span style={{ fontSize: 28, fontWeight: 400, letterSpacing: "0.02em" }}>
+            <span style={{ fontSize: 32, fontWeight: 400, letterSpacing: "0.02em" }}>
               {KO[target] ?? target}
             </span>
           </div>
