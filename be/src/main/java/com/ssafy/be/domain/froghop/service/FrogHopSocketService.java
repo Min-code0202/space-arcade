@@ -101,21 +101,21 @@ public class FrogHopSocketService {
                 return;
             }
 
-            // Soft membership 검증: 방 멤버가 아니면 조용히 드롭.
-            // (이탈/disconnect cleanup race 시 활성 유저까지 PLAYER_NOT_IN_ROOM이 노출되는 것을 막음.
-            //  진짜 비-멤버가 호출해도 게임 진행에 영향 없음 — 점수도 누적 안 됨.)
-            if (!isRoomMember(roomId, userId)) {
-                log.debug("FROG_HOP message from non-member ignored. roomId={}, userId={}, type={}",
-                        roomId, userId, requestType);
-                return;
-            }
+            // 인증만 통과하면 처리 — Redis participant 엔트리 검사는 race-condition에 취약.
+            // (10초 grace + leaveRoom cancel race 시 활성 유저의 participant 엔트리가 잠시 사라질 수 있음.
+            //  그 때 메시지를 dropout하면 그 유저의 FrogHopPlayer 자체가 생성 안 되어 랭킹에서 누락됨.)
+            // 보안: 인증된 유저(JWT 검증 완료)만 도달 가능. 무관한 방에 영향 줘봐야 게임 진행 무리 없음.
 
             frogHopSessionRegistry.bind(sessionId, roomId, userId);
 
             Room room = roomRepository.findById(roomId).orElse(null);
-            if (room != null) {
-                ensurePlayersInitialized(roomId);
+            if (room == null) {
+                log.debug("FROG_HOP room not found. roomId={}", roomId);
+                return;
             }
+            // sender 본인의 player 엔트리는 항상 보장 (resolveRoomUserIds 누락 방어)
+            ensurePlayerForSender(roomId, userId);
+            ensurePlayersInitialized(roomId);
 
             switch (requestType) {
                 case FROG_HOP_SCORE_UPDATE -> handleScoreUpdate(roomId, userId, request);
@@ -134,15 +134,13 @@ public class FrogHopSocketService {
     }
 
     /**
-     * host 또는 participant Redis 엔트리가 있으면 멤버.
-     * Race condition(이탈 cleanup 중간 상태)에 대비해 host check를 우선 수행.
+     * sender 본인의 FrogHopPlayer 엔트리 보장.
+     * resolveRoomUserIds는 Redis participant 키 기반인데, race로 그 키가 잠시 사라지면
+     * ensurePlayersInitialized가 sender의 엔트리를 만들지 못한다. 그럼 그 유저는 랭킹에서 빠진다.
      */
-    private boolean isRoomMember(String roomId, Long userId) {
-        if (userId == null) return false;
-        Room room = roomRepository.findById(roomId).orElse(null);
-        if (room == null) return false;
-        if (room.hostId() != null && room.hostId().equals(userId)) return true;
-        return roomParticipantRepository.existsBy(roomId, userId);
+    private void ensurePlayerForSender(String roomId, Long userId) {
+        frogHopPlayerRepository.findByRoomIdAndUserId(roomId, userId)
+                .orElseGet(() -> createPlayer(roomId, userId, Instant.now()));
     }
 
     public void handleDisconnect(String sessionId) {
@@ -164,7 +162,15 @@ public class FrogHopSocketService {
         broadcastExecutor.shutdownNow();
     }
 
+    /**
+     * 새 라운드 시작 직전 — 이전 라운드 잔재(stale match + player) 제거 후 fresh init.
+     *
+     * 이전 라운드의 finalizeMatch가 cleanupRedis 전에 예외로 종료되면 match key에
+     * finalRankingPublished=true가 남아있어, 다음 라운드의 finalizeMatch가 즉시 false로
+     * 빠져 FINAL_RANKING이 발송되지 않는 버그를 막는다. player carry-over도 방지.
+     */
     public void initializePlayers(Room room) {
+        cleanupRedis(room.roomId());
         ensurePlayersInitialized(room.roomId());
     }
 
@@ -204,40 +210,72 @@ public class FrogHopSocketService {
     public boolean finalizeMatch(Room room) {
         String roomId = room.roomId();
         FrogHopMatch match = frogHopMatchRepository.findByRoomId(roomId).orElse(null);
-        if (match == null || match.finalRankingPublished()) {
+        if (match == null) {
+            log.warn("FROG_HOP finalizeMatch: match not found. roomId={}", roomId);
+            return false;
+        }
+        if (match.finalRankingPublished()) {
+            log.warn("FROG_HOP finalizeMatch: already published. roomId={}", roomId);
             return false;
         }
 
+        // 발송 전에 publish 플래그 먼저 set — race 시 중복 실행 방지.
         frogHopMatchRepository.save(match.publishFinalRanking(Instant.now()));
 
-        List<FrogHopPlayer> players = frogHopPlayerRepository.findAllByRoomId(roomId);
+        try {
+            List<FrogHopPlayer> players = frogHopPlayerRepository.findAllByRoomId(roomId);
+            log.info("FROG_HOP finalizeMatch: players={}, roomId={}", players.size(), roomId);
 
-        // 누적 점수 반영 (rank-based)
-        increaseTotalScore(room, players);
+            // 수신자 = player 엔트리 있는 유저 ∪ room 멤버 (이중 안전망).
+            // race로 participant 엔트리가 사라진 활성 유저도 player 리스트에 있으면 FINAL_RANKING 수신.
+            Set<Long> recipientSet = new LinkedHashSet<>();
+            players.forEach(p -> recipientSet.add(p.userId()));
+            try {
+                recipientSet.addAll(resolveRoomUserIds(roomId));
+            } catch (Exception e) {
+                log.warn("FROG_HOP finalizeMatch: resolveRoomUserIds failed, using players only. roomId={}", roomId, e);
+            }
+            List<Long> recipientUserIds = List.copyOf(recipientSet);
 
-        // 최종 랭킹 PRIVATE 발송 — 같은 rankings 배열을 모든 사용자에게.
-        List<FrogHopParticipantResponse> rankings = buildRankings(players);
-        FrogHopFinalRankingPayload payload = FrogHopFinalRankingPayload.builder()
-                .rankings(rankings)
-                .build();
+            // 누적 점수 반영 (rank-based). 실패해도 FINAL_RANKING은 계속 발송.
+            try {
+                increaseTotalScore(room, players);
+            } catch (Exception e) {
+                log.error("FROG_HOP finalizeMatch: increaseTotalScore failed. roomId={}", roomId, e);
+            }
 
-        for (Long userId : resolveRoomUserIds(roomId)) {
-            roomPublisher.publish(RoomPublishTask.of(PRIVATE, FROG_HOP_FINAL_RANKING, roomId, userId, payload));
+            // 최종 랭킹 PRIVATE 발송 — 같은 rankings 배열을 모든 멤버에게.
+            List<FrogHopParticipantResponse> rankings = buildRankings(players);
+            FrogHopFinalRankingPayload payload = FrogHopFinalRankingPayload.builder()
+                    .rankings(rankings)
+                    .build();
+            log.info("FROG_HOP finalizeMatch: sending FINAL_RANKING to {} users, rankings={}",
+                    recipientUserIds.size(), rankings.size());
+
+            for (Long userId : recipientUserIds) {
+                try {
+                    roomPublisher.publish(RoomPublishTask.of(PRIVATE, FROG_HOP_FINAL_RANKING, roomId, userId, payload));
+                } catch (Exception e) {
+                    log.error("FROG_HOP finalizeMatch: publish failed. roomId={}, userId={}", roomId, userId, e);
+                }
+            }
+
+            // 마지막 랭킹 1회 강제 broadcast (정적 상태에서도 FE가 최신 받게)
+            try {
+                lastBroadcastSnapshots.remove(roomId);
+                publishRankingUpdate(roomId);
+            } catch (Exception e) {
+                log.error("FROG_HOP finalizeMatch: final rank broadcast failed. roomId={}", roomId, e);
+            }
+        } finally {
+            // 스케줄러 정리 + Redis 정리는 반드시 실행 — 다음 라운드에 stale state가 남지 않도록.
+            ScheduledFuture<?> rankingTask = rankingTasks.remove(roomId);
+            if (rankingTask != null) {
+                rankingTask.cancel(false);
+            }
+            lastBroadcastSnapshots.remove(roomId);
+            cleanupRedis(roomId);
         }
-
-        // 마지막 랭킹 1회 강제 broadcast (정적 상태에서도 FE가 최신 받게)
-        lastBroadcastSnapshots.remove(roomId);
-        publishRankingUpdate(roomId);
-
-        // 스케줄러 정리
-        ScheduledFuture<?> rankingTask = rankingTasks.remove(roomId);
-        if (rankingTask != null) {
-            rankingTask.cancel(false);
-        }
-        lastBroadcastSnapshots.remove(roomId);
-
-        // Redis 정리
-        cleanupRedis(roomId);
 
         return true;
     }
@@ -370,6 +408,17 @@ public class FrogHopSocketService {
         return true;
     }
 
+    /**
+     * 라이브 랭킹 — 100명 동접 대응 위해 BROADCAST 대신 PRIVATE per-user.
+     *
+     * 각 유저에게 보내는 페이로드:
+     *  - 본인 ≤ 3위: top3 (3행)
+     *  - 본인 ≥ 4위: top3 + 본인 row (4행)
+     *
+     * 사이즈 가이드: 1.5초 주기, top3~4행, ~400B → 100명×0.4KB/s = 40KB/s. STOMP/Redis 부담 없음.
+     *
+     * 직전 라운드와 전체 sorted 스냅샷이 동일하면 skip — 정적 상태 0 메시지.
+     */
     private void publishRankingUpdate(String roomId) {
         List<FrogHopPlayer> players = frogHopPlayerRepository.findAllByRoomId(roomId);
         if (players.isEmpty()) {
@@ -377,31 +426,61 @@ public class FrogHopSocketService {
         }
         List<FrogHopPlayer> sorted = sortForRanking(players);
 
-        // 직전 broadcast와 동일한 (userId, score, rank) 조합이면 skip
-        List<PlayerScoreEntry> currentEntries = new ArrayList<>();
-        for (int i = 0; i < sorted.size() && i < 10; i++) {
+        // 전체 sorted (userId, score, rank) 스냅샷으로 dedup — 4위 이하 변동도 감지.
+        List<PlayerScoreEntry> currentSnapshot = new ArrayList<>(sorted.size());
+        for (int i = 0; i < sorted.size(); i++) {
             FrogHopPlayer p = sorted.get(i);
-            currentEntries.add(new PlayerScoreEntry(p.userId(), p.bestScore(), i + 1));
-        }
-        if (currentEntries.isEmpty()) {
-            return;
+            currentSnapshot.add(new PlayerScoreEntry(p.userId(), p.bestScore(), i + 1));
         }
         List<PlayerScoreEntry> previous = lastBroadcastSnapshots.get(roomId);
-        if (previous != null && previous.equals(currentEntries)) {
+        if (previous != null && previous.equals(currentSnapshot)) {
             return;
         }
-        lastBroadcastSnapshots.put(roomId, currentEntries);
+        lastBroadcastSnapshots.put(roomId, currentSnapshot);
 
-        List<FrogHopParticipantResponse> rankings = new ArrayList<>(currentEntries.size());
-        for (int i = 0; i < sorted.size() && i < 10; i++) {
+        // top3 (공유)
+        List<FrogHopParticipantResponse> top3 = new ArrayList<>(3);
+        for (int i = 0; i < Math.min(3, sorted.size()); i++) {
             FrogHopPlayer p = sorted.get(i);
-            rankings.add(FrogHopParticipantResponse.of(p.nickname(), i + 1, p.bestScore()));
+            top3.add(FrogHopParticipantResponse.of(p.nickname(), i + 1, p.bestScore()));
         }
 
-        FrogHopRankingUpdatePayload payload = FrogHopRankingUpdatePayload.builder()
-                .rankings(rankings)
-                .build();
-        roomPublisher.publish(RoomPublishTask.of(BROADCAST, FROG_HOP_RANKING_UPDATE, roomId, null, payload));
+        // 각 유저의 position 매핑
+        java.util.Map<Long, Integer> positionByUserId = new java.util.HashMap<>(sorted.size() * 2);
+        for (int i = 0; i < sorted.size(); i++) {
+            positionByUserId.put(sorted.get(i).userId(), i + 1);
+        }
+
+        // 수신자 = player 엔트리 있는 유저 ∪ room 멤버 (이중 안전망).
+        Set<Long> recipientSet = new LinkedHashSet<>();
+        players.forEach(p -> recipientSet.add(p.userId()));
+        try {
+            recipientSet.addAll(resolveRoomUserIds(roomId));
+        } catch (Exception e) {
+            log.debug("FROG_HOP rankingUpdate: resolveRoomUserIds failed. roomId={}", roomId);
+        }
+        List<Long> recipients = List.copyOf(recipientSet);
+
+        for (Long userId : recipients) {
+            List<FrogHopParticipantResponse> userRankings = new ArrayList<>(4);
+            userRankings.addAll(top3);
+
+            Integer myPos = positionByUserId.get(userId);
+            if (myPos != null && myPos > 3) {
+                // 본인이 top3 밖 — 본인 row 추가
+                FrogHopPlayer me = sorted.get(myPos - 1);
+                userRankings.add(FrogHopParticipantResponse.of(me.nickname(), myPos, me.bestScore()));
+            }
+
+            FrogHopRankingUpdatePayload payload = FrogHopRankingUpdatePayload.builder()
+                    .rankings(userRankings)
+                    .build();
+            try {
+                roomPublisher.publish(RoomPublishTask.of(PRIVATE, FROG_HOP_RANKING_UPDATE, roomId, userId, payload));
+            } catch (Exception e) {
+                log.warn("FROG_HOP rankingUpdate publish failed. roomId={}, userId={}", roomId, userId, e);
+            }
+        }
     }
 
     /**

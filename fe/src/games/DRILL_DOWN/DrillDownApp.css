@@ -1,0 +1,179 @@
+/* =====================================================================
+   DrillDown 인트로 / 결과 스타일.
+   BULLET_DODGE의 bd-intro-* 톤을 채용하고 색상만 굴착 테마(주황·갈색)로 조정.
+   prefix: dd-
+
+   [단위]
+   - cqw / cqh: 부모 컨테이너 폭/높이의 1%
+   - 디자인 기준: 1280×720
+   ===================================================================== */
+
+.dd-intro-stage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Pretendard', 'Noto Sans KR', sans-serif;
+  color: #fbe6c8;
+  overflow: hidden;
+}
+
+.dd-intro-bg {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 22% 30%, rgba(200, 144, 96, 0.22) 0%, transparent 36%),
+    radial-gradient(circle at 80% 24%, rgba(160, 80, 40, 0.26) 0%, transparent 40%),
+    radial-gradient(circle at 50% 90%, rgba(80, 40, 24, 0.22) 0%, transparent 42%),
+    linear-gradient(180deg, #1a0e08 0%, #0a0504 100%);
+}
+
+.dd-intro-panel {
+  position: relative;
+  z-index: 1;
+  max-width: 56cqw;
+  padding: 3cqw 5cqw 2.4cqw;
+  background:
+    linear-gradient(180deg, rgba(28, 18, 10, 0.92) 0%, rgba(18, 10, 6, 0.96) 100%);
+  border: 2px solid #c89060;
+  border-radius: 4px;
+  box-shadow:
+    0 0 0 1px rgba(200, 144, 96, 0.22),
+    0 0 32px rgba(200, 144, 96, 0.18),
+    0 14px 42px rgba(0, 0, 0, 0.7),
+    inset 0 0 60px rgba(200, 144, 96, 0.05);
+  text-align: center;
+  animation: dd-intro-rise 0.5s ease-out;
+}
+
+@keyframes dd-intro-rise {
+  from { opacity: 0; transform: translateY(2cqh) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.dd-intro-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6cqw;
+  font-size: 1.1cqw;
+  letter-spacing: 0.5cqw;
+  color: #ffd166;
+  text-transform: uppercase;
+  margin-bottom: 1.2cqw;
+}
+
+.dd-intro-title {
+  font-size: 3.2cqw;
+  font-weight: 800;
+  letter-spacing: 0.3cqw;
+  color: #ffe7a8;
+  margin: 0 0 1.4cqw;
+}
+
+.dd-intro-divider {
+  width: 28%;
+  height: 1px;
+  margin: 0 auto 1.6cqw;
+  background: linear-gradient(90deg, transparent, #c89060, transparent);
+  opacity: 0.7;
+}
+
+.dd-intro-lines {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 2cqw;
+  font-size: 1.4cqw;
+  line-height: 1.7;
+  color: #fbe6c8;
+}
+
+.dd-intro-footer {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.6cqw;
+  margin-top: 1cqw;
+  color: #ffd166;
+}
+.dd-intro-count-num {
+  font-size: 2.4cqw;
+  font-weight: 800;
+}
+.dd-intro-count-unit {
+  font-size: 1cqw;
+  letter-spacing: 0.2cqw;
+}
+
+/* ---------- 결과 보드 ---------- */
+.dd-result-panel {
+  position: relative;
+  z-index: 1;
+  width: 56cqw;
+  padding: 3cqw 5cqw 2.4cqw;
+  background: linear-gradient(180deg, rgba(28, 18, 10, 0.92) 0%, rgba(18, 10, 6, 0.96) 100%);
+  border: 2px solid #c89060;
+  border-radius: 4px;
+  box-shadow:
+    0 0 0 1px rgba(200, 144, 96, 0.22),
+    0 0 32px rgba(200, 144, 96, 0.18),
+    0 14px 42px rgba(0, 0, 0, 0.7);
+  text-align: center;
+}
+
+.dd-result-eyebrow {
+  font-size: 1.1cqw;
+  letter-spacing: 0.5cqw;
+  color: #ffd166;
+  text-transform: uppercase;
+  margin-bottom: 1.2cqw;
+}
+
+.dd-result-self {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 1.2cqw;
+  margin-bottom: 1.4cqw;
+}
+.dd-result-self-rank {
+  font-size: 2.4cqw;
+  font-weight: 800;
+  color: #ffe7a8;
+}
+.dd-result-self-time {
+  font-size: 1.4cqw;
+  color: #fbe6c8;
+}
+
+.dd-result-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 1.6cqw;
+  font-size: 1.2cqw;
+  max-height: 36cqh;
+  overflow-y: auto;
+}
+
+.dd-result-row {
+  display: grid;
+  grid-template-columns: 3cqw 1fr auto;
+  align-items: center;
+  gap: 1cqw;
+  padding: 0.4cqw 0.6cqw;
+  border-bottom: 1px solid rgba(200, 144, 96, 0.18);
+}
+.dd-result-row.is-me {
+  background: rgba(255, 209, 102, 0.08);
+  border-left: 2px solid #ffd166;
+}
+.dd-result-rank {
+  color: #ffd166;
+  font-weight: 700;
+}
+.dd-result-name {
+  text-align: left;
+  color: #fbe6c8;
+}
+.dd-result-time {
+  color: #fbe6c8;
+}

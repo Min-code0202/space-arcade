@@ -95,4 +95,10 @@ export const GAME_META: Record<
     desc: "20초 동안 키워드를 그리면 AI가 알아맞히는 정확도가 점수가 되는 5라운드 그림 게임",
     author: "정재민",
   },
+  DRILL_DOWN: {
+    color: "#c89060",
+    ko: "드릴 다운",
+    desc: "60초 동안 행성을 굴착해 가장 깊이 도달 — 단단한 띠는 우회, 광물·폭탄은 활용",
+    author: "",
+  },
 };

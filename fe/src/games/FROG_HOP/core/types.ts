@@ -38,6 +38,11 @@ export interface Row {
   tiles: Tile[];
   crocs: Crocodile[];
   flies: Fly[];
+  // hash(seed, rowIdx)로 결정. true면 이 row에 fly가 등장 예정 — bindPendingFlies에서
+  // 사용자 col이 viewport 근처일 때 lotusLight 중 가까운 곳에 binding 후 false로 전환.
+  // 모든 player가 같은 (seed, row)에서 동일하게 true/false라 row의 fly 보유 여부 자체는 공정.
+  // 단 binding 시점 frogCol은 player별로 달라 fly의 col은 player마다 다를 수 있음 (B 모델).
+  flyPending: boolean;
 }
 
 // 발판 위 착지 상태 — 한 칸 점프 도착 후 그 발판 위에 머무름.
@@ -132,6 +137,14 @@ export interface GameState {
   // 마지막 fly가 spawn된 row. 이 row와 새 row 거리가 MIN_FLY_ROW_GAP 이상일 때만 새 fly 허용.
   // 무적 중에도 새 fly 안 나옴 (이 값을 future로 밀어버려 차단).
   lastFlySpawnRow: number;
+  // 무적 상태 중에 매 frame state.row로 갱신되는 값 — 무적 종료 시점의 row를 자동 기록.
+  // 무적 종료 후 (lastGoldenRow + MIN_GOLDEN_END_GAP) row 까지는 새 fly 안 나옴.
+  // 부스터 체인 방지: 무적 끝나자마자 다음 fly 만나서 또 무적 시작되는 흐름 차단.
+  lastGoldenRow: number;
+  // 부활 보너스 — 죽기 전 highestRow가 기준 이상이면 respawn 시 (state.row + 3)으로 세팅됨.
+  // 이 row 이상에서 처음 fly 후보 row를 만나면 golden/gap 게이트 무시하고 강제 통과.
+  // null이면 강제 없음. suicide farming 방지를 위해 신선 시작·짧은 진행 사망에는 안 부여.
+  forceFlySpawnAtRow: number | null;
   // 매치 seed — fly spawn 결정에 사용해 모든 player가 같은 row에서 동일하게 fly 등장.
   seed: number;
 }

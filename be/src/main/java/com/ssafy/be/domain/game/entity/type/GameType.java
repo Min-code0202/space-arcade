@@ -34,6 +34,9 @@ public enum GameType {
     MZ_TYPING("MZ 타자 배틀"),
     ELEMENT_CLASH("원소팡"),
 
+    // DRILL DOWN
+    DRILL_DOWN("드릴 다운"),
+
     ;
 
     private final String value;

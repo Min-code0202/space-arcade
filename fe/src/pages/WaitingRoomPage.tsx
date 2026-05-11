@@ -13,6 +13,7 @@ import {
   unregisterRoomListener,
 } from "../lib/roomEvents";
 import { joinRoom } from "../lib/api/rooms";
+import { preloadSlotIcons } from "../lib/gameAssetPreload";
 import type { SocketEvent } from "../types/game";
 
 export default function WaitingRoomPage() {
@@ -39,6 +40,12 @@ export default function WaitingRoomPage() {
 
   const markJoined = useCallback(() => {
     setJoined(true);
+  }, []);
+
+  // 룸 진입 즉시 슬롯 아이콘 prefetch — GAME_LOAD 시점에 캐시 적중해야 첫 게임에서도
+  // 새로 추가한 게임 로고가 슬롯 회전에 보임. idempotent라 마운트 1회면 충분.
+  useEffect(() => {
+    preloadSlotIcons();
   }, []);
 
   // 딥링크(/rooms/:roomId)로 직접 진입한 경우 RoomListPage를 안 거쳐 store.roomId가 비어 있다.

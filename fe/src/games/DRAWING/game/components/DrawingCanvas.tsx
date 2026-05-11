@@ -1,7 +1,11 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 
 /**
- * 그림판 — 연필 + undo/redo + 전체 지우기.
+ * 그림판 — 연필 / 지우개 + undo/redo + 전체 지우기.
+ *
+ * 지우개:
+ *   tool="eraser"이면 stroke 색이 배경(#fffafa) — 그린 stroke를 덮어써 지우는 방식.
+ *   별도 globalCompositeOperation 안 씀 (배경 #fffafa로 통일이라 그냥 같은 색 stroke로 OK).
  *
  * Undo/Redo:
  *   stroke 시작 직전 ImageData를 history stack에 push (최대 HISTORY_LIMIT).
@@ -15,6 +19,11 @@ import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
  *   - onStrokeEnd: stroke 끝났을 때 (부모가 debounce 후 predict 트리거)
  */
 
+export type DrawingTool = "pencil" | "eraser";
+
+/** 배경색 — fillBackground / 지우개 stroke / cursor 색 모두 동일 source. */
+const CANVAS_BG = "#fffafa";
+
 export interface DrawingCanvasHandle {
   reset: () => void;
   getCanvas: () => HTMLCanvasElement | null;
@@ -25,6 +34,8 @@ interface Props {
   width: number;
   height: number;
   thickness: number;
+  /** 그리기 도구. 기본 pencil. */
+  tool?: DrawingTool;
   disabled?: boolean;
   onStrokeEnd?: () => void;
   /** 부모(DrawingGame)가 undo/redo/clear 버튼을 wiring할 수 있도록 mount 시 1회 호출 */
@@ -36,9 +47,10 @@ interface Props {
 const HISTORY_LIMIT = 40;
 
 export const DrawingCanvas = forwardRef<DrawingCanvasHandle, Props>(function DrawingCanvas(
-  { width, height, thickness, disabled, onStrokeEnd, onMountActions, onHistoryChange },
+  { width, height, thickness, tool = "pencil", disabled, onStrokeEnd, onMountActions, onHistoryChange },
   ref,
 ) {
+  // tool이 변경되어도 stroke 시점에 직접 strokeStyle 세팅이라 ref 활용. (state ref 불필요)
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const ctxRef = useRef<CanvasRenderingContext2D | null>(null);
   const drawingRef = useRef(false);
@@ -50,9 +62,9 @@ export const DrawingCanvas = forwardRef<DrawingCanvasHandle, Props>(function Dra
   const fillBackground = () => {
     const ctx = ctxRef.current;
     if (!ctx) return;
-    // #fffafa 살짝 따뜻한 흰색 — 캔버스 background와 매칭.
+    // CANVAS_BG = #fffafa 살짝 따뜻한 흰색 — 캔버스 background와 매칭.
     // isEmpty/preprocess는 RGB 합으로 판단해 모델에 영향 X.
-    ctx.fillStyle = "#fffafa";
+    ctx.fillStyle = CANVAS_BG;
     ctx.fillRect(0, 0, width, height);
   };
 
@@ -115,7 +127,7 @@ export const DrawingCanvas = forwardRef<DrawingCanvasHandle, Props>(function Dra
     ctxRef.current = ctx;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
-    ctx.strokeStyle = "#000000";
+    // strokeStyle은 매 stroke 시작 시 tool에 따라 설정 (onPointerDown).
     fillBackground();
     historyRef.current = [];
     redoRef.current = [];
@@ -167,6 +179,8 @@ export const DrawingCanvas = forwardRef<DrawingCanvasHandle, Props>(function Dra
     const p = getPos(e);
     drawingRef.current = true;
     ctx.lineWidth = thickness;
+    // 지우개는 배경색으로 덮어쓰기 — 같은 #fffafa라 globalCompositeOperation 안 써도 OK.
+    ctx.strokeStyle = tool === "eraser" ? CANVAS_BG : "#000000";
     ctx.beginPath();
     ctx.moveTo(p.x, p.y);
     // 단일 클릭(점)도 보이도록 미세 선분 추가
@@ -200,10 +214,10 @@ export const DrawingCanvas = forwardRef<DrawingCanvasHandle, Props>(function Dra
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
       style={{
-        background: "#fffafa",
+        background: CANVAS_BG,
         borderRadius: "24px",
         border: "3px solid #ffc2d7",
-        cursor: disabled ? "not-allowed" : "crosshair",
+        cursor: disabled ? "not-allowed" : tool === "eraser" ? "cell" : "crosshair",
         touchAction: "none",
         width: "100%",
         height: "100%",
