@@ -220,3 +220,256 @@
   background: rgba(251, 191, 36, 0.18);
   border: 1px solid rgba(251, 191, 36, 0.6);
 }
+
+/* ── 라인 블록 ──
+   4개 이상 매치 시 셀 하나가 라인블록이 됨. 매치되면 가로/세로 한 줄 전체 폭발.
+   원소 이미지 위에 빛나는 줄무늬 오버레이로 표시.
+   생성 순간에는 flash → starburst → burst → stripe로 이어지는 4-레이어 폭발 시퀀스. */
+
+/* 1) 화이트아웃 플래시 — 셀 내부가 짧게 새하얗게 번쩍.
+      mix-blend-mode: screen으로 원소 이미지 위에서 빛이 더해지는 느낌. */
+.element-line-flash {
+  position: absolute;
+  inset: 0;
+  border-radius: 0.75rem;
+  pointer-events: none;
+  z-index: 5;
+  background: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 1) 0%,
+    rgba(255, 250, 220, 0.95) 35%,
+    rgba(255, 240, 180, 0.55) 65%,
+    transparent 100%
+  );
+  mix-blend-mode: screen;
+  animation: element-line-flash 0.5s ease-out forwards;
+}
+@keyframes element-line-flash {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  60% {
+    opacity: 0.7;
+    transform: scale(1.4);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.85);
+  }
+}
+
+/* 2) 8방향 스타버스트 광선 — 셀 중심에서 사방으로 뻗어나가는 빛줄기. */
+.element-line-starburst {
+  position: absolute;
+  inset: -30%;
+  pointer-events: none;
+  z-index: 6;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    rgba(255, 255, 240, 0.95) 4deg,
+    transparent 8deg,
+    transparent 41deg,
+    rgba(255, 255, 240, 0.95) 45deg,
+    transparent 49deg,
+    transparent 82deg,
+    rgba(255, 255, 240, 0.95) 86deg,
+    transparent 90deg,
+    transparent 123deg,
+    rgba(255, 255, 240, 0.95) 127deg,
+    transparent 131deg,
+    transparent 164deg,
+    rgba(255, 255, 240, 0.95) 168deg,
+    transparent 172deg,
+    transparent 205deg,
+    rgba(255, 255, 240, 0.95) 209deg,
+    transparent 213deg,
+    transparent 246deg,
+    rgba(255, 255, 240, 0.95) 250deg,
+    transparent 254deg,
+    transparent 287deg,
+    rgba(255, 255, 240, 0.95) 291deg,
+    transparent 295deg,
+    transparent 328deg,
+    rgba(255, 255, 240, 0.95) 332deg,
+    transparent 336deg,
+    transparent 360deg
+  );
+  /* 중심부와 외곽 fade로 광선이 안쪽에서 뻗어나가는 느낌. */
+  -webkit-mask: radial-gradient(
+    circle,
+    black 0%,
+    black 25%,
+    transparent 65%
+  );
+  mask: radial-gradient(circle, black 0%, black 25%, transparent 65%);
+  filter: blur(0.6px) drop-shadow(0 0 6px rgba(255, 240, 180, 0.9));
+  animation: element-line-starburst 0.95s cubic-bezier(0.25, 0.46, 0.45, 0.94)
+    forwards;
+}
+@keyframes element-line-starburst {
+  0% {
+    opacity: 0.95;
+    transform: scale(0.25) rotate(0deg);
+  }
+  30% {
+    opacity: 1;
+    transform: scale(1.05) rotate(20deg);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.85) rotate(55deg);
+  }
+}
+
+/* 3) 멀티 컬러 링 burst — 셀 주변으로 강한 빛이 퍼지는 1회성 효과.
+      기본 3-매치 burst-ring보다 훨씬 멀리(120px+), 4단계 다층 그라데이션. */
+.element-line-burst {
+  position: absolute;
+  inset: -20%;
+  border-radius: 1.5rem;
+  pointer-events: none;
+  z-index: 7;
+  animation: element-line-burst-spawn 1.05s cubic-bezier(0.22, 0.61, 0.36, 1)
+    forwards;
+}
+@keyframes element-line-burst-spawn {
+  0% {
+    opacity: 1;
+    transform: scale(0.5);
+    background: radial-gradient(
+      circle,
+      rgba(255, 255, 255, 1) 0%,
+      rgba(255, 245, 200, 0.95) 20%,
+      rgba(255, 220, 120, 0.7) 40%,
+      rgba(255, 180, 60, 0.4) 60%,
+      transparent 80%
+    );
+    box-shadow:
+      0 0 0 0 rgba(255, 255, 255, 1),
+      0 0 0 0 rgba(255, 240, 150, 0.9),
+      0 0 0 0 rgba(255, 200, 80, 0.7),
+      0 0 0 0 rgba(255, 150, 0, 0.45);
+  }
+  25% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+  60% {
+    opacity: 0.65;
+    transform: scale(1.75);
+    background: radial-gradient(
+      circle,
+      rgba(255, 255, 255, 0.35) 0%,
+      rgba(255, 245, 200, 0.25) 20%,
+      rgba(255, 220, 120, 0.15) 40%,
+      rgba(255, 180, 60, 0.08) 60%,
+      transparent 80%
+    );
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.6);
+    background: radial-gradient(circle, transparent 0%, transparent 80%);
+    box-shadow:
+      0 0 0 42px rgba(255, 255, 255, 0),
+      0 0 0 70px rgba(255, 240, 150, 0),
+      0 0 0 100px rgba(255, 200, 80, 0),
+      0 0 0 130px rgba(255, 150, 0, 0);
+  }
+}
+
+/* 4) 스트라이프 — 폭발이 어느 정도 정리된 뒤(0.4s) 안쪽에서 펼쳐지며 등장.
+      이후 펄스 glow로 지속 표시. */
+.element-line-stripe {
+  position: absolute;
+  pointer-events: none;
+  border-radius: 999px;
+  z-index: 8;
+}
+.element-line-stripe-h {
+  left: 4%;
+  right: 4%;
+  top: 46%;
+  height: 8%;
+  transform-origin: center;
+  background: linear-gradient(
+    to right,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 240, 1) 30%,
+    rgba(255, 255, 240, 1) 70%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  animation:
+    element-line-stripe-spawn-h 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) 0.4s
+      both,
+    element-line-glow 1.2s ease-in-out 0.95s infinite;
+}
+.element-line-stripe-v {
+  top: 4%;
+  bottom: 4%;
+  left: 46%;
+  width: 8%;
+  transform-origin: center;
+  background: linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 240, 1) 30%,
+    rgba(255, 255, 240, 1) 70%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  animation:
+    element-line-stripe-spawn-v 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) 0.4s
+      both,
+    element-line-glow 1.2s ease-in-out 0.95s infinite;
+}
+@keyframes element-line-stripe-spawn-h {
+  0% {
+    transform: scaleX(0);
+    opacity: 0;
+  }
+  40% {
+    transform: scaleX(1.18);
+    opacity: 1;
+  }
+  70% {
+    transform: scaleX(0.92);
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 0.95;
+  }
+}
+@keyframes element-line-stripe-spawn-v {
+  0% {
+    transform: scaleY(0);
+    opacity: 0;
+  }
+  40% {
+    transform: scaleY(1.18);
+    opacity: 1;
+  }
+  70% {
+    transform: scaleY(0.92);
+  }
+  100% {
+    transform: scaleY(1);
+    opacity: 0.95;
+  }
+}
+@keyframes element-line-glow {
+  0%,
+  100% {
+    opacity: 0.85;
+    box-shadow:
+      0 0 8px rgba(255, 255, 200, 0.7),
+      0 0 18px rgba(255, 230, 100, 0.55);
+  }
+  50% {
+    opacity: 1;
+    box-shadow:
+      0 0 14px rgba(255, 255, 200, 1),
+      0 0 30px rgba(255, 230, 100, 0.85);
+  }
+}
