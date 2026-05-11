@@ -21,6 +21,7 @@ import {
   BGM_URL as ELEMENT_CLASH_BGM,
 } from "../games/ELEMENT_CLASH/assets";
 import { GAME_FILES as SLOT_GAME_FILES, slotIconUrl } from "../components/SlotReveal";
+import { RA_FALL_ASSETS, RA_FALL_SOUNDS } from "../games/RA_FALL/assets";
 
 // 중첩된 객체에서 모든 string 값을 평탄화.
 function flattenUrls(obj: unknown): string[] {
@@ -49,15 +50,30 @@ const PRELOAD_REGISTRY: Record<string, string[]> = {
     ELEMENT_CLASH_BG,
     ELEMENT_CLASH_BGM,
   ],
+  RA_FALL: [...flattenUrls(RA_FALL_ASSETS), ...flattenUrls(RA_FALL_SOUNDS)],
 };
 
 // 공통 자산 — 슬롯/포탈 전환에 쓰여 GAME_LOAD 즉시 prefetch 필요.
 // PortalTransition mount 시점엔 warp.mp3가 캐시에 있어야 즉시 재생.
+// 슬롯 아이콘들도 포함 — slot reveal 시작 전에 캐시되면 첫 회전부터 깔끔.
+const SLOT_ICON_BASE = "https://d2org2i71ujebd.cloudfront.net/common/slot_asset"
+const SLOT_ICONS = [
+  "bullet_dodge", "mz_typing", "word_memory", "carrot_raid",
+  "plum_blossom_slash", "dash_dash", "in_the_hexagon",
+  "bubble_boom", "mirror_typing", "spell_casting",
+  "plague_apothecary", "frog_hop", "ra_fall",
+  // DRAWING은 lower_snake가 아닌 camelCase 파일명 (drawAI.webp / drawAI.png)
+  "drawAI",
+].map((name) => `${SLOT_ICON_BASE}/${name}.webp`)
+
 const COMMON_PRELOAD: string[] = [
   "https://d2org2i71ujebd.cloudfront.net/common/portal_assets/warp.mp3",
   "https://d2org2i71ujebd.cloudfront.net/common/portal_assets/wormhole_1.mp4",
   "https://d2org2i71ujebd.cloudfront.net/common/portal_assets/wormhole_2.mp4",
   "https://d2org2i71ujebd.cloudfront.net/common/portal_assets/wormhole_3.mp4",
+  // ELEMENT_CLASH는 element/slot-logo.png 별도 경로 (SlotReveal에 특수 분기 있음)
+  "https://d2org2i71ujebd.cloudfront.net/element/slot-logo.png",
+  ...SLOT_ICONS,
 ];
 
 // 슬롯 머신 아이콘 — 모든 게임의 default+nuki variant. 새 게임 추가 시 SlotReveal.GAME_FILES에만 등록하면

@@ -604,7 +604,7 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
     // 시간 기반 펄스 (sin) — 0~1
     const t = elapsedMsRef.current / 1000
     const pulse = 0.5 + 0.5 * Math.sin(t * 6)
-    // 가장자리 빨강 글로우 보더만 (라벨은 drawPhaseLabel이 처리)
+    // 가장자리 빨강 글로우 보더 (라벨은 drawPhaseLabel이 처리)
     ctx.save()
     const w = 8 + pulse * 6
     ctx.shadowColor = '#ff5050'
@@ -612,6 +612,23 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
     ctx.strokeStyle = `rgba(255, 80, 80, ${0.6 + pulse * 0.3})`
     ctx.lineWidth = w
     ctx.strokeRect(w / 2, w / 2, CANVAS_W - w, CANVAS_H - w)
+    ctx.restore()
+
+    // FEVER 행동 안내 — "마구 쏘세요!" 큰 텍스트, 화면 중앙 상단(phase 라벨 아래).
+    ctx.save()
+    ctx.font = `900 22px ${FONT_NUMERIC}`
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'top'
+    ctx.lineWidth = 5
+    ctx.lineJoin = 'round'
+    const y = 48
+    ctx.shadowColor = '#ff5050'
+    ctx.shadowBlur = 12 + pulse * 10
+    ctx.strokeStyle = '#3a0808'
+    ctx.fillStyle = `rgba(255, 240, 200, ${0.9 + pulse * 0.1})`
+    const label = '마구 쏘세요!'
+    ctx.strokeText(label, CANVAS_W / 2, y)
+    ctx.fillText(label, CANVAS_W / 2, y)
     ctx.restore()
   }
 
