@@ -13,11 +13,17 @@ import "./SlotReveal.css";
 // 슬롯 아이콘은 CloudFront(common/slot_asset/)에서 서빙.
 // 1254×1254 PNG → 256×256 WebP lossless로 사전 변환됨 (scripts/optimize_slot_icons.mjs).
 // variant: 'default'(원본 dark purple bg) | 'nuki'(투명 배경)
+//
+// 예외: ELEMENT_CLASH는 자체 호스팅 PNG (CloudFront에 자산 없음).
+//   /games/ELEMENT_CLASH/slot-logo.png 한 종류만 — variant 분기 없이 동일 이미지 반환.
 export type SlotIconVariant = "default" | "nuki";
 export function slotIconUrl(
   name: string,
   variant: SlotIconVariant = "default",
 ): string {
+  if (name === "element_clash") {
+    return "/games/ELEMENT_CLASH/slot-logo.png";
+  }
   const suffix = variant === "nuki" ? "_nuki" : "";
   return `https://d2org2i71ujebd.cloudfront.net/common/slot_asset/${name}${suffix}.webp`;
 }
@@ -37,6 +43,7 @@ const GAME_FILES: Record<string, string> = {
   SPELL_CASTING: "spell_casting",
   PLAGUE_APOTHECARY: "plague_apothecary",
   RA_FALL: "ra_fall",
+  ELEMENT_CLASH: "element_clash",
 };
 
 // GAME_META는 별도 파일(gameMeta.ts)로 분리되어 다른 컴포넌트에서도 재사용.

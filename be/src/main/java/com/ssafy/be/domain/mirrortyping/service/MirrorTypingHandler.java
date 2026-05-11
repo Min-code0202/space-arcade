@@ -115,7 +115,8 @@ public class MirrorTypingHandler implements GameHandler {
         MirrorTypingSession session = MirrorTypingSession.of(
                 actualParticipantCount,
                 GAME_TIME_LIMIT_SECONDS,
-                now
+                now,
+                scheduledStartAt
         );
         sessionRepository.save(roomId, session);
 
@@ -232,18 +233,24 @@ public class MirrorTypingHandler implements GameHandler {
 
     /**
      * GameHandler.handleResync 구현 — Shell의 ROOM_RESYNC 흐름에서 호출됨.
-     * 활성 세션이 있으면 PRIVATE MIRROR_START 재발행. scheduledStartAt은 session에 저장 안 돼서
-     * startedAt + GameService.MATCH_START_DELAY_SECONDS로 재계산.
+     * 활성 세션이 있으면 PRIVATE MIRROR_START 재발행. scheduledStartAt은 session에 저장된
+     * 원본 값 사용 — startedAt + DELAY로 재계산하면 MATCH_START_DELAY_SECONDS 상수 변경 시
+     * 원본과 어긋나 게임 타이머가 N초 점프하는 버그 발생.
+     *
+     * Redis backward compat: 모델 변경 전 저장된 세션은 scheduledStartAtMs=0 → fallback.
      */
     @Override
     public boolean handleResync(String roomId, Long userId) {
         MirrorTypingSession session = sessionRepository.findById(roomId).orElse(null);
         if (session == null) return false;
 
-        long startedAtMs = session.startedAt()
-                .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
-        long scheduledStartAtMs = startedAtMs
-                + com.ssafy.be.domain.game.service.GameService.MATCH_START_DELAY_SECONDS * 1000L;
+        long scheduledStartAtMs = session.scheduledStartAtMs();
+        if (scheduledStartAtMs == 0L) {
+            long startedAtMs = session.startedAt()
+                    .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
+            scheduledStartAtMs = startedAtMs
+                    + com.ssafy.be.domain.game.service.GameService.MATCH_START_DELAY_SECONDS * 1000L;
+        }
 
         MirrorStartResponse response = MirrorStartResponse.of(
                 roomId,

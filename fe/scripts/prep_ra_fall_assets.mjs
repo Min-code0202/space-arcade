@@ -21,9 +21,11 @@ const GAME_OUT  = join(__dirname, '..', 'public', 'ra_fall_dist')
 const SLOT_OUT  = join(__dirname, '..', 'public', 'slot_asset')
 
 // 게임 자산 — source PNG → target WebP (rename 포함).
-// 동적: new_*.png가 있으면 우선 사용 (재작업 버전), 없으면 기본명 사용.
+// 동적 우선순위: real_new_*.png > new_*.png > 기본명. 가장 최신 재작업 버전 자동 사용.
 function resolveSrc(present, base) {
-  return present.has(`new_${base}`) ? `new_${base}` : base
+  if (present.has(`real_new_${base}`)) return `real_new_${base}`
+  if (present.has(`new_${base}`)) return `new_${base}`
+  return base
 }
 const PNG_MAP_DEF = {
   'bg.png':           'bg.webp',
@@ -31,15 +33,23 @@ const PNG_MAP_DEF = {
   'arrow.png':        'arrow.webp',
   'stuck_arrow.png':  'arrow_stuck.webp',  // assets.ts arrowStuck과 매칭
   'target.png':       'target.webp',
+  // 3종 표적 — 사용자 파일명 new_sun/moon/star.png를 target_*로 변환
+  'new_sun.png':      'target_sun.webp',
+  'new_moon.png':     'target_moon.webp',
+  'new_star.png':     'target_star.webp',
 }
 
 // 사운드 — source mp3 → target mp3 (rename 포함)
 const MP3_MAP = {
   'bgm.mp3':            'bgm.mp3',
-  'arrow_impact.mp3':   'hit.mp3',         // assets.ts hit
+  'arrow_impact.mp3':   'hit.mp3',         // assets.ts hit (fallback)
   'arrow_miss.mp3':     'miss.mp3',
   'bow_loading.mp3':    'draw.mp3',
   'bow_release.mp3':    'release.mp3',
+  // 표적별 hit 사운드 — 사용자 파일명 (sun/moon/star)_hit.mp3 → hit_*.mp3
+  'sun_hit.mp3':        'hit_sun.mp3',
+  'moon_hit.mp3':       'hit_moon.mp3',
+  'star_hit.mp3':       'hit_star.mp3',
 }
 
 const fmt = (n) => `${(n / 1024).toFixed(1)} KB`
@@ -122,9 +132,11 @@ async function main() {
     console.log('  ⚠ ra_fall.png 없음 — skip')
   }
 
-  // 누락 체크 — new_*.png override를 고려해서 base 또는 new_ 둘 중 하나만 있으면 OK
+  // 누락 체크 — real_new_/new_ override 고려: base 또는 변형 중 하나만 있으면 OK
   const baseFiles = ['bg.png','bow.png','arrow.png','stuck_arrow.png','target.png']
-  const missBase = baseFiles.filter((b) => !present.has(b) && !present.has(`new_${b}`))
+  const missBase = baseFiles.filter((b) =>
+    !present.has(b) && !present.has(`new_${b}`) && !present.has(`real_new_${b}`),
+  )
   const missOther = ['bgm.mp3','arrow_impact.mp3','arrow_miss.mp3','bow_loading.mp3','bow_release.mp3','ra_fall.png']
     .filter((n) => !present.has(n))
   const miss = [...missBase, ...missOther]

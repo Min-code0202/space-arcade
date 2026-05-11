@@ -29,7 +29,9 @@ const RA_EVENTS = {
 } as const
 
 const SCORE_SEND_INTERVAL_MS = 1000
-const TUTORIAL_PHASE_MS = 3000
+// 튜토리얼 5s — 6s 데모 루프를 거의 한 바퀴 볼 수 있도록 (PLAGUE 3s보다 길게).
+// 데모가 메커니즘 자체를 보여주기 때문에 텍스트는 짧고 시간으로 보완.
+const TUTORIAL_PHASE_MS = 5000
 const COUNTDOWN_STEPS = ['3', '2', '1'] as const
 const COUNTDOWN_STEP_MS = 1000
 const COUNTDOWN_TOTAL_MS = COUNTDOWN_STEPS.length * COUNTDOWN_STEP_MS
@@ -218,18 +220,37 @@ export default function App({ roomId, myNickname, socket, onEnd: _onEnd }: AppPr
     }
   }, [])
 
+  // BGM autoplay unlock — 브라우저 보안정책: 첫 사용자 제스처 전까진 audio 차단됨.
+  // App mount 시 universal once-listener 부착 → 첫 클릭/키 입력에 즉시 a.play() 호출 → unlock.
+  // bgmShouldPlay 시점이 사용자 클릭보다 빨라도/늦어도 OK (이미 재생 중이면 fade-in만 진행).
+  useEffect(() => {
+    const unlock = () => {
+      const a = bgmRef.current
+      if (a) a.play().catch(() => undefined)
+    }
+    window.addEventListener('pointerdown', unlock, { once: true })
+    window.addEventListener('keydown', unlock, { once: true })
+    return () => {
+      window.removeEventListener('pointerdown', unlock)
+      window.removeEventListener('keydown', unlock)
+    }
+  }, [])
+
   const isTutorialPhase = introPhase === 'tutorial'
   const isCountingDown = introPhase === 'countdown'
   const isIntroActive = isTutorialPhase || isCountingDown
   const playStarted = flowStarted && introPhase === 'play' && remainingMs > 0
   const isGameOver = flowStarted && introPhase === 'play' && remainingMs <= 0
 
-  // BGM fade in/out + autoplay retry cleanup
+  // BGM — flowStarted(=튜토리얼 시작 시점)부터 재생. fade in/out + autoplay retry.
+  // 이전엔 playStarted(intro 끝난 후)였는데 → 튜토리얼 6초 + 카운트 3초 동안 침묵.
+  // 이제 튜토리얼부터 ambient BGM 깔리면서 분위기 즉시 형성.
+  const bgmShouldPlay = flowStarted && !isGameOver
   useEffect(() => {
     const a = bgmRef.current
     if (!a) return
     const removers: Array<() => void> = []
-    if (playStarted) {
+    if (bgmShouldPlay) {
       a.play().catch(() => {
         const retry = () => { a.play().catch(() => undefined) }
         window.addEventListener('pointerdown', retry, { once: true })
@@ -259,7 +280,7 @@ export default function App({ roomId, myNickname, socket, onEnd: _onEnd }: AppPr
       removers.push(() => clearInterval(id))
     }
     return () => removers.forEach((off) => off())
-  }, [playStarted, isGameOver])
+  }, [bgmShouldPlay, isGameOver])
 
   const onScoreChange = useCallback((newScore: number, newCombo: number) => {
     setScore(newScore)

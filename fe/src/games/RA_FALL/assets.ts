@@ -28,12 +28,21 @@ export const RA_FALL_ASSETS = {
   bow:         `${CDN}/bow.webp`,
   arrow:       `${CDN}/arrow.webp`,
   arrowStuck:  `${CDN}/arrow_stuck.webp`,
+  // 3종 표적 — sun(라) / moon(달) / star(별). target.webp는 fallback / 호환 유지용.
   target:      `${CDN}/target.webp`,
+  targetSun:   `${CDN}/target_sun.webp`,
+  targetMoon:  `${CDN}/target_moon.webp`,
+  targetStar:  `${CDN}/target_star.webp`,
 } as const
 
 export const RA_FALL_SOUNDS = {
   bgm:     `${CDN}/bgm.mp3`,
-  hit:     `${CDN}/hit.mp3`,
+  // 명중 사운드 — 표적 종류별 차등 (sun=둔탁한 thump, moon=부드러운 ring, star=맑은 chime).
+  // hit.mp3는 fallback (asset 미로딩 시).
+  hit:        `${CDN}/hit.mp3`,
+  hitSun:     `${CDN}/hit_sun.mp3`,
+  hitMoon:    `${CDN}/hit_moon.mp3`,
+  hitStar:    `${CDN}/hit_star.mp3`,
   miss:    `${CDN}/miss.mp3`,
   draw:    `${CDN}/draw.mp3`,
   release: `${CDN}/release.mp3`,

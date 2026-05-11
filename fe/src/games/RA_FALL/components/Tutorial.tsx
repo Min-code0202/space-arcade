@@ -1,22 +1,20 @@
-import { FONT_DISPLAY, FONT_NUMERIC, COLOR, PANEL_BORDER } from '../tokens'
+import { FONT_DISPLAY, FONT_NUMERIC, COLOR } from '../tokens'
 import { TutorialDemo } from './TutorialDemo'
+import { RA_FALL_ASSETS } from '../assets'
+import { TARGET_SPECS } from '../game/constants'
 
 /**
- * RA_FALL 튜토리얼 — 콤팩트 (16:9 박스 작은 모니터에서도 안 잘림).
- * 1) 라틴어/이집트 부제 작게
- * 2) 핵심 미션 큼직
- * 3) HOW 3-step (드래그 → 발사 → 명중)
- * 4) 양궁 ring 점수 안내
- * 5) 푸터
+ * RA_FALL 튜토리얼 — 부제 → 핵심 미션 → 데모(시각) → 표적별 점수표(에셋 + 점수).
+ * 점수표는 가독성 핵심 — 각 표적이 어떻게 생겼는지 + 몇 점인지 한눈에.
  */
 export function Tutorial() {
   return (
     <div style={{
-      display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10,
+      display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12,
       background: 'rgba(20,12,4,0.96)',
-      padding: '18px 22px',
-      width: 460, maxWidth: '88%',
-      maxHeight: '90%',
+      padding: '20px 24px',
+      width: 480, maxWidth: '90%',
+      maxHeight: '92%',
       border: `2px solid ${COLOR.gold}`,
       borderRadius: 10,
       boxShadow: '0 0 32px rgba(0,0,0,0.85), inset 0 0 18px rgba(212,170,90,0.08)',
@@ -29,6 +27,8 @@ export function Tutorial() {
           100% { opacity: 1; transform: translateY(0)    scale(1); }
         }
       `}</style>
+
+      {/* 부제 */}
       <div style={{
         fontFamily: FONT_DISPLAY, fontSize: 10, fontWeight: 700,
         letterSpacing: 5, color: 'rgba(212,170,90,0.7)', textAlign: 'center',
@@ -36,66 +36,105 @@ export function Tutorial() {
         ◆ ARCUS RA ◆
       </div>
 
+      {/* 핵심 미션 */}
       <div style={{
-        fontFamily: FONT_DISPLAY, fontSize: 18, fontWeight: 900,
+        fontFamily: FONT_DISPLAY, fontSize: 20, fontWeight: 900,
         color: COLOR.papyrusHi, textAlign: 'center',
         textShadow: '0 2px 4px rgba(0,0,0,0.9)',
         lineHeight: 1.3,
       }}>
-        화살로 <span style={{ color: COLOR.goldHi, fontFamily: FONT_NUMERIC }}>태양</span>을 떨궈라
+        화살로 <span style={{ color: COLOR.goldHi, fontFamily: FONT_NUMERIC }}>표적</span>을 떨궈라
       </div>
 
-      {/* 실제 게임 메커니즘 4초 루프 데모 — DASH/PLAGUE 패턴 */}
+      {/* 데모 — 6초 루프 */}
       <TutorialDemo />
 
-      {/* HOW 3 step */}
+      {/* 표적별 점수표 — 에셋 이미지 + 큰 점수 텍스트로 직관적 */}
       <div style={{
-        display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, width: '100%',
+        display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, width: '100%',
       }}>
-        {[
-          { num: '1', label: '드래그', desc: '화면 어디서든 뒤로 당김' },
-          { num: '2', label: '조준', desc: '거리=파워 / 반대 방향으로 발사' },
-          { num: '3', label: '명중', desc: '깜박일 때 사라지기 전에 쏴' },
-        ].map((s) => (
-          <div key={s.num} style={{
-            display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2,
-            padding: '6px 4px',
-            background: 'rgba(60,30,12,0.55)',
-            border: `1px solid ${PANEL_BORDER}`,
-            borderRadius: 5,
-          }}>
-            <div style={{ fontFamily: FONT_NUMERIC, fontSize: 16, fontWeight: 700, color: COLOR.goldHi, lineHeight: 1 }}>
-              {s.num}
-            </div>
-            <div style={{ fontFamily: FONT_DISPLAY, fontSize: 11, fontWeight: 700, color: COLOR.papyrusHi, letterSpacing: 1 }}>
-              {s.label}
-            </div>
-            <div style={{ fontFamily: FONT_DISPLAY, fontSize: 9, color: 'rgba(245,223,166,0.65)', textAlign: 'center' }}>
-              {s.desc}
-            </div>
-          </div>
-        ))}
+        <ScoreCard
+          imgUrl={RA_FALL_ASSETS.targetSun}
+          label="라"
+          en="SUN"
+          score={TARGET_SPECS.sun.score}
+          comboGain={TARGET_SPECS.sun.comboGain}
+          color={COLOR.goldHi}
+        />
+        <ScoreCard
+          imgUrl={RA_FALL_ASSETS.targetMoon}
+          label="달"
+          en="MOON"
+          score={TARGET_SPECS.moon.score}
+          comboGain={TARGET_SPECS.moon.comboGain}
+          color="#e0e8f0"
+        />
+        <ScoreCard
+          imgUrl={RA_FALL_ASSETS.targetStar}
+          label="별"
+          en="STAR"
+          score={TARGET_SPECS.star.score}
+          comboGain={TARGET_SPECS.star.comboGain}
+          color="#7090d0"
+        />
       </div>
 
-      {/* ring 점수 안내 */}
+      {/* 콤보 + FEVER 안내 — 짧고 한 줄 */}
       <div style={{
-        display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4,
-        width: '100%',
-        padding: '8px 10px',
-        background: 'linear-gradient(180deg, rgba(60,30,12,0.5), rgba(20,10,4,0.5))',
-        border: `1px solid ${PANEL_BORDER}`,
-        borderRadius: 5,
+        fontFamily: FONT_DISPLAY, fontSize: 10, letterSpacing: 2,
+        color: COLOR.gold, opacity: 0.85, textAlign: 'center',
+        whiteSpace: 'nowrap',
       }}>
-        <span style={{ fontFamily: FONT_DISPLAY, fontSize: 9, letterSpacing: 3, color: COLOR.gold }}>
-          BULL = 10점 · 외곽 = 3점 · 콤보 ×2 보너스 (miss = ×1)
-        </span>
+        콤보 ×2 · 미스 ×1 · <span style={{ color: '#ff8a5a', fontWeight: 700 }}>★ FEVER 마지막 10초 ★</span>
       </div>
+    </div>
+  )
+}
 
+function ScoreCard({ imgUrl, label, en, score, comboGain, color }: {
+  imgUrl: string; label: string; en: string;
+  score: number; comboGain: number; color: string;
+}) {
+  return (
+    <div style={{
+      display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4,
+      padding: '10px 6px',
+      background: 'linear-gradient(180deg, rgba(60,30,12,0.6), rgba(20,10,4,0.7))',
+      border: '1px solid rgba(212,170,90,0.3)',
+      borderRadius: 6,
+    }}>
+      {/* 표적 에셋 — 큰 사이즈로 가시성 ↑ */}
+      <img
+        src={imgUrl}
+        alt={en}
+        width={48} height={48}
+        style={{
+          objectFit: 'contain',
+          filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.6))',
+        }}
+        draggable={false}
+      />
+      {/* 라벨 */}
       <div style={{
-        fontFamily: FONT_DISPLAY, fontSize: 10, color: 'rgba(245,223,166,0.6)',
-        letterSpacing: 1, textAlign: 'center',
+        fontFamily: FONT_DISPLAY, fontSize: 10, fontWeight: 700,
+        letterSpacing: 2, color: 'rgba(245,223,166,0.85)',
       }}>
-        60초 안에 최대한 많은 점수
+        {label} <span style={{ opacity: 0.5, fontSize: 8 }}>{en}</span>
+      </div>
+      {/* 큰 점수 */}
+      <div style={{
+        fontFamily: FONT_NUMERIC, fontSize: 22, fontWeight: 900,
+        color, lineHeight: 1,
+        textShadow: `0 0 12px ${color}55, 0 2px 4px rgba(0,0,0,0.8)`,
+      }}>
+        +{score}
+      </div>
+      {/* combo gain */}
+      <div style={{
+        fontFamily: FONT_DISPLAY, fontSize: 9,
+        color: COLOR.gold, opacity: 0.75, letterSpacing: 1,
+      }}>
+        콤보 +{comboGain}
       </div>
     </div>
   )

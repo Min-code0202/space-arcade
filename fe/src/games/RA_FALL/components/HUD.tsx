@@ -44,6 +44,8 @@ export function HUD({ remainingMs, score, combo }: HUDProps) {
       position: 'absolute', top: 0, left: 0, right: 0,
       padding: '14px 22px',
       display: 'grid',
+      // 좌: TEMPUS, 중앙: SCORE(메인), 우: COMBO + MuteToggle용 여유.
+      // 이전엔 우측에 SCORE라 MuteToggle과 겹침. SCORE 중앙으로 옮겨서 시인성 + 충돌 해소.
       gridTemplateColumns: 'auto 1fr auto',
       alignItems: 'center',
       gap: 18,
@@ -63,16 +65,37 @@ export function HUD({ remainingMs, score, combo }: HUDProps) {
         }}>{sec}s</span>
       </div>
 
-      {/* 중앙: 콤보 */}
+      {/* 중앙: SCORE (메인) */}
       <div style={{
-        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10,
-        color: COLOR.papyrusHi, textShadow: SHADOW_TEXT,
+        display: 'flex', alignItems: 'baseline', justifyContent: 'center', gap: 10,
+        color: COLOR.papyrus, textShadow: SHADOW_TEXT,
       }}>
-        <span style={{ fontFamily: FONT_DISPLAY, fontSize: 12, opacity: 0.75, letterSpacing: 3 }}>COMBO</span>
+        <span style={{ fontFamily: FONT_DISPLAY, fontSize: 12, opacity: 0.75, letterSpacing: 4 }}>SCORE</span>
+        <span
+          key={`score-${scoreKey}`}
+          style={{
+            fontFamily: FONT_NUMERIC, fontSize: 38, fontWeight: 700, color: COLOR.goldHi,
+            display: 'inline-block',
+            animation: 'raScoreBump 240ms ease-out both',
+            transformOrigin: 'center',
+            textShadow: '0 0 16px rgba(255,216,107,0.45), ' + SHADOW_TEXT,
+          }}
+        >
+          {score.toLocaleString()}
+        </span>
+      </div>
+
+      {/* 우: COMBO (작게) — MuteToggle을 위해 우측 여유 padding 확보 */}
+      <div style={{
+        display: 'flex', alignItems: 'baseline', gap: 8,
+        color: COLOR.papyrusHi, textShadow: SHADOW_TEXT,
+        paddingRight: 56,  // MuteToggle 자리 비움
+      }}>
+        <span style={{ fontFamily: FONT_DISPLAY, fontSize: 11, opacity: 0.75, letterSpacing: 3 }}>COMBO</span>
         <span
           key={`combo-${comboKey}`}
           style={{
-            fontFamily: FONT_NUMERIC, fontSize: combo >= 5 ? 36 : 28, fontWeight: 700,
+            fontFamily: FONT_NUMERIC, fontSize: combo >= 5 ? 30 : 26, fontWeight: 700,
             color: comboBroken ? COLOR.blood
                  : combo >= 8 ? COLOR.goldHi
                  : combo >= 5 ? COLOR.gold
@@ -86,25 +109,6 @@ export function HUD({ remainingMs, score, combo }: HUDProps) {
             transformOrigin: 'center',
           }}
         >×{combo}</span>
-      </div>
-
-      {/* 우: SCORE */}
-      <div style={{
-        display: 'flex', alignItems: 'baseline', gap: 8,
-        color: COLOR.papyrus, textShadow: SHADOW_TEXT,
-      }}>
-        <span style={{ fontFamily: FONT_DISPLAY, fontSize: 11, opacity: 0.75, letterSpacing: 4 }}>SCORE</span>
-        <span
-          key={`score-${scoreKey}`}
-          style={{
-            fontFamily: FONT_NUMERIC, fontSize: 32, fontWeight: 700, color: COLOR.goldHi,
-            display: 'inline-block',
-            animation: 'raScoreBump 240ms ease-out both',
-            transformOrigin: 'right center',
-          }}
-        >
-          {score.toLocaleString()}
-        </span>
       </div>
 
       <style>{`

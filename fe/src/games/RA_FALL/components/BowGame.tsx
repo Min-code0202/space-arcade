@@ -7,9 +7,12 @@ import {
   MAX_DRAG_DIST, MIN_DRAG_DIST,
   ARROW_SPEED_MAX, ARROW_GRAVITY, ARROW_LIFETIME, ARROW_LENGTH,
   ARROW_BOUND_X_MAX, ARROW_BOUND_Y_MAX,
-  BULL_RATIO, sectorScore,
+  targetHitReward,
+  BULL_RATIO,
   TARGET_RX_RATIO, HIT_TARGET_VISUAL_MS, TARGET_BLINK_LEAD_MS,
   COMBO_MULTIPLIER_STEP, COMBO_MULTIPLIER_CAP,
+  ROUND_DURATION_MS,
+  type TargetKind,
 } from '../game/constants'
 import { buildTargetSequence, targetCurrentX, type TargetSpawn } from '../game/targetSequence'
 import { playHitSfx, playMissSfx, playReleaseSfx } from '../game/sfx'
@@ -32,7 +35,7 @@ interface Arrow {
   trail: { x: number; y: number }[]
   /** 명중 시 점수 popup용 — 화면에 잠깐 떠오름 */
   popupScore?: number
-  popupBull?: boolean
+  popupKind?: TargetKind
   popupT?: number
 }
 
@@ -59,9 +62,13 @@ const HIT_PAUSE_S = 0.7
 const CAM_LERP    = 8
 const IDLE_CAM_X  = 480
 const IDLE_CAM_Y  = 270
-// bg가 world 좌표에 그려질 너비 — 활(BOW_X=130) ~ 표적 우측 + 여유 커버.
-// 사용자가 더 wide한 bg 에셋 만들면 자연 aspect 유지하도록 자동 스케일.
-const BG_WORLD_WIDTH_MIN = 2000
+// world 너비 — 표적 우측(1500) + 여유. 카메라가 이 너비 안에서 panning.
+// bg는 자연 비율로 그려지고(stretch X), 우측 여백(1350~1700)은 dusk navy fill로 자연스러운 연속.
+const BG_WORLD_WIDTH_MIN = 1700
+// FEVER 모드 — 마지막 N초 동안 카메라 follow X + 발사 딜레이 X + 시각 보더.
+// zoom은 1.0 유지 — 0.62로 빼면 bg(540 height)가 visible(540/0.62=871) 못 덮어 layout 깨짐.
+const FEVER_TIME_LEFT_MS = 10000
+const FEVER_ZOOM = 1.0
 
 /**
  * 활쏘기 캔버스.
@@ -123,17 +130,30 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
   const elapsedMsRef = useRef(elapsedMs)
   useEffect(() => { elapsedMsRef.current = elapsedMs }, [elapsedMs])
 
-  // 진단용 — 마지막 명중의 distNorm/bull/score (bull 판정이 실제로 작동하는지 확인)
-  const lastHitRef = useRef<{ distNorm: number; bull: boolean; score: number; combo: number } | null>(null)
+  // 진단용 — 마지막 명중의 kind/score/combo
+  const lastHitRef = useRef<{ kind: TargetKind; score: number; gained: number; combo: number } | null>(null)
 
-  const imgsRef = useRef<{ bg: HTMLImageElement; bow: HTMLImageElement; arrow: HTMLImageElement; target: HTMLImageElement }>({
-    bg: new Image(), bow: new Image(), arrow: new Image(), target: new Image(),
+  const imgsRef = useRef<{
+    bg: HTMLImageElement; bow: HTMLImageElement;
+    arrow: HTMLImageElement; arrowStuck: HTMLImageElement;
+    // 표적 — 3종 + 호환용 단일 target
+    target: HTMLImageElement;
+    targetSun: HTMLImageElement; targetMoon: HTMLImageElement; targetStar: HTMLImageElement;
+  }>({
+    bg: new Image(), bow: new Image(),
+    arrow: new Image(), arrowStuck: new Image(),
+    target: new Image(),
+    targetSun: new Image(), targetMoon: new Image(), targetStar: new Image(),
   })
   useEffect(() => {
     imgsRef.current.bg.src = RA_FALL_ASSETS.bg
     imgsRef.current.bow.src = RA_FALL_ASSETS.bow
     imgsRef.current.arrow.src = RA_FALL_ASSETS.arrow
+    imgsRef.current.arrowStuck.src = RA_FALL_ASSETS.arrowStuck
     imgsRef.current.target.src = RA_FALL_ASSETS.target
+    imgsRef.current.targetSun.src = RA_FALL_ASSETS.targetSun
+    imgsRef.current.targetMoon.src = RA_FALL_ASSETS.targetMoon
+    imgsRef.current.targetStar.src = RA_FALL_ASSETS.targetStar
   }, [])
 
   // CSS → canvas 좌표 (단, 카메라 transform 없이 raw — 드래그 입력은 화면 픽셀 기준)
@@ -147,9 +167,16 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
     }
   }
 
+  // FEVER 모드 — 마지막 N초. 카메라 follow X, zoom out, 발사 딜레이 X.
+  const isFever = () => {
+    return ROUND_DURATION_MS - elapsedMsRef.current <= FEVER_TIME_LEFT_MS
+  }
+
   // 입력 — mousedown 위치 = anchor (Stickman Archer 패턴)
+  // FEVER 중엔 카메라 stage 무관하게 발사 가능 (피버 = 빠른 연사)
   const onPointerDown = (e: React.PointerEvent) => {
-    if (paused || camRef.current.stage !== 'idle') return
+    if (paused) return
+    if (!isFever() && camRef.current.stage !== 'idle') return
     const p = cssToCanvas(e)
     if (!p) return
     e.currentTarget.setPointerCapture(e.pointerId)
@@ -192,13 +219,15 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
       hitTargetId: null,
       trail: [],
     })
-    // 시위 진동 + 카메라 follow 개시
+    // 시위 진동 + 카메라 follow 개시 (FEVER 중엔 follow 안 함, idle 유지)
     stringSnapTRef.current = 0.18
-    camRef.current = {
-      ...camRef.current,
-      stage: 'flying',
-      followId: id,
-      pauseT: 0,
+    if (!isFever()) {
+      camRef.current = {
+        ...camRef.current,
+        stage: 'flying',
+        followId: id,
+        pauseT: 0,
+      }
     }
     playReleaseSfx()
     setDrag(null)
@@ -244,6 +273,13 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
       a.x += a.vx * dtArrow
       a.y += a.vy * dtArrow
       a.life -= dtArrow
+      // active miss — 화살이 명중 못 하고 lifetime 종료. 콤보 reset.
+      // 표적이 그냥 despawn되는 건 passive miss로 콤보 reset 안 함 (사용자 잘못 X).
+      if (a.life <= 0 && a.hitTargetId === null && comboRef.current > 1) {
+        comboRef.current = 1
+        playMissSfx()
+        onScoreChange(totalScoreRef.current, 1)
+      }
     }
     // 명중 후 잔상 — 표적 fade(HIT_TARGET_VISUAL_MS=600ms)와 동기. 살짝 더 길게(0.8s)
     // 둬서 표적이 먼저 사라지고 화살이 마지막까지 박힌 채로 fade.
@@ -339,48 +375,53 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
       const prev = a.trail[a.trail.length - 1] ?? { x: a.x, y: a.y }
       let bestT = Infinity
       let bestTarget: TargetSpawn | null = null
-      let bestDistNorm = 0
       let bestHX = a.x, bestHY = a.y
       for (const t of targets) {
         const tx = targetCurrentX(t, now)
-        // 평면 옆모습 — ellipse 충돌 (rx=r×0.55, ry=r) + 표적 tilt 회전.
+        // ellipse 충돌 (kind 무관) — 명중 여부만 판정. 점수는 kind별 단일값.
         const rx = t.radius * TARGET_RX_RATIO
         const ry = t.radius
         const hit = segEllipseHit(prev.x, prev.y, a.x, a.y, tx, t.cy, rx, ry, t.tilt)
         if (hit && hit.t < bestT) {
           bestT = hit.t
           bestTarget = t
-          bestDistNorm = hit.distNorm
           bestHX = prev.x + (a.x - prev.x) * hit.t
           bestHY = prev.y + (a.y - prev.y) * hit.t
         }
       }
       if (bestTarget) {
-        // distNorm은 정규화 거리 (0=중앙, 1=ellipse 외곽). 그대로 sectorScore.
-        const { score, bull } = sectorScore(bestDistNorm)
-        // multiplier는 증가 전 콤보 값으로 → 첫 명중(콤보 1)은 보너스 0, 두 번째(콤보 2)부터 +15%.
+        // kind별 단일 점수 + combo gain (hitbox 위치 무관 — 명중하면 정해진 점수).
+        // sun: +10/c+1, moon: +20/c+2, star: +50/c+3.
+        const { score, comboGain } = targetHitReward(bestTarget.kind)
         const mult = Math.min(COMBO_MULTIPLIER_CAP, 1 + (comboRef.current - 1) * COMBO_MULTIPLIER_STEP)
         const gained = Math.round(score * mult)
-        comboRef.current += 1
+        comboRef.current += comboGain
         totalScoreRef.current += gained
-        lastHitRef.current = { distNorm: bestDistNorm, bull, score, combo: comboRef.current - 1 }
+        lastHitRef.current = { kind: bestTarget.kind, score, gained, combo: comboRef.current - comboGain }
         // Map.set으로 hitMs 기록 → 잔상 fade 계산용.
         consumedRef.current.set(bestTarget.id, now)
         a.hitTargetId = bestTarget.id
-        a.x = bestHX; a.y = bestHY
+        // 화살을 표적 안으로 더 깊이 박음 — 표적 반지름의 60%만큼 비행 방향으로 push.
+        // 이전엔 entry point(ellipse 경계)에서 멈춰서 화살과 표적 사이 공백처럼 보였음.
+        const vlen = Math.hypot(a.vx, a.vy) || 1
+        const embedDepth = bestTarget.radius * 0.6
+        a.x = bestHX + (a.vx / vlen) * embedDepth
+        a.y = bestHY + (a.vy / vlen) * embedDepth
         a.life = 0
         a.popupScore = gained
-        a.popupBull = bull
+        a.popupKind = bestTarget.kind
         a.popupT = 0.9
-        playHitSfx()
+        // 표적 종류별 명중 사운드
+        playHitSfx(bestTarget.kind)
         onScoreChange(totalScoreRef.current, comboRef.current)
         camRef.current = { ...camRef.current, stage: 'hit', pauseT: HIT_PAUSE_S }
       }
     }
+    // 표적이 명중 없이 despawn되면 콤보 reset (사용자가 못 맞춘 것).
+    // active miss(화살 발사 후 미명중)는 updateArrows()에서 추가로 처리.
     for (const t of sequence) {
       if (elapsedMsRef.current >= t.despawnAt && !consumedRef.current.has(t.id) && !missedRef.current.has(t.id)) {
         missedRef.current.add(t.id)
-        // 콤보가 1보다 클 때만 reset (1=baseline, 깰 게 없음).
         if (comboRef.current > 1) {
           comboRef.current = 1
           playMissSfx()
@@ -390,13 +431,41 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
     }
   }
 
+  // 카메라 cx/cy를 bg 안으로 clamp — 캔버스 가장자리에 void 노출 방지.
+  // bg 자연 너비를 dynamic 사용 (asset 미로딩 시 BG_WORLD_WIDTH_MIN fallback).
+  function clampCameraToBg(cam: Camera) {
+    const bg = imgsRef.current.bg
+    const bgW = (bg.complete && bg.naturalWidth > 0)
+      ? (bg.naturalWidth / bg.naturalHeight) * CANVAS_H
+      : BG_WORLD_WIDTH_MIN
+    const halfVisW = (CANVAS_W / 2) / cam.zoom
+    const halfVisH = (CANVAS_H / 2) / cam.zoom
+    cam.cx = Math.max(halfVisW, Math.min(bgW - halfVisW, cam.cx))
+    cam.cy = Math.max(halfVisH, Math.min(CANVAS_H - halfVisH, cam.cy))
+  }
+
   function updateCamera(dt: number) {
     const cam = camRef.current
+    // FEVER 중엔 cinematic 모두 skip — idle 위치 + zoom out 유지.
+    if (isFever()) {
+      const lerp = (a: number, b: number, t: number) => a + (b - a) * t
+      const t = Math.min(1, dt * CAM_LERP)
+      cam.cx = lerp(cam.cx, IDLE_CAM_X, t)
+      cam.cy = lerp(cam.cy, IDLE_CAM_Y, t)
+      cam.zoom = lerp(cam.zoom, FEVER_ZOOM, t)
+      cam.stage = 'idle'
+      cam.followId = null
+      cam.pauseT = 0
+      clampCameraToBg(cam)
+      return
+    }
     if (cam.stage === 'hit') {
       cam.pauseT -= dt
       if (cam.pauseT <= 0) {
         cam.stage = 'return'
       }
+      // hit 단계에서도 cam.cx/cy는 그대로지만 안전장치로 clamp
+      clampCameraToBg(cam)
       return
     }
     const lerp = (a: number, b: number, t: number) => a + (b - a) * t
@@ -411,6 +480,8 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
       cam.cx = lerp(cam.cx, arrow.x, t)
       cam.cy = lerp(cam.cy, arrow.y, t)
       cam.zoom = lerp(cam.zoom, ZOOM_FOLLOW, t)
+      // bg가 항상 캔버스 풀 커버하도록 clamp (캔버스 빈 공백 방지)
+      clampCameraToBg(cam)
     } else if (cam.stage === 'return') {
       cam.cx = lerp(cam.cx, IDLE_CAM_X, t)
       cam.cy = lerp(cam.cy, IDLE_CAM_Y, t)
@@ -448,20 +519,13 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
     // ── 월드 레이어 (카메라 적용) ── bg / 표적 / 화살 / 점수popup
     ctx.save()
     applyCamera(ctx)
-    // bg를 world 좌표에 그림 — 카메라가 panning하면 bg도 따라옴.
-    // 자연 aspect 유지 (왜곡 없음) + bg 너머 영역은 dusk navy(#1a0e2c)로 자연스럽게 연장.
-    // 사용자가 super-wide bg 만들면 자연 너비대로 그려짐, canvas-aspect bg면 우측에 navy fill.
+    // bg를 자연 비율 그대로 그림 (stretch X — 깨짐 방지).
+    // 너비는 (naturalWidth/naturalHeight) * CANVAS_H로 자동 계산.
+    // 베이스 dusk navy fill이 bg 너머 영역을 덮음.
     const bg = imgsRef.current.bg
-    const DUSK_VOID = '#1a0e2c'   // bg 너머 (Dusk 컨셉의 깊은 보랏빛)
     if (bg.complete && bg.naturalWidth > 0) {
       const naturalScaledW = (bg.naturalWidth / bg.naturalHeight) * CANVAS_H
-      // bg 본체 (자연 비율, 왜곡 X)
       ctx.drawImage(bg, 0, 0, naturalScaledW, CANVAS_H)
-      // bg 우측 너머 — dusk navy로 fill (panning 시 끊김 없게)
-      if (naturalScaledW < BG_WORLD_WIDTH_MIN) {
-        ctx.fillStyle = DUSK_VOID
-        ctx.fillRect(naturalScaledW, 0, BG_WORLD_WIDTH_MIN - naturalScaledW, CANVAS_H)
-      }
     } else {
       const g = ctx.createLinearGradient(0, 0, 0, CANVAS_H)
       g.addColorStop(0, '#3a2a5a')
@@ -481,28 +545,64 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
         const tick = Math.floor(e / period) % 2
         blink = tick === 0 ? 1.0 : 0.35
       }
-      drawTarget(ctx, tx, t.cy, t.radius, t.tilt, 0, blink)
+      drawTarget(ctx, tx, t.cy, t.radius, t.tilt, t.kind, 0, blink)
     }
     // 명중 후 잔상 — fade-out
     for (const { spawn, fadeT } of hitVisualTargets()) {
       const tx = targetCurrentX(spawn, e)
-      drawTarget(ctx, tx, spawn.cy, spawn.radius, spawn.tilt, fadeT, 1)
+      drawTarget(ctx, tx, spawn.cy, spawn.radius, spawn.tilt, spawn.kind, fadeT, 1)
     }
     drawArrows(ctx)
     drawScorePopups(ctx)
+    // 활도 world layer 안에서 그림 — 화살 시작 위치(BOW_X/Y, 월드 좌표)와 일치.
+    // FEVER zoom out 시 활/화살 같은 transform 적용 → 시각적 정합성.
+    const camStage = camRef.current.stage
+    if (isFever() || camStage === 'idle' || camStage === 'return') {
+      drawBow(ctx)
+    }
     ctx.restore()
 
-    // ── UI 레이어 (transform 없음) ── 활/시위/드래그 가이드.
-    // 카메라가 화살 추적(flying/hit) 중엔 활을 숨김 → 화살에 시선 집중.
-    // idle/return 단계에서만 활 + 가이드 그림.
-    const camStage = camRef.current.stage
-    if (camStage === 'idle' || camStage === 'return') {
-      drawBow(ctx)
-      if (dragRef.current) drawDragGuide(ctx)
+    // ── UI 레이어 (transform 없음) ── 드래그 가이드 (마우스 캔버스 좌표 기반).
+    if ((isFever() || camStage === 'idle' || camStage === 'return') && dragRef.current) {
+      drawDragGuide(ctx)
     }
+
+    // ── FEVER 오버레이 — 빨강 글로우 보더 + "FEVER" 라벨 ──
+    if (isFever()) drawFeverOverlay(ctx)
 
     // ── 진단 (좌상단 작은 텍스트) — DEV에서 ?debug=1 쿼리일 때만 표시 ──
     if (showDebug) drawDebugText(ctx)
+  }
+
+  function drawFeverOverlay(ctx: CanvasRenderingContext2D) {
+    // 시간 기반 펄스 (sin) — 0~1
+    const t = elapsedMsRef.current / 1000
+    const pulse = 0.5 + 0.5 * Math.sin(t * 6)
+    // 가장자리 빨강 글로우 — radial-style 4 face stroke
+    ctx.save()
+    const w = 8 + pulse * 6
+    ctx.shadowColor = '#ff5050'
+    ctx.shadowBlur = 24 + pulse * 18
+    ctx.strokeStyle = `rgba(255, 80, 80, ${0.6 + pulse * 0.3})`
+    ctx.lineWidth = w
+    ctx.strokeRect(w / 2, w / 2, CANVAS_W - w, CANVAS_H - w)
+    ctx.restore()
+
+    // FEVER 라벨 — 상단 중앙 큰 글씨
+    ctx.save()
+    ctx.font = `900 32px ${FONT_NUMERIC}`
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'top'
+    const y = 12
+    ctx.lineWidth = 6
+    ctx.strokeStyle = '#3a0808'
+    ctx.fillStyle = `rgba(255, 110, 74, ${0.85 + pulse * 0.15})`
+    const label = `★ FEVER ★`
+    ctx.shadowColor = '#ff5050'
+    ctx.shadowBlur = 16 + pulse * 12
+    ctx.strokeText(label, CANVAS_W / 2, y)
+    ctx.fillText(label, CANVAS_W / 2, y)
+    ctx.restore()
   }
 
   function drawDebugText(ctx: CanvasRenderingContext2D) {
@@ -528,7 +628,7 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
     }
     const lh = lastHitRef.current
     if (lh) {
-      lines.push(`last hit: distNorm=${lh.distNorm.toFixed(3)} ${lh.bull ? 'BULL' : 'outer'} → +${lh.score} (combo×${lh.combo})`)
+      lines.push(`last hit: ${lh.kind} → +${lh.gained} (base ${lh.score}, combo×${lh.combo})`)
     }
     let y = 16
     for (const line of lines) {
@@ -541,48 +641,78 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
 
   function drawTarget(
     ctx: CanvasRenderingContext2D,
-    x: number, y: number, r: number, tilt: number,
+    x: number, y: number, r: number, tilt: number, kind: TargetKind,
     fadeT: number, blinkOpacity: number = 1,
   ) {
-    const targetImg = imgsRef.current.target
-    const rx = r * TARGET_RX_RATIO   // 옆면 — X 얇음, Y는 r
+    // kind별 에셋 우선 사용. 미로딩 시 호환용 target.webp → procedural fallback.
+    const kindImg = kind === 'sun'  ? imgsRef.current.targetSun
+                  : kind === 'moon' ? imgsRef.current.targetMoon
+                  :                   imgsRef.current.targetStar
+    const fallbackImg = imgsRef.current.target
+    const useImg =
+      kindImg.complete && kindImg.naturalWidth > 0 ? kindImg :
+      fallbackImg.complete && fallbackImg.naturalWidth > 0 ? fallbackImg :
+      null
+    const rx = r * TARGET_RX_RATIO
     const ry = r
     ctx.save()
     const fadeAlpha = fadeT > 0 ? Math.max(0, 1 - fadeT) : 1
     ctx.globalAlpha = fadeAlpha * blinkOpacity
-    // tilt 적용 — 표적 중심 기준 회전
     ctx.translate(x, y)
     if (tilt !== 0) ctx.rotate(tilt)
-    // 표적 contrast — bg가 papyrus(#e6c98a)톤이라 표적도 같은 색이면 안 보임.
-    // 에셋이든 fallback이든 외곽에 lapis(#3a5a8a, 청금석) ring + ink stroke으로 강조.
-    const INK = '#3a1808'
-    // 외곽 ink 두꺼운 stroke (papyrus bg 위에서 또렷)
-    ctx.strokeStyle = INK
-    ctx.lineWidth = 5
-    ctx.beginPath(); ctx.ellipse(0, 0, rx + 4, ry + 4, 0, 0, Math.PI * 2); ctx.stroke()
-    // lapis ring (밝은 papyrus와 보색 — 청금색이 가장 contrast)
-    ctx.strokeStyle = '#3a5a8a'
-    ctx.lineWidth = 3
-    ctx.beginPath(); ctx.ellipse(0, 0, rx + 2, ry + 2, 0, 0, Math.PI * 2); ctx.stroke()
-
-    if (targetImg.complete && targetImg.naturalWidth > 0) {
-      ctx.drawImage(targetImg, -rx, -ry, rx * 2, ry * 2)
+    if (useImg) {
+      ctx.drawImage(useImg, -rx, -ry, rx * 2, ry * 2)
       ctx.restore()
       return
     }
-    // 벽화체 fallback — 평면 옆면 ellipse + 중앙 반구.
-    ctx.fillStyle = '#e6c98a'
-    ctx.strokeStyle = INK
-    ctx.lineWidth = 3
-    ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
-    ctx.fillStyle = '#d4a857'
-    ctx.lineWidth = 2
-    ctx.beginPath()
-    ctx.ellipse(0, 0, rx * BULL_RATIO, ry * BULL_RATIO, 0, 0, Math.PI * 2)
-    ctx.fill(); ctx.stroke()
-    ctx.fillStyle = INK
-    ctx.beginPath(); ctx.arc(0, 0, Math.max(2, r * 0.08), 0, Math.PI * 2); ctx.fill()
+    // procedural fallback — kind별 시각 차등.
+    drawTargetFallback(ctx, r, rx, ry, kind)
     ctx.restore()
+  }
+
+  // procedural 표적 (asset 미로딩 시) — kind별 시각 명확히 구분.
+  function drawTargetFallback(ctx: CanvasRenderingContext2D, r: number, rx: number, ry: number, kind: TargetKind) {
+    const INK = '#3a1808'
+    ctx.lineWidth = 3
+    ctx.strokeStyle = INK
+    if (kind === 'sun') {
+      // 라(태양) — 큰 gold 디스크 + bull 안쪽 진한 amber
+      ctx.fillStyle = '#ffd86b'
+      ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
+      ctx.fillStyle = '#d4a857'
+      ctx.beginPath(); ctx.ellipse(0, 0, rx * BULL_RATIO, ry * BULL_RATIO, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
+      ctx.fillStyle = INK
+      ctx.beginPath(); ctx.arc(0, 0, Math.max(2, r * 0.08), 0, Math.PI * 2); ctx.fill()
+    } else if (kind === 'moon') {
+      // 달 — silver crescent (큰 원 + 살짝 옆 작은 원으로 마스크)
+      ctx.fillStyle = '#c8d4e0'
+      ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
+      // 마스크: 우측 살짝 위 작은 원으로 어둡게 → crescent 효과
+      ctx.fillStyle = '#1a0e2c'
+      ctx.beginPath(); ctx.ellipse(rx * 0.3, -ry * 0.15, rx * 0.78, ry * 0.78, 0, 0, Math.PI * 2); ctx.fill()
+      // bull = 작은 silver 점 (좌측 부분)
+      ctx.fillStyle = '#f0f4f8'
+      ctx.beginPath(); ctx.arc(-rx * 0.25, 0, Math.max(2, r * 0.15), 0, Math.PI * 2); ctx.fill()
+    } else {
+      // 별 — lapis 5점성
+      ctx.fillStyle = '#3a5a8a'
+      const points = 5
+      const outer = Math.min(rx, ry)
+      const inner = outer * 0.4
+      ctx.beginPath()
+      for (let i = 0; i < points * 2; i++) {
+        const a = (i * Math.PI) / points - Math.PI / 2
+        const rad = i % 2 === 0 ? outer : inner
+        const px = Math.cos(a) * rad
+        const py = Math.sin(a) * rad
+        if (i === 0) ctx.moveTo(px, py)
+        else ctx.lineTo(px, py)
+      }
+      ctx.closePath(); ctx.fill(); ctx.stroke()
+      // bull = 중앙 골드 점
+      ctx.fillStyle = '#ffd86b'
+      ctx.beginPath(); ctx.arc(0, 0, inner * 0.5, 0, Math.PI * 2); ctx.fill()
+    }
   }
 
   function drawArrows(ctx: CanvasRenderingContext2D) {
@@ -616,12 +746,21 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
     }
     ctx.restore()
 
+    const stuckImg = imgsRef.current.arrowStuck
     for (const a of arrowsRef.current) {
       const angle = Math.atan2(a.vy, a.vx)
       ctx.save()
       ctx.translate(a.x, a.y)
       ctx.rotate(angle)
-      if (arrowImg.complete && arrowImg.naturalWidth > 0) {
+      // 명중한 화살 = arrow_stuck.webp (절반 박힌 시각). 비행 중 = arrow.webp.
+      const useStuck = a.hitTargetId !== null && stuckImg.complete && stuckImg.naturalWidth > 0
+      if (useStuck) {
+        // arrow_stuck = 64×34 logical, 깃이 좌측 / 박힌 끝(잘린 면)이 우측.
+        // anchor를 박힌 끝에 두고 그림 → (a.x, a.y)는 표적 표면 위치, 화살은 그 좌측으로 뻗음.
+        const stuckW = ARROW_LENGTH * 0.7
+        const stuckH = ARROW_LENGTH * 0.36
+        ctx.drawImage(stuckImg, -stuckW, -stuckH / 2, stuckW, stuckH)
+      } else if (arrowImg.complete && arrowImg.naturalWidth > 0) {
         ctx.drawImage(arrowImg, -ARROW_LENGTH * 0.85, -ARROW_LENGTH * 0.18, ARROW_LENGTH, ARROW_LENGTH * 0.36)
       } else {
         // 또렷한 화살 (외곽 흰색 + 본선 골드)
@@ -838,14 +977,17 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
       ctx.lineJoin = 'round'
-      // bull이면 "BULL +N" 큰 골드, 아니면 "+N" 작은 papyrus (벽화 톤)
-      const label = a.popupBull ? `BULL +${a.popupScore}` : `+${a.popupScore}`
-      const fontSize = a.popupBull ? 26 : 20
+      // 표적 종류별 popup — kind에 맞는 색/크기. star=가장 큼 + lapis, moon=중간 + silver, sun=기본 gold.
+      const label = `+${a.popupScore}`
+      const isStar = a.popupKind === 'star'
+      const isMoon = a.popupKind === 'moon'
+      const fontSize = isStar ? 30 : isMoon ? 24 : 20
+      const fillColor = isStar ? '#5a8ad4' : isMoon ? '#e0e8f0' : COLOR.goldHi
       ctx.font = `900 ${fontSize}px ${FONT_NUMERIC}`
       ctx.lineWidth = 4
       ctx.strokeStyle = '#3a1808'
       ctx.strokeText(label, a.x, a.y + offsetY)
-      ctx.fillStyle = a.popupBull ? COLOR.goldHi : COLOR.papyrus
+      ctx.fillStyle = fillColor
       ctx.fillText(label, a.x, a.y + offsetY)
       ctx.restore()
     }

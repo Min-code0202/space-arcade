@@ -31,6 +31,7 @@ public enum GameType {
     // 채윤
     DRAWING("그림 유사도 게임"),
     MZ_TYPING("MZ 타자 배틀"),
+    ELEMENT_CLASH("원소팡"),
 
     ;
 
