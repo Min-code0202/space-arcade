@@ -71,4 +71,10 @@ export const GAME_META: Record<
     desc: "역병 약방에서 합이 TARGET dram인 약병 묶음을 사각형으로 골라 처방하는 게임",
     author: "배재유",
   },
+  DRILL_DOWN: {
+    color: "#c89060",
+    ko: "드릴 다운",
+    desc: "60초 동안 행성을 굴착해 가장 깊이 도달 — 단단한 띠는 우회, 광물·폭탄은 활용",
+    author: "",
+  },
 };

@@ -100,6 +100,14 @@ public enum RoomEventType {
     PLAGUE_APOTHECARY_START("역병 약제사 시작 (BROADCAST + 시드)"),
     PLAGUE_APOTHECARY_RANKING_UPDATE("역병 약제사 라이브 랭킹"),
     PLAGUE_APOTHECARY_FINAL_RANKING("역병 약제사 최종 랭킹 (PRIVATE)"),
+
+    // DRILL DOWN (드릴 다운 — 60초 굴착, depth 점수)
+    DRILL_DOWN_READY("드릴 다운 준비 (클라→서버: PRIVATE START 요청)"),
+    DRILL_DOWN_START("드릴 다운 시작 (seed 분배)"),
+    DRILL_DOWN_PROGRESS("드릴 다운 진행도 (1초 throttle, 현재 깊이)"),
+    DRILL_DOWN_UPDATE("드릴 다운 참가자 종료 알림"),
+    DRILL_DOWN_FINISH("드릴 다운 종료 보고 (60초 만료)"),
+    DRILL_DOWN_END("드릴 다운 라운드 종료"),
     ;
 
     private final String description;

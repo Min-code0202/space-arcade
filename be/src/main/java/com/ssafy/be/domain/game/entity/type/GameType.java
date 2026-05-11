@@ -31,6 +31,9 @@ public enum GameType {
     DRAWING("그림 유사도 게임"),
     MZ_TYPING("MZ 타자 배틀"),
 
+    // DRILL DOWN
+    DRILL_DOWN("드릴 다운"),
+
     ;
 
     private final String value;
