@@ -23,7 +23,7 @@
    밝은 배경이라 글자 가시성을 위해 보드/HUD/사이드바에 그림자/배경 글래스 처리됨. */
 .element-clash-root {
   background-color: #87ceeb; /* 이미지 로드 전 하늘색 fallback */
-  background-image: url("/games/ELEMENT_CLASH/nature-bg.png");
+  background-image: url("https://d2org2i71ujebd.cloudfront.net/element/nature-bg.png");
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
