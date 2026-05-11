@@ -10,8 +10,6 @@ import RoomListPage from './pages/RoomListPage'
 import WaitingRoomPage from './pages/WaitingRoomPage'
 import GamePage from './pages/GamePage'
 import ResultPage from './pages/ResultPage'
-// TEMPORARY — RA_FALL 단독 검증용. 검수 후 삭제 + 라우트 + RA_FALL App.tsx의 socket nullable 제거.
-import RaFallTestPage from './pages/RaFallTestPage'
 
 // 진행 중 게임/결과 URL — 비로그인자가 링크로 직접 들어오면 안내 토스트 후 로그인으로.
 // 로그인해도 그 URL로 복귀시키지 않음(이미 게임이 진행 중이라 의미 없음).
@@ -57,8 +55,6 @@ function AppShell() {
         <Route path="/rooms/:roomId" element={<RequireAuth><WaitingRoomPage /></RequireAuth>} />
         <Route path="/rooms/:roomId/game" element={<RequireAuth><GamePage /></RequireAuth>} />
         <Route path="/rooms/:roomId/result" element={<RequireAuth><ResultPage /></RequireAuth>} />
-        {/* TEMPORARY — RA_FALL QA. 로그인 없이 단독 테스트 가능. 검수 후 라우트 + import 삭제. */}
-        <Route path="/test/ra-fall" element={<RaFallTestPage />} />
       </Routes>
     </WipeTransitionProvider>
   )

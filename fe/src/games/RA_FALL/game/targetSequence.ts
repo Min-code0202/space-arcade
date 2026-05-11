@@ -16,7 +16,10 @@ import {
   TARGET_MOVE_PERIOD_MAX_S,
   TARGET_TILT_MAX,
   TARGET_SPECS,
+  FEVER_SPAWN_CX_MIN,
+  FEVER_SPAWN_CX_MAX,
   pickTargetKind,
+  phaseAt,
   type TargetKind,
 } from './constants'
 
@@ -50,12 +53,16 @@ export function buildTargetSequence(seed: number): TargetSpawn[] {
   let t = 600
   let id = 1
   while (t < ROUND_DURATION_MS - 1000) {
-    // 표적 종류 → spec(크기/cy 범위/lifetime/swing) 결정
-    const kind = pickTargetKind(rng.next())
+    // Phase에 따라 kind 결정 — sun/moon/star는 해당 페이즈에서만, fever는 random
+    const phase = phaseAt(t)
+    const kind: TargetKind = phase.kind === 'random' ? pickTargetKind(rng.next()) : phase.kind
     const spec = TARGET_SPECS[kind]
     const lifetime = lerp(rng, spec.lifetimeMinMs / 1000, spec.lifetimeMaxMs / 1000) * 1000
     const radius = lerp(rng, spec.rMin, spec.rMax)
-    const cx = lerp(rng, TARGET_AREA_LEFT + TARGET_MOVE_AMPLITUDE, TARGET_AREA_RIGHT - TARGET_MOVE_AMPLITUDE)
+    // FEVER: 활 근처 spawn (빠른 연사 가능). 그 외: 원거리 spawn.
+    const cx = phase.phase === 'fever'
+      ? lerp(rng, FEVER_SPAWN_CX_MIN, FEVER_SPAWN_CX_MAX)
+      : lerp(rng, TARGET_AREA_LEFT + TARGET_MOVE_AMPLITUDE, TARGET_AREA_RIGHT - TARGET_MOVE_AMPLITUDE)
     // kind별 cy 범위 (sun=상단 고정, moon/star=넓게 분포)
     const cy = lerp(rng, spec.cyMin, spec.cyMax)
     // swingFactor=0이면 항상 정적 (sun). 그 외는 50% 확률로 이동.
@@ -63,13 +70,18 @@ export function buildTargetSequence(seed: number): TargetSpawn[] {
     const moveAmp = isMoving ? TARGET_MOVE_AMPLITUDE * spec.swingFactor * (0.5 + rng.next() * 0.5) : 0
     const movePeriod = lerp(rng, TARGET_MOVE_PERIOD_MIN_S, TARGET_MOVE_PERIOD_MAX_S)
     const tilt = (rng.next() - 0.5) * 2 * TARGET_TILT_MAX
+    // despawn은 lifetime, 라운드 끝, **phase 끝** 중 가장 빠른 시점.
+    // phase 전환 시 잔재 표적이 다음 phase로 넘어가지 않게 (clean transition).
+    const despawnAt = Math.min(ROUND_DURATION_MS, t + lifetime, phase.endMs)
     out.push({
       id: id++,
       spawnAt: t,
-      despawnAt: Math.min(ROUND_DURATION_MS, t + lifetime),
+      despawnAt,
       cx, cy, radius, moveAmp, movePeriod, tilt, kind,
     })
-    t += lerp(rng, TARGET_SPAWN_INTERVAL_MIN_S, TARGET_SPAWN_INTERVAL_MAX_S) * 1000
+    // FEVER 페이즈에서는 spawn 간격 절반으로 (빠른 연사 + 표적 풍부)
+    const intervalMul = phase.phase === 'fever' ? 0.5 : 1.0
+    t += lerp(rng, TARGET_SPAWN_INTERVAL_MIN_S, TARGET_SPAWN_INTERVAL_MAX_S) * 1000 * intervalMul
   }
   return out
 }

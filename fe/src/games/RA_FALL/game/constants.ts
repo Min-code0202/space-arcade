@@ -72,7 +72,7 @@ export const TARGET_SPECS: Record<TargetKind, TargetSpec> = {
   star: { weight: 0.25, rMin: 14, rMax: 20, cyMin: 60,  cyMax: 400, lifetimeMinMs: 1500, lifetimeMaxMs: 2500, score: 50, comboGain: 3, swingFactor: 0.6 },
 }
 
-// 가중치 누적 → 무작위 kind 선택 (rng는 SeededRandom.next() 결과 0~1)
+// 가중치 누적 → 무작위 kind 선택 (FEVER 페이즈 등 랜덤 spawn용)
 export function pickTargetKind(rngValue: number): TargetKind {
   let acc = 0
   for (const k of Object.keys(TARGET_SPECS) as TargetKind[]) {
@@ -81,6 +81,39 @@ export function pickTargetKind(rngValue: number): TargetKind {
   }
   return 'sun'
 }
+
+// ── Phase 시스템 — 60s 라운드를 4개 페이즈로 분할 ──
+// Phase 1 (0~18s):    SUN  — 큰 정적 표적 적응 단계
+// Phase 2 (18~36s):   MOON — 중간 + swing 큰 도전
+// Phase 3 (36~50s):   STAR — 작고 희귀, 고득점 기회
+// Phase 4 (50~60s):   FEVER — 활 근처 random 표적, 빠른 연사
+export type GamePhase = 'sun' | 'moon' | 'star' | 'fever'
+export interface PhaseDef {
+  startMs: number
+  endMs: number
+  phase: GamePhase
+  kind: TargetKind | 'random'   // random = 가중치로 뽑음 (fever용)
+  label: string
+  color: string
+}
+
+export const PHASES: PhaseDef[] = [
+  { startMs: 0,     endMs: 18000, phase: 'sun',   kind: 'sun',    label: 'SUN PHASE',   color: '#ffd86b' },
+  { startMs: 18000, endMs: 36000, phase: 'moon',  kind: 'moon',   label: 'MOON PHASE',  color: '#e0e8f0' },
+  { startMs: 36000, endMs: 50000, phase: 'star',  kind: 'star',   label: 'STAR PHASE',  color: '#7090d0' },
+  { startMs: 50000, endMs: 60000, phase: 'fever', kind: 'random', label: '★ FEVER ★',   color: '#ff6e4a' },
+]
+
+export function phaseAt(elapsedMs: number): PhaseDef {
+  for (const p of PHASES) {
+    if (elapsedMs >= p.startMs && elapsedMs < p.endMs) return p
+  }
+  return PHASES[PHASES.length - 1]
+}
+
+// FEVER 페이즈에서 표적이 spawn될 cx 범위 — 활(BOW_X=130) 근처.
+export const FEVER_SPAWN_CX_MIN = 280
+export const FEVER_SPAWN_CX_MAX = 620
 
 // 호환성 — 옛 import. 더 이상 직접 사용 X (TARGET_SPECS 통해 access).
 export const TARGET_RADIUS_MIN = 12

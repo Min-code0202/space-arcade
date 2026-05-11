@@ -11,7 +11,7 @@ import {
   BULL_RATIO,
   TARGET_RX_RATIO, HIT_TARGET_VISUAL_MS, TARGET_BLINK_LEAD_MS,
   COMBO_MULTIPLIER_STEP, COMBO_MULTIPLIER_CAP,
-  ROUND_DURATION_MS,
+  phaseAt,
   type TargetKind,
 } from '../game/constants'
 import { buildTargetSequence, targetCurrentX, type TargetSpawn } from '../game/targetSequence'
@@ -65,9 +65,8 @@ const IDLE_CAM_Y  = 270
 // world 너비 — 표적 우측(1500) + 여유. 카메라가 이 너비 안에서 panning.
 // bg는 자연 비율로 그려지고(stretch X), 우측 여백(1350~1700)은 dusk navy fill로 자연스러운 연속.
 const BG_WORLD_WIDTH_MIN = 1700
-// FEVER 모드 — 마지막 N초 동안 카메라 follow X + 발사 딜레이 X + 시각 보더.
-// zoom은 1.0 유지 — 0.62로 빼면 bg(540 height)가 visible(540/0.62=871) 못 덮어 layout 깨짐.
-const FEVER_TIME_LEFT_MS = 10000
+// FEVER 모드 — phaseAt(elapsedMs).phase === 'fever'일 때 (마지막 10초).
+// zoom 1.0 유지 (layout 일관성). 효과: 활 근처 spawn + 빠른 연사 + 시각 보더.
 const FEVER_ZOOM = 1.0
 
 /**
@@ -167,10 +166,8 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
     }
   }
 
-  // FEVER 모드 — 마지막 N초. 카메라 follow X, zoom out, 발사 딜레이 X.
-  const isFever = () => {
-    return ROUND_DURATION_MS - elapsedMsRef.current <= FEVER_TIME_LEFT_MS
-  }
+  // FEVER 모드 = 현재 phase가 'fever'일 때. 카메라 follow X + 발사 딜레이 X.
+  const isFever = () => phaseAt(elapsedMsRef.current).phase === 'fever'
 
   // 입력 — mousedown 위치 = anchor (Stickman Archer 패턴)
   // FEVER 중엔 카메라 stage 무관하게 발사 가능 (피버 = 빠른 연사)
@@ -273,21 +270,26 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
       a.x += a.vx * dtArrow
       a.y += a.vy * dtArrow
       a.life -= dtArrow
-      // active miss — 화살이 명중 못 하고 lifetime 종료. 콤보 reset.
-      // 표적이 그냥 despawn되는 건 passive miss로 콤보 reset 안 함 (사용자 잘못 X).
-      if (a.life <= 0 && a.hitTargetId === null && comboRef.current > 1) {
-        comboRef.current = 1
-        playMissSfx()
-        onScoreChange(totalScoreRef.current, 1)
-      }
     }
-    // 명중 후 잔상 — 표적 fade(HIT_TARGET_VISUAL_MS=600ms)와 동기. 살짝 더 길게(0.8s)
-    // 둬서 표적이 먼저 사라지고 화살이 마지막까지 박힌 채로 fade.
+    // 화살 정리 + miss 판정 — "쏜 화살이 명중 없이 사라지면 miss".
+    // lifetime 종료 OR 월드 경계 벗어남 → 둘 다 miss로 판정 (단순/명확).
+    // 한 프레임에 여러 화살 miss여도 콤보는 한 번만 reset (1 → 1 변화 없음).
     const HIT_LINGER_S = HIT_TARGET_VISUAL_MS / 1000 + 0.2
+    let missThisFrame = false
     arrowsRef.current = arr.filter((a) => {
       if (a.hitTargetId !== null) return a.life > -HIT_LINGER_S
-      return a.life > 0 && a.x > -300 && a.x < ARROW_BOUND_X_MAX && a.y < ARROW_BOUND_Y_MAX
+      const inBounds = a.x > -300 && a.x < ARROW_BOUND_X_MAX && a.y < ARROW_BOUND_Y_MAX
+      const alive = a.life > 0
+      if (alive && inBounds) return true
+      // 화살 제거 시점 = miss (명중 못 하고 사라짐)
+      missThisFrame = true
+      return false
     })
+    if (missThisFrame && comboRef.current > 1) {
+      comboRef.current = 1
+      playMissSfx()
+      onScoreChange(totalScoreRef.current, 1)
+    }
   }
 
   // segment vs ellipse(center=(cx,cy), rx, ry, tilt) 충돌 — 평면 옆모습 + 비스듬한 표적.
@@ -417,16 +419,12 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
         camRef.current = { ...camRef.current, stage: 'hit', pauseT: HIT_PAUSE_S }
       }
     }
-    // 표적이 명중 없이 despawn되면 콤보 reset (사용자가 못 맞춘 것).
-    // active miss(화살 발사 후 미명중)는 updateArrows()에서 추가로 처리.
+    // 표적 despawn은 단순 cleanup (콤보 reset 안 함).
+    // moon/star는 lifetime 짧아 자주 despawn되는데 매번 reset되면 콤보 못 쌓음.
+    // 콤보 reset은 active miss(화살 발사 후 lifetime 종료까지 미명중)로만 (updateArrows()).
     for (const t of sequence) {
       if (elapsedMsRef.current >= t.despawnAt && !consumedRef.current.has(t.id) && !missedRef.current.has(t.id)) {
         missedRef.current.add(t.id)
-        if (comboRef.current > 1) {
-          comboRef.current = 1
-          playMissSfx()
-          onScoreChange(totalScoreRef.current, 1)
-        }
       }
     }
   }
@@ -567,18 +565,46 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
       drawDragGuide(ctx)
     }
 
-    // ── FEVER 오버레이 — 빨강 글로우 보더 + "FEVER" 라벨 ──
+    // ── Phase 라벨 — 모든 페이즈에 공통 (sun/moon/star/fever) ──
+    drawPhaseLabel(ctx)
+
+    // ── FEVER 오버레이 — 빨강 글로우 보더 ──
     if (isFever()) drawFeverOverlay(ctx)
 
     // ── 진단 (좌상단 작은 텍스트) — DEV에서 ?debug=1 쿼리일 때만 표시 ──
     if (showDebug) drawDebugText(ctx)
   }
 
+  // 현재 페이즈 라벨 — 상단 중앙. fever면 펄스 색 (drawFeverOverlay와 협업).
+  function drawPhaseLabel(ctx: CanvasRenderingContext2D) {
+    const phase = phaseAt(elapsedMsRef.current)
+    const isFv = phase.phase === 'fever'
+    const t = elapsedMsRef.current / 1000
+    const pulse = 0.5 + 0.5 * Math.sin(t * (isFv ? 6 : 2))
+    ctx.save()
+    ctx.font = `900 ${isFv ? 28 : 18}px ${FONT_NUMERIC}`
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'top'
+    const y = isFv ? 14 : 12
+    ctx.lineWidth = isFv ? 5 : 3.5
+    ctx.lineJoin = 'round'
+    ctx.strokeStyle = '#1a0e08'
+    ctx.fillStyle = phase.color
+    if (isFv) {
+      ctx.shadowColor = phase.color
+      ctx.shadowBlur = 14 + pulse * 12
+    }
+    ctx.globalAlpha = isFv ? 0.85 + pulse * 0.15 : 0.7 + pulse * 0.2
+    ctx.strokeText(phase.label, CANVAS_W / 2, y)
+    ctx.fillText(phase.label, CANVAS_W / 2, y)
+    ctx.restore()
+  }
+
   function drawFeverOverlay(ctx: CanvasRenderingContext2D) {
     // 시간 기반 펄스 (sin) — 0~1
     const t = elapsedMsRef.current / 1000
     const pulse = 0.5 + 0.5 * Math.sin(t * 6)
-    // 가장자리 빨강 글로우 — radial-style 4 face stroke
+    // 가장자리 빨강 글로우 보더만 (라벨은 drawPhaseLabel이 처리)
     ctx.save()
     const w = 8 + pulse * 6
     ctx.shadowColor = '#ff5050'
@@ -586,22 +612,6 @@ export function BowGame({ seed, paused, elapsedMs, onScoreChange }: BowGameProps
     ctx.strokeStyle = `rgba(255, 80, 80, ${0.6 + pulse * 0.3})`
     ctx.lineWidth = w
     ctx.strokeRect(w / 2, w / 2, CANVAS_W - w, CANVAS_H - w)
-    ctx.restore()
-
-    // FEVER 라벨 — 상단 중앙 큰 글씨
-    ctx.save()
-    ctx.font = `900 32px ${FONT_NUMERIC}`
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'top'
-    const y = 12
-    ctx.lineWidth = 6
-    ctx.strokeStyle = '#3a0808'
-    ctx.fillStyle = `rgba(255, 110, 74, ${0.85 + pulse * 0.15})`
-    const label = `★ FEVER ★`
-    ctx.shadowColor = '#ff5050'
-    ctx.shadowBlur = 16 + pulse * 12
-    ctx.strokeText(label, CANVAS_W / 2, y)
-    ctx.fillText(label, CANVAS_W / 2, y)
     ctx.restore()
   }
 

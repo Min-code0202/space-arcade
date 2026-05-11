@@ -70,12 +70,12 @@ function parseEnvelope(body: string): { key: string; payload: unknown } | null {
 interface AppProps {
   roomId: string
   myNickname: string
-  socket: Client | null
+  socket: Client
   onEnd: (score: number, finalRanking?: RankEntry[]) => void
 }
 
-// socket nullable — /test/ra-fall 단독 테스트용. 검수 후 prod-only(socket: Client)로 되돌림.
 // onEnd는 GameModuleProps 호환 위해 받지만 직접 호출 안 함 — 화면 전환은 BE GAME_INTERMEDIATE_RANK 처리.
+// (PLAGUE_APOTHECARY 등 다른 게임도 동일 패턴)
 export default function App({ roomId, myNickname, socket, onEnd: _onEnd }: AppProps) {
   const playerName = myNickname?.trim() || '나'
 
@@ -109,23 +109,7 @@ export default function App({ roomId, myNickname, socket, onEnd: _onEnd }: AppPr
     },
   })
 
-  // DEV mock matchInfo — /test/ra-fall 단독 테스트용. socket이 null이면 자동 mock 주입.
-  // 검수 끝나면 이 블록 + AppProps의 socket nullable 둘 다 제거 → prod-only.
-  const [devMatchInfo, setDevMatchInfo] = useState<RaMatchInfo | null>(null)
-  useEffect(() => {
-    if (!import.meta.env.DEV) return
-    if (socket?.connected) return
-    if (matchInfoFromSync || devMatchInfo) return
-    const now = Date.now()
-    setDevMatchInfo({
-      matchId: 'dev-ra',
-      serverNow: now,
-      scheduledStartAt: now + 1500,
-      seed: Math.floor(Math.random() * 1_000_000) + 1,
-    })
-  }, [socket, matchInfoFromSync, devMatchInfo])
-
-  const matchInfo = matchInfoFromSync ?? devMatchInfo
+  const matchInfo = matchInfoFromSync
   const seed = matchInfo?.seed ?? 0
   const flowStarted = useScheduledFlowStart(matchInfo)
 
@@ -289,24 +273,7 @@ export default function App({ roomId, myNickname, socket, onEnd: _onEnd }: AppPr
     scoreRef.current = newScore
   }, [])
 
-  // DEV mock 랭킹 — /test/ra-fall 단독 테스트에서 LiveRanking + FinalRanking 시각 확인용.
-  // socket이 없으면 가짜 5명 데이터 (내 점수 라이브 반영). 검수 후 제거.
-  const isDevMock = import.meta.env.DEV && !socket
-  const mockRanking: LiveRankingEntry[] | null = isDevMock
-    ? (() => {
-        const others = [
-          { nickname: 'Khufu', score: Math.floor(score * 0.8 + 12) },
-          { nickname: 'Nefertiti', score: Math.floor(score * 1.1 + 5) },
-          { nickname: 'Ramses', score: Math.floor(score * 0.6 + 20) },
-          { nickname: 'Cleopatra', score: Math.floor(score * 0.95 + 8) },
-        ]
-        const all = [...others, { nickname: playerName, score }]
-        const sorted = [...all].sort((a, b) => b.score - a.score)
-        return sorted.map((e, i) => ({ ...e, rank: i + 1 }))
-      })()
-    : null
-
-  const liveRanking = serverRanking?.participants ?? mockRanking
+  const liveRanking = serverRanking?.participants ?? null
   // BowGame이 사용할 elapsedMs (게임 시작 후 0~60000)
   const playElapsedMs = ROUND_DURATION_MS - remainingMs
 

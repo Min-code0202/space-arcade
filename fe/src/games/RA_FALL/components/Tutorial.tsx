@@ -79,13 +79,26 @@ export function Tutorial() {
         />
       </div>
 
-      {/* 콤보 + FEVER 안내 — 짧고 한 줄 */}
+      {/* 페이즈 안내 — 60초 라운드의 4개 단계 */}
       <div style={{
         fontFamily: FONT_DISPLAY, fontSize: 10, letterSpacing: 2,
-        color: COLOR.gold, opacity: 0.85, textAlign: 'center',
+        color: COLOR.gold, opacity: 0.9, textAlign: 'center',
         whiteSpace: 'nowrap',
       }}>
-        콤보 ×2 · 미스 ×1 · <span style={{ color: '#ff8a5a', fontWeight: 700 }}>★ FEVER 마지막 10초 ★</span>
+        <span style={{ color: '#ffd86b' }}>SUN</span>
+        <span style={{ opacity: 0.5, margin: '0 4px' }}>·</span>
+        <span style={{ color: '#e0e8f0' }}>MOON</span>
+        <span style={{ opacity: 0.5, margin: '0 4px' }}>·</span>
+        <span style={{ color: '#7090d0' }}>STAR</span>
+        <span style={{ opacity: 0.5, margin: '0 4px' }}>·</span>
+        <span style={{ color: '#ff6e4a', fontWeight: 700 }}>★ FEVER ★</span>
+      </div>
+      <div style={{
+        fontFamily: FONT_DISPLAY, fontSize: 9, letterSpacing: 1.5,
+        color: COLOR.gold, opacity: 0.65, textAlign: 'center',
+        whiteSpace: 'nowrap',
+      }}>
+        15초마다 페이즈 전환 · 콤보 ×2 보너스 · 미스 ×1
       </div>
     </div>
   )

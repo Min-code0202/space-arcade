@@ -25,8 +25,3 @@ dist-ssr
 
 # CDN 업로드 staging — 로컬 임시 폴더, S3 업로드 후 삭제
 upload-staging/
-
-# RA_FALL DEV 자산 staging — prep_ra_fall_assets.mjs 결과물.
-# DEV에서 import.meta.env.DEV로 로컬 fetch, S3 업로드 후엔 삭제 가능.
-public/ra_fall_dist/
-public/slot_asset/
