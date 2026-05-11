@@ -60,7 +60,10 @@ export function createInitialState(): GameState {
     splashFx: null,
     floatingTexts: [],
     goldenUntil: 0,
-    lastFlySpawnRow: -100, // 시작 시 즉시 spawn 가능 (실제 spawn은 ensureRows에서 row gen 후 gate)
+    // 시작 직후엔 fly 등장 지연 — lastFlySpawnRow=8 이면 첫 fly 가능 row 가 13+ (MIN_FLY_ROW_GAP=5).
+    // suicide farming 방지용 — 시작하자마자 무적 효과 받고 시작 X.
+    lastFlySpawnRow: 8,
+    forceFlySpawnAtRow: null,
     seed: 0,
   };
 }
@@ -98,7 +101,9 @@ export function initGame(
   state.splashFx = null;
   state.floatingTexts = [];
   state.goldenUntil = 0;
-  state.lastFlySpawnRow = -100;
+  // 시작 직후 fly 등장 지연 — createInitialState와 동일.
+  state.lastFlySpawnRow = 8;
+  state.forceFlySpawnAtRow = null;
   ensureRows(state, rng, perfNow);
   // 출발 stone 위 자동 안전 판정 — 매 frame derived.
   const startRow = state.rows.get(START_ROW);
@@ -143,25 +148,91 @@ function ensureRows(
       state.seed,
       prevDir,
     );
-    // ── fly gating ─────────────────────────────────────────────────────
-    // 1) 무적 중이면 새 fly 안 나옴.
-    // 2) 마지막 fly spawn에서 MIN_FLY_ROW_GAP row 안 지났으면 skip.
-    if (r.flies.length > 0) {
-      const MIN_FLY_ROW_GAP = 5;
-      const golden = perfNow < state.goldenUntil;
-      const tooSoon = next - state.lastFlySpawnRow < MIN_FLY_ROW_GAP;
-      if (golden || tooSoon) {
-        r.flies = [];
-      } else {
-        state.lastFlySpawnRow = next;
-      }
-    }
     state.rows.set(next, r);
     state.furthestRow = next;
   }
   const minKeep = Math.floor(state.cameraRow) - Math.ceil(VISIBLE_ROWS / 2);
   for (const idx of state.rows.keys()) {
     if (idx < minKeep) state.rows.delete(idx);
+  }
+}
+
+// ── fly 인카운터 binding ─────────────────────────────────────────────────
+// row 생성 시점이 아닌, 사용자가 그 row에 가까워졌을 때 현재 col 기준 cluster ±5col로
+// 가장 가까운 lotusLight에 fly 배치. 사용자가 좌/우로 이동해도 fly가 viewport 안에서 등장.
+//
+// 우선순위:
+//   1) forceFlySpawnAtRow (부활 보너스): window 밖이어도 즉시 binding 시도. golden/gap 게이트 무시.
+//   2) 일반 pending: state.row 앞쪽 [+1, +12] window 내 row 중 lotusLight를 발견하면 게이트 검사 후 binding.
+//
+// 한 row가 binding 안 되면 (cluster 안에 lotusLight 없음 / 게이트 fail) 다음 frame에서 재시도.
+const FLY_BIND_CLUSTER_RADIUS = 5;
+const FLY_BIND_WINDOW_AHEAD = 12;
+const MIN_FLY_ROW_GAP = 5;
+
+function findLotusLightNearCol(row: { tiles: { kind: string; baseCol: number }[] }, col: number): number | null {
+  let bestCol: number | null = null;
+  let bestD = Infinity;
+  for (const t of row.tiles) {
+    if (t.kind !== "lotusLight") continue;
+    let d = Math.abs(t.baseCol - col);
+    if (d > COLS / 2) d = COLS - d;
+    if (d <= FLY_BIND_CLUSTER_RADIUS && d < bestD) {
+      bestCol = t.baseCol;
+      bestD = d;
+    }
+  }
+  return bestCol;
+}
+
+function bindPendingFlies(state: GameState, perfNow: number): void {
+  const golden = perfNow < state.goldenUntil;
+
+  // 1) 부활 보너스 — golden/gap 무시. 사용자가 target row를 지나치면 다음 row로 자동 이월.
+  if (state.forceFlySpawnAtRow != null) {
+    let target = state.forceFlySpawnAtRow;
+    // 사용자가 이미 그 row를 넘었으면 다음 row부터 다시 시도.
+    if (target <= state.row) target = state.row + 1;
+    // 최대 10 row까지만 검색 (사용자가 못 받고 멀리 가는 케이스 cap).
+    const MAX_FORCE_SEARCH = 10;
+    let placed = false;
+    for (let i = 0; i < MAX_FORCE_SEARCH; i++) {
+      const idx = target + i;
+      const row = state.rows.get(idx);
+      if (!row) break;
+      if (row.flies.length > 0) {
+        // 이미 binding됨 (이 row가 자체적으로 normal bind된 경우) — force 해소.
+        placed = true;
+        break;
+      }
+      const col = findLotusLightNearCol(row, state.col);
+      if (col == null) continue;
+      row.flies.push({ col, eaten: false });
+      row.flyPending = false;
+      state.lastFlySpawnRow = idx;
+      placed = true;
+      break;
+    }
+    if (placed) state.forceFlySpawnAtRow = null;
+  }
+
+  // 2) 일반 pending binding.
+  const lo = state.row + 1;
+  const hi = state.row + FLY_BIND_WINDOW_AHEAD;
+  for (const row of state.rows.values()) {
+    if (!row.flyPending) continue;
+    if (row.index < lo || row.index > hi) continue;
+    if (row.flies.length > 0) {
+      row.flyPending = false;
+      continue;
+    }
+    if (golden) continue; // 무적 중이면 새 fly 안 나옴
+    if (row.index - state.lastFlySpawnRow < MIN_FLY_ROW_GAP) continue;
+    const col = findLotusLightNearCol(row, state.col);
+    if (col == null) continue; // 사용자 cluster에 lotusLight 없음 — 다음 frame 재시도
+    row.flies.push({ col, eaten: false });
+    row.flyPending = false;
+    state.lastFlySpawnRow = row.index;
   }
 }
 
@@ -349,6 +420,8 @@ export function updateTick(
 
   // 줄 streaming
   ensureRows(state, rng, perfNow);
+  // 사용자 근처 row에 fly 인카운터 binding — 매 frame 시도 (idempotent).
+  bindPendingFlies(state, perfNow);
 
   // ── 점프 종료 처리 — 도착지 발판 검사 ────────────────────────────
   if (state.jump && perfNow >= state.jump.startMs + state.jump.durationMs) {
@@ -579,6 +652,10 @@ function respawn(
   rng: SeededRandom,
   perfNow: number,
 ): void {
+  // 부활 보너스 fly 적격성 — 죽기 전 15 row 이상 진행했을 때만.
+  // suicide farming 방지: 시작 직후 일부러 죽으면 보너스 없음.
+  const earnedBonus = state.highestRow >= 15;
+
   state.dead = false;
   state.deathAt = null;
   state.respawnAt = null;
@@ -592,7 +669,10 @@ function respawn(
   state.splashFx = null;
   state.floatingTexts = [];
   state.goldenUntil = 0;
+  // 부활 직후엔 gap 게이트 풀어둠 — 부활 보너스가 정상 게이트와 충돌하지 않도록.
   state.lastFlySpawnRow = -100;
+  // 보너스 자격이 있을 때만 (state.row + 3 = 3)에 강제 binding 예약.
+  state.forceFlySpawnAtRow = earnedBonus ? state.row + 3 : null;
   // 현재 시도 점수/도달 row reset — bestScore는 그대로 유지(누적 결과 점수).
   // 난이도(getDifficulty)는 highestRow 기준이라 reset해야 출발점부터 느린 속도로 다시.
   state.score = 0;
