@@ -348,14 +348,6 @@ function drawFly(
     ctx.ellipse(fx, fy, 4, 6, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    // 검정 눈 2개 — 키움
-    ctx.fillStyle = "rgba(20,15,0,0.95)";
-    ctx.beginPath();
-    ctx.arc(fx - 1.7, fy - 2.4, 2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(fx + 1.7, fy - 2.4, 2, 0, Math.PI * 2);
-    ctx.fill();
   }
 
   // "무적!" 라벨 — 중심 위쪽.

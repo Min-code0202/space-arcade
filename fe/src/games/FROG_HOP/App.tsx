@@ -21,6 +21,7 @@ import type { Client } from "@stomp/stompjs";
 import {
   useMinigameSync,
   useScheduledFlowStart,
+  useServerClock,
   type MinigameStartCommon,
 } from "../../lib/minigameSync";
 import WaitingForOthers from "../../components/WaitingForOthers";
@@ -118,43 +119,9 @@ export default function App({
     ? devLiveRanking
     : liveRanking;
 
-  // mount 직후 BE에 READY 송신 — BE가 모든 참가자 READY 받으면 START broadcast.
-  // socket이 아직 안 붙었으면 connected 될 때까지 폴링 후 1회 송신.
-  // 새 매치 mount마다 1회 (게임 모듈 unmount/remount = 새 라운드).
-  useEffect(() => {
-    if (!socket || !roomId) return;
-    let sent = false;
-    const send = () => {
-      if (sent || !socket.connected) return;
-      sent = true;
-      try {
-        socket.publish({
-          destination: `/app/room/${roomId}`,
-          body: JSON.stringify({
-            eventType: FROG_EVENTS.READY,
-            payload: {},
-          }),
-        });
-      } catch (err) {
-        console.warn("[FROG_HOP] READY publish failed:", err);
-        sent = false; // 다음 polling에서 재시도
-      }
-    };
-    if (socket.connected) {
-      send();
-    } else {
-      const interval = window.setInterval(send, 150);
-      // 6초 안에 안 connected이면 포기 (안전망 — BE 측에서 timeout으로 진행).
-      const giveUp = window.setTimeout(
-        () => window.clearInterval(interval),
-        6000,
-      );
-      return () => {
-        window.clearInterval(interval);
-        window.clearTimeout(giveUp);
-      };
-    }
-  }, [socket, roomId]);
+  // READY publish 제거 — BE는 절대시각 broadcast 모델 (다른 게임과 동일).
+  // BE는 자체 schedule로 scheduledStartAt 절대시각을 정해 START를 broadcast하고,
+  // 클라이언트는 useScheduledFlowStart로 그 시각까지 대기. 늦은 클라이언트는 catch-up.
 
   // 배경음 — 매치 동안 loop. 무적 중엔 1.5배속.
   const bgmAudioRef = useRef<HTMLAudioElement | null>(null);
@@ -210,6 +177,8 @@ export default function App({
 
   const matchInfo = matchInfoFromSync ?? devMatchInfo;
   const flowStarted = useScheduledFlowStart(matchInfo);
+  // BE serverNow 기반 wall-clock 보정 — FE 시계 skew로 인한 phase 어긋남 방지.
+  const { getServerTime } = useServerClock(matchInfo);
 
   // ── 페이즈 절대시각 계산 ───────────────────────────────────────────────────
   // info 5s + ready 3s + play 50s + result 7s = 65s 고정.
@@ -228,9 +197,10 @@ export default function App({
   // (시간 기반 useEffect로 미리 생성하면 handlePlayEnd 보다 먼저 실행되어 score=0 캡처됨.)
 
   // 시간 진행에 따라 phase 자동 갱신 — 매 phase 경계마다 setTimeout으로 강제 재렌더.
+  // 비교 기준은 BE 보정된 getServerTime() — 클라이언트 시계 skew 영향 X.
   useEffect(() => {
     if (!phaseTimes) return;
-    const now = Date.now();
+    const now = getServerTime();
     const boundaries = [
       phaseTimes.readyStart,
       phaseTimes.playStart,
@@ -247,6 +217,7 @@ export default function App({
     phaseTimes?.playStart,
     phaseTimes?.playEnd,
     phaseTimes?.resultEnd,
+    getServerTime,
   ]);
 
   // ── 점수 송신 — 1초마다 throttled, 마지막 전송과 같으면 skip ───────────────
@@ -399,7 +370,8 @@ export default function App({
     return <WaitingForOthers />;
   }
 
-  const now = Date.now();
+  // BE 보정 시각 기준 phase — 모든 클라가 같은 시점에 전환.
+  const now = getServerTime();
   let phase: "info" | "ready" | "play" | "result" = "info";
   if (now >= phaseTimes.readyStart) phase = "ready";
   if (now >= phaseTimes.playStart) phase = "play";
