@@ -84,6 +84,12 @@ public class DrawingHandler implements GameHandler {
     private static final int ROUND_PRE_SYNC_SECONDS = 4;
     /** 플레이 종료 직후 STOMP 제출이 도착하기 전에 RANK가 나가면 전원 0이 되는 레이스 완화(ms). */
     private static final int ROUND_END_SUBMIT_GRACE_MS = 2_000;
+    /**
+     * 마지막 라운드 후 FE 자체 FinalView(등급 호칭 + 라운드 카드 + 색종이) 노출 시간(초).
+     * 이 시간 뒤 GameEndedEvent 발행 → 셸이 GAME_INTERMEDIATE_RANK broadcast → 다음 미니게임.
+     * BUBBLE_BOOM/CARROT/BLOSSOM/BULLET 등 다른 게임과 동일한 7초.
+     */
+    private static final int FINAL_RESULT_HOLD_SECONDS = 7;
 
     /** RoomScheduler는 초 단위만 — 라운드 종료 시각은 ms 정확도로 별도 풀 사용 */
     private static final ScheduledExecutorService DRAWING_ROUND_END_TIMER = Executors.newScheduledThreadPool(
@@ -135,7 +141,15 @@ public class DrawingHandler implements GameHandler {
             submissionRepository.delete(roomId, rn);
         });
 
-        eventPublisher.publishEvent(new GameEndedEvent(roomId));
+        // 게임 자체 최종 결과(FinalView)를 FINAL_RESULT_HOLD_SECONDS 동안 보여준 뒤
+        // 셸의 누적 점수 화면(GAME_INTERMEDIATE_RANK)으로 진행.
+        // 즉시 GameEndedEvent를 발행하면 셸이 between-games로 즉시 전환되어 FinalView가 안 보임.
+        // BUBBLE_BOOM/CARROT/BLOSSOM/BULLET과 동일 패턴.
+        roomScheduler.scheduleTask(
+                roomId,
+                FINAL_RESULT_HOLD_SECONDS,
+                () -> eventPublisher.publishEvent(new GameEndedEvent(roomId))
+        );
     }
 
     @SuppressWarnings("unchecked") // RoomPublishTask.of() raw type (framework)
