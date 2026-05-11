@@ -115,7 +115,8 @@ public class BubbleBoomHandler implements GameHandler {
         BubbleBoomSession session = BubbleBoomSession.of(
                 actualParticipantCount,
                 GAME_TIME_LIMIT_SECONDS,
-                now
+                now,
+                scheduledStartAt
         );
         sessionRepository.save(roomId, session);
 
@@ -228,17 +229,24 @@ public class BubbleBoomHandler implements GameHandler {
     /**
      * GameHandler.handleResync 구현 — Shell의 ROOM_RESYNC 흐름에서 호출됨.
      * 활성 세션이 있으면 PRIVATE BUBBLE_START 재발행.
-     * scheduledStartAt은 session에 저장 안 돼서 startedAt + GameService.MATCH_START_DELAY_SECONDS로 재계산.
+     * scheduledStartAt은 session에 저장된 원본 값을 그대로 사용 — 이전엔 startedAt + DELAY로
+     * 재계산했지만 MATCH_START_DELAY_SECONDS 상수가 변경되면 원본과 어긋나는 문제 있음.
+     *
+     * Redis backward compat: 모델 변경 전에 저장된 세션은 scheduledStartAtMs=0 → 그 경우만
+     * startedAt + DELAY로 fallback (배포 직후 5분 동안만 영향, TTL 만료되면 새 세션은 정상).
      */
     @Override
     public boolean handleResync(String roomId, Long userId) {
         BubbleBoomSession session = sessionRepository.findById(roomId).orElse(null);
         if (session == null) return false;
 
-        long startedAtMs = session.startedAt()
-                .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
-        long scheduledStartAtMs = startedAtMs
-                + com.ssafy.be.domain.game.service.GameService.MATCH_START_DELAY_SECONDS * 1000L;
+        long scheduledStartAtMs = session.scheduledStartAtMs();
+        if (scheduledStartAtMs == 0L) {
+            long startedAtMs = session.startedAt()
+                    .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
+            scheduledStartAtMs = startedAtMs
+                    + com.ssafy.be.domain.game.service.GameService.MATCH_START_DELAY_SECONDS * 1000L;
+        }
 
         BubbleStartResponse response = BubbleStartResponse.of(
                 roomId,

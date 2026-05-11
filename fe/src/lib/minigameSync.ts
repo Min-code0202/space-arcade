@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Client, IMessage } from "@stomp/stompjs";
 import { useRoomStore } from "../store/roomStore";
+import { getServerClockOffset, isServerClockInitialized } from "./serverClock";
 
 // ────────────────────────────────────────────────────────────────────────────
 // 미니게임 START 이벤트 공통 스키마.
@@ -34,10 +35,11 @@ export function useScheduledFlowStart(
       setStarted(false);
       return;
     }
-    // BE 시각 기준으로 남은 시간 계산 — FE 시계가 BE보다 N초 빠르면 N초 일찍 시작되는
-    // 문제 방지. (matchInfo.serverNow는 BE가 메시지 송신 시점 BE 시각, Date.now()는
-    // 현재 FE 시계. 둘의 차이를 offset으로 보정.)
-    const offset = match.serverNow - Date.now();
+    // 글로벌 offset(메시지 수신 시점 캡처) 우선 — chunk lazy load 지연이 빠진 정확한 값.
+    // 미초기화 시에만 match.serverNow로 fallback (chunk 지연 섞일 수 있음).
+    const offset = isServerClockInitialized()
+      ? getServerClockOffset()
+      : match.serverNow - Date.now();
     const serverNowEstimate = Date.now() + offset;
     const remaining = match.scheduledStartAt - serverNowEstimate;
     if (remaining <= 0) {
@@ -85,15 +87,93 @@ interface UseMinigameSyncOpts<T extends MinigameStartCommon> {
   extraEvents?: Record<string, (payload: unknown) => void>;
 }
 
+// ────────────────────────────────────────────────────────────────────────────
+// sessionStorage 캐시 — 새로고침 시 BE 응답 도착 전에 이전 matchInfo 즉시 hydrate.
+//
+// 효과: 마운트 직후 timer가 cached 값으로 바로 ticking 시작. BE TYPING_START가
+// ~6s 뒤에 도착해도 사용자 체감은 "loading → 20" jump 없이 "27 → 26 → 25 → ... → 21"
+// smooth countdown. 절대 잔여 시간은 BE-authoritative 모델이라 동일하지만 시각적 단절 제거.
+//
+// 키 = mg:{roomId}:{startEvent} — 방+게임 단위. matchId는 처음엔 모르므로 키 미포함.
+// 만료: MAX_AGE_MS (~2분) 초과 시 stale로 무시 — 매치 길이 + 여유.
+// ────────────────────────────────────────────────────────────────────────────
+
+const CACHE_MAX_AGE_MS = 120_000;
+
+interface CachedMatchInfo<T> {
+  /** 저장 시점 BE clock에서 보정된 matchInfo (serverNow는 그 시점 BE 시각). */
+  matchInfo: T;
+  /** 저장 시점 FE Date.now() — 복원 시 경과 시간만큼 serverNow를 advance. */
+  savedAtFe: number;
+}
+
+function cacheKey(roomId: string, startEvent: string): string {
+  return `mg:${roomId}:${startEvent}`;
+}
+
+function readMatchCache<T extends MinigameStartCommon>(
+  roomId: string,
+  startEvent: string,
+): T | null {
+  try {
+    const raw = sessionStorage.getItem(cacheKey(roomId, startEvent));
+    if (!raw) return null;
+    const entry = JSON.parse(raw) as CachedMatchInfo<T>;
+    if (
+      !entry ||
+      typeof entry.savedAtFe !== "number" ||
+      !entry.matchInfo ||
+      typeof entry.matchInfo.serverNow !== "number"
+    ) {
+      return null;
+    }
+    const ageMs = Date.now() - entry.savedAtFe;
+    if (ageMs < 0 || ageMs > CACHE_MAX_AGE_MS) return null;
+    // 캐시된 serverNow는 저장 시점 BE 시각 — 그동안 흐른 FE 시간만큼 advance해 추정.
+    // (FE/BE 둘 다 wall clock 기반이라 동일 속도로 흐름)
+    const adjustedServerNow = entry.matchInfo.serverNow + ageMs;
+    return { ...entry.matchInfo, serverNow: adjustedServerNow };
+  } catch {
+    return null;
+  }
+}
+
+function writeMatchCache<T extends MinigameStartCommon>(
+  roomId: string,
+  startEvent: string,
+  matchInfo: T,
+): void {
+  try {
+    const entry: CachedMatchInfo<T> = {
+      matchInfo,
+      savedAtFe: Date.now(),
+    };
+    sessionStorage.setItem(cacheKey(roomId, startEvent), JSON.stringify(entry));
+  } catch {
+    // sessionStorage quota / disabled — 캐싱 실패해도 BE 응답은 정상이므로 silent.
+  }
+}
+
 export function useMinigameSync<T extends MinigameStartCommon>(
   opts: UseMinigameSyncOpts<T>,
 ): T | null {
   const { startEvent, socket, roomId } = opts;
-  const [matchInfo, setMatchInfo] = useState<T | null>(null);
+
+  // 새로고침 즉시 hydrate — sessionStorage에 이전 START가 살아 있으면 BE 응답 기다리지 않고
+  // matchInfo 바로 채워 timer ticking 시작. 곧이어 도착하는 BE TYPING_START가 권위 값으로 덮어씀.
+  const [matchInfo, setMatchInfo] = useState<T | null>(() =>
+    roomId ? readMatchCache<T>(roomId, startEvent) : null,
+  );
 
   // normalize / extraEvents는 매 렌더마다 새 함수일 수 있어 ref로 안정화.
   const optsRef = useRef(opts);
   optsRef.current = opts;
+
+  // matchInfo 갱신 시 캐시도 동기화 — 새로고침 시 가장 최근 매치 정보 복원 가능.
+  useEffect(() => {
+    if (!matchInfo || !roomId) return;
+    writeMatchCache(roomId, startEvent, matchInfo);
+  }, [matchInfo, roomId, startEvent]);
 
   useEffect(() => {
     if (!socket || !roomId) return;
@@ -177,15 +257,19 @@ export interface ServerClock {
 export function useServerClock(
   match: MinigameStartCommon | null,
 ): ServerClock {
-  // matchInfo 도착 즉시 동기적으로 offset 캡처 — useEffect는 첫 렌더 commit 후에 실행되어
-  // useState initializer/같은 렌더 내 useState 등에서 보정 없이 계산되는 문제가 있음.
-  // 같은 serverNow 내에서는 idempotent하므로 render 중 ref 갱신은 안전.
-  const offsetRef = useRef(0);
+  // 글로벌 offset 우선 — STOMP 메시지 도착 즉시 캡처되어 chunk lazy load 지연이 빠짐.
+  // 글로벌 offset이 없거나 match가 더 최신이면 fallback으로 match.serverNow 사용.
+  // (단 match.serverNow는 chunk 지연이 섞여 있을 수 있어 정확도 낮음)
+  const offsetRef = useRef(getServerClockOffset());
   const seenServerNowRef = useRef<number | null>(null);
 
   if (match && seenServerNowRef.current !== match.serverNow) {
-    // 첫 도착 / serverNow 갱신 시점에 1회만 — Date.now()를 같은 시점에 호출해 가장 정확한 offset.
-    offsetRef.current = match.serverNow - Date.now();
+    // 글로벌이 캡처된 적 있으면 그 값을 신뢰. 아직이면 match.serverNow로 fallback.
+    if (isServerClockInitialized()) {
+      offsetRef.current = getServerClockOffset();
+    } else {
+      offsetRef.current = match.serverNow - Date.now();
+    }
     seenServerNowRef.current = match.serverNow;
   }
 

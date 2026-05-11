@@ -8,13 +8,20 @@ import java.time.LocalDateTime;
 public record MirrorTypingSession(
         int participantCount,
         int timeLimitSec,
-        LocalDateTime startedAt
+        LocalDateTime startedAt,
+        long scheduledStartAtMs
 ) {
-    public static MirrorTypingSession of(int participantCount, int timeLimitSec, LocalDateTime startedAt) {
+    public static MirrorTypingSession of(
+            int participantCount,
+            int timeLimitSec,
+            LocalDateTime startedAt,
+            long scheduledStartAtMs
+    ) {
         return MirrorTypingSession.builder()
                 .participantCount(participantCount)
                 .timeLimitSec(timeLimitSec)
                 .startedAt(startedAt)
+                .scheduledStartAtMs(scheduledStartAtMs)
                 .build();
     }
 }

@@ -8,13 +8,20 @@ import java.time.LocalDateTime;
 public record BubbleBoomSession(
         int participantCount,
         int timeLimitSec,
-        LocalDateTime startedAt
+        LocalDateTime startedAt,
+        long scheduledStartAtMs
 ) {
-    public static BubbleBoomSession of(int participantCount, int timeLimitSec, LocalDateTime startedAt) {
+    public static BubbleBoomSession of(
+            int participantCount,
+            int timeLimitSec,
+            LocalDateTime startedAt,
+            long scheduledStartAtMs
+    ) {
         return BubbleBoomSession.builder()
                 .participantCount(participantCount)
                 .timeLimitSec(timeLimitSec)
                 .startedAt(startedAt)
+                .scheduledStartAtMs(scheduledStartAtMs)
                 .build();
     }
 }
