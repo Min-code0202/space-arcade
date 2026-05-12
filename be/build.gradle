@@ -59,6 +59,11 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-websocket'
 	implementation 'org.springframework.security:spring-security-messaging'
 
+	// STOMP broker relay (RabbitMQ) — enableStompBrokerRelay 사용 시 필요.
+	// Spring의 StompBrokerRelayMessageHandler는 Reactor Netty 기반 TCP 클라이언트를 사용.
+	implementation 'io.projectreactor.netty:reactor-netty-core'
+	implementation 'io.projectreactor.netty:reactor-netty-http'
+
 	// monitoring (Prometheus + Grafana) — /actuator/prometheus 노출
 	implementation 'org.springframework.boot:spring-boot-starter-actuator'
 	implementation 'io.micrometer:micrometer-registry-prometheus'
