@@ -173,7 +173,16 @@ export function FrogHopGame({
     };
     // frozen=true면 RAF 안 시작 → 캔버스가 마지막 그려진 frame에서 정지.
     // result phase에서 악어/lotus/카메라 모두 멈추는 효과.
-    if (frozen) return;
+    if (frozen) {
+      // 부모(App)가 phase=result 로 전환해 frozen=true 가 들어오는 타이밍이 RAF 안의
+      // `now >= playEnd` 검사보다 먼저 발화할 수 있음. 그 케이스에서 onPlayEnd 누락 →
+      // 최종 ResultBoard 가 finalScore=0 으로 마운트되는 버그. 여기서 마지막 한 번 보장.
+      if (!onPlayEndedRef.current && stateRef.current.startedAtPerf != null) {
+        onPlayEndedRef.current = true;
+        onPlayEnd(stateRef.current.bestScore);
+      }
+      return;
+    }
     rafId = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(rafId);
   }, [assetsReady, rng, onPlayEnd, onScoreTick, playDurationMs, frozen]);

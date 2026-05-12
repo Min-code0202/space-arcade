@@ -47,6 +47,7 @@ export const GAME_FILES: Record<string, string> = {
   RA_FALL: "ra_fall",
   ELEMENT_CLASH: "element_clash",
   DRAWING: "drawAI",
+  DRILL_DOWN: "drill_down",
 };
 
 // GAME_META는 별도 파일(gameMeta.ts)로 분리되어 다른 컴포넌트에서도 재사용.

@@ -44,6 +44,8 @@ export default function WaitingRoomPage() {
 
   // 룸 진입 즉시 슬롯 아이콘 prefetch — GAME_LOAD 시점에 캐시 적중해야 첫 게임에서도
   // 새로 추가한 게임 로고가 슬롯 회전에 보임. idempotent라 마운트 1회면 충분.
+  // 게임별 자산은 prefetch X — GAME_LOAD에서 결정된 그 게임만 받으면 됨 (랜덤이라 모든 게임
+  // 미리 받으면 낭비). 그건 GamePage가 GAME_LOAD 받았을 때 preloadGameAssets(gameType) 호출.
   useEffect(() => {
     preloadSlotIcons();
   }, []);

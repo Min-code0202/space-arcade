@@ -13,19 +13,35 @@ export type RankingParticipant = {
 interface Props {
   participants: RankingParticipant[];
   myNickname: string;
+  /**
+   * BE PRIVATE 페이로드 최상위 rank/score로 만든 본인 요약.
+   * participants(top N)에 본인이 없을 때 본인 행을 그리기 위한 fallback.
+   */
+  mySummary?: { nickname: string; rank: number; score: number } | null;
+  /**
+   * BE ELEMENT_FINAL_RANKING 도착 여부.
+   * false면 "최종 집계 중..." 대기 UI를 보여주고 카운트다운을 시작하지 않는다.
+   * true가 되는 순간부터 durationMs(7s) 카운트다운 시작 → BE의 7s grace와 정렬.
+   */
+  isFinal: boolean;
   durationMs?: number;
   onComplete: () => void;
 }
 
+const TOP_COUNT = 5;
+
 export default function ElementClashResultRanking({
   participants,
   myNickname,
+  mySummary,
+  isFinal,
   durationMs = 7000,
   onComplete,
 }: Props) {
   const [secondsLeft, setSecondsLeft] = useState(Math.ceil(durationMs / 1000));
 
   useEffect(() => {
+    if (!isFinal) return;
     const completedAt = Date.now() + durationMs;
     const tick = window.setInterval(() => {
       const remaining = Math.max(0, completedAt - Date.now());
@@ -39,13 +55,18 @@ export default function ElementClashResultRanking({
       window.clearInterval(tick);
       window.clearTimeout(timer);
     };
-  }, [durationMs, onComplete]);
+  }, [isFinal, durationMs, onComplete]);
 
-  const me = participants.find((p) => p.nickname === myNickname);
+  const meInList = participants.find((p) => p.nickname === myNickname);
+  const me: RankingParticipant | undefined =
+    meInList ??
+    (mySummary
+      ? { userId: -1, nickname: mySummary.nickname, rank: mySummary.rank, score: mySummary.score }
+      : undefined);
   const myRank = me?.rank ?? 0;
-  const meInTop10 = myRank > 0 && myRank <= 10;
-  const topList = participants.slice(0, meInTop10 || myRank === 0 ? 10 : 9);
-  const showSelfRow = !meInTop10 && me !== undefined;
+  const meInTop = myRank > 0 && myRank <= TOP_COUNT;
+  const topList = participants.slice(0, meInTop || me === undefined ? TOP_COUNT : TOP_COUNT - 1);
+  const showSelfRow = !meInTop && me !== undefined;
 
   return (
     <div className="absolute inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-sm">
@@ -67,29 +88,37 @@ export default function ElementClashResultRanking({
             최종 순위
           </h2>
           <span className="text-xs tabular-nums text-amber-100/55">
-            {secondsLeft}초 후 다음 게임
+            {isFinal ? `${secondsLeft}초 후 다음 게임` : "최종 집계 중…"}
           </span>
         </div>
 
-        <div className="flex flex-col gap-1.5">
-          {topList.map((p) => (
-            <RankingRow
-              key={p.userId}
-              participant={p}
-              isMe={p.nickname === myNickname}
-            />
-          ))}
-          {showSelfRow && me && (
-            <>
-              <div className="my-1.5 flex items-center gap-3 text-[11px] tracking-widest text-amber-100/30">
-                <div className="h-px flex-1 bg-amber-300/15" />
-                <span>...</span>
-                <div className="h-px flex-1 bg-amber-300/15" />
-              </div>
-              <RankingRow participant={me} isMe />
-            </>
-          )}
-        </div>
+        {!isFinal ? (
+          <div className="flex items-center justify-center py-12 text-amber-100/70">
+            <span className="text-sm tracking-wide">
+              다른 플레이어를 기다리는 중…
+            </span>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-1.5">
+            {topList.map((p) => (
+              <RankingRow
+                key={p.userId}
+                participant={p}
+                isMe={p.nickname === myNickname}
+              />
+            ))}
+            {showSelfRow && me && (
+              <>
+                <div className="my-1.5 flex items-center gap-3 text-[11px] tracking-widest text-amber-100/30">
+                  <div className="h-px flex-1 bg-amber-300/15" />
+                  <span>...</span>
+                  <div className="h-px flex-1 bg-amber-300/15" />
+                </div>
+                <RankingRow participant={me} isMe />
+              </>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

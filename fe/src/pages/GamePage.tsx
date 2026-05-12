@@ -22,7 +22,7 @@ import {
   registerRoomListener,
   unregisterRoomListener,
 } from "../lib/roomEvents";
-import { preloadAllGameAssets } from "../lib/gameAssetPreload";
+import { preloadCommonAssets, preloadGameAssets } from "../lib/gameAssetPreload";
 import type {
   GameModuleProps,
   RankPayload,
@@ -73,7 +73,9 @@ function getGameLogo(gameType: string): string {
   if (gameType === "DRAWING") {
     return "https://d2org2i71ujebd.cloudfront.net/common/slot_asset/drawAI.png";
   }
-  return `https://d2org2i71ujebd.cloudfront.net/common/slot_asset/${gameType.toLowerCase()}.png`;
+  // 슬롯 머신이 쓰는 .webp와 동일 자산 재사용 — 슬롯이 보이면 헤더도 즉시 보임 (캐시 적중).
+  // 이전 .png는 일부 게임만 업로드돼있어 새 게임에서 헤더 로고가 누락되는 케이스 발생.
+  return `https://d2org2i71ujebd.cloudfront.net/common/slot_asset/${gameType.toLowerCase()}.webp`;
 }
 
 // 점수 기준 내림차순 정렬 후 1224 (competition) 랭킹 부여 — 동점은 같은 등수, 다음 등수는 인원수만큼 건너뜀.
@@ -307,9 +309,11 @@ export default function GamePage() {
     };
     // 다음 게임 chunk 미리 다운로드 — 슬롯+포탈(9.4s) 동안 백그라운드 적재. mount 시 Suspense fallback 회피.
     preloadGameModule(currentGameLoad.gameType);
-    // 모든 게임 + 공통(워프) 자산 일괄 prefetch — 첫 GAME_LOAD에 한꺼번에 받아두고 후속 라운드는 캐시 적중.
-    // idempotent라 매번 호출해도 첫 회만 실제 다운로드.
-    preloadAllGameAssets();
+    // 공통 자산(워프 영상/음원 + 슬롯 아이콘) — 모든 라운드에 필요.
+    preloadCommonAssets();
+    // 이번 라운드에 결정된 그 게임의 자산만 prefetch — 슬롯+포탈 9.4s 동안 백그라운드 적재 →
+    // 게임 mount 시점에 캐시 적중. 모든 게임 자산을 미리 받는 건 낭비 (그 게임이 뽑힐지 랜덤).
+    preloadGameAssets(currentGameLoad.gameType);
     // BE가 GAME_LOAD payload에 scheduledStartAt 포함 — 단일 소스. 슬롯/포탈 deadline으로 사용.
     setScheduledStartAt(currentGameLoad.scheduledStartAt ?? null);
     advanceToNextGame(true);
