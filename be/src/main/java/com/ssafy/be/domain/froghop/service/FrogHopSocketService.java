@@ -204,6 +204,10 @@ public class FrogHopSocketService {
         if (firstCall[0]) {
             frogHopMatchRepository.findByRoomId(roomId)
                     .ifPresent(match -> publishStart(roomId, match));
+            // 첫 RANKING_UPDATE 즉시 발송 — FE가 inGameRanking을 placeholder 대신 BE 데이터로 빨리 전환.
+            // (그렇지 않으면 첫 1.5s tick까지 FE는 props.liveRanking(이전 게임 누적)을 보여줘 stale.)
+            // dedup snapshot이 비어있으므로 가드 통과해 정상 발송됨.
+            publishRankingUpdate(roomId);
         }
     }
 
@@ -340,20 +344,23 @@ public class FrogHopSocketService {
             return;
         }
 
-        // 검증: bestScore = row * 10 (PROTOCOL.md 점수 룰).
-        // 부풀린 값이 들어오면 row * 10으로 보정.
+        // FE의 state.highestRow는 사망 시 reset됨(monotonic 아님). row*10 == bestScore 강제 cap을
+        // 적용하면 respawn 직후 validatedBest=0이 되어 의도와 어긋남.
+        // → FE의 monotonic state.bestScore를 trust. BE는 updateLiveScore의 Math.max로 monotonic guard.
         int incomingRow = Math.max(0, payload.row());
         int incomingBest = Math.max(0, payload.bestScore());
-        int expectedBestFromRow = incomingRow * 10;
-        int validatedBest = Math.min(incomingBest, expectedBestFromRow);
 
         FrogHopPlayer updated = current.updateLiveScore(
                 Math.max(0, payload.score()),
-                validatedBest,
+                incomingBest,
                 incomingRow,
                 now
         );
         frogHopPlayerRepository.save(roomId, updated);
+
+        // score 변동 즉시 PRIVATE per-user 발송 — 1.5s scheduler 의존 시 stale 표시 케이스 방지.
+        // dedup으로 변동 없으면 자동 skip이라 부하 안 늘어남.
+        publishRankingUpdate(roomId);
     }
 
     private void handleGameEnd(String roomId, Long userId, FrogHopSocketRequest request) {

@@ -56,7 +56,7 @@ export function DrawingGame({
   const [thickness, setThickness] = useState(12);
   const [history, setHistory] = useState({ canUndo: false, canRedo: false });
   const [showGuide, setShowGuide] = useState(true);
-  const [secondsLeft, setSecondsLeft] = useState(20);
+  const [secondsLeft, setSecondsLeft] = useState(12);
 
   const { state: modelState, predict } = useDrawingModel(DRAWING_MODEL_BASE);
   const { muted, toggleMute } = useBgm({ src: DRAWING_SOUNDS.bgm, volume: 0.35 });
