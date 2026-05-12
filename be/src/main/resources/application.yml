@@ -32,6 +32,15 @@ jwt:
   refresh-expiration: ${JWT_REFRESH_TOKEN_EXPIRATION:}
   issuer: ${JWT_ISSUER:}
 
+# STOMP relay broker (RabbitMQ). 두 BE 인스턴스가 같은 broker에 연결해 broadcast 메시지 전역 전파.
+# EC2: BROKER_HOST=rabbitmq (docker network 내부 서비스명)
+# C5a: BROKER_HOST=<EC2 public IP>  (외부 호스트에서 EC2의 RabbitMQ 접속)
+broker:
+  host: ${BROKER_HOST:rabbitmq}
+  port: ${BROKER_PORT:61613}
+  user: ${BROKER_USER:guest}
+  pass: ${BROKER_PASS:guest}
+
 # Prometheus + Grafana 모니터링. /actuator/prometheus + /actuator/health 만 노출.
 # 외부 노출 시 메트릭/internal 정보가 leak되므로 SG/방화벽으로 Prometheus 서버 IP만 허용해야 함.
 management:
