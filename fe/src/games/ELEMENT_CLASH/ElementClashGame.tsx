@@ -176,9 +176,11 @@ export function ElementClashGame({
     [onEnd],
   );
 
-  const handleResultComplete = useCallback(() => {
-    setShowResultOverlay(false);
-  }, []);
+  // 의도적 no-op: 7s 카운트다운이 끝나도 overlay를 직접 닫지 않는다.
+  // BE가 finalizeMatch 후 7s grace를 두고 GAME_INTERMEDIATE_RANK를 보내며,
+  // 이 시점에 GamePage가 게임 모듈을 unmount하므로 overlay도 함께 사라진다.
+  // FE에서 미리 닫으면 모듈 unmount 직전 보드가 잠깐 노출될 수 있어 그것을 방지.
+  const handleResultComplete = useCallback(() => {}, []);
 
   const {
     board,
@@ -198,16 +200,25 @@ export function ElementClashGame({
     getServerTime,
   });
 
+  // finalRanking만 사용 — liveRanking은 1s throttle + 마지막 점수 미반영으로 stale.
+  // finalRanking 도착 전에는 overlay가 "집계 중" 대기 UI를 표시.
   const overlayParticipants = useMemo<RankingParticipant[]>(() => {
-    const source = finalRanking ?? liveRanking;
-    if (!source) return [];
-    return source.participants.map((p, i) => ({
+    if (!finalRanking) return [];
+    return finalRanking.participants.map((p, i) => ({
       userId: i,
       nickname: p.nickname,
       score: typeof p.score === "string" ? Number(p.score) || 0 : p.score,
       rank: typeof p.rank === "string" ? Number(p.rank) || i + 1 : p.rank,
     }));
-  }, [finalRanking, liveRanking]);
+  }, [finalRanking]);
+
+  // BE PRIVATE 페이로드의 최상위 rank/score는 본인 정보 — top N 밖이어도 본인 행 표시용.
+  const myOverlaySummary = useMemo(() => {
+    if (!finalRanking) return null;
+    const rank = Number(finalRanking.rank) || 0;
+    const score = Number(finalRanking.score) || 0;
+    return rank > 0 ? { nickname: myNickname, rank, score } : null;
+  }, [finalRanking, myNickname]);
 
   const renderCell = (cell: Cell, r: number, c: number) => {
     const isSelected = selected?.row === r && selected?.col === c;
@@ -394,6 +405,8 @@ export function ElementClashGame({
         <ElementClashResultRanking
           participants={overlayParticipants}
           myNickname={myNickname}
+          mySummary={myOverlaySummary}
+          isFinal={finalRanking !== null}
           onComplete={handleResultComplete}
         />
       )}
