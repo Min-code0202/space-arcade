@@ -8,14 +8,16 @@ interface Props {
 }
 
 export function ReadyOverlay({ startAt }: Props) {
-  const [remain, setRemain] = useState(() =>
-    Math.max(0, Math.ceil((startAt - Date.now()) / 1000)),
-  );
+  // READY_MS=3000이라 카운트다운은 3,2,1만 표시. 단, phase 전환 시점이 서버 시계 기준이고
+  // ReadyOverlay는 Date.now() 사용이라 클라 시계가 살짝 늦으면 (startAt - Date.now()) > 3000 →
+  // Math.ceil로 4가 잠깐 보일 수 있음. cap 3으로 차단.
+  const compute = () =>
+    Math.min(3, Math.max(0, Math.ceil((startAt - Date.now()) / 1000)));
+  const [remain, setRemain] = useState(compute);
   useEffect(() => {
-    const t = setInterval(() => {
-      setRemain(Math.max(0, Math.ceil((startAt - Date.now()) / 1000)));
-    }, 80);
+    const t = setInterval(() => setRemain(compute()), 80);
     return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [startAt]);
 
   const display = remain <= 0 ? "GO!" : String(remain);

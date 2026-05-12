@@ -126,6 +126,16 @@ function buildMixedRow(
     // row 0: exp=1.0 균등(진한=33%). row 50: exp≈0.63 진한≈50%. row 75+: exp=0.45 cap 진한≈62%.
     const tintBias = Math.max(0.45, 1.0 - (frogRow / 75) * 0.55);
 
+    // onTile 검사 최적화 — 정수 grid라 tile.baseCol ± {0,1} 만 blocked (d<2 의 정수해).
+    // 이전 tiles.some(...) 매 croc 후보마다 O(tiles) → Set으로 O(1). 50 × 18 → 50 ops.
+    const blockedCols = new Set<number>();
+    for (const t of tiles) {
+      const tc = ((Math.round(t.baseCol) % COLS) + COLS) % COLS;
+      blockedCols.add(tc);
+      blockedCols.add((tc + 1) % COLS);
+      blockedCols.add((tc - 1 + COLS) % COLS);
+    }
+
     for (let i = 0; i < crocCount; i++) {
       const c = (crocOffset + i * spacing) % COLS;
 
@@ -135,13 +145,8 @@ function buildMixedRow(
       while (dFromFrog < -COLS / 2) dFromFrog += COLS;
       if (Math.abs(dFromFrog) > CROC_CLUSTER_RADIUS) continue;
 
-      // 발판 위 시작 X — 시작 즉시 bounce 발생, 시각상 버그처럼 보임.
-      const onTile = tiles.some((t) => {
-        let d = Math.abs(t.baseCol - c);
-        if (d > COLS / 2) d = COLS - d;
-        return d < 2.0;
-      });
-      if (onTile) continue;
+      // 발판 위 시작 X — Set lookup O(1).
+      if (blockedCols.has(c)) continue;
 
       const region = regionFor(c);
       if (!region) continue;
