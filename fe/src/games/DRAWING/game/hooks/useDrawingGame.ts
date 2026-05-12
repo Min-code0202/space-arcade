@@ -18,7 +18,7 @@ export const ROUND_RESULT_HOLD_MS = 5000;
 // 실제 라운드 진행 timing은 BE의 DRAWING_START 페이로드(durationSeconds, totalRounds)가 권위.
 // ────────────────────────────────────────────────────────────────────────────
 export const TOTAL_ROUNDS = 5;
-export const ROUND_SECONDS = 20;
+export const ROUND_SECONDS = 12;
 export const MAX_TOTAL_SCORE = TOTAL_ROUNDS * 100;
 
 interface UseDrawingGameOpts {

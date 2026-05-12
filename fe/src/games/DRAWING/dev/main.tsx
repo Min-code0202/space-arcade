@@ -16,7 +16,7 @@ import { PROMPT_POOL, KO } from "../game/data/classes";
  * [범위]
  *   mock socket이 BE의 라운드 진행 시뮬레이션:
  *     - mount 후 1초: DRAWING_START round 1 dispatch
- *     - 20초 후: DRAWING_ROUND_CLOSE
+ *     - 12초 후: DRAWING_ROUND_CLOSE
  *     - DRAWING_SUBMIT 받으면 1초 후 DRAWING_ROUND_RANK (봇 4명 + 내 점수)
  *     - 5초 후: 다음 라운드 START (총 5라운드)
  *     - 마지막 RANK 후: DRAWING_END dispatch
@@ -29,7 +29,7 @@ const params = new URLSearchParams(location.search);
 const FAST = params.has("fast");
 
 const TOTAL_ROUNDS = 5;
-const ROUND_SECONDS = 20;
+const ROUND_SECONDS = 12;
 const GO_SECONDS = FAST ? 0 : 4;
 const ROUND_RESULT_HOLD_MS = 5000;
 const SUBMIT_GRACE_MS = 1000;

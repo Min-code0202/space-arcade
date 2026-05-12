@@ -75,7 +75,7 @@ import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.DRAWING
 @RequiredArgsConstructor
 public class DrawingHandler implements GameHandler {
     private static final int TOTAL_ROUNDS = 5;
-    private static final int ROUND_TIME_LIMIT_SECONDS = 20;
+    private static final int ROUND_TIME_LIMIT_SECONDS = 12;
     /** scheduledStartAt 부터 실제 그리기 시작까지 카운트다운(인트로). */
     private static final int GO_SEQUENCE_SECONDS = 4;
     /** 라운드 종료 broadcast → 다음 라운드 START broadcast 까지 간격(결과 화면 노출). */
