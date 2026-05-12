@@ -68,9 +68,7 @@ export function startSocket(token: string, roomId: string): Client | null {
     bootedClient = null;
   }
 
-  // roomId를 createSocketClient에 전달 — WS URL에 ?roomId=XXX 박아 nginx가
-  // roomId-consistent hash로 같은 방을 같은 BE 인스턴스로 라우팅하게 함.
-  const client = createSocketClient(token, roomId);
+  const client = createSocketClient(token);
   bootedClient = client;
   bootedRoomId = roomId;
   useSocketStore.getState().setClient(client);
