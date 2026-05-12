@@ -48,3 +48,11 @@ management:
       # 2-인스턴스 LB 환경에서 Grafana가 어느 서버 메트릭인지 구분하기 위함. 환경변수로 인스턴스 식별자 주입.
       application: ${spring.application.name}
       instance: ${INSTANCE_ID:default}
+
+# 메트릭 스냅샷 - Prometheus를 5분 주기로 폴링해 metric_snapshot 테이블에 적재.
+# LB 환경에서 중복 INSERT 방지를 위해 enabled=true인 단일 인스턴스에서만 실행.
+metrics:
+  snapshot:
+    enabled: ${METRICS_SNAPSHOT_ENABLED:false}
+    prometheus-url: ${PROMETHEUS_URL:http://prometheus:9090}
+    queries: http_server_active_requests,tomcat_threads_busy,websocket_connections_active
