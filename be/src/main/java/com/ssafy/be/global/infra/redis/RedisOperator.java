@@ -43,6 +43,11 @@ public class RedisOperator {
         redisTemplate.opsForValue().set(key, value, duration);
     }
 
+    public long increment(String key) {
+        Long value = redisTemplate.opsForValue().increment(key);
+        return value == null ? 0L : value;
+    }
+
     /* Hash */
     public Map<Object, Object> getHashEntries(String key) {
         return redisTemplate.opsForHash().entries(key);

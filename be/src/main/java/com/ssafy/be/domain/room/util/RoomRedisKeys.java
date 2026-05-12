@@ -11,6 +11,9 @@ public class RoomRedisKeys {
     private static final String PARTICIPANT = ":participant:";
     private static final String PARTICIPANT_ORDER = ":participant-order";
     private static final String TOTAL_SCORES = ":total-scores";
+    private static final String JOIN_COUNT = ":join-count";
+    private static final String UNIQUE_USERS = ":unique-users";
+    private static final String MAX_CONCURRENT = ":max-concurrent";
 
     public static String getRoomListKey() {
         return ROOM_LIST;
@@ -38,5 +41,17 @@ public class RoomRedisKeys {
 
     public static String getTotalScoresKey(String roomId) {
         return ROOM + roomId + TOTAL_SCORES;
+    }
+
+    public static String getRoomJoinCountKey(String roomId) {
+        return ROOM + roomId + JOIN_COUNT;
+    }
+
+    public static String getRoomUniqueUsersKey(String roomId) {
+        return ROOM + roomId + UNIQUE_USERS;
+    }
+
+    public static String getRoomMaxConcurrentKey(String roomId) {
+        return ROOM + roomId + MAX_CONCURRENT;
     }
 }

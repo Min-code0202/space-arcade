@@ -8,8 +8,11 @@ import com.ssafy.be.domain.room.exception.RoomErrorType;
 import com.ssafy.be.domain.room.model.Participant;
 import com.ssafy.be.domain.room.model.Room;
 import com.ssafy.be.domain.room.model.type.RoomVisibility;
+import com.ssafy.be.domain.room.entity.RoomLog;
 import com.ssafy.be.domain.room.repository.RoomGamesRepository;
 import com.ssafy.be.domain.room.repository.RoomListRepository;
+import com.ssafy.be.domain.room.repository.RoomLogRepository;
+import com.ssafy.be.domain.room.repository.RoomMetricsRepository;
 import com.ssafy.be.domain.room.repository.RoomParticipantOrderRepository;
 import com.ssafy.be.domain.room.repository.RoomParticipantRepository;
 import com.ssafy.be.domain.room.repository.RoomRepository;
@@ -28,6 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.LocalDateTime;
 import java.util.Locale;
 import java.util.*;
 
@@ -42,6 +46,8 @@ public class RoomService {
     private final RoomParticipantRepository roomParticipantRepository;
     private final RoomParticipantOrderRepository roomParticipantOrderRepository;
     private final RoomTotalScoreRepository roomTotalScoreRepository;
+    private final RoomMetricsRepository roomMetricsRepository;
+    private final RoomLogRepository roomLogRepository;
     private final GuestRepository guestRepository;
     private final GameRepository gameRepository;
     private final RoomPinGenerator roomPinGenerator;
@@ -113,6 +119,11 @@ public class RoomService {
         int updatedParticipantCount = room.participantCount() + 1;
         roomRepository.updateParticipantCount(roomId, updatedParticipantCount);
 
+        // 로그 메트릭(누적/고유/최대) — clearRoom 시 DB로 flush 됨
+        roomMetricsRepository.incrementJoinCount(roomId);
+        roomMetricsRepository.addUniqueUser(roomId, userId);
+        roomMetricsRepository.updateMaxConcurrent(roomId, updatedParticipantCount);
+
         RoomJoinResponse response = RoomJoinResponse.of(guest.nickname(), updatedParticipantCount);
         return RoomPublishTask.of(DestType.BROADCAST, ROOM_JOIN, roomId, userId, response);
     }
@@ -182,12 +193,39 @@ public class RoomService {
     }
 
     private void clearRoom(String roomId) {
+        persistRoomLog(roomId);
+
         roomParticipantRepository.deleteAll(roomId);
         roomParticipantOrderRepository.deleteAll(roomId);
         roomGamesRepository.delete(roomId);
         roomTotalScoreRepository.delete(roomId);
+        roomMetricsRepository.delete(roomId);
         roomListRepository.delete(roomId);
         roomRepository.delete(roomId);
+    }
+
+    /**
+     * Redis 폭파 직전 누적 메트릭을 DB 로그로 옮긴다. 방 스냅샷이 사라지면 더 못 찾으므로
+     * 실패해도 폭파는 계속 진행하도록 예외는 삼킨다(로그만 유실).
+     */
+    private void persistRoomLog(String roomId) {
+        try {
+            Room room = roomRepository.findById(roomId).orElse(null);
+            if (room == null) return;
+
+            RoomLog log = RoomLog.builder()
+                    .roomId(roomId)
+                    .title(room.title())
+                    .hostId(room.hostId())
+                    .createdAt(room.createdAt())
+                    .destroyedAt(LocalDateTime.now())
+                    .maxConcurrent(roomMetricsRepository.getMaxConcurrent(roomId))
+                    .totalJoinCount(roomMetricsRepository.getJoinCount(roomId))
+                    .uniqueJoinCount(roomMetricsRepository.getUniqueUserCount(roomId))
+                    .build();
+            roomLogRepository.save(log);
+        } catch (Exception ignored) {
+        }
     }
 
     private void validateDuplicateRoomTitle(String title) {
