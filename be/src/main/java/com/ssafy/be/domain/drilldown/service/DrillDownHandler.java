@@ -1,14 +1,18 @@
 package com.ssafy.be.domain.drilldown.service;
 
 import com.ssafy.be.domain.drilldown.constant.DrillDownConstants;
-import com.ssafy.be.domain.drilldown.domain.model.DrillDownParticipant;
-import com.ssafy.be.domain.drilldown.domain.model.DrillDownSession;
 import com.ssafy.be.domain.drilldown.dto.response.DrillDownEndResponse;
 import com.ssafy.be.domain.drilldown.dto.response.DrillDownStartResponse;
 import com.ssafy.be.domain.drilldown.dto.response.DrillDownUpdateResponse;
+import com.ssafy.be.domain.drilldown.model.DrillDownMatch;
+import com.ssafy.be.domain.drilldown.model.DrillDownPlayer;
+import com.ssafy.be.domain.drilldown.repository.DrillDownMatchRepository;
+import com.ssafy.be.domain.drilldown.repository.DrillDownPlayerRepository;
+import com.ssafy.be.domain.drilldown.util.DrillDownRedisKeys;
 import com.ssafy.be.domain.game.entity.type.GameType;
 import com.ssafy.be.domain.game.event.GameEndedEvent;
 import com.ssafy.be.domain.game.service.GameHandler;
+import com.ssafy.be.domain.room.model.Participant;
 import com.ssafy.be.domain.room.model.Room;
 import com.ssafy.be.domain.room.repository.RoomParticipantRepository;
 import com.ssafy.be.domain.room.repository.RoomTotalScoreRepository;
@@ -16,6 +20,7 @@ import com.ssafy.be.domain.room.scheduler.RoomScheduler;
 import com.ssafy.be.domain.room.util.RankBasedScoreCalculator;
 import com.ssafy.be.domain.user.model.Guest;
 import com.ssafy.be.domain.user.repository.GuestRepository;
+import com.ssafy.be.global.infra.redis.RedisOperator;
 import com.ssafy.be.global.websocket.dto.RoomPublishTask;
 import com.ssafy.be.global.websocket.publisher.RoomPublisher;
 import lombok.RequiredArgsConstructor;
@@ -25,10 +30,10 @@ import org.springframework.messaging.simp.SimpAttributesContextHolder;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 
 import static com.ssafy.be.global.websocket.publisher.type.DestType.BROADCAST;
@@ -40,16 +45,24 @@ import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.DRILL_D
 /**
  * DrillDown 라운드 라이프사이클 (GameHandler 구현).
  *
- * 흐름:
- *   init  → 이전 잔재 정리
- *   start → seed 생성, DRILL_DOWN_START broadcast, GAME_DURATION_SEC 후 강제 종료 예약
- *   onProgress → 세션 내부 깊이 갱신 (broadcast 없음)
- *   onFinish → atomic 처리 + DRILL_DOWN_UPDATE broadcast,
- *              전원 결과 확정이면 즉시 end 진입
- *   end   → 점수 계산 + RoomTotalScoreRepository 누적 + DRILL_DOWN_END broadcast
- *           + 세션/스케줄러 정리 + GameEndedEvent 발행
+ * [멀티 인스턴스 대응 — Redis 기반]
+ *   Match / Player 상태를 Redis로 옮겨 ip_hash sticky 환경에서도 모든 인스턴스가 공유.
+ *   기존 JVM 메모리 ConcurrentMap(`DrillDownSessionManager`)에서는 인스턴스마다 세션이 갈려
+ *   FINISH 메시지가 drop 되는 문제가 있었음.
  *
- * end()는 정상(전원 종료)과 timeout(60초 경과) 두 경로에서 호출되므로 멱등 처리.
+ * 흐름:
+ *   init  → 방 참가자 전원을 DrillDownPlayer로 Redis에 사전 등록
+ *   start → ensureMatch (멱등) + DRILL_DOWN_START broadcast + GAME_DURATION_SEC 후 강제 종료 예약
+ *   onProgress → Player 현재 깊이 갱신 (broadcast 없음)
+ *   onFinish → Player.finish + DRILL_DOWN_UPDATE broadcast + tryAutoComplete
+ *   tryAutoComplete → 전원(finished || disconnected) 시 end 진입
+ *   end → terminate
+ *   terminate → Match.finalized 체크 후 atomic-ish 종료. 점수 변환·저장 후 DRILL_DOWN_END broadcast.
+ *               cleanupRedis 후 GameEndedEvent 지연 발행.
+ *
+ * [멱등 종료]
+ *   `finalized` 플래그는 read-check-write라 race window가 있지만 RaFall 패턴 그대로 채택.
+ *   정상 게임 흐름에서 동시 finalize 확률은 매우 낮음.
  */
 @Slf4j
 @Service
@@ -60,13 +73,15 @@ public class DrillDownHandler implements GameHandler {
     /** 게임 종료 후 minigame-result 화면(자체 최종 랭킹) 노출 시간(초). 다른 게임과 통일. */
     private static final int FINAL_RESULT_HOLD_SECONDS = 7;
 
-    private final DrillDownSessionManager sessionManager;
+    private final DrillDownMatchRepository matchRepository;
+    private final DrillDownPlayerRepository playerRepository;
     private final DrillDownSessionRegistry sessionRegistry;
     private final RoomScheduler roomScheduler;
     private final RoomPublisher roomPublisher;
     private final RoomTotalScoreRepository totalScoreRepository;
     private final RoomParticipantRepository roomParticipantRepository;
     private final GuestRepository guestRepository;
+    private final RedisOperator redisOperator;
     private final ApplicationEventPublisher eventPublisher;
 
     @Override
@@ -76,31 +91,32 @@ public class DrillDownHandler implements GameHandler {
 
     @Override
     public void init(Room room) {
-        sessionManager.remove(room.roomId());
+        // 이전 라운드 잔재 정리 후 참가자 사전 등록.
+        cleanupRedis(room.roomId());
+        Instant now = Instant.now();
+        for (Participant participant : roomParticipantRepository.findAll(room.roomId())) {
+            Long userId = participant.userId();
+            String nickname = lookupNickname(userId);
+            playerRepository.save(room.roomId(), DrillDownPlayer.create(userId, nickname, now));
+        }
     }
 
     @Override
     public void start(Room room, long scheduledStartAt) {
-        long seed = ThreadLocalRandom.current().nextLong();
-        Instant gameStartsAt = Instant.ofEpochMilli(scheduledStartAt);
-
-        // room.participantCount() 중복 카운트 회피용 — 실제 등록 수로 계산.
-        int actualParticipantCount = roomParticipantRepository.findAll(room.roomId()).size();
-
-        DrillDownSession session = sessionManager.create(new DrillDownSession(
-                room.roomId(), seed, gameStartsAt, actualParticipantCount
-        ));
+        DrillDownMatch match = ensureMatch(room, scheduledStartAt);
 
         DrillDownStartResponse payload = new DrillDownStartResponse(
                 room.roomId(),
                 Instant.now().toEpochMilli(),
                 scheduledStartAt,
-                seed,
+                match.seed(),
                 DrillDownConstants.GAME_DURATION_SEC
         );
         roomPublisher.publish(RoomPublishTask.of(BROADCAST, DRILL_DOWN_START, room.roomId(), null, payload));
 
         // 강제 종료 스케줄: 잔여 시작 시간 + FE IntroOverlay(5s) + 플레이(60s).
+        // roomScheduler는 인스턴스 로컬 — start()가 도는 호스트 인스턴스에서만 예약된다.
+        // 다른 인스턴스의 onFinish가 먼저 tryAutoComplete로 terminate해도 finalized 플래그로 멱등 처리됨.
         long remainingUntilStartMs = Math.max(0L, scheduledStartAt - System.currentTimeMillis());
         int forceEndDelaySec = (int) Math.ceil(remainingUntilStartMs / 1000.0)
                 + DrillDownConstants.FE_INTRO_OVERLAY_SEC
@@ -108,7 +124,7 @@ public class DrillDownHandler implements GameHandler {
         roomScheduler.scheduleTask(room.roomId(), forceEndDelaySec, () -> end(room));
 
         log.info("DrillDown 시작 room={} seed={} expected={}",
-                room.roomId(), seed, session.expectedParticipantCount());
+                room.roomId(), match.seed(), match.expectedParticipantCount());
     }
 
     @Override
@@ -121,69 +137,70 @@ public class DrillDownHandler implements GameHandler {
     // ============================================================
 
     /**
-     * 진행 깊이 보고 처리. 세션 내부 currentDepth만 갱신, broadcast 없음.
-     * 미등록 사용자면 alive로 자동 추가.
+     * 진행 깊이 보고. Player.currentDepth만 갱신, broadcast 없음.
+     * 사전 등록되지 않은 사용자는 무시(매치 외 발화 방어).
      */
     public void onProgress(String roomId, Long userId, int currentDepth) {
         bindCurrentSession(roomId, userId);
-        sessionManager.find(roomId).ifPresent(session -> {
+        playerRepository.findByRoomIdAndUserId(roomId, userId).ifPresent(player -> {
             int clamped = clampDepth(currentDepth);
-            String nickname = lookupNickname(userId);
-            session.recordProgress(userId, nickname, clamped);
+            playerRepository.save(roomId, player.updateProgress(clamped, Instant.now()));
         });
     }
 
     /**
-     * 최종 결과 보고 처리. UPDATE broadcast + 전원 종료 시 즉시 end.
+     * 최종 결과 보고. UPDATE broadcast + 전원 종료 시 즉시 end.
      */
     public void onFinish(String roomId, Long userId, int finalDepth, int mineralBonusDepth, int score) {
         bindCurrentSession(roomId, userId);
-        sessionManager.find(roomId).ifPresent(session -> {
-            String nickname = lookupNickname(userId);
 
-            int clampedFinal = clampDepth(finalDepth);
-            int clampedBonus = clampDepth(mineralBonusDepth);
-            // 서버 검증: score는 finalDepth + bonus와 일치해야 함. 불일치 시 서버 계산 우선.
-            int verifiedScore = clampedFinal + clampedBonus;
-            if (score != verifiedScore) {
-                log.warn("DrillDown score 불일치 room={} user={} reported={} expected={}",
-                        roomId, userId, score, verifiedScore);
-            }
+        Optional<DrillDownPlayer> playerOpt = playerRepository.findByRoomIdAndUserId(roomId, userId);
+        if (playerOpt.isEmpty()) {
+            log.debug("FINISH 무시(player 없음, 매치 외 발화) room={} user={}", roomId, userId);
+            return;
+        }
+        DrillDownPlayer current = playerOpt.get();
+        if (current.finished()) {
+            log.debug("FINISH 무시(이미 종료) room={} user={}", roomId, userId);
+            return;
+        }
 
-            boolean applied = session.markFinished(userId, nickname, clampedFinal, clampedBonus, verifiedScore);
-            if (!applied) {
-                log.debug("FINISH 보고 무시(이미 종료) room={} user={}", roomId, userId);
-                return;
-            }
+        int clampedFinal = clampDepth(finalDepth);
+        int clampedBonus = clampDepth(mineralBonusDepth);
+        int verifiedScore = clampedFinal + clampedBonus;
+        if (score != verifiedScore) {
+            log.warn("DrillDown score 불일치 room={} user={} reported={} expected={}",
+                    roomId, userId, score, verifiedScore);
+        }
 
-            broadcastUpdate(session, userId, nickname, clampedFinal);
+        DrillDownPlayer finished = current.finish(clampedFinal, clampedBonus, verifiedScore, Instant.now());
+        playerRepository.save(roomId, finished);
 
-            if (session.isAllFinished()) {
-                terminate(roomId);
-            }
-        });
+        broadcastUpdate(roomId, userId, current.nickname(), clampedFinal);
+
+        tryAutoComplete(roomId);
     }
 
     @Override
     public boolean handleResync(String roomId, Long userId) {
-        if (sessionManager.find(roomId).isEmpty()) return false;
+        if (matchRepository.findByRoomId(roomId).isEmpty()) return false;
         handleReady(roomId, userId);
         return true;
     }
 
     /**
      * 클라가 DRILL_DOWN_READY 송신 시 호출.
-     * 세션이 있으면 그 클라이언트에게 PRIVATE으로 START 재발행.
+     * 매치가 있으면 그 클라이언트에게 PRIVATE으로 START 재발행.
      */
     public void handleReady(String roomId, Long userId) {
         bindCurrentSession(roomId, userId);
-        sessionManager.find(roomId).ifPresentOrElse(
-                session -> {
+        matchRepository.findByRoomId(roomId).ifPresentOrElse(
+                match -> {
                     DrillDownStartResponse payload = new DrillDownStartResponse(
                             roomId,
                             Instant.now().toEpochMilli(),
-                            session.startedAt().toEpochMilli(),
-                            session.seed(),
+                            match.scheduledStartAt().toEpochMilli(),
+                            match.seed(),
                             DrillDownConstants.GAME_DURATION_SEC
                     );
                     roomPublisher.publish(RoomPublishTask.of(
@@ -191,13 +208,13 @@ public class DrillDownHandler implements GameHandler {
                     ));
                     log.debug("DrillDown READY 처리: room={} user={}", roomId, userId);
                 },
-                () -> log.debug("DrillDown READY 무시(세션 없음, start 전): room={} user={}", roomId, userId)
+                () -> log.debug("DrillDown READY 무시(매치 없음, start 전): room={} user={}", roomId, userId)
         );
     }
 
     /**
      * WebSocket 세션 disconnect 처리.
-     * 보고 없는 사용자를 markFinished(0)로 등록하여 isAllFinished 조건 트리거.
+     * 미종료 Player를 disconnect()(forfeit 0) 처리하여 isAllFinished 조건 트리거.
      */
     public void handleDisconnect(String sessionId) {
         DrillDownSessionRegistry.SessionBinding binding = sessionRegistry.remove(sessionId);
@@ -210,20 +227,20 @@ public class DrillDownHandler implements GameHandler {
         String roomId = binding.roomId();
         Long userId = binding.userId();
 
-        sessionManager.find(roomId).ifPresent(session -> {
-            String nickname = lookupNickname(userId);
-            boolean applied = session.markFinished(userId, nickname, 0, 0, 0);
-            if (!applied) {
-                log.debug("disconnect 무시(이미 종료) room={} user={}", roomId, userId);
-                return;
-            }
+        Optional<DrillDownPlayer> playerOpt = playerRepository.findByRoomIdAndUserId(roomId, userId);
+        if (playerOpt.isEmpty()) return;
+        DrillDownPlayer current = playerOpt.get();
+        if (current.finished()) {
+            log.debug("disconnect 무시(이미 종료) room={} user={}", roomId, userId);
+            return;
+        }
 
-            broadcastUpdate(session, userId, nickname, 0);
+        DrillDownPlayer disconnected = current.disconnect(Instant.now());
+        playerRepository.save(roomId, disconnected);
 
-            if (session.isAllFinished()) {
-                terminate(roomId);
-            }
-        });
+        broadcastUpdate(roomId, userId, current.nickname(), 0);
+
+        tryAutoComplete(roomId);
     }
 
     private void bindCurrentSession(String roomId, Long userId) {
@@ -240,25 +257,88 @@ public class DrillDownHandler implements GameHandler {
     // ============================================================
 
     /**
+     * 매치 생성을 멱등하게 보장.
+     * 동시 호출 시 미세한 race가 있지만 start()는 host 인스턴스에서만 호출되므로 사실상 단일 호출.
+     */
+    private DrillDownMatch ensureMatch(Room room, long scheduledStartAt) {
+        return matchRepository.findByRoomId(room.roomId())
+                .orElseGet(() -> {
+                    long seed = ThreadLocalRandom.current().nextLong();
+                    int actualParticipantCount = roomParticipantRepository.findAll(room.roomId()).size();
+                    DrillDownMatch match = DrillDownMatch.create(
+                            room.roomId(),
+                            Instant.now(),
+                            Instant.ofEpochMilli(scheduledStartAt),
+                            seed,
+                            actualParticipantCount
+                    );
+                    matchRepository.save(match);
+                    return match;
+                });
+    }
+
+    /**
+     * 모든 Player가 finished/disconnected이면 terminate 진입.
+     * 어느 인스턴스에서든 호출 가능 — terminate는 finalized 플래그로 멱등.
+     */
+    private void tryAutoComplete(String roomId) {
+        DrillDownMatch match = matchRepository.findByRoomId(roomId).orElse(null);
+        if (match == null || match.finalized()) return;
+
+        List<DrillDownPlayer> players = playerRepository.findAllByRoomId(roomId);
+        if (players.isEmpty()) return;
+        if (players.size() < match.expectedParticipantCount()) return;
+
+        boolean allDone = players.stream().allMatch(p -> p.finished() || p.disconnected());
+        if (!allDone) return;
+
+        terminate(roomId);
+    }
+
+    /**
      * 라운드 종료 처리. 정상 전원 종료와 60초 timeout 두 경로에서 호출되므로 멱등.
-     * sessionManager.remove() 자체가 atomic.
+     * Match.finalized 플래그로 1회 보장.
      */
     private void terminate(String roomId) {
-        Optional<DrillDownSession> removed = sessionManager.remove(roomId);
-        if (removed.isEmpty()) {
+        DrillDownMatch match = matchRepository.findByRoomId(roomId).orElse(null);
+        if (match == null) {
+            log.debug("terminate 무시(매치 없음) room={}", roomId);
+            return;
+        }
+        if (match.finalized()) {
             log.debug("terminate 중복 호출(이미 종료됨) room={}", roomId);
             return;
         }
-        DrillDownSession session = removed.get();
 
-        roomScheduler.cancelScheduledTask(roomId);
+        // race window: 다른 인스턴스도 동시에 여기 도달 가능 — RaFall 패턴 그대로
+        matchRepository.save(match.markFinalized(Instant.now()));
 
-        List<DrillDownEndResponse.RankEntry> entries = computeRankings(session);
+        roomScheduler.cancelScheduledTask(roomId);  // host 인스턴스에서만 의미 있음
 
+        List<DrillDownPlayer> players = playerRepository.findAllByRoomId(roomId);
+        List<DrillDownPlayer> sorted = players.stream()
+                .sorted(Comparator.comparingInt(DrillDownPlayer::score).reversed())
+                .toList();
+
+        // 1224 ranking + 누적 점수 통일 변환 (RankBasedScoreCalculator)
+        // n은 현재 방 참가자 수 — 동점 시에도 N-rank+1 공식으로 변환점수 계산.
         int n = roomParticipantRepository.findAll(roomId).size();
-        for (DrillDownEndResponse.RankEntry e : entries) {
-            totalScoreRepository.save(roomId, e.userId(), RankBasedScoreCalculator.convert(e.rank(), n));
-        }
+        List<RankBasedScoreCalculator.Ranked<DrillDownPlayer>> ranked =
+                RankBasedScoreCalculator.compute(sorted, DrillDownPlayer::score, n);
+
+        ranked.forEach(r ->
+                totalScoreRepository.save(roomId, r.entry().userId(), r.rankBasedScore())
+        );
+
+        List<DrillDownEndResponse.RankEntry> entries = ranked.stream()
+                .map(r -> new DrillDownEndResponse.RankEntry(
+                        r.entry().userId(),
+                        r.entry().nickname(),
+                        r.entry().finalDepth(),
+                        r.rank(),
+                        r.entry().score()
+                ))
+                .toList();
 
         DrillDownEndResponse payload = new DrillDownEndResponse(entries, System.currentTimeMillis());
         roomPublisher.publish(RoomPublishTask.of(BROADCAST, DRILL_DOWN_END, roomId, null, payload));
@@ -268,6 +348,8 @@ public class DrillDownHandler implements GameHandler {
                 entries.isEmpty() ? "없음"
                         : entries.get(0).nickname() + "(" + entries.get(0).score() + "점)");
 
+        cleanupRedis(roomId);
+
         // minigame-result 카드 7초 후 누적 점수 화면으로 진행.
         roomScheduler.scheduleTask(
                 roomId,
@@ -276,54 +358,31 @@ public class DrillDownHandler implements GameHandler {
         );
     }
 
-    /**
-     * 점수 산정. score 내림차순 정렬 후 1224 ranking.
-     * 동점은 같은 등수, 다음 등수는 인원수만큼 건너뜀.
-     */
-    public List<DrillDownEndResponse.RankEntry> computeRankings(DrillDownSession session) {
-        int total = session.expectedParticipantCount();
-        if (total == 0) return List.of();
+    private void broadcastUpdate(String roomId, Long userId, String nickname, int finalDepth) {
+        List<DrillDownPlayer> players = playerRepository.findAllByRoomId(roomId);
+        int finishedCount = (int) players.stream().filter(DrillDownPlayer::finished).count();
+        int totalCount = matchRepository.findByRoomId(roomId)
+                .map(DrillDownMatch::expectedParticipantCount)
+                .orElse(players.size());
 
-        List<DrillDownParticipant> sorted = new ArrayList<>(session.participants());
-        sorted.sort(Comparator.comparingInt(DrillDownParticipant::score).reversed());
-
-        List<DrillDownEndResponse.RankEntry> entries = new ArrayList<>(sorted.size());
-        int currentRank = 1;
-        int sameScoreCount = 0;
-        Integer prevScore = null;
-
-        for (DrillDownParticipant p : sorted) {
-            int s = p.score();
-
-            if (prevScore != null && prevScore == s) {
-                sameScoreCount++;
-            } else {
-                currentRank += sameScoreCount;
-                sameScoreCount = 1;
-            }
-
-            // 합산 점수는 RankBasedScoreCalculator로 다시 변환되므로 여기 score는 게임 자체 점수 그대로.
-            int finalDepth = p.finalDepth() == null ? 0 : p.finalDepth();
-            entries.add(new DrillDownEndResponse.RankEntry(
-                    p.userId(), p.nickname(), finalDepth, currentRank, s
-            ));
-            prevScore = s;
-        }
-        return entries;
-    }
-
-    private void broadcastUpdate(DrillDownSession session, Long userId,
-                                  String nickname, int finalDepth) {
         DrillDownUpdateResponse payload = new DrillDownUpdateResponse(
-                session.finishedCount(),
-                session.expectedParticipantCount(),
+                finishedCount,
+                totalCount,
                 userId,
                 nickname,
                 finalDepth
         );
         roomPublisher.publish(RoomPublishTask.of(
-                BROADCAST, DRILL_DOWN_UPDATE, session.sessionId(), null, payload
+                BROADCAST, DRILL_DOWN_UPDATE, roomId, null, payload
         ));
+    }
+
+    private void cleanupRedis(String roomId) {
+        redisOperator.delete(DrillDownRedisKeys.getMatchKey(roomId));
+        Set<String> keys = redisOperator.getKeys(DrillDownRedisKeys.getPlayerKeyPattern(roomId));
+        if (keys != null) {
+            keys.forEach(redisOperator::delete);
+        }
     }
 
     /** 음수 / MAX 초과 클램프. */
