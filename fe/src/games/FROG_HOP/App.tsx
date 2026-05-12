@@ -25,6 +25,7 @@ import {
   type MinigameStartCommon,
 } from "../../lib/minigameSync";
 import WaitingForOthers from "../../components/WaitingForOthers";
+import { useRoomStore } from "../../store/roomStore";
 import type { RankEntry } from "../../types/game";
 import { FrogHopGame } from "./FrogHopGame";
 import { IntroOverlay } from "./components/IntroOverlay";
@@ -112,6 +113,15 @@ export default function App({
   // DEV 전용 — socket 없을 때만 mock liveRanking 주입. 운영에선 절대 안 들어감.
   // BE liveRanking이 빈 배열일 땐 그냥 빈 배열을 GameHud에 전달 ("랭킹 대기 중" 표시).
   // dev mock은 useState로 보관 — onScoreTick에서 본인 점수를 실시간 반영해 갱신한다.
+  // 매치 시작 시 보여줄 placeholder ranking — 모든 참여자 0점, 다 1등(공동) 으로 표시.
+  // BE의 첫 RANKING_UPDATE 도착 전 "랭킹 대기 중" 공백 제거. 값 갱신되면 자동 교체.
+  const participants = useRoomStore((s) => s.participants);
+  const placeholderLiveRanking: RankEntry[] = participants.map((p) => ({
+    nickname: p.nickname,
+    rank: 1,
+    score: 0,
+  }));
+
   const isDevMock = import.meta.env.DEV && !socket?.connected;
   const [devLiveRanking, setDevLiveRanking] = useState<RankEntry[]>(() =>
     buildDevMockLiveRanking(myNickname, 0),
@@ -120,10 +130,13 @@ export default function App({
     if (!isDevMock) return;
     setDevLiveRanking(buildDevMockLiveRanking(myNickname, 0));
   }, [isDevMock, myNickname]);
-  // 우선순위: DEV mock → BE 실시간 (FROG_HOP_RANKING_UPDATE) → props (게임 간 누적, stale).
+  // 우선순위: DEV mock → BE 실시간 (FROG_HOP_RANKING_UPDATE) → props (게임 간 누적, stale)
+  //   → placeholder (참여자 0점 1등) → 빈 배열.
+  // placeholder는 BE 첫 응답 도착 전 "랭킹 대기 중" 공백을 막기 위한 fallback.
+  const beLive = inGameRanking ?? (liveRanking.length > 0 ? liveRanking : null);
   const effectiveLiveRanking: RankEntry[] = isDevMock
     ? devLiveRanking
-    : (inGameRanking ?? liveRanking);
+    : (beLive ?? placeholderLiveRanking);
 
   // READY publish 제거 — BE는 절대시각 broadcast 모델 (다른 게임과 동일).
   // BE는 자체 schedule로 scheduledStartAt 절대시각을 정해 START를 broadcast하고,
@@ -452,6 +465,21 @@ function buildDevMockLiveRanking(
   return all.map((r, i) => ({ ...r, rank: i + 1 }));
 }
 
+// 점수 내림차순 + 1224 (competition) 랭킹 — 동점은 같은 등수, 다음 등수는 인원만큼 점프.
+// BE는 단순 순차(1,2,3,4,5)로 보내므로 FE에서 동점 보정. 다른 게임(GamePage)과 동일 패턴.
+function computeRanks1224<T extends { score: number; rank: number }>(entries: T[]): T[] {
+  const sorted = [...entries].sort((a, b) => b.score - a.score);
+  let curRank = 0;
+  let prevScore: number | null = null;
+  return sorted.map((e, i) => {
+    if (prevScore === null || e.score !== prevScore) {
+      curRank = i + 1;
+      prevScore = e.score;
+    }
+    return { ...e, rank: curRank };
+  });
+}
+
 // BE RANKING_UPDATE payload → RankEntry[]
 // 기대 형태: { rankings: [{ nickname, rank, score }, ...] } 또는 배열 그대로.
 function parseRankingUpdate(raw: unknown): RankEntry[] | null {
@@ -471,7 +499,7 @@ function parseRankingUpdate(raw: unknown): RankEntry[] | null {
     if (nickname == null || rank == null || score == null) continue;
     out.push({ nickname, rank, score });
   }
-  return out;
+  return computeRanks1224(out);
 }
 
 // BE FINAL_RANKING payload → FrogHopFinalRow[]
@@ -493,5 +521,5 @@ function parseFinalRankings(raw: unknown): FrogHopFinalRow[] | null {
     if (nickname == null || rank == null || score == null) continue;
     out.push({ nickname, rank, score });
   }
-  return out;
+  return computeRanks1224(out);
 }

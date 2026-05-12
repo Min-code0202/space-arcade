@@ -189,9 +189,18 @@ function findLotusLightNearCol(row: { tiles: { kind: string; baseCol: number }[]
   return bestCol;
 }
 
+// 매 frame 전체 row 순회 부담 줄이기 위해 throttle. 사용자 점프 한 번 ~370ms 이므로
+// 120ms 간격이면 row 변화에 충분히 빠르게 반응. 무적 중 lastGoldenRow 갱신도 같은 주기로
+// 일어나지만 8 row gap 계산에는 영향 무시 가능 (1 frame당 진행 row ≤ 1).
+let _lastBindFlyAt = 0;
+const FLY_BIND_THROTTLE_MS = 120;
+
 function bindPendingFlies(state: GameState, perfNow: number): void {
+  if (perfNow - _lastBindFlyAt < FLY_BIND_THROTTLE_MS) return;
+  _lastBindFlyAt = perfNow;
+
   const golden = perfNow < state.goldenUntil;
-  // 무적 중 매 frame state.row로 갱신 → 무적 종료 시점의 row가 자동으로 기록됨.
+  // 무적 중 throttle 주기로 state.row 갱신 → 무적 종료 시점의 row가 거의 정확히 기록됨.
   if (golden) state.lastGoldenRow = state.row;
 
   // 1) 부활 보너스 — golden/gap 무시. 사용자가 target row를 지나치면 다음 row로 자동 이월.

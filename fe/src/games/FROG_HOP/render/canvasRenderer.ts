@@ -339,8 +339,11 @@ function drawFlyOrbit(
   const FLY_COUNT = FLY_CONFIGS.length;
   const drawTrails = mode === "all" || mode === "trailsAndBehind";
   if (drawTrails) {
-    const TRAIL_SAMPLES = 36;
-    const TRAIL_STEP_MS = 18;
+    // 이전 36/18(=648ms trail) → 20/32(=640ms trail) — 길이 거의 동일하면서 stroke ops 절반.
+    // Canvas2D path/strokeStyle 변경이 가장 비싸 매 frame 누적 부담의 큰 비중. fly N개 viewport에
+    // 있을 때마다 N×TRAIL_SAMPLES 만큼 호출되므로 절반 감소 효과가 큼.
+    const TRAIL_SAMPLES = 20;
+    const TRAIL_STEP_MS = 32;
     ctx.lineWidth = 0.8;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
@@ -764,15 +767,20 @@ function drawFrog(
   }
 
   // ── 무적 타이머 ring — frog 머리 위에 ───────────────────────────────────
-  // 5초 동안 시계 방향으로 줄어듦 (남은 시간 시각화). 종료 1초 전부터 깜빡.
+  // 5초 동안 시계 방향으로 줄어듦 (남은 시간 시각화). 종료 1초 전부터 빨강 + 강한 깜빡 + 두께 ↑.
+  // 이전 디자인은 옅은 그린 + alpha만 깜빡여서 "곧 끝남" 인지가 약했음 → 점프 한 칸 더 하면
+  // 무적 끝나는 타이밍과 겹쳐 죽는 케이스 발생. 빨강+굵게로 위험 신호 명확화.
   if (perfNow < state.goldenUntil) {
     const remain = state.goldenUntil - perfNow;
     const progress = Math.max(0, Math.min(1, remain / 5000));
     const cx = sx;
     const cy = sy - arcZ - h - 14;
     const ringR = 16;
-    const blink =
-      remain < 1000 ? 0.4 + 0.6 * Math.abs(Math.sin(perfNow * 0.02)) : 1;
+    const isUrgent = remain < 1000;
+    // 마지막 1초 — 빠른 깜빡 (period ~150ms). 평소는 정적.
+    const blink = isUrgent
+      ? 0.45 + 0.55 * Math.abs(Math.sin(perfNow * 0.04))
+      : 1;
     ctx.save();
     // 배경 ring — 옅은 늪 톤.
     ctx.strokeStyle = "rgba(40,70,55,0.35)";
@@ -780,9 +788,12 @@ function drawFrog(
     ctx.beginPath();
     ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
     ctx.stroke();
-    // 남은 시간 ring — 옅은 모스 그린, 시계 방향 줄어듦.
-    ctx.strokeStyle = `rgba(180, 220, 150, ${0.55 * blink})`;
-    ctx.lineWidth = 3;
+    // 남은 시간 ring — 평소는 모스 그린, 마지막 1초는 위험 빨강 + 두께 ↑.
+    const stroke = isUrgent
+      ? `rgba(255, 80, 80, ${blink})`
+      : `rgba(180, 220, 150, ${0.55 * blink})`;
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = isUrgent ? 5 : 3;
     ctx.lineCap = "round";
     ctx.beginPath();
     ctx.arc(cx, cy, ringR, -Math.PI / 2, -Math.PI / 2 + progress * Math.PI * 2);

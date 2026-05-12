@@ -126,7 +126,7 @@ function normalizeDrawingStart(raw: unknown): DrawingStartPayload | null {
       typeof r.playStartsAtEpochMs === "number" ? r.playStartsAtEpochMs : r.scheduledStartAt,
     playEndsAtEpochMs:
       typeof r.playEndsAtEpochMs === "number" ? r.playEndsAtEpochMs : 0,
-    durationSeconds: typeof r.durationSeconds === "number" ? r.durationSeconds : 20,
+    durationSeconds: typeof r.durationSeconds === "number" ? r.durationSeconds : 12,
     roundNumber: r.roundNumber,
     totalRounds: r.totalRounds,
     target: r.target,
