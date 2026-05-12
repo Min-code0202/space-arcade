@@ -133,6 +133,7 @@ export default function App({
   // 우선순위: DEV mock → BE 실시간 (FROG_HOP_RANKING_UPDATE) → props (게임 간 누적, stale)
   //   → placeholder (참여자 0점 1등) → 빈 배열.
   // placeholder는 BE 첫 응답 도착 전 "랭킹 대기 중" 공백을 막기 위한 fallback.
+  // BE 데이터를 신뢰 — FE에서 본인 점수 덮어쓰기 같은 hack 안 함. stale은 BE 측에서 해결.
   const beLive = inGameRanking ?? (liveRanking.length > 0 ? liveRanking : null);
   const effectiveLiveRanking: RankEntry[] = isDevMock
     ? devLiveRanking

@@ -73,7 +73,9 @@ function getGameLogo(gameType: string): string {
   if (gameType === "DRAWING") {
     return "https://d2org2i71ujebd.cloudfront.net/common/slot_asset/drawAI.png";
   }
-  return `https://d2org2i71ujebd.cloudfront.net/common/slot_asset/${gameType.toLowerCase()}.png`;
+  // 슬롯 머신이 쓰는 .webp와 동일 자산 재사용 — 슬롯이 보이면 헤더도 즉시 보임 (캐시 적중).
+  // 이전 .png는 일부 게임만 업로드돼있어 새 게임에서 헤더 로고가 누락되는 케이스 발생.
+  return `https://d2org2i71ujebd.cloudfront.net/common/slot_asset/${gameType.toLowerCase()}.webp`;
 }
 
 // 점수 기준 내림차순 정렬 후 1224 (competition) 랭킹 부여 — 동점은 같은 등수, 다음 등수는 인원수만큼 건너뜀.
