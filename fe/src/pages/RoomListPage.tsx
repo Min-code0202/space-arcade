@@ -4,7 +4,6 @@ import { useLocation, useNavigate } from "react-router-dom";
 import SpaceBackground from "../components/SpaceBackground";
 import GameCountStepper from "../components/GameCountStepper";
 import NicknameBadge from "../components/NicknameBadge";
-import ChangeNicknameButton from "../components/ChangeNicknameButton";
 import DimensionLoader from "../components/DimensionLoader";
 import { useUserStore } from "../store/userStore";
 import { useRoomStore } from "../store/roomStore";
@@ -75,13 +74,6 @@ export default function RoomListPage() {
     } finally {
       if (!options.silent) setLoading(false);
     }
-  };
-
-  const handleRefresh = () => {
-    if (refreshCooldown) return;
-    setRefreshCooldown(true);
-    fetchRooms();
-    window.setTimeout(() => setRefreshCooldown(false), 3000);
   };
 
   useEffect(() => {
