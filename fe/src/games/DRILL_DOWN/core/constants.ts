@@ -6,8 +6,8 @@ export const GRID_WIDTH = 7;
 /** 한 칸 픽셀 크기 기준값(블록 크기는 canvas 폭/GRID_WIDTH로 동적 결정). */
 export const BLOCK_PIXEL_SIZE = 64;
 
-/** 60초 제한 — 다른 미니게임들과 동일. */
-export const GAME_DURATION_SEC = 60;
+/** 45초 제한 — 짧은 스프린트로 긴박감 강화. */
+export const GAME_DURATION_SEC = 45;
 
 /** 시작 후 카운트다운(3,2,1). */
 export const COUNTDOWN_SEC = 3;
@@ -68,20 +68,21 @@ export const BLOCK_WEIGHTS_BY_TIER: Record<
   Partial<Record<BlockType, number>>
 > = {
   surface: { DIRT: 0.96, ROCK: 0.04 },
-  crust: { DIRT: 0.63, ROCK: 0.3, HARD: 0.05, BEDROCK: 0.02 },
+  // crust부터 BOMB 등장 — 초중반 자연스러운 만남을 위해. DIRT에서 5% 회수.
+  crust: { DIRT: 0.58, ROCK: 0.3, HARD: 0.05, BOMB: 0.05, BEDROCK: 0.02 },
   mantle: {
-    DIRT: 0.44,
+    DIRT: 0.38,
     ROCK: 0.28,
     HARD: 0.1,
-    BOMB: 0.08,
+    BOMB: 0.14,
     MAGMA: 0.05,
     BEDROCK: 0.05,
   },
   core: {
-    DIRT: 0.46,
+    DIRT: 0.38,
     ROCK: 0.22,
     HARD: 0.05,
-    BOMB: 0.17,
+    BOMB: 0.25,
     MAGMA: 0.05,
     BEDROCK: 0.05,
   },

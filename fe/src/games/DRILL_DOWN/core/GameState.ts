@@ -104,6 +104,11 @@ export class GameState {
     this.lastInputAction = "left";
     this.lastInputAt = now;
     this.facing = "left";
+    // 표면(depth=0)에선 옆 벽이 없으므로 굴착 없이 슬라이드만. 한 칸이라도 내려가면 기존 옆벽 굴착.
+    if (this.depth === 0) {
+      if (this.playerCol > 0) this.playerCol -= 1;
+      return;
+    }
     this.tryDrillAt(now, this.playerCol - 1, this.depth - 1, false);
   }
 
@@ -111,6 +116,10 @@ export class GameState {
     this.lastInputAction = "right";
     this.lastInputAt = now;
     this.facing = "right";
+    if (this.depth === 0) {
+      if (this.playerCol < GRID_WIDTH - 1) this.playerCol += 1;
+      return;
+    }
     this.tryDrillAt(now, this.playerCol + 1, this.depth - 1, false);
   }
 
