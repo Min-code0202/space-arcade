@@ -4,7 +4,6 @@ import { useLocation, useNavigate } from "react-router-dom";
 import SpaceBackground from "../components/SpaceBackground";
 import GameCountStepper from "../components/GameCountStepper";
 import NicknameBadge from "../components/NicknameBadge";
-import ChangeNicknameButton from "../components/ChangeNicknameButton";
 import DimensionLoader from "../components/DimensionLoader";
 import { useUserStore } from "../store/userStore";
 import { useRoomStore } from "../store/roomStore";
