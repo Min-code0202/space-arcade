@@ -319,14 +319,18 @@ public class DrawingHandler implements GameHandler {
                 sumByUser.merge(s.userId(), s.score(), Integer::sum);
             }
         }
-        List<DrawingSubmission> sorted = new ArrayList<>(participants.size());
+        // DrawingSubmission.of는 per-round 0~100 cap이라 5라운드 합산(0~500)에 쓰면
+        // 100 넘는 사람이 전부 동률 처리됨 → 평등하게 rank 1로 묶여 잘못된 점수 분배.
+        // buildRoundRankLeaderboard와 동일하게 cap 없는 Row record 사용.
+        List<Row> sorted = new ArrayList<>(participants.size());
         for (Participant p : participants) {
-            sorted.add(DrawingSubmission.of(p.userId(), sumByUser.getOrDefault(p.userId(), 0)));
+            int sum = sumByUser.getOrDefault(p.userId(), 0);
+            sorted.add(new Row(p.userId(), 0, sum));
         }
-        sorted.sort(Comparator.comparingInt(DrawingSubmission::score).reversed()
-                .thenComparingLong(DrawingSubmission::userId));
+        sorted.sort(Comparator.comparingInt(Row::totalScore).reversed()
+                .thenComparingLong(Row::userId));
 
-        RankBasedScoreCalculator.compute(sorted, DrawingSubmission::score, n)
+        RankBasedScoreCalculator.compute(sorted, r -> (double) r.totalScore(), n)
                 .forEach(r -> roomTotalScoreRepository.save(roomId, r.entry().userId(), r.rankBasedScore()));
     }
 
