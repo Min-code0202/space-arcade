@@ -1,6 +1,8 @@
 package com.ssafy.be.domain.spellcasting.service;
 
 import com.ssafy.be.domain.spellcasting.dto.outbound.LeaderboardSnapshot;
+import com.ssafy.be.domain.spellcasting.util.SpellCastingRedisKeys;
+import com.ssafy.be.global.infra.redis.RedisOperator;
 import com.ssafy.be.global.websocket.dto.RoomPublishTask;
 import com.ssafy.be.global.websocket.publisher.RoomPublisher;
 import com.ssafy.be.global.websocket.publisher.type.DestType;
@@ -11,17 +13,29 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
-import java.time.Instant;
-import java.util.Iterator;
-import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 /**
- * SPELL_CASTING 실시간 랭킹 브로드캐스터.
+ * SPELL_CASTING 실시간 랭킹 브로드캐스터 — Redis 기반(cross-server 안전).
  *
- * 500ms 틱마다 활성 세션의 모든 참가자에게 PRIVATE 채널로 개인화 랭킹 push.
- * WordMemory의 LeaderboardBroadcaster와 동일 패턴 — 게임 도메인만 분리.
+ * [이관 배경]
+ *   이전 in-memory ConcurrentHashMap 구현은 단일 인스턴스 환경에서만 동작.
+ *   멀티 인스턴스에서 start()가 BE-A에서, onJoin이 BE-B에서 호출되면
+ *   BE-B의 broadcaster에는 세션이 없어 addParticipant가 no-op이 되고 →
+ *   어느 BE도 LEADERBOARD를 push하지 않아 클라가 실시간 랭킹을 못 받음.
+ *   Match 상태가 Redis로 이관된 흐름(4597f35)과 일관성 유지를 위해 broadcaster도 이관.
+ *
+ * [Redis 스키마]
+ *   spellcasting:active_sessions          (Set) — 모든 활성 roomId
+ *   spellcasting:room:{roomId}:participants (Set) — 해당 세션에 JOIN한 userId
+ *   spellcasting:room:{roomId}:tick_lock    (String SETNX EX) — tick 중복 방지 lock
+ *
+ * [멀티 인스턴스 중복 push 방지]
+ *   매 tick(500ms)마다 각 BE는 세션별로 setIfAbsent로 tick_lock 획득 시도.
+ *   lock TTL을 tick 간격보다 짧게(400ms) 둬서 lock holder가 죽어도 다음 tick에
+ *   다른 BE가 인계. 한 tick에 한 BE만 push → 정확히 1회 전달.
  */
 @Slf4j
 @Component
@@ -29,30 +43,35 @@ import java.util.concurrent.ConcurrentHashMap;
 public class SpellCastingLeaderboardBroadcaster {
 
     private static final int NEIGHBOR_RANGE = 2;
+    /** tick lock TTL — tick interval(500ms)보다 짧게 두어 holder 사망 시 다음 tick에 인계. */
+    private static final Duration TICK_LOCK_TTL = Duration.ofMillis(400);
+    /** active_sessions / participants Set의 TTL — terminate 누락 시 자연 정리. */
+    private static final long SESSION_KEY_TTL_HOURS = 1L;
 
     private final SpellCastingScoreService scoreService;
     private final SpellCastingLeaderboardAssembler assembler;
     private final RoomPublisher roomPublisher;
+    private final RedisOperator redisOperator;
 
-    private static final Duration SESSION_STALE_THRESHOLD = Duration.ofMinutes(15);
-
-    private final ConcurrentHashMap<String, SessionEntry> activeSessions = new ConcurrentHashMap<>();
+    /** 이 BE 인스턴스 식별자. lock 소유자 식별/디버깅용 — 비교 검증은 안 함(SETNX TTL로 충분). */
+    private final String instanceId = UUID.randomUUID().toString();
 
     public void registerSession(String sessionId) {
-        Set<String> safe = ConcurrentHashMap.newKeySet();
-        activeSessions.put(sessionId, new SessionEntry(safe, Instant.now()));
+        String key = SpellCastingRedisKeys.getActiveSessionsKey();
+        redisOperator.setAdd(key, sessionId);
+        redisOperator.setExpire(key, SESSION_KEY_TTL_HOURS, TimeUnit.HOURS);
         log.info("SpellCasting Leaderboard 세션 등록: {}", sessionId);
     }
 
     public void addParticipant(String sessionId, String userId) {
-        SessionEntry entry = activeSessions.get(sessionId);
-        if (entry != null) {
-            entry.participants().add(userId);
-        }
+        String key = SpellCastingRedisKeys.getParticipantsKey(sessionId);
+        redisOperator.setAdd(key, userId);
+        redisOperator.setExpire(key, SESSION_KEY_TTL_HOURS, TimeUnit.HOURS);
     }
 
     public void unregisterSession(String sessionId) {
-        activeSessions.remove(sessionId);
+        redisOperator.setRemove(SpellCastingRedisKeys.getActiveSessionsKey(), sessionId);
+        redisOperator.delete(SpellCastingRedisKeys.getParticipantsKey(sessionId));
         log.info("SpellCasting Leaderboard 세션 해제: {}", sessionId);
     }
 
@@ -60,34 +79,34 @@ public class SpellCastingLeaderboardBroadcaster {
      * disconnect 시점에 참가자 제거. 등록된 참가자 0명이면 true 반환 (handler가 즉시 end 트리거).
      */
     public boolean removeParticipantAndCheckEmpty(String sessionId, String userId) {
-        SessionEntry entry = activeSessions.get(sessionId);
-        if (entry == null) return false;
-        entry.participants().remove(userId);
-        return entry.participants().isEmpty();
+        String key = SpellCastingRedisKeys.getParticipantsKey(sessionId);
+        redisOperator.setRemove(key, userId);
+        return redisOperator.setSize(key) == 0;
     }
 
     @SuppressWarnings("unchecked")
     @Scheduled(fixedRate = 500)
     public void broadcastTick() {
-        if (activeSessions.isEmpty()) return;
+        Set<String> activeSessions = redisOperator.setMembers(SpellCastingRedisKeys.getActiveSessionsKey());
+        if (activeSessions == null || activeSessions.isEmpty()) return;
 
         long start = System.currentTimeMillis();
         int totalPushed = 0;
-        Instant now = Instant.now();
 
-        Iterator<Map.Entry<String, SessionEntry>> it = activeSessions.entrySet().iterator();
-        while (it.hasNext()) {
-            Map.Entry<String, SessionEntry> entry = it.next();
-            String sessionId = entry.getKey();
-            SessionEntry session = entry.getValue();
+        for (String sessionId : activeSessions) {
+            // 멀티 인스턴스 중복 push 방지 — 이 tick에 이 세션을 push할 BE를 1대로 제한.
+            boolean owned = redisOperator.setIfAbsent(
+                    SpellCastingRedisKeys.getTickLockKey(sessionId),
+                    instanceId,
+                    TICK_LOCK_TTL
+            );
+            if (!owned) continue;
 
-            if (Duration.between(session.registeredAt(), now).compareTo(SESSION_STALE_THRESHOLD) > 0) {
-                log.warn("SpellCasting Leaderboard stale 세션 자동 해제: {}", sessionId);
-                it.remove();
-                continue;
-            }
+            Set<String> participants =
+                    redisOperator.setMembers(SpellCastingRedisKeys.getParticipantsKey(sessionId));
+            if (participants == null || participants.isEmpty()) continue;
 
-            for (String userIdStr : session.participants()) {
+            for (String userIdStr : participants) {
                 try {
                     var raw = scoreService.getNeighborhood(sessionId, userIdStr, NEIGHBOR_RANGE);
                     LeaderboardSnapshot snapshot = assembler.assemble(sessionId, userIdStr, raw);
@@ -102,7 +121,8 @@ public class SpellCastingLeaderboardBroadcaster {
                     ));
                     totalPushed++;
                 } catch (Exception e) {
-                    log.warn("SpellCasting Leaderboard push 실패 session={} user={}", sessionId, userIdStr, e);
+                    log.warn("SpellCasting Leaderboard push 실패 session={} user={}",
+                            sessionId, userIdStr, e);
                 }
             }
         }
@@ -112,6 +132,4 @@ public class SpellCastingLeaderboardBroadcaster {
             log.warn("SpellCasting Leaderboard 틱 처리 지연: {}ms, {} pushes", elapsed, totalPushed);
         }
     }
-
-    private record SessionEntry(Set<String> participants, Instant registeredAt) {}
 }
