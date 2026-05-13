@@ -13,6 +13,8 @@ import com.ssafy.be.domain.room.util.RankBasedScoreCalculator;
 import com.ssafy.be.global.exception.BusinessException;
 import com.ssafy.be.domain.spellcasting.dto.outbound.SpellCastingEndResponse;
 import com.ssafy.be.domain.spellcasting.dto.outbound.SpellCastingStartResponse;
+import com.ssafy.be.domain.spellcasting.model.SpellCastingMatch;
+import com.ssafy.be.domain.spellcasting.repository.SpellCastingMatchRepository;
 import com.ssafy.be.domain.user.model.Guest;
 import com.ssafy.be.domain.user.repository.GuestRepository;
 import com.ssafy.be.global.websocket.dto.RoomPublishTask;
@@ -30,27 +32,20 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * SPELL_CASTING (마법 영창) 라운드 라이프사이클 (GameHandler 구현).
  *
- * 흐름:
- *   init  → 이전 잔재 정리
- *   start → 공통 seed 생성 + sessionContext 저장 + broadcaster 등록 + 60초 후 종료 예약
- *   onJoin    → 클라가 SPELL_CASTING_JOIN 송신 시:
- *               ZSET/HASH 등록 + PRIVATE으로 START 페이로드 회신 (seed 포함)
- *   onProgress → 점수 누적값 업데이트 (클라 신뢰)
- *   end   → 최종 랭킹 계산 + 누적 점수 저장 + SPELL_CASTING_END broadcast + 정리
+ * [멀티 인스턴스 대응 — Redis 기반]
+ *   Match 상태는 Redis(SpellCastingMatchRepository). 이전 in-memory ConcurrentMap을 대체 —
+ *   start()가 한 BE에서만 실행돼도 모든 BE가 match를 읽을 수 있어 JOIN/PROGRESS가 정상 등록됨.
  *
- * WordMemory와 다른 점:
- *   - 모든 플레이어에게 동일한 seed (개인 셔플 X) — 사용자 확정 메커니즘
- *   - SUBMIT 단계 없음 — 1단계는 PROGRESS 누적값 신뢰. 부정행위 방지는 후속 PR.
- *
- * 정상 흐름(타임아웃)과 명시 호출 모두 멱등 보장.
+ * [멱등 종료]
+ *   match.finalized 플래그 — read-check-write race window 허용. 두 BE에서 동시 호출돼도
+ *   broadcast는 거의 동일 결과 (Redis ZSET 기준 동일 ranking).
  */
 @Slf4j
 @Service
@@ -61,10 +56,7 @@ public class SpellCastingHandler implements GameHandler {
     /** 라운드 길이(초) — FE constants.ts의 ROUND_DURATION_SEC와 맞춤. */
     private static final int DURATION_SEC = 60;
 
-    /**
-     * FE 카운트다운(3-2-1) 시간(초). scheduledStartAt 도달 후 본 라운드 시작 전 카운트다운.
-     * scheduledStartAt 자체는 GameService.MATCH_START_DELAY_SECONDS로 단일 소스 관리.
-     */
+    /** FE 카운트다운(3-2-1) 시간(초). */
     private static final int COUNTDOWN_SEC = 3;
 
     /** 콤보 배율 캡 — FE의 COMBO_CAP과 맞춤. */
@@ -75,13 +67,10 @@ public class SpellCastingHandler implements GameHandler {
     private static final int SEQUENCE_LENGTH_MAX = 12;
     private static final int SEQUENCE_LENGTH_STEP_DIVISOR = 2;
 
-    /**
-     * 게임 종료 후 자체 RoundResultBoard 노출 시간(초). 다른 게임(BULLET/WORD/HEXAGON 등)과 통일.
-     * GameEndedEvent 발행을 이 시간만큼 지연시키면 GAME_INTERMEDIATE_RANK 도착 전까지
-     * 게임 자체 결과 화면이 그대로 노출됨.
-     */
+    /** 게임 종료 후 자체 RoundResultBoard 노출 시간(초). */
     private static final int FINAL_RESULT_HOLD_SECONDS = 7;
 
+    private final SpellCastingMatchRepository matchRepository;
     private final SpellCastingScoreService scoreService;
     private final SpellCastingLeaderboardBroadcaster broadcaster;
     private final SpellCastingSessionRegistry sessionRegistry;
@@ -93,11 +82,6 @@ public class SpellCastingHandler implements GameHandler {
     private final GuestRepository guestRepository;
     private final ApplicationEventPublisher eventPublisher;
 
-    /** 라운드 컨텍스트 (메모리). 단일 인스턴스 가정 — 멀티 인스턴스면 Redis로 옮김. */
-    private final ConcurrentMap<String, SessionContext> sessions = new ConcurrentHashMap<>();
-
-    private record SessionContext(long seed, long serverStartAt) {}
-
     @Override
     public GameType getType() {
         return GameType.SPELL_CASTING;
@@ -105,7 +89,7 @@ public class SpellCastingHandler implements GameHandler {
 
     @Override
     public void init(Room room) {
-        sessions.remove(room.roomId());
+        matchRepository.delete(room.roomId());
         scoreService.cleanup(room.roomId());
     }
 
@@ -113,21 +97,17 @@ public class SpellCastingHandler implements GameHandler {
     public void start(Room room, long scheduledStartAt) {
         long seed = ThreadLocalRandom.current().nextLong();
         long serverNowMs = System.currentTimeMillis();
-        // scheduledStartAt: GameService에서 단일 소스로 전달된 카운트다운 시작 시각.
 
-        sessions.put(room.roomId(), new SessionContext(seed, scheduledStartAt));
+        matchRepository.save(SpellCastingMatch.create(room.roomId(), seed, scheduledStartAt));
         broadcaster.registerSession(room.roomId());
 
         // 강제 종료 스케줄: scheduledStartAt 도달까지의 잔여 시간 + FE 카운트다운(3s) + 라운드(60s).
-        // FE 카운트다운 시간을 빼먹으면 게임이 ~10초 일찍 종료되는 버그가 발생한다.
         long remainingUntilStartMs = Math.max(0L, scheduledStartAt - serverNowMs);
         int forceEndDelaySec = (int) Math.ceil(remainingUntilStartMs / 1000.0)
                 + COUNTDOWN_SEC
                 + DURATION_SEC;
         roomScheduler.scheduleTask(room.roomId(), forceEndDelaySec, () -> end(room));
 
-        // BROADCAST + 절대시간 패턴: handler.start 시점에 1회 broadcast.
-        // 늦은 클라이언트는 FE에서 catch-up.
         SpellCastingStartResponse payload = new SpellCastingStartResponse(
                 room.roomId(),
                 serverNowMs,
@@ -161,15 +141,15 @@ public class SpellCastingHandler implements GameHandler {
     // ============================================================
 
     /**
-     * 클라가 SPELL_CASTING_JOIN 송신 시 호출.
-     * 점수 등록(ZSET/HASH)만 처리. START는 handler.start()에서 BROADCAST로 이미 발행.
+     * 클라가 SPELL_CASTING_JOIN 송신 시 호출. 점수 등록(ZSET/HASH).
+     * Match가 Redis에 있어 cross-server로 어느 BE에 붙어도 정상 등록.
      */
     public void onJoin(String roomId, Long userId) {
         bindCurrentSession(roomId, userId);
 
-        SessionContext ctx = sessions.get(roomId);
-        if (ctx == null) {
-            log.debug("SpellCasting JOIN 무시(세션 없음) room={} user={}", roomId, userId);
+        Optional<SpellCastingMatch> match = matchRepository.findByRoomId(roomId);
+        if (match.isEmpty() || match.get().finalized()) {
+            log.debug("SpellCasting JOIN 무시(match 없음 또는 종료) room={} user={}", roomId, userId);
             return;
         }
 
@@ -181,15 +161,16 @@ public class SpellCastingHandler implements GameHandler {
     }
 
     /**
-     * GameHandler.handleResync 구현 — Shell의 ROOM_RESYNC 흐름에서 호출됨.
-     * 활성 세션이 있으면 PRIVATE SPELL_CASTING_START 재발행 + 재참가 처리.
+     * GameHandler.handleResync 구현 — ROOM_RESYNC 흐름에서 호출됨.
+     * 활성 match가 있으면 PRIVATE SPELL_CASTING_START 재발행 + 재참가 처리.
      */
     @Override
     public boolean handleResync(String roomId, Long userId) {
         bindCurrentSession(roomId, userId);
 
-        SessionContext ctx = sessions.get(roomId);
-        if (ctx == null) return false;
+        Optional<SpellCastingMatch> maybeMatch = matchRepository.findByRoomId(roomId);
+        if (maybeMatch.isEmpty() || maybeMatch.get().finalized()) return false;
+        SpellCastingMatch match = maybeMatch.get();
 
         // 점수 등록은 멱등 — 재진입이라도 안전
         String userIdStr = userId.toString();
@@ -197,13 +178,12 @@ public class SpellCastingHandler implements GameHandler {
         scoreService.registerPlayer(roomId, userIdStr, nickname);
         broadcaster.addParticipant(roomId, userIdStr);
 
-        // start()에서 사용한 seed/scheduledStartAt 그대로 재발행
         SpellCastingStartResponse payload = new SpellCastingStartResponse(
                 roomId,
                 System.currentTimeMillis(),
-                ctx.serverStartAt(),
+                match.scheduledStartAt(),
                 DURATION_SEC,
-                ctx.seed(),
+                match.seed(),
                 COMBO_CAP,
                 SEQUENCE_LENGTH_BASE,
                 SEQUENCE_LENGTH_MAX,
@@ -224,13 +204,14 @@ public class SpellCastingHandler implements GameHandler {
      */
     public void onProgress(String roomId, Long userId, int score) {
         bindCurrentSession(roomId, userId);
-        if (sessions.get(roomId) == null) return;
+        Optional<SpellCastingMatch> match = matchRepository.findByRoomId(roomId);
+        if (match.isEmpty() || match.get().finalized()) return;
         scoreService.updateScore(roomId, userId.toString(), score);
     }
 
     /**
      * WebSocket 세션 disconnect 처리.
-     * broadcaster의 participants에서 제거하여 0명이면 즉시 end 트리거 → 마지막 게임 timeout 대기 회피.
+     * 마지막 1명까지 disconnect → 즉시 종료 (timeout 대기 회피).
      */
     public void handleDisconnect(String sessionId) {
         SpellCastingSessionRegistry.SessionBinding binding = sessionRegistry.remove(sessionId);
@@ -241,11 +222,11 @@ public class SpellCastingHandler implements GameHandler {
         }
 
         String roomId = binding.roomId();
-        if (sessions.get(roomId) == null) return;  // 이미 종료
+        Optional<SpellCastingMatch> match = matchRepository.findByRoomId(roomId);
+        if (match.isEmpty() || match.get().finalized()) return;
 
         boolean nowEmpty = broadcaster.removeParticipantAndCheckEmpty(roomId, binding.userId().toString());
         if (nowEmpty) {
-            // 마지막 1명까지 disconnect → 즉시 종료
             Room room = roomRepository.findById(roomId)
                     .orElseThrow(() -> new BusinessException(RoomErrorType.ROOM_NOT_FOUND));
             end(room);
@@ -266,15 +247,22 @@ public class SpellCastingHandler implements GameHandler {
     // ============================================================
 
     /**
-     * 라운드 종료 처리. 정상 타임아웃과 명시 호출 모두 멱등 보장.
+     * 라운드 종료 처리. 정상 타임아웃과 명시 호출 모두 멱등.
+     * Redis match.finalized 플래그로 multi-instance 중복 차단.
      */
     private void terminate(Room room) {
         String roomId = room.roomId();
-        SessionContext ctx = sessions.remove(roomId);
-        if (ctx == null) {
-            log.debug("SpellCasting terminate 중복 호출 room={}", roomId);
+        Optional<SpellCastingMatch> maybeMatch = matchRepository.findByRoomId(roomId);
+        if (maybeMatch.isEmpty()) {
+            log.debug("SpellCasting terminate skip (match 없음) room={}", roomId);
             return;
         }
+        SpellCastingMatch match = maybeMatch.get();
+        if (match.finalized()) {
+            log.debug("SpellCasting terminate 중복 호출(이미 finalized) room={}", roomId);
+            return;
+        }
+        matchRepository.save(match.markFinalized());
 
         roomScheduler.cancelScheduledTask(roomId);
 
@@ -287,9 +275,6 @@ public class SpellCastingHandler implements GameHandler {
 
         List<SpellCastingEndResponse.RankEntry> entries = computeRankings(raw, nicknames);
 
-        // 누적 점수: raw score 무시 — RankBasedScoreCalculator.convert(rank, n).
-        // n은 라이브 룸 참가자 수 (다른 게임 핸들러와 일관) — 1등이 n점, n등이 1점.
-        // 1224 ranking은 computeRankings에서 계산된 entries.rank()를 그대로 활용.
         int n = roomParticipantRepository.findAll(room.roomId()).size();
         for (SpellCastingEndResponse.RankEntry e : entries) {
             try {
@@ -317,12 +302,14 @@ public class SpellCastingHandler implements GameHandler {
                 entries.isEmpty() ? "없음"
                         : entries.get(0).nickname() + "(" + entries.get(0).score() + "점)");
 
-        // 게임 자체 결과 카드(RoundResultBoard)를 7초 보여준 뒤 누적 점수 화면(GAME_INTERMEDIATE_RANK)으로 진행.
-        // BULLET/WORD/HEXAGON 등과 동일 패턴 — FE의 FinalResultBoard 7초 hold와 정확히 매칭.
+        // 7초 후 GameEndedEvent + match 삭제
         roomScheduler.scheduleTask(
                 roomId,
                 FINAL_RESULT_HOLD_SECONDS,
-                () -> eventPublisher.publishEvent(new GameEndedEvent(roomId))
+                () -> {
+                    matchRepository.delete(roomId);
+                    eventPublisher.publishEvent(new GameEndedEvent(roomId));
+                }
         );
     }
 
