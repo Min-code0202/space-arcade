@@ -17,6 +17,8 @@ services:
       - DATABASE_HOST=${DATABASE_HOST:-mysql}
       # 메트릭 스냅샷 스케줄러 활성 인스턴스. 2대 띄울 경우 한 대만 true로 둘 것.
       - METRICS_SNAPSHOT_ENABLED=${METRICS_SNAPSHOT_ENABLED:-true}
+      # /api/v1/dev/** 활성화 (브라우저 콘솔 window.__dev 사용). 운영 배포 시 false 권장.
+      - DEV_ENDPOINTS_ENABLED=${DEV_ENDPOINTS_ENABLED:-true}
     depends_on:
       - redis
       - mysql

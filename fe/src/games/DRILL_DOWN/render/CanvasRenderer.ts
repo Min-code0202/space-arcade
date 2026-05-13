@@ -18,6 +18,11 @@ import type { BlockType } from "../core/types";
  *  - 파편 입자 그리기 (ParticleSystem이 위치/색 보유)
  *  - 폭발 셰이크: shakeUntil/shakeAmount로 카메라 x/y 흔들기
  */
+export interface PlayerSprites {
+  idle?: HTMLImageElement | null;
+  stunned?: HTMLImageElement | null;
+}
+
 export class CanvasRenderer {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly canvas: HTMLCanvasElement;
@@ -26,11 +31,18 @@ export class CanvasRenderer {
   private shakeUntil = 0;
   private shakeAmount = 0;
 
+  /** 캐릭터 스프라이트 (CDN). 없으면 procedural fallback. */
+  private playerSprites: PlayerSprites = {};
+
   constructor(canvas: HTMLCanvasElement) {
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("[DrillDown] canvas 2d context unavailable");
     this.canvas = canvas;
     this.ctx = ctx;
+  }
+
+  setPlayerSprites(sprites: PlayerSprites): void {
+    this.playerSprites = sprites;
   }
 
   resize(width: number, height: number): void {
@@ -88,8 +100,9 @@ export class CanvasRenderer {
     // 입자
     particles.draw(ctx, blockPx, cameraOffsetY, now);
 
-    // 플레이어 (한 칸)
-    this.drawPlayer(state.playerCol * blockPx, playerScreenY, blockPx);
+    // 플레이어 (한 칸) — 스턴 중이면 다른 포즈
+    const stunned = state.isStunned(now);
+    this.drawPlayer(state.playerCol * blockPx, playerScreenY, blockPx, stunned);
 
     ctx.restore();
 
@@ -165,27 +178,51 @@ export class CanvasRenderer {
 
   /**
    * 플레이어 1칸 크기. screenY는 플레이어가 딛고 선 위치(=row=depth 셀의 *상단*).
-   * 셀 자체는 screenY-size 부터 screenY 까지(= 그 윗 row의 시각 영역, 이미 비워진 굴착 통로).
-   * 바닥 패딩 없이 셀 높이를 꽉 채워서 "아래 셀이 빈 듯" 보이는 현상 차단.
+   * 셀 자체는 screenY-size 부터 screenY 까지.
+   *
+   * 스프라이트가 주입돼있으면 그걸로, 아니면 procedural fallback.
    */
-  private drawPlayer(worldX: number, screenY: number, size: number): void {
+  private drawPlayer(worldX: number, screenY: number, size: number, stunned: boolean): void {
+    const sprite = stunned
+      ? this.playerSprites.stunned ?? this.playerSprites.idle
+      : this.playerSprites.idle;
+
+    if (sprite) {
+      this.drawPlayerSprite(sprite, worldX, screenY, size);
+      return;
+    }
+    this.drawPlayerProcedural(worldX, screenY, size);
+  }
+
+  /** 스프라이트 — 캐릭터 PNG가 세로로 길어서 1.4셀 높이로 그려 그리드 위로 머리가 살짝 튀어나옴. */
+  private drawPlayerSprite(
+    sprite: HTMLImageElement,
+    worldX: number,
+    screenY: number,
+    size: number,
+  ): void {
+    const { ctx } = this;
+    const drawH = size * 1.4;
+    const drawW = size * (sprite.width / sprite.height) * 1.4;
+    const x = worldX + (size - drawW) / 2;
+    const y = screenY - drawH;
+    ctx.drawImage(sprite, x, y, drawW, drawH);
+  }
+
+  /** 스프라이트 로드 실패 시 fallback. */
+  private drawPlayerProcedural(worldX: number, screenY: number, size: number): void {
     const { ctx } = this;
     const padX = size * 0.1;
     const padTop = size * 0.08;
     const x = worldX + padX;
     const y = screenY - size + padTop;
     const w = size - padX * 2;
-    const h = size - padTop; // 바닥은 padding 없음 — screenY까지 꽉 차게
+    const h = size - padTop;
 
-    // 몸통
     ctx.fillStyle = "#ffd166";
     ctx.fillRect(x, y, w, h);
-
-    // 헬멧/창
     ctx.fillStyle = "#241712";
     ctx.fillRect(x + w * 0.15, y + h * 0.1, w * 0.7, h * 0.22);
-
-    // 드릴 끝(아래 셀 살짝 침범 — 굴착 진행감)
     ctx.fillStyle = "#c0c0c0";
     ctx.beginPath();
     ctx.moveTo(x + w / 2 - size * 0.14, screenY - size * 0.02);
@@ -193,8 +230,6 @@ export class CanvasRenderer {
     ctx.lineTo(x + w / 2, screenY + size * 0.18);
     ctx.closePath();
     ctx.fill();
-
-    // 윤곽
     ctx.strokeStyle = "rgba(0,0,0,0.4)";
     ctx.lineWidth = 1;
     ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
@@ -254,12 +289,6 @@ export class CanvasRenderer {
     ctx.textBaseline = "middle";
     ctx.textAlign = "left";
     ctx.fillText(`${state.depth}m`, 12, 18);
-
-    if (state.mineralBonusDepth > 0) {
-      ctx.fillStyle = "#7fd6ff";
-      ctx.textAlign = "right";
-      ctx.fillText(`+${state.mineralBonusDepth}m`, w - 12, 18);
-    }
   }
 }
 
@@ -273,7 +302,6 @@ const BLOCK_PALETTE: Partial<Record<BlockType, BlockPalette>> = {
   DIRT: { body: "#8b5a2b" },                                 // 입자 텍스처는 drawGrainTexture
   SAND: { body: "#e2c270" },                                 // 모래(연쇄 전용) — 밝은 황톳빛
   ROCK: { body: "#7a7a7a", inner: "#5a5a5a" },
-  MINERAL: { body: "#7fd6ff", inner: "#a8e6ff", glyph: "◆" },
   BOMB: { body: "#3a3a3a", inner: "#e2433a", glyph: "✦" },
   HARD: { body: "#2a2a2a", inner: "#4a4a4a" },
   MAGMA: { body: "#ff6b00", inner: "#ffcc40" },
@@ -286,7 +314,6 @@ export function blockParticleColor(type: BlockType): string {
     case "DIRT": return "#a06b30";
     case "SAND": return "#f0d590";
     case "ROCK": return "#9a9a9a";
-    case "MINERAL": return "#a8e6ff";
     case "BOMB": return "#ffb060";
     case "HARD": return "#666";
     case "MAGMA": return "#ffcc40";

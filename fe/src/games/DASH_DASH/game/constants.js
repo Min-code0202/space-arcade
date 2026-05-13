@@ -152,7 +152,9 @@ export const PHASE_CLEAR_BONUS = {
 };
 
 // ── 시작 카운트다운 ─────────────────────────────────
+// 6.0s / 1.5s — HEXA/PLAGUE/RA_FALL 등 다른 게임들과 통일.
+// 이전 3.0s는 사용자 피드백에서 "너무 빨리 시작" → 가이드 읽을 시간 부족.
 export const COUNTDOWN = {
-  DURATION:   3.0,   // 3 → 2 → 1 → GO 총 시간(s)
-  STEP:       1.0,   // 각 숫자 노출 시간
+  DURATION:   6.0,   // 3 → 2 → 1 → GO 총 시간(s)
+  STEP:       1.5,   // 각 숫자 노출 시간
 };

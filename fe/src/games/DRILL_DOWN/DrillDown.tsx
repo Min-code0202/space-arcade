@@ -9,6 +9,9 @@ import {
 } from "./core/constants";
 import type { DrillDownResult } from "./core/types";
 import { RankingSidebar, type RankingEntry } from "./components/RankingSidebar";
+import { AudioManager } from "./audio/AudioManager";
+import { SpriteLoader } from "./render/SpriteLoader";
+import { SPRITE_ASSETS } from "./render/spriteRegistry";
 
 /**
  * 실제 굴착 게임 화면.
@@ -49,6 +52,16 @@ export function DrillDown({
     gameStartsAtAbsolute ? "WAITING" : "PLAYING",
   );
 
+  // 오디오 매니저 — 마운트 시 1회 생성. 컴포넌트 unmount 시 dispose.
+  const [audio] = useState(() => new AudioManager());
+  useEffect(() => () => audio.dispose(), [audio]);
+
+  // 스프라이트 로더 — preload 시작. 로드 후 renderer에 주입.
+  const [sprites] = useState(() => new SpriteLoader(SPRITE_ASSETS));
+  useEffect(() => {
+    sprites.loadAll();
+  }, [sprites]);
+
   // 게임 윈도우(canvas 영역) 크기를 부모 박스에 맞춰 동적 조정.
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -66,6 +79,22 @@ export function DrillDown({
     return () => ro.disconnect();
   }, []);
 
+  // 스프라이트 로드 완료 후 renderer에 주입. renderer가 그릴 때 자동으로 sprite 사용.
+  useEffect(() => {
+    if (!renderer) return;
+    let cancelled = false;
+    sprites.loadAll().then(() => {
+      if (cancelled) return;
+      renderer.setPlayerSprites({
+        idle: sprites.get("playerIdle"),
+        stunned: sprites.get("playerStunned"),
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [renderer, sprites]);
+
   useEffect(() => {
     if (phase !== "WAITING" || !gameStartsAtAbsolute) return;
     const delay = gameStartsAtAbsolute - Date.now();
@@ -79,18 +108,22 @@ export function DrillDown({
 
   useEffect(() => {
     if (phase !== "PLAYING") return;
+    audio.playBgm();
     const t = window.setTimeout(() => {
       setPhase("ENDED");
+      audio.stopBgm();
+      audio.playRoundEnd();
       onResult(state.toResult(true));
     }, GAME_DURATION_SEC * 1000);
     return () => window.clearTimeout(t);
-  }, [phase, state, onResult]);
+  }, [phase, state, onResult, audio]);
 
   useGameLoop({
     enabled: phase === "PLAYING",
     state,
     renderer,
     particles,
+    audio,
   });
 
   useEffect(() => {

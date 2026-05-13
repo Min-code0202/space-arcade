@@ -68,7 +68,7 @@ export class MapGenerator {
     }
 
     // Soft Path 오버레이 — 메안더링하는 "쉬운 길". 내부는 DIRT/SAND/ROCK만.
-    // 다른 블록(MINERAL, HARD, BOMB, MAGMA, BEDROCK)은 모두 길 밖에만 나옴 → 전략 선택.
+    // 다른 블록(HARD, BOMB, MAGMA, BEDROCK)은 모두 길 밖에만 나옴 → 전략 선택.
     const softCenter = this.softPathCenter(depth);
     const softRng = new SeededRandom(this.seed ^ (depth * 0xc0ffee));
     for (let c = 0; c < GRID_WIDTH; c++) {
