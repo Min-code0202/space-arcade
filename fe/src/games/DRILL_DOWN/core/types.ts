@@ -9,7 +9,6 @@ export type BlockType =
   | "DIRT"
   | "SAND"       // 연쇄 전용 — 4방향 동종 클러스터 BFS로 한꺼번에 사라짐
   | "ROCK"
-  | "MINERAL"
   | "BOMB"
   | "HARD"
   | "MAGMA"
@@ -39,13 +38,11 @@ export interface InputState {
 
 /** 외부 onResult로 보고할 결과. */
 export interface DrillDownResult {
-  /** 도달 최종 깊이(m). 점수 산정 기준. */
+  /** 도달 최종 깊이(m). = 최종 점수. */
   finalDepth: number;
-  /** 광물 보너스 깊이 합(+5m * 개수). */
-  mineralBonusDepth: number;
   /** 60초 만료 시 항상 true. 향후 즉사 함정 추가 시 false 가능. */
   reachedTimeLimit: boolean;
-  /** 최종 점수 = finalDepth + mineralBonusDepth */
+  /** 최종 점수 = finalDepth. (광물 보너스 점수 기능 제거됨) */
   score: number;
 }
 
