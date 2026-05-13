@@ -11,10 +11,12 @@ services:
       - ./be/.env
     environment:
       - SPRING_PROFILES_ACTIVE=prod
-      - REDIS_HOST=redis
-      - DATABASE_HOST=mysql
+      # 호스트 환경변수가 있으면 우선 적용 — EC2는 default(mysql/redis: docker network 내부 service명),
+      # C5a 같은 별도 호스트는 export DATABASE_HOST=<EC2 IP>로 override.
+      - REDIS_HOST=${REDIS_HOST:-redis}
+      - DATABASE_HOST=${DATABASE_HOST:-mysql}
       # 메트릭 스냅샷 스케줄러 활성 인스턴스. 2대 띄울 경우 한 대만 true로 둘 것.
-      - METRICS_SNAPSHOT_ENABLED=true
+      - METRICS_SNAPSHOT_ENABLED=${METRICS_SNAPSHOT_ENABLED:-true}
     depends_on:
       - redis
       - mysql
