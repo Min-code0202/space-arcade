@@ -23,6 +23,7 @@ import {
 import { FROG_HOP_ASSETS, FROG_HOP_AUDIO } from "../games/FROG_HOP/render/assetRegistry";
 import { GAME_FILES as SLOT_GAME_FILES, slotIconUrl } from "../components/SlotReveal";
 import { RA_FALL_ASSETS, RA_FALL_SOUNDS } from "../games/RA_FALL/assets";
+import { DRAWING_MODEL_FILES, DRAWING_SOUNDS } from "../games/DRAWING/assets";
 
 // 중첩된 객체에서 모든 string 값을 평탄화.
 function flattenUrls(obj: unknown): string[] {
@@ -53,8 +54,10 @@ const PRELOAD_REGISTRY: Record<string, string[]> = {
   ],
   RA_FALL: [...flattenUrls(RA_FALL_ASSETS), ...flattenUrls(RA_FALL_SOUNDS)],
   FROG_HOP: [...flattenUrls(FROG_HOP_ASSETS), ...flattenUrls(FROG_HOP_AUDIO)],
+  // DRAWING — TF.js 모델 shard들(약 5.3MB) + BGM. 슬롯+포탈 9.4s 동안 백그라운드 다운로드되어
+  // mount 시 HTTP 캐시 적중 → "AI 모델 로딩 중" 화면 거의 안 보임.
+  DRAWING: [...DRAWING_MODEL_FILES, ...flattenUrls(DRAWING_SOUNDS)],
   // MZ_TYPING, DRILL_DOWN — 외부 자산 없음 (텍스트/캔버스 도형). 등록 불필요.
-  // DRAWING — TF.js 모델 shard들이 동적 로드라 prefetch 어려움. BGM 정도만 추후 추가 가능.
 };
 
 // 공통 자산 — 슬롯/포탈 전환에 쓰여 GAME_LOAD 즉시 prefetch 필요.
@@ -97,6 +100,7 @@ const requested = new Set<string>();
 
 const AUDIO_RE = /\.(mp3|wav|ogg|m4a|aac)$/i;
 const VIDEO_RE = /\.(mp4|webm|mov)$/i;
+const BINARY_RE = /\.(bin|json)$/i;
 
 /**
  * 단일 URL prefetch — 확장자에 따라 Image/Audio/Video element로 다운로드 트리거.
@@ -115,6 +119,10 @@ function preloadUrl(url: string): void {
     v.preload = "auto";
     v.src = url;
     v.load();
+  } else if (BINARY_RE.test(url)) {
+    // TF.js 모델(.json + .bin shard) 같은 임의 바이너리 — fetch로 직접 트리거.
+    // Image 태그로 받으면 decode 실패로 일부 브라우저가 응답을 캐시 못 함.
+    void fetch(url).catch(() => {});
   } else {
     // 이미지(png/webp/jpg/gif 등) 기본
     const img = new Image();
