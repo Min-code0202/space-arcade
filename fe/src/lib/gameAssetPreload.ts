@@ -23,6 +23,7 @@ import {
 import { FROG_HOP_ASSETS, FROG_HOP_AUDIO } from "../games/FROG_HOP/render/assetRegistry";
 import { GAME_FILES as SLOT_GAME_FILES, slotIconUrl } from "../components/SlotReveal";
 import { RA_FALL_ASSETS, RA_FALL_SOUNDS } from "../games/RA_FALL/assets";
+import { AUDIO_URLS as DRILL_AUDIO_URLS, SPRITE_URLS as DRILL_SPRITE_URLS } from "../games/DRILL_DOWN/cdn";
 
 // 중첩된 객체에서 모든 string 값을 평탄화.
 function flattenUrls(obj: unknown): string[] {
@@ -53,7 +54,8 @@ const PRELOAD_REGISTRY: Record<string, string[]> = {
   ],
   RA_FALL: [...flattenUrls(RA_FALL_ASSETS), ...flattenUrls(RA_FALL_SOUNDS)],
   FROG_HOP: [...flattenUrls(FROG_HOP_ASSETS), ...flattenUrls(FROG_HOP_AUDIO)],
-  // MZ_TYPING, DRILL_DOWN — 외부 자산 없음 (텍스트/캔버스 도형). 등록 불필요.
+  DRILL_DOWN: [...flattenUrls(DRILL_AUDIO_URLS), ...flattenUrls(DRILL_SPRITE_URLS)],
+  // MZ_TYPING — 외부 자산 없음 (텍스트/캔버스 도형). 등록 불필요.
   // DRAWING — TF.js 모델 shard들이 동적 로드라 prefetch 어려움. BGM 정도만 추후 추가 가능.
 };
 

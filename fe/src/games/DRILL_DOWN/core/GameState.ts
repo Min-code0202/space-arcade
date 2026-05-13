@@ -6,7 +6,6 @@ import {
   CLUSTER_RING_DELAY_MS,
   GRID_WIDTH,
   MAGMA_STUN_MS,
-  MINERAL_BONUS_DEPTH,
   VISUAL_FALL_BLOCKS_PER_SEC,
 } from "./constants";
 import { MapGenerator } from "./MapGenerator";
@@ -26,7 +25,7 @@ import type { BlockType, Cell, DrillDownResult } from "./types";
  *
  * [파괴 모드]
  *  - SAND: 4방향 동종 클러스터(캡 20, ring 단위 시간차) — 유일 연쇄 블록
- *  - DIRT / ROCK / HARD / MINERAL: 단일 파괴
+ *  - DIRT / ROCK / HARD: 단일 파괴
  *  - BOMB: 3x3 BFS 도미노(ring 단위 시간차)
  *  - MAGMA: 단일, 통과 + 스턴
  *  - BEDROCK: 절대 불가
@@ -41,7 +40,6 @@ export class GameState {
   playerCol: number;
   depth: number;
   visualDepth: number;
-  mineralBonusDepth: number;
   stunUntil: number;
 
   private destructionEvents: Array<{ col: number; depth: number; type: BlockType; bomb: boolean; delayMs: number }> = [];
@@ -54,7 +52,6 @@ export class GameState {
     this.playerCol = Math.floor(GRID_WIDTH / 2);
     this.depth = 0;
     this.visualDepth = 0;
-    this.mineralBonusDepth = 0;
     this.stunUntil = 0;
   }
 
@@ -131,7 +128,7 @@ export class GameState {
         this.flashEvents.push({ col, depth, big: false, delayMs: 0 });
         this.destroyCluster(col, depth, "SAND");
       } else {
-        // DIRT / ROCK / HARD / MINERAL: 단일 파괴
+        // DIRT / ROCK / HARD: 단일 파괴
         this.consumeBlock(cell, col, depth, false, 0);
       }
       if (advance) {
@@ -235,9 +232,7 @@ export class GameState {
 
   private consumeBlock(cell: Cell, col: number, depth: number, fromBomb: boolean, delayMs: number): void {
     if (cell.type === "EMPTY" || cell.type === "BEDROCK") return;
-    if (cell.type === "MINERAL") {
-      this.mineralBonusDepth += MINERAL_BONUS_DEPTH;
-    }
+    // 광물 블록 / 보너스 점수 기능 제거됨
     this.destructionEvents.push({
       col,
       depth,
@@ -292,9 +287,8 @@ export class GameState {
   toResult(reachedTimeLimit: boolean): DrillDownResult {
     return {
       finalDepth: this.depth,
-      mineralBonusDepth: this.mineralBonusDepth,
       reachedTimeLimit,
-      score: this.depth + this.mineralBonusDepth,
+      score: this.depth,
     };
   }
 }

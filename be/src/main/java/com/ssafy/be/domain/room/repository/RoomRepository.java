@@ -60,6 +60,10 @@ public class RoomRepository {
         updateFieldValue(roomId, "currentGameIndex",  String.valueOf(currentGameIndex));
     }
 
+    public void updateGameCount(String roomId, int gameCount) {
+        updateFieldValue(roomId, "gameCount", String.valueOf(gameCount));
+    }
+
     public void updateHostId(String roomId, Long hostId) {
         updateFieldValue(roomId, "hostId", String.valueOf(hostId));
     }
