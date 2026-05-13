@@ -337,7 +337,10 @@ export default function RoomListPage() {
           우주오락실
         </h1>
         <div className="flex items-center gap-4">
-          <NicknameBadge nickname={nickname} />
+          <div className="flex items-center">
+            <NicknameBadge nickname={nickname} />
+            <ChangeNicknameButton />
+          </div>
           <button
             type="button"
             onClick={() => {
