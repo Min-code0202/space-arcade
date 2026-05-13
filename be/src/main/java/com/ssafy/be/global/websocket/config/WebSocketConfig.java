@@ -32,6 +32,10 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     @Override
     public void configureMessageBroker(MessageBrokerRegistry registry) {
         registry.setApplicationDestinationPrefixes("/app");
+        // SimpleBroker(in-memory)로 다시 — BE 인스턴스 간 메시지 동기화는 이미 RedisPubSubService가
+        // 담당(RedisConfig의 PatternTopic("/topic/room/*") subscriber). RabbitMQ relay 시도했으나
+        // RabbitMQ STOMP는 destination에 `/` 사용 안 허용(`.` 만 routing-key separator)이라
+        // `/topic/room/<UUID>` 형식이 invalid topic으로 거부됨.
         registry.enableSimpleBroker("/topic", "/queue");
         registry.setUserDestinationPrefix("/user");
     }

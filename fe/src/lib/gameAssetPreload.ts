@@ -20,6 +20,7 @@ import {
   BACKGROUND_IMAGE as ELEMENT_CLASH_BG,
   BGM_URL as ELEMENT_CLASH_BGM,
 } from "../games/ELEMENT_CLASH/assets";
+import { FROG_HOP_ASSETS, FROG_HOP_AUDIO } from "../games/FROG_HOP/render/assetRegistry";
 import { GAME_FILES as SLOT_GAME_FILES, slotIconUrl } from "../components/SlotReveal";
 import { RA_FALL_ASSETS, RA_FALL_SOUNDS } from "../games/RA_FALL/assets";
 import { AUDIO_URLS as DRILL_AUDIO_URLS, SPRITE_URLS as DRILL_SPRITE_URLS } from "../games/DRILL_DOWN/cdn";
@@ -52,7 +53,10 @@ const PRELOAD_REGISTRY: Record<string, string[]> = {
     ELEMENT_CLASH_BGM,
   ],
   RA_FALL: [...flattenUrls(RA_FALL_ASSETS), ...flattenUrls(RA_FALL_SOUNDS)],
+  FROG_HOP: [...flattenUrls(FROG_HOP_ASSETS), ...flattenUrls(FROG_HOP_AUDIO)],
   DRILL_DOWN: [...flattenUrls(DRILL_AUDIO_URLS), ...flattenUrls(DRILL_SPRITE_URLS)],
+  // MZ_TYPING — 외부 자산 없음 (텍스트/캔버스 도형). 등록 불필요.
+  // DRAWING — TF.js 모델 shard들이 동적 로드라 prefetch 어려움. BGM 정도만 추후 추가 가능.
 };
 
 // 공통 자산 — 슬롯/포탈 전환에 쓰여 GAME_LOAD 즉시 prefetch 필요.
@@ -131,16 +135,15 @@ export function preloadGameAssets(gameType: string): void {
 }
 
 /**
- * 모든 등록된 게임 + 공통 자산(워프 등) 일괄 prefetch.
- * 첫 GAME_LOAD 도착 시 호출 → 라운드 도중 어떤 게임이 뽑혀도 자산 캐시 적중.
- * idempotent (Set 기반 중복 방지).
+ * 공통 자산(워프 영상/소리 + 슬롯 아이콘) prefetch — 어떤 게임이 뽑히든 항상 필요.
+ * GAME_LOAD 시점에 호출 → 슬롯+포탈 전환 시점엔 캐시 적중. idempotent.
+ *
+ * 게임별 자산은 preloadGameAssets(gameType)로 별도 호출 — 결정된 게임만 받음 (랜덤이라
+ * 모든 게임 prefetch는 낭비).
  */
-export function preloadAllGameAssets(): void {
+export function preloadCommonAssets(): void {
   for (const url of COMMON_PRELOAD) preloadUrl(url);
   for (const url of SLOT_ICON_PRELOAD) preloadUrl(url);
-  for (const gameType of Object.keys(PRELOAD_REGISTRY)) {
-    preloadGameAssets(gameType);
-  }
 }
 
 // 슬롯 아이콘만 별도 트리거 — 룸 진입 시점에 호출하면 GAME_LOAD 시점엔 캐시 적중.
