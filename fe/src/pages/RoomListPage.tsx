@@ -76,13 +76,6 @@ export default function RoomListPage() {
     }
   };
 
-  const handleRefresh = () => {
-    if (refreshCooldown) return;
-    setRefreshCooldown(true);
-    fetchRooms();
-    window.setTimeout(() => setRefreshCooldown(false), 3000);
-  };
-
   useEffect(() => {
     fetchRooms();
   }, []);
