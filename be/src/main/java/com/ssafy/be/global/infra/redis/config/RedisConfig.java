@@ -12,10 +12,13 @@ import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.connection.lettuce.LettucePoolingClientConfiguration;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.listener.ChannelTopic;
 import org.springframework.data.redis.listener.PatternTopic;
 import org.springframework.data.redis.listener.RedisMessageListenerContainer;
 import org.springframework.data.redis.listener.adapter.MessageListenerAdapter;
 import org.springframework.util.StringUtils;
+
+import static com.ssafy.be.global.infra.redis.service.RedisPubSubService.INTERNAL_PRIVATE_CHANNEL;
 
 @RequiredArgsConstructor
 @Slf4j
@@ -56,7 +59,11 @@ public class RedisConfig {
             RedisConnectionFactory redisConnectionFactory, MessageListenerAdapter messageListenerAdapter){
         RedisMessageListenerContainer container = new RedisMessageListenerContainer();
         container.setConnectionFactory(redisConnectionFactory);
+        // BROADCAST — 방 단위 broadcast 채널 패턴 매칭
         container.addMessageListener(messageListenerAdapter, new PatternTopic(TOPIC_PATTERN));
+        // PRIVATE — cross-server user-destination 라우팅 전용 채널. 모든 BE가 envelope을 수신해
+        // 각자 convertAndSendToUser 호출 → user session이 있는 BE에서만 실제 STOMP 송신.
+        container.addMessageListener(messageListenerAdapter, new ChannelTopic(INTERNAL_PRIVATE_CHANNEL));
         return container;
     }
 
