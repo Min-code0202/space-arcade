@@ -7,17 +7,24 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.ZSetOperations;
 import org.springframework.stereotype.Repository;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 
 @RequiredArgsConstructor
 @Repository
 public class RoomTotalScoreRepository {
+    // 1일 TTL — 정상 폭파 누락 시 영구 잔류 방지.
+    private static final long TOTAL_SCORES_EXPIRATION_SECONDS = Duration.ofDays(1).toSeconds();
+
     private final RedisOperator redisOperator;
 
     public void save(String roomId, Long userId, double score) {
         String key = RoomRedisKeys.getTotalScoresKey(roomId);
         redisOperator.zIncrBy(key, score, userId.toString());
+        // ZINCRBY로 새로 만들어진 key엔 TTL이 없으므로 매번 보장 (idempotent).
+        redisOperator.setExpire(key, TOTAL_SCORES_EXPIRATION_SECONDS, TimeUnit.SECONDS);
     }
 
     public List<TotalScore> findAllRanked(String roomId) {
