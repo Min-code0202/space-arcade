@@ -1,6 +1,7 @@
 package com.ssafy.be.domain.room.service;
 
 import com.ssafy.be.domain.game.entity.Game;
+import com.ssafy.be.domain.game.entity.type.GameType;
 import com.ssafy.be.domain.game.repository.GameRepository;
 import com.ssafy.be.domain.room.dto.request.RoomCreateRequest;
 import com.ssafy.be.domain.room.dto.response.*;
@@ -33,6 +34,8 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.LocalDateTime;
 import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.*;
 
 import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.*;
@@ -40,6 +43,14 @@ import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.*;
 @RequiredArgsConstructor
 @Service
 public class RoomService {
+    /**
+     * 시연용 — 방 제목 맨 앞에 [DEMO:GAME1,GAME2,...] 형태로 GameType을 적으면 그 순서대로 게임이 잠긴다.
+     * 예: "[DEMO:DRAWING,BUBBLE_BOOM,FROG_HOP] 시연방"
+     * 대소문자 무시. 공백 허용. 접두어 없으면 기존 랜덤 동작.
+     */
+    private static final Pattern DEMO_GAMES_PATTERN = Pattern.compile(
+            "^\\s*\\[DEMO:([^\\]]+)]", Pattern.CASE_INSENSITIVE);
+
     private final RoomRepository roomRepository;
     private final RoomListRepository roomListRepository;
     private final RoomGamesRepository roomGamesRepository;
@@ -70,11 +81,45 @@ public class RoomService {
         roomRepository.save(roomId, room);
         roomListRepository.save(roomId);
 
-        Collections.shuffle(gameIds);
-        List<Long> selectedIds = gameIds.subList(0, request.gameCount());
+        List<Long> selectedIds = resolveDemoFixedGameIds(request.title());
+        if (selectedIds == null) {
+            // 데모 모드 아님 — 기존 랜덤 동작.
+            Collections.shuffle(gameIds);
+            selectedIds = gameIds.subList(0, request.gameCount());
+        }
         roomGamesRepository.save(roomId, selectedIds);
 
         return RoomCreateResponse.of(roomId);
+    }
+
+    /**
+     * 방 제목에 [DEMO:GAME1,GAME2,...] 접두어가 있으면 그 GameType 순서대로 ID 리스트 반환.
+     * 접두어 없으면 null(랜덤 동작). gameCount는 무시하고 명시된 리스트 길이로 진행.
+     *
+     * 잘못된 GameType 이름 / DB 미존재 시 BusinessException(400) — 시연 중 조용히 랜덤으로
+     * 폴백되는 사고 방지. 시연자가 제목 입력 단계에서 즉시 인지 가능.
+     */
+    private List<Long> resolveDemoFixedGameIds(String title) {
+        if (title == null) return null;
+        Matcher m = DEMO_GAMES_PATTERN.matcher(title);
+        if (!m.find()) return null;
+
+        String csv = m.group(1);
+        List<Long> result = new ArrayList<>();
+        for (String raw : csv.split(",")) {
+            String name = raw.trim().toUpperCase(Locale.ROOT);
+            if (name.isEmpty()) continue;
+            GameType type;
+            try {
+                type = GameType.valueOf(name);
+            } catch (IllegalArgumentException e) {
+                throw new BusinessException(RoomErrorType.INVALID_DEMO_GAMES);
+            }
+            Game game = gameRepository.findFirstByType(type)
+                    .orElseThrow(() -> new BusinessException(RoomErrorType.INVALID_DEMO_GAMES));
+            result.add(game.getId());
+        }
+        return result.isEmpty() ? null : result;
     }
 
     @Transactional(readOnly = true)
