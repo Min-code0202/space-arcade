@@ -14,7 +14,7 @@ import java.security.Principal;
 
 /**
  * 클라가 라운드 종료 보고 (`DRILL_DOWN_FINISH`)를 보내면 DrillDownHandler에 위임.
- * payload는 finalDepth / mineralBonusDepth / score 3필드.
+ * payload는 finalDepth 단일 필드 (광물 보너스 점수 기능 제거됨).
  */
 @Component
 @RequiredArgsConstructor
@@ -39,9 +39,7 @@ public class DrillDownFinishEventHandler implements GameEventHandler {
         drillDownHandler.onFinish(
                 roomId,
                 Long.parseLong(principal.getName()),
-                payload.finalDepth(),
-                payload.mineralBonusDepth(),
-                payload.score()
+                payload.finalDepth()
         );
     }
 }

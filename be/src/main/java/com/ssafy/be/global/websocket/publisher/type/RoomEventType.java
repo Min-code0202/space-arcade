@@ -138,6 +138,7 @@ public enum RoomEventType {
     DRILL_DOWN_READY("드릴 다운 준비 (클라→서버: PRIVATE START 요청)"),
     DRILL_DOWN_START("드릴 다운 시작 (seed 분배)"),
     DRILL_DOWN_PROGRESS("드릴 다운 진행도 (1초 throttle, 현재 깊이)"),
+    DRILL_DOWN_RANKING_UPDATE("드릴 다운 라이브 랭킹 (PRIVATE per-user, top3 + 본인 row)"),
     DRILL_DOWN_UPDATE("드릴 다운 참가자 종료 알림"),
     DRILL_DOWN_FINISH("드릴 다운 종료 보고 (60초 만료)"),
     DRILL_DOWN_END("드릴 다운 라운드 종료"),

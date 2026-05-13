@@ -8,6 +8,7 @@ import {
 import type { GameState } from "./core/GameState";
 import type { ParticleSystem } from "./core/ParticleSystem";
 import { blockParticleColor, type CanvasRenderer } from "./render/CanvasRenderer";
+import type { AudioManager } from "./audio/AudioManager";
 
 /**
  * 매 프레임 루프 + 키 입력.
@@ -22,8 +23,9 @@ export function useGameLoop(opts: {
   state: GameState;
   renderer: CanvasRenderer | null;
   particles: ParticleSystem;
+  audio?: AudioManager | null;
 }): void {
-  const { enabled, state, renderer, particles } = opts;
+  const { enabled, state, renderer, particles, audio } = opts;
   const lastFrameRef = useRef<number>(0);
   const pendingParticlesRef = useRef<Array<{
     col: number; depth: number; type: BlockType; bomb: boolean; spawnAt: number;
@@ -79,6 +81,8 @@ export function useGameLoop(opts: {
           bomb: ev.bomb,
           spawnAt: now + ev.delayMs,
         });
+        // 사운드는 delay 없이 즉시 — 시각 효과(particle)는 delay되지만 청각 피드백은 빠를수록 좋음
+        if (audio) playSfxFor(audio, ev.type, ev.bomb);
       }
       for (const fe of state.drainFlashEvents()) {
         pendingFlashesRef.current.push({
@@ -121,5 +125,28 @@ export function useGameLoop(opts: {
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [enabled, renderer, state, particles]);
+  }, [enabled, renderer, state, particles, audio]);
+}
+
+/**
+ * 블록 종류 + 폭탄 연쇄 여부에 따라 적절한 SFX 트리거.
+ * - BOMB / 폭탄 연쇄 → bomb (한 번에 큰 소리 한 번이 좋아 첫 ev에만 — 단순화: 매번 호출하되 짧고 겹쳐도 OK)
+ * - MAGMA → magma
+ * - HARD → hard
+ * - SAND → cluster (sand는 모두 cluster로 묶여 파괴되므로)
+ * - 그 외(DIRT/ROCK) → drill (3 variant 라운드 로빈)
+ */
+function playSfxFor(audio: AudioManager, type: BlockType, fromBomb: boolean): void {
+  if (fromBomb || type === "BOMB") {
+    audio.playBomb();
+    return;
+  }
+  switch (type) {
+    case "MAGMA":   audio.playMagma(); return;
+    case "HARD":    audio.playHard(); return;
+    case "SAND":    audio.playCluster(); return;
+    case "DIRT":
+    case "ROCK":
+    default:        audio.playDrill(); return;
+  }
 }

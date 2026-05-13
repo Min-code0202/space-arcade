@@ -22,6 +22,7 @@ import {
 } from "../games/ELEMENT_CLASH/assets";
 import { GAME_FILES as SLOT_GAME_FILES, slotIconUrl } from "../components/SlotReveal";
 import { RA_FALL_ASSETS, RA_FALL_SOUNDS } from "../games/RA_FALL/assets";
+import { AUDIO_URLS as DRILL_AUDIO_URLS, SPRITE_URLS as DRILL_SPRITE_URLS } from "../games/DRILL_DOWN/cdn";
 
 // 중첩된 객체에서 모든 string 값을 평탄화.
 function flattenUrls(obj: unknown): string[] {
@@ -51,6 +52,7 @@ const PRELOAD_REGISTRY: Record<string, string[]> = {
     ELEMENT_CLASH_BGM,
   ],
   RA_FALL: [...flattenUrls(RA_FALL_ASSETS), ...flattenUrls(RA_FALL_SOUNDS)],
+  DRILL_DOWN: [...flattenUrls(DRILL_AUDIO_URLS), ...flattenUrls(DRILL_SPRITE_URLS)],
 };
 
 // 공통 자산 — 슬롯/포탈 전환에 쓰여 GAME_LOAD 즉시 prefetch 필요.
