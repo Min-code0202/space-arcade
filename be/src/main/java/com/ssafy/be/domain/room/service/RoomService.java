@@ -74,6 +74,13 @@ public class RoomService {
         // 게임 개수 검증
         validateGameCount(request, gameIds);
 
+        // [DEMO:...] 사용 시 게임 ID는 모든 Redis save 이전에 미리 검증/확정한다.
+        // saves 이후 throw하면 orphan 방 데이터가 남아서.
+        List<Long> demoGameIds = resolveDemoFixedGameIds(request.title());
+        if (demoGameIds != null && demoGameIds.size() != request.gameCount()) {
+            throw new BusinessException(RoomErrorType.DEMO_COUNT_MISMATCH);
+        }
+
         String roomId = UUID.randomUUID().toString();
         RoomVisibility visibility = request.visibility() != null ? request.visibility() : RoomVisibility.PUBLIC;
         String invitePin = roomPinGenerator.generate();
@@ -81,9 +88,10 @@ public class RoomService {
         roomRepository.save(roomId, room);
         roomListRepository.save(roomId);
 
-        List<Long> selectedIds = resolveDemoFixedGameIds(request.title());
-        if (selectedIds == null) {
-            // 데모 모드 아님 — 기존 랜덤 동작.
+        List<Long> selectedIds;
+        if (demoGameIds != null) {
+            selectedIds = demoGameIds;
+        } else {
             Collections.shuffle(gameIds);
             selectedIds = gameIds.subList(0, request.gameCount());
         }
@@ -94,10 +102,11 @@ public class RoomService {
 
     /**
      * 방 제목에 [DEMO:GAME1,GAME2,...] 접두어가 있으면 그 GameType 순서대로 ID 리스트 반환.
-     * 접두어 없으면 null(랜덤 동작). gameCount는 무시하고 명시된 리스트 길이로 진행.
+     * 접두어 없으면 null(랜덤 동작).
      *
-     * 잘못된 GameType 이름 / DB 미존재 시 BusinessException(400) — 시연 중 조용히 랜덤으로
-     * 폴백되는 사고 방지. 시연자가 제목 입력 단계에서 즉시 인지 가능.
+     * 호출자에서 리스트 사이즈와 request.gameCount() 일치 여부를 추가 검증해야 함
+     * (DEMO_COUNT_MISMATCH). 잘못된 GameType 이름 / DB 미존재 시 BusinessException(400) —
+     * 시연 중 조용히 랜덤으로 폴백되는 사고 방지.
      */
     private List<Long> resolveDemoFixedGameIds(String title) {
         if (title == null) return null;
@@ -287,7 +296,12 @@ public class RoomService {
     }
 
     private void validateRoomTitleLength(RoomCreateRequest request) {
-        if(request.title().length()>25){
+        // [DEMO:...] 접두어는 시연용 메타데이터라 사용자가 보는 "실제 제목"이 아님.
+        // 접두어 제외하고 남은 부분만 25자 제한 적용.
+        String title = request.title();
+        Matcher m = DEMO_GAMES_PATTERN.matcher(title);
+        String effective = m.find() ? title.substring(m.end()).trim() : title;
+        if (effective.length() > 25) {
             throw new BusinessException(RoomErrorType.ROOM_TITLE_LENGTH_LONG);
         }
     }

@@ -23,6 +23,27 @@ const STATUS_COLOR: Record<RoomSummary["status"], string> = {
   FINISHED: "text-gray-500",
 };
 const MAX_ROOM_TITLE_LENGTH = 25;
+/** 시연용 [DEMO:...] 접두어는 제목 길이 검증에서 제외. 패턴은 BE의 DEMO_GAMES_PATTERN과 동일. */
+const DEMO_PREFIX_RE = /^\s*\[DEMO:[^\]]+\]/i;
+/** 실제 입력 가능 max — DEMO 접두어 + 한국 게임 이름 여유 + 실제 제목 25자. 100 ≈ 게임 3개 조합도 여유. */
+const INPUT_MAX_LENGTH = 100;
+
+function getEffectiveTitleLength(title: string): number {
+  const m = title.match(DEMO_PREFIX_RE);
+  const remainder = m ? title.slice(m[0].length).trim() : title.trim();
+  return remainder.length;
+}
+
+/** [DEMO:GAME1,GAME2,...] 접두어가 있으면 그 안의 게임 개수, 없으면 null. 빈 토큰은 제외. */
+function getDemoGameCount(title: string): number | null {
+  const m = title.match(/^\s*\[DEMO:([^\]]+)\]/i);
+  if (!m) return null;
+  const count = m[1]
+    .split(",")
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0).length;
+  return count;
+}
 const MAX_GAMES_PER_ROOM = 10;
 
 const DUMMY_ROOMS: RoomSummary[] = Array.from({ length: 25 }, (_, i) => ({
@@ -149,8 +170,15 @@ export default function RoomListPage() {
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmedTitle = createTitle.trim();
-    if (trimmedTitle.length > MAX_ROOM_TITLE_LENGTH) {
+    if (getEffectiveTitleLength(trimmedTitle) > MAX_ROOM_TITLE_LENGTH) {
       setCreateError(`방 제목은 ${MAX_ROOM_TITLE_LENGTH}자 이하여야 합니다.`);
+      return;
+    }
+    const demoCount = getDemoGameCount(trimmedTitle);
+    if (demoCount !== null && demoCount !== createGameCount) {
+      setCreateError(
+        `[DEMO:...] 게임 수(${demoCount})와 차원 수(${createGameCount})를 맞춰주세요.`,
+      );
       return;
     }
     const result = validateName(trimmedTitle);
@@ -526,7 +554,7 @@ export default function RoomListPage() {
                     value={createTitle}
                     onChange={(e) => setCreateTitle(e.target.value)}
                     placeholder="정거장 이름을 입력하세요"
-                    maxLength={MAX_ROOM_TITLE_LENGTH}
+                    maxLength={INPUT_MAX_LENGTH}
                     autoFocus
                     className="px-4 py-3 rounded-xl bg-white/10 border border-white/20 text-white placeholder-white/40 outline-none focus:border-purple-400 transition"
                   />
@@ -553,6 +581,17 @@ export default function RoomListPage() {
                     min={1}
                     max={MAX_GAMES_PER_ROOM}
                   />
+                  {(() => {
+                    const demoCount = getDemoGameCount(createTitle);
+                    if (demoCount === null) return null;
+                    if (demoCount === createGameCount) return null;
+                    return (
+                      <p className="text-amber-300 text-xs">
+                        [DEMO:...] 안 게임 수 {demoCount}개와 차원 수
+                        {" "}{createGameCount}개가 달라요.
+                      </p>
+                    );
+                  })()}
                 </div>
                 {createError && (
                   <p className="text-red-400 text-sm">{createError}</p>
@@ -567,7 +606,14 @@ export default function RoomListPage() {
                   </button>
                   <button
                     type="submit"
-                    disabled={creating || !createTitle.trim()}
+                    disabled={
+                      creating ||
+                      !createTitle.trim() ||
+                      (() => {
+                        const d = getDemoGameCount(createTitle);
+                        return d !== null && d !== createGameCount;
+                      })()
+                    }
                     className="flex-1 py-3 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-40 font-bold transition"
                   >
                     {creating ? "생성 중..." : "만들기"}
