@@ -289,15 +289,15 @@ public class DashDashHandler implements GameHandler {
         }
         lastBroadcastSnapshots.put(roomId, currentEntries);
 
-        for (RankedPlayer rp : snapshot.rankedPlayers()) {
-            DashRankingUpdatePayload payload = DashRankingUpdatePayload.builder()
-                    .rank(String.valueOf(rp.rank()))
-                    .score(String.valueOf(rp.player().score()))
-                    .participants(snapshot.topParticipants())
-                    .updatedAt(snapshot.updatedAt().toString())
-                    .build();
-            roomPublisher.publish(RoomPublishTask.of(PRIVATE, DASH_DASH_RANKING_UPDATE, roomId, rp.player().userId(), payload));
-        }
+        // 단일 BROADCAST — Redis pub/sub로 모든 서버에 1회 전파.
+        // 본인 rank/score는 FE가 participants에서 nickname 매칭으로 추출 (BLOSSOM/BUBBLE 패턴).
+        DashRankingUpdatePayload payload = DashRankingUpdatePayload.builder()
+                .rank(null)
+                .score(null)
+                .participants(snapshot.topParticipants())
+                .updatedAt(snapshot.updatedAt().toString())
+                .build();
+        roomPublisher.publish(RoomPublishTask.of(BROADCAST, DASH_DASH_RANKING_UPDATE, roomId, null, payload));
     }
 
     private void persistTotalScores(String roomId, RankingSnapshot snapshot) {

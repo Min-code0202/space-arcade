@@ -49,7 +49,7 @@ export function Tutorial({ targetSequence }: TutorialProps) {
         textShadow: '0 2px 4px rgba(0,0,0,0.9)',
         lineHeight: 1.3,
       }}>
-        합이 <span style={{ color: COLOR.amberHi, fontFamily: FONT_NUMERIC }}>TARGET</span>이 되도록 약병을 묶어 처방하라
+        약병 숫자의 합이 <span style={{ color: COLOR.amberHi, fontFamily: FONT_NUMERIC }}>SUMMA</span>가 되도록 드래그로 묶어 제거
       </div>
 
       {/* 실제 게임 미니 데모 */}
@@ -62,9 +62,9 @@ export function Tutorial({ targetSequence }: TutorialProps) {
         gap: 6, width: '100%',
       }}>
         {[
-          { num: '1', label: '드래그', desc: '사각형 영역 선택' },
-          { num: '2', label: '합 = TARGET', desc: '약병들의 dram 합' },
-          { num: '3', label: '제거', desc: '처방 완성 +1' },
+          { num: '1', label: '드래그', desc: '여러 약병 묶기' },
+          { num: '2', label: '숫자 합 = SUMMA', desc: '예: 5+4+1+2=12' },
+          { num: '3', label: '제거 +1점', desc: '많이 처방할수록 점수↑' },
         ].map((s) => (
           <div key={s.num} style={{
             display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2,
