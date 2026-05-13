@@ -38,7 +38,7 @@ const PLAGUE_EVENTS = {
 
 const SCORE_SEND_INTERVAL_MS = 1000
 // 시작 phase 6초: 처음 3s = Tutorial only (튜토리얼 충분히 읽도록), 다음 3s = 카운트(3→2→1)
-const TUTORIAL_PHASE_MS = 3000
+const TUTORIAL_PHASE_MS = 5000
 const COUNTDOWN_STEPS = ['3', '2', '1'] as const
 const COUNTDOWN_STEP_MS = 1000
 const COUNTDOWN_TOTAL_MS = COUNTDOWN_STEPS.length * COUNTDOWN_STEP_MS

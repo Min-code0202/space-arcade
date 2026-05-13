@@ -6,7 +6,8 @@ import { useVisibilitySync } from '../../../hooks/useVisibilitySync.ts';
 import { COUNTDOWN } from '../game/constants.js';
 
 // HEX 에셋 로딩이 다소 걸려도 Tutorial 최소 노출 시간 보장. 빠른 로드일 때도 동일.
-const MIN_TUTORIAL_MS = 3500;
+// 피드백: 3.5s는 너무 짧아 설명 못 읽음 → 5s로 증가 (BUBBLE_BOOM과 동일).
+const MIN_TUTORIAL_MS = 5000;
 // 실제 gameplay 시작 anchor 보정용 — 카운트다운(현재 6초)이 끝나야 elapsedMs가 0부터 흐름.
 const COUNTDOWN_MS = COUNTDOWN.DURATION * 1000;
 

@@ -248,14 +248,14 @@ public class RaFallSocketService {
         increaseTotalScore(room, players);
 
         RankingSnapshot snapshot = buildRankingSnapshot(players);
-        for (RankedPlayer rankedPlayer : snapshot.rankedPlayers()) {
-            RaFallRankMinigamePayload payload = RaFallRankMinigamePayload.builder()
-                    .rank(rankedPlayer.rank())
-                    .score(rankedPlayer.player().score())
-                    .participants(snapshot.participants())
-                    .build();
-            roomPublisher.publish(RoomPublishTask.of(PRIVATE, RA_FALL_FINAL_RANKING, roomId, rankedPlayer.player().userId(), payload));
-        }
+        // 단일 BROADCAST — Redis pub/sub로 모든 서버에 1회 전파.
+        // 본인 rank/score는 FE가 participants에서 nickname 매칭으로 추출.
+        RaFallRankMinigamePayload payload = RaFallRankMinigamePayload.builder()
+                .rank(0)
+                .score(0)
+                .participants(snapshot.participants())
+                .build();
+        roomPublisher.publish(RoomPublishTask.of(BROADCAST, RA_FALL_FINAL_RANKING, roomId, null, payload));
 
         // skip-equals 가드 우회용 마지막 강제 broadcast.
         lastBroadcastSnapshots.remove(roomId);
