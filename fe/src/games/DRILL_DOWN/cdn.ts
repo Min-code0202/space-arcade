@@ -25,7 +25,6 @@ export const AUDIO_URLS = {
 } as const;
 
 export const SPRITE_URLS = {
-  blocksSheet:         `${CDN_BASE}/sprites/blocks_sheet.png`,
   playerIdle:          `${CDN_BASE}/sprites/character/player_idle.png`,
   playerDrillingDown:  `${CDN_BASE}/sprites/character/player_drilling_down.png`,
   playerDrillingSide1: `${CDN_BASE}/sprites/character/player_drilling_side_1.png`,

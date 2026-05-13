@@ -12,6 +12,31 @@ import { MapGenerator } from "./MapGenerator";
 import type { BlockType, Cell, DrillDownResult } from "./types";
 
 /**
+ * 캐릭터 시각 상태.
+ *  - idle: 정적
+ *  - drillingDown / drillingSide: 최근 굴착 입력 직후(짧은 시간 윈도우)
+ *  - falling: depth가 visualDepth보다 충분히 앞서 있음(낙하 보간 중)
+ *  - stunned: 마그마 스턴
+ * facing은 drillingSide / 마지막 좌우 입력에 따라 결정.
+ */
+export type PlayerPose =
+  | "idle"
+  | "drillingDown"
+  | "drillingSide"
+  | "falling"
+  | "stunned";
+
+export interface PlayerVisualState {
+  pose: PlayerPose;
+  facing: "left" | "right";
+}
+
+/** 굴착 입력 후 drilling 포즈를 유지하는 시간(ms). */
+const DRILL_POSE_WINDOW_MS = 220;
+/** depth - visualDepth가 이 이상이면 falling 포즈로 전환. */
+const FALL_POSE_THRESHOLD = 0.45;
+
+/**
  * 굴착 게임 권위 상태.
  *
  * [좌표]
@@ -46,6 +71,9 @@ export class GameState {
   private flashEvents: Array<{ col: number; depth: number; big: boolean; delayMs: number }> = [];
   private shakeTriggered = false;
   private readonly rows: Map<number, Cell[]> = new Map();
+  private lastInputAction: "down" | "left" | "right" | null = null;
+  private lastInputAt = 0;
+  private facing: "left" | "right" = "right";
 
   constructor(seed: number) {
     this.mapGen = new MapGenerator(seed);
@@ -73,15 +101,38 @@ export class GameState {
   // ============================================================
 
   moveLeft(now: number): void {
+    this.lastInputAction = "left";
+    this.lastInputAt = now;
+    this.facing = "left";
     this.tryDrillAt(now, this.playerCol - 1, this.depth - 1, false);
   }
 
   moveRight(now: number): void {
+    this.lastInputAction = "right";
+    this.lastInputAt = now;
+    this.facing = "right";
     this.tryDrillAt(now, this.playerCol + 1, this.depth - 1, false);
   }
 
   drillDown(now: number): void {
+    this.lastInputAction = "down";
+    this.lastInputAt = now;
     this.tryDrillAt(now, this.playerCol, this.depth, true);
+  }
+
+  getVisualState(now: number): PlayerVisualState {
+    if (this.isStunned(now)) {
+      return { pose: "stunned", facing: this.facing };
+    }
+    if (this.depth - this.visualDepth > FALL_POSE_THRESHOLD) {
+      return { pose: "falling", facing: this.facing };
+    }
+    const sinceInput = now - this.lastInputAt;
+    if (sinceInput < DRILL_POSE_WINDOW_MS && this.lastInputAction !== null) {
+      if (this.lastInputAction === "down") return { pose: "drillingDown", facing: this.facing };
+      return { pose: "drillingSide", facing: this.lastInputAction };
+    }
+    return { pose: "idle", facing: this.facing };
   }
 
   /**

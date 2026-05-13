@@ -88,8 +88,8 @@ function RuneCell({ rune, size, state, locked = false }: RuneCellProps): ReactEl
       : variant.boxShadow;
   const background = locked ? 'rgba(120, 30, 30, 0.55)' : variant.background;
 
-  const iconSize = size === 'lg' ? 30 : 14;
-  const labelSize = size === 'lg' ? 13 : 10;
+  const iconSize = size === 'lg' ? 48 : 14;
+  const labelSize = size === 'lg' ? 20 : 10;
 
   return (
     <motion.div
@@ -150,10 +150,10 @@ const styles = {
   },
   currentRow: {
     display: 'flex',
-    gap: 12,
-    padding: '12px 18px',
+    gap: 16,
+    padding: '16px 24px',
     background: 'rgba(15, 10, 35, 0.5)',
-    borderRadius: 12,
+    borderRadius: 14,
   },
   upcomingWrap: {
     display: 'flex',
@@ -176,17 +176,17 @@ const styles = {
     gap: 4,
   },
   cellLg: {
-    width: 64,
-    height: 64,
+    width: 96,
+    height: 96,
     display: 'flex',
     flexDirection: 'column' as const,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 0,
     fontFamily: 'Pretendard, sans-serif',
-    fontSize: 28,
+    fontSize: 42,
     fontWeight: 700,
-    borderRadius: 10,
+    borderRadius: 14,
     border: '2px solid rgba(255, 255, 255, 0.2)',
     boxShadow: 'none',
     transition: 'transform 80ms ease',
