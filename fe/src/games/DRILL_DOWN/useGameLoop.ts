@@ -42,6 +42,12 @@ export function useGameLoop(opts: {
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.repeat) return;
+      const isGameKey =
+        isMapped(e.code, KEY_MAP.left) ||
+        isMapped(e.code, KEY_MAP.right) ||
+        isMapped(e.code, KEY_MAP.drill);
+      // 첫 게임 키 입력으로 autoplay 잠금 해제 — BGM이 preload race로 막혀있었다면 여기서 시작됨.
+      if (isGameKey && audio) audio.unlockOnUserGesture();
       if (isMapped(e.code, KEY_MAP.left)) {
         state.moveLeft(performance.now());
       } else if (isMapped(e.code, KEY_MAP.right)) {
@@ -55,7 +61,7 @@ export function useGameLoop(opts: {
     return () => {
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [enabled, state]);
+  }, [enabled, state, audio]);
 
   // RAF 루프
   useEffect(() => {

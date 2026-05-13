@@ -5,13 +5,11 @@ import { SPRITE_URLS } from '../cdn';
  *
  * URL 출처: ../cdn.ts (CloudFront — s3://space-arcade-assets/drill/sprites/)
  *
- * - blocksSheet: roguelike 동굴 타일 시트 (16x16 grid, 1px margin)
  * - playerXxx: 캐릭터 포즈별 개별 PNG
  *
- * 블록 시트 내 타일 좌표는 ./blockTileMap.ts에서 관리.
+ * 블록은 CanvasRenderer가 절차적으로 그림(시트 없음).
  */
 export const SPRITE_ASSETS = {
-  blocksSheet:         SPRITE_URLS.blocksSheet,
   playerIdle:          SPRITE_URLS.playerIdle,
   playerDrillingDown:  SPRITE_URLS.playerDrillingDown,
   playerDrillingSide1: SPRITE_URLS.playerDrillingSide1,

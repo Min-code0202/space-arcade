@@ -86,8 +86,12 @@ export function DrillDown({
     sprites.loadAll().then(() => {
       if (cancelled) return;
       renderer.setPlayerSprites({
-        idle: sprites.get("playerIdle"),
-        stunned: sprites.get("playerStunned"),
+        idle:          sprites.get("playerIdle"),
+        drillingDown:  sprites.get("playerDrillingDown"),
+        drillingSide1: sprites.get("playerDrillingSide1"),
+        drillingSide2: sprites.get("playerDrillingSide2"),
+        falling:       sprites.get("playerFalling"),
+        stunned:       sprites.get("playerStunned"),
       });
     });
     return () => {
