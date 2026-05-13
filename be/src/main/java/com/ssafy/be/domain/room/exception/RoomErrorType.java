@@ -25,6 +25,7 @@ public enum RoomErrorType implements BaseErrorType {
     ROOM_PIN_REQUIRED(BAD_REQUEST, "ROOM_012", "비공개 방입니다. 코드를 입력해 주세요."),
     ROOM_INVALID_PIN(BAD_REQUEST, "ROOM_013", "코드가 올바르지 않습니다."),
     INVALID_DEMO_GAMES(BAD_REQUEST, "ROOM_014", "방 제목의 [DEMO:...] 게임 목록이 올바르지 않습니다."),
+    DEMO_COUNT_MISMATCH(BAD_REQUEST, "ROOM_015", "방 제목의 게임 개수와 차원 수가 일치하지 않습니다."),
     ;
 
     private final HttpStatus status;
