@@ -6,20 +6,29 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.time.Duration;
+import java.util.concurrent.TimeUnit;
 
 @RequiredArgsConstructor
 @Repository
 public class RoomMetricsRepository {
-    private static final Duration METRIC_EXPIRATION = Duration.ofMillis(86400000);
+    // 1일 TTL — 정상 폭파 누락(예외/배포 중 죽음) 시 redis에 영구 잔류하지 않도록 안전망.
+    private static final Duration METRIC_EXPIRATION = Duration.ofDays(1);
+    private static final long METRIC_EXPIRATION_SECONDS = METRIC_EXPIRATION.toSeconds();
 
     private final RedisOperator redisOperator;
 
     public long incrementJoinCount(String roomId) {
-        return redisOperator.increment(RoomRedisKeys.getRoomJoinCountKey(roomId));
+        String key = RoomRedisKeys.getRoomJoinCountKey(roomId);
+        long value = redisOperator.increment(key);
+        // INCR로 새로 만들어진 key엔 TTL이 없으므로 매번 보장 (idempotent).
+        redisOperator.setExpire(key, METRIC_EXPIRATION_SECONDS, TimeUnit.SECONDS);
+        return value;
     }
 
     public void addUniqueUser(String roomId, Long userId) {
-        redisOperator.setAdd(RoomRedisKeys.getRoomUniqueUsersKey(roomId), userId.toString());
+        String key = RoomRedisKeys.getRoomUniqueUsersKey(roomId);
+        redisOperator.setAdd(key, userId.toString());
+        redisOperator.setExpire(key, METRIC_EXPIRATION_SECONDS, TimeUnit.SECONDS);
     }
 
     public void updateMaxConcurrent(String roomId, int currentCount) {
@@ -27,6 +36,7 @@ public class RoomMetricsRepository {
         String stored = redisOperator.getValue(key);
         int storedMax = stored == null ? 0 : Integer.parseInt(stored);
         if (currentCount > storedMax) {
+            // setValue with Duration → 매 갱신마다 TTL 재설정됨.
             redisOperator.setValue(key, String.valueOf(currentCount), METRIC_EXPIRATION);
         }
     }
