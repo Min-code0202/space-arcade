@@ -92,6 +92,14 @@ interface DrillDownEndPayload {
   endedAt: number;
 }
 
+interface DrillDownRankingUpdatePayload {
+  rankings: Array<{
+    nickname: string;
+    rank: number;
+    depth: number;
+  }>;
+}
+
 export default function App({
   roomId,
   socket,
@@ -104,6 +112,9 @@ export default function App({
     null,
   );
   const [isLocalEnded, setIsLocalEnded] = useState(false);
+  const [liveRanking, setLiveRanking] = useState<
+    Array<{ nickname: string; depth: number }>
+  >([]);
 
   const onEndSentRef = useRef(false);
   const pendingPublishRef = useRef<
@@ -157,6 +168,12 @@ export default function App({
     extraEvents: {
       DRILL_DOWN_UPDATE: (p) => setLastEvent(p as DrillDownUpdatePayload),
       DRILL_DOWN_END: (p) => setEndResult(p as DrillDownEndPayload),
+      DRILL_DOWN_RANKING_UPDATE: (p) => {
+        const payload = p as DrillDownRankingUpdatePayload;
+        setLiveRanking(
+          payload.rankings.map((r) => ({ nickname: r.nickname, depth: r.depth })),
+        );
+      },
     },
   });
 
@@ -194,6 +211,7 @@ export default function App({
     setEndResult(null);
     setLastEvent(null);
     setIsLocalEnded(false);
+    setLiveRanking([]);
     onEndSentRef.current = false;
   }, [matchInfo?.matchId]);
 
@@ -229,8 +247,6 @@ export default function App({
         eventType: "DRILL_DOWN_FINISH",
         payload: {
           finalDepth: result.finalDepth,
-          mineralBonusDepth: result.mineralBonusDepth,
-          score: result.score,
         },
       });
       safePublish(destination, body);
@@ -288,7 +304,7 @@ export default function App({
           lines={[
             "60초 안에 가장 깊이 굴착하세요.",
             "A / D 로 좌우 이동, S 로 굴착.",
-            "단단한 띠는 우회하고, 광물·폭탄을 활용하세요.",
+            "단단한 띠는 우회하고, 폭탄을 활용하세요.",
           ]}
           serverStartAt={introEndAt}
         />
@@ -305,9 +321,11 @@ export default function App({
           <DrillDown
             key={seed}
             seed={seed}
+            myNickname={myNickname}
             onResult={handleResult}
             onProgress={handleProgress}
             gameStartsAtAbsolute={introEndAt ?? undefined}
+            liveRanking={liveRanking}
           />
           {lastEvent && <FinishedToast event={lastEvent} />}
         </>

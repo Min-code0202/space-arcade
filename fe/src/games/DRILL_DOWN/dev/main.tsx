@@ -47,15 +47,12 @@ const mockSocket = {
         eventType?: string;
         payload?: {
           finalDepth?: number;
-          mineralBonusDepth?: number;
-          score?: number;
           currentDepth?: number;
         };
       };
       if (env.eventType === "DRILL_DOWN_FINISH") {
         const finalDepth = env.payload?.finalDepth ?? 0;
-        const mineralBonusDepth = env.payload?.mineralBonusDepth ?? 0;
-        const score = env.payload?.score ?? finalDepth + mineralBonusDepth;
+        const score = finalDepth;
         setTimeout(() => {
           dispatchEnv({
             eventType: "DRILL_DOWN_END",
