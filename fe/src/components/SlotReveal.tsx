@@ -140,20 +140,26 @@ export default function SlotReveal({
   }, []);
   useVisibilityAwareTimeout(fireOnce, durationMs + 900 + 3000);
   // deadline 별도 timer — scheduledStartAt 도달 시 슬롯 컷오프.
-  // 백그라운드 탭이어도 visibilitychange 복귀 시점에 즉시 발화.
+  // ⚠ 최소 보호 시간 — 마지막 릴 착지(durationMs+900) + 결과 인지 시간(800ms) = 안 끝났으면 deadline도 대기.
+  // 그렇지 않으면 BE scheduledStartAt이 너무 타이트할 때 "결과 안 보이고 워프" 발생.
+  const mountAtRef = useRef(Date.now());
+  const MIN_REVEAL_MS = durationMs + 900 + 800;
   useEffect(() => {
     if (deadlineMs == null) return;
-    const compute = () => Math.max(0, deadlineMs - Date.now());
+    const dl = deadlineMs;  // narrow non-null
+    const minFireAt = mountAtRef.current + MIN_REVEAL_MS;
+    const compute = () => Math.max(0, Math.max(dl, minFireAt) - Date.now());
     let timeoutId = window.setTimeout(tryFire, compute());
     function tryFire() {
       if (firedRef.current) return;
-      const remaining = compute();
-      if (remaining <= 0) {
+      const now = Date.now();
+      // deadline + 최소 reveal 둘 다 지나야 fire
+      if (now >= dl && now >= minFireAt) {
         fireOnce();
         return;
       }
       window.clearTimeout(timeoutId);
-      timeoutId = window.setTimeout(tryFire, remaining);
+      timeoutId = window.setTimeout(tryFire, compute());
     }
     const onVisible = () => {
       if (document.visibilityState === "visible") tryFire();
@@ -163,7 +169,7 @@ export default function SlotReveal({
       window.clearTimeout(timeoutId);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [deadlineMs, fireOnce]);
+  }, [deadlineMs, fireOnce, MIN_REVEAL_MS]);
 
   // 마지막 릴 착지 직후 reveal 글로우/스파클 폭발 타이밍 (motion delay에 사용)
   const revealDelaySec = (durationMs + 900) / 1000;
