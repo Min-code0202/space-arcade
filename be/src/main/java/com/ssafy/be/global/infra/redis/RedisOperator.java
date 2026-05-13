@@ -43,6 +43,15 @@ public class RedisOperator {
         redisTemplate.opsForValue().set(key, value, duration);
     }
 
+    /**
+     * SETNX EX — 키가 없을 때만 value/TTL을 설정. 분산 잠금/리더 election 패턴용.
+     * @return true면 이번 호출이 lock 획득에 성공, false면 다른 호출자가 이미 보유 중.
+     */
+    public boolean setIfAbsent(String key, String value, Duration duration) {
+        Boolean result = redisTemplate.opsForValue().setIfAbsent(key, value, duration);
+        return Boolean.TRUE.equals(result);
+    }
+
     public long increment(String key) {
         Long value = redisTemplate.opsForValue().increment(key);
         return value == null ? 0L : value;

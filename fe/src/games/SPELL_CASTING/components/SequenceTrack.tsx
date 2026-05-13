@@ -11,6 +11,37 @@ interface SequenceTrackProps {
 }
 
 /**
+ * lg 셀의 적응형 사이즈 — runeCount가 길어도 stage 좌우로 잘리지 않도록.
+ *
+ * 가용폭 산정:
+ *  - 가상 stage 1280px (SpellCasting.tsx STAGE_WIDTH)
+ *  - stage 좌우 padding 24px·24px → 컨텐츠 가용 1232px
+ *  - currentRow 좌우 padding 24px·24px → 48px 차감
+ *  - 추가 안전 마진 16px 차감(상수/여백 변동 대비)
+ *  - 셀 간 gap 16px
+ *
+ * `12·x + 11·16 + 48 + 16 ≤ 1232` → `x ≤ 82.6` → 12-rune에서 80px가 안전 상한.
+ * 짧은 시퀀스(5)면 96px 유지 — clamp(MIN_LG, MAX_LG).
+ */
+const MAX_LG_CELL = 96;
+const MIN_LG_CELL = 60;
+const STAGE_AVAILABLE_PX = 1280 - 2 * 24;   // 1232
+const ROW_PADDING_PER_SIDE = 24;
+const ROW_SAFETY_MARGIN = 16;
+const CELL_GAP = 16;
+
+function calcLgCellSize(runeCount: number): number {
+  if (runeCount <= 0) return MAX_LG_CELL;
+  const available =
+    STAGE_AVAILABLE_PX
+    - 2 * ROW_PADDING_PER_SIDE
+    - ROW_SAFETY_MARGIN
+    - (runeCount - 1) * CELL_GAP;
+  const ideal = Math.floor(available / runeCount);
+  return Math.max(MIN_LG_CELL, Math.min(MAX_LG_CELL, ideal));
+}
+
+/**
  * 시퀀스 표시 — 현재 풀고 있는 시퀀스(큰 룬) + 다음 시퀀스 미리보기(작은 룬).
  * 사용자 확정 메커니즘: "리듬게임/기억게임이 아니라 단순 시퀀스" — 전체가 항상 보인다.
  *
@@ -26,6 +57,8 @@ export function SequenceTrack({
 }: SequenceTrackProps): ReactElement | null {
   if (!current) return null;
 
+  const lgCellSize = calcLgCellSize(current.spec.runes.length);
+
   return (
     <div style={styles.root}>
       <div style={styles.currentRow}>
@@ -37,6 +70,7 @@ export function SequenceTrack({
               key={idx}
               rune={rune}
               size="lg"
+              cellSize={lgCellSize}
               state={state}
               locked={isLocked && state === 'active'}
             />
@@ -65,11 +99,19 @@ export function SequenceTrack({
 interface RuneCellProps {
   rune: RuneKey;
   size: 'sm' | 'lg';
+  /** lg 모드일 때 적용할 동적 셀 크기(px). 미지정 시 MAX_LG_CELL. sm은 무시. */
+  cellSize?: number;
   state: 'consumed' | 'active' | 'pending';
   locked?: boolean;
 }
 
-function RuneCell({ rune, size, state, locked = false }: RuneCellProps): ReactElement {
+function RuneCell({
+  rune,
+  size,
+  cellSize,
+  state,
+  locked = false,
+}: RuneCellProps): ReactElement {
   const base = size === 'lg' ? styles.cellLg : styles.cellSm;
   const variant =
     state === 'consumed'
@@ -88,8 +130,18 @@ function RuneCell({ rune, size, state, locked = false }: RuneCellProps): ReactEl
       : variant.boxShadow;
   const background = locked ? 'rgba(120, 30, 30, 0.55)' : variant.background;
 
-  const iconSize = size === 'lg' ? 48 : 14;
-  const labelSize = size === 'lg' ? 20 : 10;
+  // lg는 cellSize 비례, sm은 고정. 96px 기준으로 잡힌 비율을 유지(아이콘 ≈ 50%, 라벨 ≈ 21%, 폰트 ≈ 44%).
+  const lgSize = cellSize ?? MAX_LG_CELL;
+  const iconSize = size === 'lg' ? Math.round(lgSize * 0.5) : 14;
+  const labelSize = size === 'lg' ? Math.round(lgSize * 0.21) : 10;
+  const lgOverride =
+    size === 'lg'
+      ? {
+          width: lgSize,
+          height: lgSize,
+          fontSize: Math.round(lgSize * 0.44),
+        }
+      : null;
 
   return (
     <motion.div
@@ -99,6 +151,7 @@ function RuneCell({ rune, size, state, locked = false }: RuneCellProps): ReactEl
       style={{
         ...base,
         ...variant,
+        ...lgOverride,
         background,
         borderColor,
         boxShadow,
