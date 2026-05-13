@@ -49,7 +49,6 @@ export default function RoomListPage() {
   const [secretRoom, setSecretRoom] = useState(false);
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
-  const [refreshCooldown, setRefreshCooldown] = useState(false);
   const [pageIndex, setPageIndex] = useState(0);
   /** 목록에서 비공개 방 입장 시 */
   const [guestJoinRoom, setGuestJoinRoom] = useState<RoomSummary | null>(null);
@@ -367,14 +366,6 @@ export default function RoomListPage() {
             className="px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 font-semibold transition text-sm"
           >
             정거장 만들기
-          </button>
-          <button
-            onClick={handleRefresh}
-            disabled={refreshCooldown}
-            className="relative px-4 py-2.5 rounded-xl border border-white/20 hover:border-white/40 text-white/60 hover:text-white transition text-sm disabled:cursor-not-allowed disabled:hover:border-white/20 disabled:hover:text-white/60"
-          >
-            {refreshCooldown && <RefreshBorderTimer durationSec={3} />}
-            새로고침
           </button>
         </div>
       </header>
@@ -733,40 +724,3 @@ export default function RoomListPage() {
   );
 }
 
-function RefreshBorderTimer({ durationSec }: { durationSec: number }) {
-  const [offset, setOffset] = useState(0);
-
-  useEffect(() => {
-    const id = window.requestAnimationFrame(() => setOffset(1));
-    return () => window.cancelAnimationFrame(id);
-  }, []);
-
-  return (
-    <svg
-      className="absolute inset-0 pointer-events-none w-full h-full overflow-visible"
-      preserveAspectRatio="none"
-      aria-hidden="true"
-    >
-      <rect
-        x="-1"
-        y="-1"
-        width="calc(100% + 2px)"
-        height="calc(100% + 2px)"
-        rx="12"
-        ry="12"
-        fill="none"
-        stroke="#d8b4fe"
-        strokeWidth={1.5}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        pathLength={1}
-        strokeDasharray={1}
-        strokeDashoffset={offset}
-        style={{
-          transition: `stroke-dashoffset ${durationSec}s linear`,
-          filter: "drop-shadow(0 0 6px rgba(216,180,254,0.85))",
-        }}
-      />
-    </svg>
-  );
-}
