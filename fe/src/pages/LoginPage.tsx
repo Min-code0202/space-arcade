@@ -63,8 +63,13 @@ export default function LoginPage() {
 
       const token = res.headers.get('Authorization')?.replace('Bearer ', '') ?? ''
       const data = await res.json()
-      setUser(data.data?.nickname ?? nickname, token)
-      wipeNavigate(redirectTarget)
+      const finalNickname = data.data?.nickname ?? nickname
+      // setUser를 wipe close 후 + navigate 전에 호출 — 그래야 LoginPage의 redirect 분기
+      // (`if (token && existingNickname) return <Navigate>`)가 wipe 시작 전에 발화 안 함.
+      // 즉시 호출하면 RoomListPage가 wipe 전에 잠깐 보였다가 wipe close → open 깜빡임 발생.
+      wipeNavigate(redirectTarget, undefined, () =>
+        setUser(finalNickname, token),
+      )
     } catch {
       setError('입장에 실패했습니다. 다시 시도해주세요.')
     } finally {

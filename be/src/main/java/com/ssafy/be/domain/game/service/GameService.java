@@ -16,6 +16,7 @@ import com.ssafy.be.domain.room.repository.RoomListRepository;
 import com.ssafy.be.domain.room.repository.RoomParticipantOrderRepository;
 import com.ssafy.be.domain.room.repository.RoomParticipantRepository;
 import com.ssafy.be.domain.room.repository.RoomRepository;
+import com.ssafy.be.domain.room.repository.RoomMetricsRepository;
 import com.ssafy.be.domain.room.repository.RoomTotalScoreRepository;
 import com.ssafy.be.domain.room.scheduler.RoomScheduler;
 import com.ssafy.be.domain.room.util.RankBasedScoreCalculator;
@@ -55,6 +56,7 @@ public class GameService {
     private final RoomParticipantRepository roomParticipantRepository;
     private final RoomParticipantOrderRepository roomParticipantOrderRepository;
     private final RoomTotalScoreRepository roomTotalScoreRepository;
+    private final RoomMetricsRepository roomMetricsRepository;
     private final GameRepository gameRepository;
     private final GuestRepository guestRepository;
     private final GameExecutor gameExecutor;
@@ -268,6 +270,7 @@ public class GameService {
         roomParticipantRepository.deleteAll(room.roomId());
         roomParticipantOrderRepository.deleteAll(room.roomId());
         roomTotalScoreRepository.delete(room.roomId());
+        roomMetricsRepository.delete(room.roomId());
         roomRepository.delete(room.roomId());
     }
 

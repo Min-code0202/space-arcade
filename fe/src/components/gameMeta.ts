@@ -98,7 +98,7 @@ export const GAME_META: Record<
   DRILL_DOWN: {
     color: "#c89060",
     ko: "드릴 다운",
-    desc: "60초 동안 행성을 굴착해 가장 깊이 도달 — 단단한 띠는 우회, 광물·폭탄은 활용",
+    desc: "60초 동안 행성을 굴착해 가장 깊이 도달 — 단단한 띠는 우회, 폭탄으로 연쇄 파괴",
     author: "",
   },
 };

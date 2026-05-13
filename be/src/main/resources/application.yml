@@ -56,3 +56,8 @@ metrics:
     enabled: ${METRICS_SNAPSHOT_ENABLED:false}
     prometheus-url: ${PROMETHEUS_URL:http://prometheus:9090}
     queries: http_server_active_requests,tomcat_threads_busy,websocket_connections_active
+
+# 디버깅/테스트용 dev 엔드포인트 (/api/v1/dev/**). 운영 배포 시 false로 두면 빈이 안 만들어져 라우트 자체 미존재.
+dev:
+  endpoints:
+    enabled: ${DEV_ENDPOINTS_ENABLED:false}

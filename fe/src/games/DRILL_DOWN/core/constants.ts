@@ -22,22 +22,18 @@ export const BLOCK_TAP_COST: Record<BlockType, number> = {
   DIRT: 1,
   SAND: 1,
   ROCK: 3,
-  MINERAL: 1,
   BOMB: 1,
   HARD: 5,
   MAGMA: 0,
   BEDROCK: Number.MAX_SAFE_INTEGER,
 };
 
-/** 광물 1개당 깊이 보너스(m). */
-export const MINERAL_BONUS_DEPTH = 5;
-
 /** 폭탄 폭발 반경(블록 단위, 3x3 = 1). */
 export const BOMB_BLAST_RADIUS = 1;
 
 /**
  * SAND 클러스터 파괴 최대 셀 수.
- * 이 게임에서 클러스터 연쇄는 SAND 전용 — DIRT/ROCK/HARD/MINERAL 등은 단일 파괴.
+ * 이 게임에서 클러스터 연쇄는 SAND 전용 — DIRT/ROCK/HARD 등은 단일 파괴.
  * BOMB는 3x3 BFS 연쇄(별도, 캡 없음).
  */
 export const CLUSTER_MAX_SAND = 20;
@@ -71,22 +67,20 @@ export const BLOCK_WEIGHTS_BY_TIER: Record<
   "surface" | "crust" | "mantle" | "core",
   Partial<Record<BlockType, number>>
 > = {
-  surface: { DIRT: 0.95, ROCK: 0.04, MINERAL: 0.01 },
-  crust: { DIRT: 0.58, ROCK: 0.3, HARD: 0.05, MINERAL: 0.05, BEDROCK: 0.02 },
+  surface: { DIRT: 0.96, ROCK: 0.04 },
+  crust: { DIRT: 0.63, ROCK: 0.3, HARD: 0.05, BEDROCK: 0.02 },
   mantle: {
-    DIRT: 0.36,
+    DIRT: 0.44,
     ROCK: 0.28,
     HARD: 0.1,
-    MINERAL: 0.08,
     BOMB: 0.08,
     MAGMA: 0.05,
     BEDROCK: 0.05,
   },
   core: {
-    DIRT: 0.26,
+    DIRT: 0.46,
     ROCK: 0.22,
     HARD: 0.05,
-    MINERAL: 0.2,
     BOMB: 0.17,
     MAGMA: 0.05,
     BEDROCK: 0.05,
@@ -116,8 +110,8 @@ export const SAND_CHUNK_PROB_BY_TIER: Record<
 
 /**
  * Soft Path — 시드 기반으로 메안더링하는 "쉬운 길".
- * 이 길 안에는 DIRT / SAND / ROCK만 배치(HARD·BEDROCK·MAGMA·BOMB·MINERAL 모두 제거).
- * 플레이어가 이 길을 따라가면 빠르고 시원하게 내려가지만 광물 보너스는 못 챙김 — 전략 선택.
+ * 이 길 안에는 DIRT / SAND / ROCK만 배치(HARD·BEDROCK·MAGMA·BOMB 모두 제거).
+ * 플레이어가 이 길을 따라가면 빠르고 시원하게 내려갈 수 있음.
  */
 
 /** 길 폭의 절반(셀). 1.2 → 평균 2-3 셀 폭. */

@@ -3,9 +3,14 @@ import { GameEngine } from '../game/GameEngine.js';
 import { loadSprites } from '../game/SpriteLoader.js';
 import { Tutorial } from './hud/Tutorial.jsx';
 import { useVisibilitySync } from '../../../hooks/useVisibilitySync.ts';
+import { COUNTDOWN } from '../game/constants.js';
 
 // 로딩이 너무 빠를 때도 튜토리얼을 최소 N초는 보여줌 (DASH는 에셋 로딩이 빨라 보장 필요)
-const MIN_TUTORIAL_MS = 3500;
+// 피드백: 3.5s는 너무 짧아 설명 못 읽음 → 5s로 증가 (BUBBLE_BOOM과 동일).
+const MIN_TUTORIAL_MS = 5000;
+// 실제 gameplay 시작 anchor 보정용 — 카운트다운(6s)이 끝나야 elapsedMs가 0부터 흐름.
+// 이 값이 빠지면 늦게 mount된 클라이언트가 catchUpElapsed로 카운트다운 분만큼 더 점프 → 게임이 6s 일찍 종료.
+const COUNTDOWN_MS = COUNTDOWN.DURATION * 1000;
 
 export function GameCanvas({ seed, roomId, userId, onStateChange, onFinish, onEngineReady, scheduledStartAtMs, persistKey, getServerTime }) {
   const nowFn = getServerTime ?? Date.now;
@@ -79,9 +84,11 @@ export function GameCanvas({ seed, roomId, userId, onStateChange, onFinish, onEn
         }
         engineRef.current = engine;
         // 늦게 mount된 클라이언트는 wall-clock 기준으로 engine 시간 catch-up.
-        // BE의 scheduledStartAt = 튜토리얼 시작 시각이라 가정 → 게임 시작 시각 = scheduledStartAt + MIN_TUTORIAL_MS.
+        // 실제 gameplay 시작 = scheduledStartAt + tutorial(3.5s) + countdown(6s) = +9.5s.
+        // catchUpElapsed의 anchor는 elapsedMs=0 시점이라 카운트다운까지 모두 포함해야 함.
+        // 카운트다운 6초가 빠지면 timer가 6초 빨라 보이고 게임이 6초 일찍 종료됨.
         const gameStartedAtAbsolute = scheduledStartAtMs
-          ? scheduledStartAtMs + MIN_TUTORIAL_MS
+          ? scheduledStartAtMs + MIN_TUTORIAL_MS + COUNTDOWN_MS
           : nowFn();
         gameStartedAtAbsoluteRef.current = gameStartedAtAbsolute;
         if (scheduledStartAtMs) {

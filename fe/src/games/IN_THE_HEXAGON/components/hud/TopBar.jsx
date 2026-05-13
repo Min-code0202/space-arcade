@@ -1,4 +1,5 @@
 import { Panel, Stat, Divider } from './primitives.jsx';
+import { DIFF } from '../../game/constants.js';
 import {
   FONT_DISPLAY, FONT_NUMERIC, SHADOW_TEXT,
   PHASE_LABEL, phaseKey, fsize,
@@ -11,7 +12,8 @@ export function TopBar({
   elapsedMs, combo, coinScore, missCount, closeCallCount,
   phase, comboBreak,
 }) {
-  const remaining = Math.max(0, 60 - elapsedMs / 1000);
+  // DIFF.DURATION(72s) 기준 — 이전 60s 하드코딩은 EDM 12→24s 확장 후 HUD가 0초 후에도 12초 더 진행하던 버그
+  const remaining = Math.max(0, (DIFF.DURATION - elapsedMs) / 1000);
   const timerStr  = remaining.toFixed(1);
   const isUrgent  = remaining <= 10;
   const color     = phaseKey(phase);
