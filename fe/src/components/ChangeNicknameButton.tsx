@@ -10,8 +10,11 @@ export default function ChangeNicknameButton() {
   const wipeNavigate = useWipeNavigate();
 
   const handleClick = () => {
-    clear();
-    wipeNavigate("/");
+    // clear()를 즉시 호출하면 wipe close가 시작되기 전 React가 token 변경을 반영,
+    // RoomListPage가 자동 redirect 발화 → LoginPage가 잠깐 보였다가 wipe close가 그 위에서 진행 →
+    // 사용자에겐 "창 → 흰색 → 창" 깜빡임. wipe close 완료 후 navigate 전에 clear 호출하면
+    // 가려진 상태에서 안전하게 store 비울 수 있음.
+    wipeNavigate("/", undefined, clear);
   };
 
   return (
