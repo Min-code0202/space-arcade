@@ -112,41 +112,71 @@ export function FinalView({ leaderboard, myNickname }: Props) {
         )}
       </motion.div>
 
-      {/* 전체 랭킹 표 */}
-      <div
-        style={{
-          marginTop: 12,
-          background: "white",
-          borderRadius: 24,
-          padding: "18px 28px",
-          minWidth: 480,
-          maxWidth: 720,
-          border: "2px solid #ffe4ec",
-          boxShadow: "0 8px 24px rgba(255, 107, 157, 0.15)",
-        }}
-      >
-        <div
-          style={{
-            fontSize: 12,
-            color: "#ff6b9d",
-            letterSpacing: "0.25em",
-            marginBottom: 10,
-            textAlign: "center",
-          }}
-        >
-          🏆 전체 랭킹
-        </div>
-        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-          {leaderboard.slice(0, 10).map((e, i) => (
-            <LeaderboardRow
-              key={`${e.nickname}-${e.rank}`}
-              entry={e}
-              isMe={e.nickname === myNickname}
-              animDelay={0.6 + i * 0.08}
-            />
-          ))}
-        </div>
-      </div>
+      {/* 전체 랭킹 표 — TOP 6 + 내가 6위 밖이면 내 행 별도 표시. */}
+      {(() => {
+        const top = leaderboard.slice(0, 6);
+        const inTop = top.some((e) => e.nickname === myNickname);
+        const meRow = !inTop ? leaderboard.find((e) => e.nickname === myNickname) : null;
+        return (
+          <div
+            style={{
+              marginTop: 12,
+              background: "white",
+              borderRadius: 24,
+              padding: "18px 28px",
+              minWidth: 480,
+              maxWidth: 720,
+              border: "2px solid #ffe4ec",
+              boxShadow: "0 8px 24px rgba(255, 107, 157, 0.15)",
+            }}
+          >
+            <div
+              style={{
+                fontSize: 12,
+                color: "#ff6b9d",
+                letterSpacing: "0.25em",
+                marginBottom: 10,
+                textAlign: "center",
+              }}
+            >
+              🏆 전체 랭킹
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              {top.map((e, i) => (
+                <LeaderboardRow
+                  key={`${e.nickname}-${e.rank}`}
+                  entry={e}
+                  isMe={e.nickname === myNickname}
+                  animDelay={0.6 + i * 0.08}
+                />
+              ))}
+              {meRow && (
+                <>
+                  <div
+                    style={{
+                      textAlign: "center",
+                      color: "#cbd5e0",
+                      padding: "2px 0",
+                      fontSize: 20,
+                      letterSpacing: 4,
+                      lineHeight: 1,
+                    }}
+                    aria-hidden
+                  >
+                    ⋯
+                  </div>
+                  <LeaderboardRow
+                    key={`${meRow.nickname}-${meRow.rank}-self`}
+                    entry={meRow}
+                    isMe
+                    animDelay={0.6 + top.length * 0.08}
+                  />
+                </>
+              )}
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }
