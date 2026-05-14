@@ -125,8 +125,9 @@ export default function SlotReveal({
     };
   }, [durationMs]);
 
-  // 마지막 릴 착지 = durationMs + 900ms. 그 후 5.5s 동안 결정된 게임 노출 (anticipation hold).
-  // 피드백: 결과창 너무 빨리 넘어감 → hold 3s → 5.5s로 확장 (게임명/설명 충분히 인지).
+  // 마지막 릴 착지 = durationMs + 900ms. 그 후 7s 동안 결정된 게임 노출 (anticipation hold).
+  // 피드백: 결과창 너무 빨리 넘어감 → hold 3s → 5.5s → 7s로 확장. portal duration 1.5s 단축 분량을
+  // 슬롯에 흡수해 총 wait 동일 (사용자에게 게임명/설명 인지 시간 더 길게 제공).
   // 탭 백그라운드 throttling 회피: wall-clock 기반 + visibilitychange catch-up.
   // deadlineMs가 자체 duration보다 빠르면 두 timer 중 먼저 발화하는 쪽이 onComplete 트리거.
   const onCompleteRef = useRef(onComplete);
@@ -139,12 +140,12 @@ export default function SlotReveal({
     firedRef.current = true;
     onCompleteRef.current?.();
   }, []);
-  useVisibilityAwareTimeout(fireOnce, durationMs + 900 + 5500);
+  useVisibilityAwareTimeout(fireOnce, durationMs + 900 + 7000);
   // deadline 별도 timer — scheduledStartAt 도달 시 슬롯 컷오프.
-  // ⚠ 최소 보호 시간 — 마지막 릴 착지(durationMs+900) + 결과 인지 시간(2800ms) = 안 끝났으면 deadline도 대기.
-  // 피드백 반영: 결과 인지 시간 800ms → 2800ms (BE deadline이 타이트해도 결과 안 잘림).
+  // ⚠ 최소 보호 시간 — 마지막 릴 착지(durationMs+900) + 결과 인지 시간(4300ms) = 안 끝났으면 deadline도 대기.
+  // 피드백 반영: 결과 인지 시간 800ms → 2800ms → 4300ms (portal 단축분 흡수, BE deadline 타이트해도 결과 안 잘림).
   const mountAtRef = useRef(Date.now());
-  const MIN_REVEAL_MS = durationMs + 900 + 2800;
+  const MIN_REVEAL_MS = durationMs + 900 + 4300;
   useEffect(() => {
     if (deadlineMs == null) return;
     const dl = deadlineMs;  // narrow non-null

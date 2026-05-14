@@ -157,7 +157,8 @@ type Phase =
       myRankAnimFrom: number | null;
     };
 
-const PORTAL_DURATION_MS = 3000;
+// 포탈은 단순 연출 — 짧게. 그만큼 슬롯 hold가 길어져 게임 정보 인지 시간 확보 (총 wait 시간 동일).
+const PORTAL_DURATION_MS = 1500;
 
 export default function GamePage() {
   const { roomId } = useParams<{ roomId: string }>();
