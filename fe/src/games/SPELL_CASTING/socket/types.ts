@@ -27,8 +27,10 @@ export interface SpellCastingLeaderboardEntry {
 }
 
 export interface SpellCastingLeaderboardPayload {
-  leader: SpellCastingLeaderboardEntry | null;
-  neighbors: SpellCastingLeaderboardEntry[];
+  /** 상위 N등 (현재 4명). 자기 포함될 수 있고, 그 경우 isMe=true. */
+  top: SpellCastingLeaderboardEntry[];
+  /** 자기가 top 밖일 때만 채워짐. top에 있으면 null. ⋮ divider 후 별도 표시. */
+  myRow: SpellCastingLeaderboardEntry | null;
   myRank: number;
   totalPlayers: number;
   serverTime: number;

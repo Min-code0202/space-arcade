@@ -5,15 +5,17 @@ import java.util.List;
 /**
  * 개인화된 라이브 랭킹 스냅샷 (S → 개인, 500ms 틱).
  *
- * WORD_MEMORY와 동일 구조 — 1등 + 내 주변 N명만 보내 트래픽 절약.
+ * [구조]
+ *   - `top`: 항상 상위 N등(현재 4명). 자기 자신 포함 가능 — `isMe`로 표시.
+ *   - `myRow`: 자기가 top에 없을 때만 채워짐(myRank > top.size()). 클라가 ⋮ divider 후 별도 표시.
  *
  * [엣지 케이스]
- *   - 내가 1등이면 leader == neighbors[0]. 클라에서 중복 제거.
- *   - 혼자라면 leader == me, neighbors = [me].
+ *   - 참가자 0명이면 top=[], myRow=null.
+ *   - 자기가 top 안에 있으면 myRow=null (중복 방지).
  */
 public record LeaderboardSnapshot(
-        RankEntry leader,
-        List<RankEntry> neighbors,
+        List<RankEntry> top,
+        RankEntry myRow,
         int myRank,
         int totalPlayers,
         long serverTime

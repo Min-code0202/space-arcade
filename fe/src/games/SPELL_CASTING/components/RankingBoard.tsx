@@ -11,21 +11,15 @@ interface RankingBoardProps {
  * BE LeaderboardBroadcaster가 500ms 간격으로 푸시하는
  * `SPELL_CASTING_LEADERBOARD` envelope의 payload를 그대로 받아 우상단에 표시.
  *
- * - leader 한 줄 (1등 고정)
- * - leader가 neighbors 안에 있으면 leader 줄 생략 (중복 제거)
- * - neighbors 묶음 (1등 + 내 위 2 + 나 + 아래 2 형태)
- * - 내 이름은 강조 (오렌지 톤)
- * - myRank / totalPlayers 헤더
+ * 표시 규칙:
+ *   - 상위 4등(top)을 항상 연속 표시
+ *   - 자기가 top 안에 있으면 isMe로 강조, myRow는 별도 표시 안 함
+ *   - 자기가 5등 이하면 top 4 다음 ⋮ divider 후 myRow 추가
+ *   - myRank / totalPlayers 헤더
  *
  * 절대 위치라 부모는 position: relative 여야 함.
  */
 function RankingBoardComponent({ data }: RankingBoardProps): ReactElement {
-  const leader = data.leader;
-  const neighbors = data.neighbors;
-  // leader가 neighbors[0]과 동일하면 leader 줄을 별도 표시할 필요 없음.
-  const showLeaderRow =
-    leader !== null && (neighbors.length === 0 || neighbors[0]?.userId !== leader.userId);
-
   return (
     <div style={styles.root}>
       <div style={styles.header}>
@@ -42,15 +36,17 @@ function RankingBoardComponent({ data }: RankingBoardProps): ReactElement {
       </div>
 
       <ol style={styles.list}>
-        {showLeaderRow && leader && <RankRow entry={leader} />}
-        {showLeaderRow && (
-          <li style={styles.divider} aria-hidden>
-            ⋮
-          </li>
-        )}
-        {neighbors.map((n) => (
+        {data.top.map((n) => (
           <RankRow key={n.userId} entry={n} />
         ))}
+        {data.myRow && (
+          <>
+            <li style={styles.divider} aria-hidden>
+              ⋮
+            </li>
+            <RankRow key={data.myRow.userId} entry={data.myRow} />
+          </>
+        )}
       </ol>
     </div>
   );

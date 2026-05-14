@@ -18,15 +18,15 @@ import type { SpellCastingLeaderboardPayload } from '../socket/types';
  */
 
 const mockLeaderboard: SpellCastingLeaderboardPayload = {
-  leader: { userId: '101', nickname: '메테오장인', score: 5400, rank: 1, isMe: false },
-  neighbors: [
+  top: [
+    { userId: '101', nickname: '메테오장인', score: 5400, rank: 1, isMe: false },
     { userId: '102', nickname: '얼음현자', score: 4200, rank: 2, isMe: false },
-    { userId: '0', nickname: 'Me', score: 3800, rank: 3, isMe: true },
-    { userId: '103', nickname: '바람술사', score: 3100, rank: 4, isMe: false },
-    { userId: '104', nickname: '돌의방패', score: 2400, rank: 5, isMe: false },
+    { userId: '103', nickname: '바람술사', score: 3100, rank: 3, isMe: false },
+    { userId: '104', nickname: '돌의방패', score: 2400, rank: 4, isMe: false },
   ],
-  myRank: 3,
-  totalPlayers: 6,
+  myRow: { userId: '0', nickname: 'Me', score: 1100, rank: 6, isMe: true },
+  myRank: 6,
+  totalPlayers: 8,
   serverTime: Date.now(),
 };
 

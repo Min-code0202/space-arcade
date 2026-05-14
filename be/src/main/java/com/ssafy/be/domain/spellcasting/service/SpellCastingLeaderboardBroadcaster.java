@@ -43,10 +43,9 @@ import java.util.concurrent.TimeUnit;
 public class SpellCastingLeaderboardBroadcaster {
 
     /**
-     * 자기 위/아래로 보여줄 인접 플레이어 수.
-     * 4면 자기 포함 최대 9행(위 4 + 자기 + 아래 4) + leader. 1등이라도 자기 + 아래 4 = 5행 보장.
+     * 항상 보여줄 상위 N등 수. 자기가 top 밖이면 별도 myRow 추가 (총 N+1행).
      */
-    private static final int NEIGHBOR_RANGE = 4;
+    private static final int TOP_N = 4;
     /** tick lock TTL — tick interval(500ms)보다 짧게 두어 holder 사망 시 다음 tick에 인계. */
     private static final Duration TICK_LOCK_TTL = Duration.ofMillis(400);
     /** active_sessions / participants Set의 TTL — terminate 누락 시 자연 정리. */
@@ -112,7 +111,7 @@ public class SpellCastingLeaderboardBroadcaster {
 
             for (String userIdStr : participants) {
                 try {
-                    var raw = scoreService.getNeighborhood(sessionId, userIdStr, NEIGHBOR_RANGE);
+                    var raw = scoreService.getTopAndMyRow(sessionId, userIdStr, TOP_N);
                     LeaderboardSnapshot snapshot = assembler.assemble(sessionId, userIdStr, raw);
 
                     Long userId = Long.parseLong(userIdStr);

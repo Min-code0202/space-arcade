@@ -61,44 +61,37 @@ public class SpellCastingScoreService {
     }
 
     /**
-     * 내 앞뒤 N명 + 1등 조회 (개인화 랭킹용).
+     * 상위 N등 + 내 row 조회 (개인화 랭킹용).
+     *
+     * 내가 top N 안에 있으면 myRow=null로 반환 (클라에서 중복 표시 방지).
+     * 내가 top 밖이면 myRow에 내 ZSET tuple 채워서 반환.
      */
-    public NeighborhoodRanking getNeighborhood(String sessionId, String userId, int neighborRange) {
+    public TopAndMyRow getTopAndMyRow(String sessionId, String userId, int topN) {
         String sKey = scoreKey(sessionId);
         ZSetOperations<String, String> zset = redis.opsForZSet();
 
         Long totalPlayers = zset.zCard(sKey);
         if (totalPlayers == null || totalPlayers == 0) {
-            return NeighborhoodRanking.empty();
+            return new TopAndMyRow(List.of(), null, 0, 0);
         }
+
+        Set<ZSetOperations.TypedTuple<String>> topSet =
+                zset.reverseRangeWithScores(sKey, 0, topN - 1L);
+        List<ZSetOperations.TypedTuple<String>> top =
+                topSet == null ? List.of() : new ArrayList<>(topSet);
 
         Long myRank0 = zset.reverseRank(sKey, userId);
-        if (myRank0 == null) {
-            return NeighborhoodRanking.empty();
-        }
-
-        long startRank = Math.max(0, myRank0 - neighborRange);
-        long endRank = Math.min(totalPlayers - 1, myRank0 + neighborRange);
-
-        Set<ZSetOperations.TypedTuple<String>> neighbors =
-                zset.reverseRangeWithScores(sKey, startRank, endRank);
-
-        ZSetOperations.TypedTuple<String> leader = null;
-        if (startRank > 0) {
-            Set<ZSetOperations.TypedTuple<String>> topSet =
-                    zset.reverseRangeWithScores(sKey, 0, 0);
-            if (topSet != null && !topSet.isEmpty()) {
-                leader = topSet.iterator().next();
+        ZSetOperations.TypedTuple<String> myRow = null;
+        if (myRank0 != null && myRank0 >= topN) {
+            Set<ZSetOperations.TypedTuple<String>> mySet =
+                    zset.reverseRangeWithScores(sKey, myRank0, myRank0);
+            if (mySet != null && !mySet.isEmpty()) {
+                myRow = mySet.iterator().next();
             }
         }
 
-        return new NeighborhoodRanking(
-                leader,
-                neighbors == null ? List.of() : new ArrayList<>(neighbors),
-                (int) (myRank0 + 1),
-                totalPlayers.intValue(),
-                startRank
-        );
+        int myRank1 = myRank0 == null ? 0 : (int) (myRank0 + 1);
+        return new TopAndMyRow(top, myRow, myRank1, totalPlayers.intValue());
     }
 
     public Map<String, String> getNicknames(String sessionId, Collection<String> userIds) {
@@ -129,15 +122,10 @@ public class SpellCastingScoreService {
         redis.delete(List.of(scoreKey(sessionId), nickKey(sessionId)));
     }
 
-    public record NeighborhoodRanking(
-            ZSetOperations.TypedTuple<String> leader,
-            List<ZSetOperations.TypedTuple<String>> neighbors,
+    public record TopAndMyRow(
+            List<ZSetOperations.TypedTuple<String>> top,
+            ZSetOperations.TypedTuple<String> myRow,
             int myRank,
-            int totalPlayers,
-            long startRank0Based
-    ) {
-        public static NeighborhoodRanking empty() {
-            return new NeighborhoodRanking(null, List.of(), 0, 0, 0);
-        }
-    }
+            int totalPlayers
+    ) {}
 }
