@@ -84,7 +84,8 @@ public class BlossomSlashSocketService {
     private final ObjectProvider<BlossomSlashHandler> handlerProvider;
 
     private final ConcurrentHashMap<String, ScheduledFuture<?>> rankingTasks = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<String, List<BlossomParticipantResponse>> lastBroadcastSnapshots = new ConcurrentHashMap<>();
+    // PRIVATE per-user 전환에 따라 dedup도 user-key 기반 (rank/score/floor/lastSuccessAt) 튜플 리스트로 변경.
+    private final ConcurrentHashMap<String, List<PlayerScoreEntry>> lastBroadcastSnapshots = new ConcurrentHashMap<>();
     private final ScheduledExecutorService rankingExecutor = Executors.newScheduledThreadPool(1);
 
     public void handle(BlossomSlashSocketRequest request, String roomId, Principal principal) {
@@ -354,24 +355,69 @@ public class BlossomSlashSocketService {
         }
     }
 
+    /**
+     * 라이브 랭킹 — 100명 매치 대응 위해 BROADCAST → PRIVATE per-user (FROG_HOP/CARROT 패턴 통일).
+     *
+     * 각 user에게 보내는 payload:
+     *  - 본인 ≤ 5위: top5 (5행)
+     *  - 본인 ≥ 6위: top5 + 본인 row (6행)
+     *  - 페이로드에 본인의 rank/score/floor/lastSuccessAt 동봉
+     *
+     * 효율: BROADCAST ~6KB×100 = 600KB egress → PRIVATE ~360B×100 = 36KB. 약 17배 절감.
+     */
     private void publishRankingUpdate(String roomId) {
         RankingSnapshot snapshot = buildRankingSnapshot(roomId);
-        if (snapshot.participants().isEmpty()) {
+        if (snapshot.rankedPlayers().isEmpty()) {
             return;
         }
 
-        // 이전 broadcast와 동일하면 skip (9초 ready 구간 등 변화 없는 시점에 불필요한 트래픽 차단)
-        List<BlossomParticipantResponse> previous = lastBroadcastSnapshots.get(roomId);
-        if (previous != null && previous.equals(snapshot.participants())) {
+        // 이전 broadcast와 동일한 (userId, rank, score, floor, lastSuccessAt) 조합이면 skip — 정적 구간 트래픽 0.
+        List<PlayerScoreEntry> currentSnapshot = new ArrayList<>(snapshot.rankedPlayers().size());
+        for (RankedPlayer rp : snapshot.rankedPlayers()) {
+            BlossomSlashPlayer p = rp.player();
+            currentSnapshot.add(new PlayerScoreEntry(p.userId(), rp.rank(), p.score(), p.floor(), p.lastSuccessAt()));
+        }
+        List<PlayerScoreEntry> previous = lastBroadcastSnapshots.get(roomId);
+        if (previous != null && previous.equals(currentSnapshot)) {
             return;
         }
-        lastBroadcastSnapshots.put(roomId, snapshot.participants());
+        lastBroadcastSnapshots.put(roomId, currentSnapshot);
 
-        BlossomRankingUpdatePayload payload = BlossomRankingUpdatePayload.builder()
-                .participants(snapshot.participants())
-                .updatedAt(snapshot.updatedAt())
-                .build();
-        roomPublisher.publish(RoomPublishTask.of(BROADCAST, BLOSSOM_RANKING_UPDATE, roomId, null, payload));
+        // top5 (공유 부분) — sorted 첫 5명.
+        List<BlossomParticipantResponse> top5 = new ArrayList<>(5);
+        for (int i = 0; i < Math.min(5, snapshot.participants().size()); i++) {
+            top5.add(snapshot.participants().get(i));
+        }
+
+        // 각 user에게 PRIVATE 발송: 본인 정보 + top5 + (본인이 6위 이상이면 본인 row 추가)
+        for (int index = 0; index < snapshot.rankedPlayers().size(); index++) {
+            RankedPlayer rp = snapshot.rankedPlayers().get(index);
+            BlossomSlashPlayer me = rp.player();
+
+            List<BlossomParticipantResponse> userParticipants;
+            if (index >= 5) {
+                // 본인이 top5 밖 — 본인 row 추가
+                userParticipants = new ArrayList<>(6);
+                userParticipants.addAll(top5);
+                userParticipants.add(snapshot.participants().get(index));
+            } else {
+                userParticipants = top5;
+            }
+
+            BlossomRankingUpdatePayload payload = BlossomRankingUpdatePayload.builder()
+                    .rank(rp.rank())
+                    .score(me.score())
+                    .floor(me.floor())
+                    .lastSuccessAt(me.lastSuccessAt())
+                    .participants(userParticipants)
+                    .updatedAt(snapshot.updatedAt())
+                    .build();
+            try {
+                roomPublisher.publish(RoomPublishTask.of(PRIVATE, BLOSSOM_RANKING_UPDATE, roomId, me.userId(), payload));
+            } catch (Exception e) {
+                log.warn("BLOSSOM rankingUpdate publish failed. roomId={}, userId={}", roomId, me.userId(), e);
+            }
+        }
     }
 
     private RankingSnapshot buildRankingSnapshot(String roomId) {
@@ -548,6 +594,19 @@ public class BlossomSlashSocketService {
             List<RankedPlayer> rankedPlayers,
             List<BlossomParticipantResponse> participants,
             String updatedAt
+    ) {
+    }
+
+    /**
+     * dedup snapshot용 — (userId, rank, score, floor, lastSuccessAt) 튜플.
+     * 활성 게임에서 변동 감지가 필요한 모든 필드 포함. 변동 없으면 publish skip.
+     */
+    private record PlayerScoreEntry(
+            Long userId,
+            int rank,
+            int score,
+            int floor,
+            long lastSuccessAt
     ) {
     }
 }

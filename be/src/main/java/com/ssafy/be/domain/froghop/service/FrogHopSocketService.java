@@ -152,6 +152,8 @@ public class FrogHopSocketService {
         frogHopPlayerRepository.findByRoomIdAndUserId(binding.roomId(), binding.userId())
                 .ifPresent(player -> {
                     frogHopPlayerRepository.save(binding.roomId(), player.markDisconnected(Instant.now()));
+                    // disconnect 이벤트는 즉시 broadcast — 떠난 유저 표시를 다른 클라에 빨리 반영.
+                    // (CARROT/DASH 등 다른 게임 공통 컨벤션. SCORE_UPDATE만 batch로 처리.)
                     publishRankingUpdate(binding.roomId());
                     tryAutoComplete(binding.roomId());
                 });
@@ -358,9 +360,10 @@ public class FrogHopSocketService {
         );
         frogHopPlayerRepository.save(roomId, updated);
 
-        // score 변동 즉시 PRIVATE per-user 발송 — 1.5s scheduler 의존 시 stale 표시 케이스 방지.
-        // dedup으로 변동 없으면 자동 skip이라 부하 안 늘어남.
-        publishRankingUpdate(roomId);
+        // 라이브 랭킹은 1.5초 scheduler가 batch로 발사 (부하 절감).
+        // 100명 방 기준: 매 SCORE_UPDATE마다 발사하면 초당 100*100=10K 메시지 발생 가능
+        // → 1.5초당 1회 100명에게 발사 = 약 67/s 로 압축.
+        // 점수 변동 추적은 Redis 저장으로 충분 — 다음 tick에 반영됨 (최대 1.5초 지연).
     }
 
     private void handleGameEnd(String roomId, Long userId, FrogHopSocketRequest request) {
@@ -374,6 +377,8 @@ public class FrogHopSocketService {
         FrogHopPlayer finished = current.finish(Math.max(0, payload.score()), now);
         frogHopPlayerRepository.save(roomId, finished);
 
+        // 종료 이벤트는 즉시 broadcast — 한 명 끝났을 때 다른 유저 화면에 빨리 반영.
+        // (CARROT/DASH 등 다른 게임 공통 컨벤션. SCORE_UPDATE만 batch로 처리.)
         publishRankingUpdate(roomId);
         tryAutoComplete(roomId);
     }
@@ -504,10 +509,16 @@ public class FrogHopSocketService {
     }
 
     private List<FrogHopPlayer> sortForRanking(List<FrogHopPlayer> players) {
+        // 동점 tiebreaker:
+        //  1) finished 플레이어: finishedAt asc (먼저 끝낸 사람 우선) — finalize 후엔 불변이라 안정.
+        //  2) 활성 플레이어: lastUpdatedAt을 쓰면 매 SCORE_UPDATE마다 갱신되어 동점자 간 rank가 flip,
+        //     live ranking이 3행 ↔ 4행 진동하는 버그 → Instant.MAX로 통일하여 동점에선 userId로 결정.
+        //  3) 최종 tiebreaker: userId asc (불변 → 결정적).
         return players.stream()
                 .sorted(Comparator
                         .comparingInt(FrogHopPlayer::bestScore).reversed()
-                        .thenComparing((FrogHopPlayer p) -> p.finishedAt() != null ? p.finishedAt() : p.lastUpdatedAt(),
+                        .thenComparing(
+                                (FrogHopPlayer p) -> p.finished() && p.finishedAt() != null ? p.finishedAt() : Instant.MAX,
                                 Comparator.nullsLast(Comparator.naturalOrder()))
                         .thenComparing(FrogHopPlayer::userId))
                 .toList();
