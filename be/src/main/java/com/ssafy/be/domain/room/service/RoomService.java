@@ -246,7 +246,11 @@ public class RoomService {
         return tasks;
     }
 
-    private void clearRoom(String roomId) {
+    /**
+     * 방의 모든 Redis 상태를 정리하고 통계를 room_log에 INSERT.
+     * 호출 경로: (1) 마지막 참여자 leave로 빈 방 폭파, (2) 모든 게임 종료 후 폭파(GameService.endGame).
+     */
+    public void clearRoom(String roomId) {
         persistRoomLog(roomId);
 
         roomParticipantRepository.deleteAll(roomId);

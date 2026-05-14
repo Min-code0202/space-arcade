@@ -12,13 +12,10 @@ import com.ssafy.be.domain.room.model.Room;
 import com.ssafy.be.domain.room.model.TotalScore;
 import com.ssafy.be.domain.room.model.type.RoomStatus;
 import com.ssafy.be.domain.room.repository.RoomGamesRepository;
-import com.ssafy.be.domain.room.repository.RoomListRepository;
-import com.ssafy.be.domain.room.repository.RoomParticipantOrderRepository;
-import com.ssafy.be.domain.room.repository.RoomParticipantRepository;
 import com.ssafy.be.domain.room.repository.RoomRepository;
-import com.ssafy.be.domain.room.repository.RoomMetricsRepository;
 import com.ssafy.be.domain.room.repository.RoomTotalScoreRepository;
 import com.ssafy.be.domain.room.scheduler.RoomScheduler;
+import com.ssafy.be.domain.room.service.RoomService;
 import com.ssafy.be.domain.room.util.RankBasedScoreCalculator;
 import com.ssafy.be.domain.user.model.Guest;
 import com.ssafy.be.domain.user.repository.GuestRepository;
@@ -52,18 +49,15 @@ public class GameService {
      */
     public static final int MATCH_START_DELAY_SECONDS = 10;
     private final RoomRepository roomRepository;
-    private final RoomListRepository roomListRepository;
     private final RoomGamesRepository roomGamesRepository;
-    private final RoomParticipantRepository roomParticipantRepository;
-    private final RoomParticipantOrderRepository roomParticipantOrderRepository;
     private final RoomTotalScoreRepository roomTotalScoreRepository;
-    private final RoomMetricsRepository roomMetricsRepository;
     private final GameRepository gameRepository;
     private final GuestRepository guestRepository;
     private final GameExecutor gameExecutor;
     private final RoomScheduler roomScheduler;
     private final RoomPublisher roomPublisher;
     private final GameHandlerRegistry handlerRegistry;
+    private final RoomService roomService;
 
     /**
      * ROOM_RESYNC 받았을 때 — 사용자가 새로고침/재접속한 경우 현재 진행 중인 게임 상태를
@@ -248,8 +242,8 @@ public class GameService {
 
         roomPublisher.publish(RoomPublishTask.of(BROADCAST, GAME_END, room.roomId(), null, response));
 
-        // 방 관련 레디스 데이터 정리
-        clearRoom(room);
+        // 방 관련 레디스 데이터 정리 + room_log INSERT 까지 RoomService에 위임 (단일 진입점).
+        roomService.clearRoom(room.roomId());
     }
 
     public GameType getCurrentGame(String roomId) {
@@ -263,16 +257,6 @@ public class GameService {
                 .orElseThrow(() -> new BusinessException(GameErrorType.GAME_NOT_FOUND));
 
         return game.getType();
-    }
-
-    private void clearRoom(Room room) {
-        roomListRepository.delete(room.roomId());
-        roomGamesRepository.delete(room.roomId());
-        roomParticipantRepository.deleteAll(room.roomId());
-        roomParticipantOrderRepository.deleteAll(room.roomId());
-        roomTotalScoreRepository.delete(room.roomId());
-        roomMetricsRepository.delete(room.roomId());
-        roomRepository.delete(room.roomId());
     }
 
     private void validateWaitingState(Room room) {
