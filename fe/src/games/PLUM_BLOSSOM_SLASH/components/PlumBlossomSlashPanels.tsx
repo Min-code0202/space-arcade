@@ -126,12 +126,38 @@ export const PlumBlossomSlashRanking = memo(
           <span className="text-sm font-medium text-[#cbb88e]">위</span>
         </div>
         <ol className="flex list-none flex-col gap-1.5 p-0">
-          {rankingBoard.map((participant) => (
-            <RankingRow
-              key={`${participant.nickname}-${participant.rank}`}
-              participant={participant}
-            />
-          ))}
+          {(() => {
+            // top5 + 본인 row (6위 이하일 때만 본인 추가) — FROG_HOP 패턴과 동일.
+            // BE는 전체 player 보내지만 좌측 보드는 5+1행으로 제한해 시각 정리.
+            const me = rankingBoard.find((p) => p.isCurrentPlayer);
+            const myRank = me?.rank ?? 0;
+            const meInTop5 = myRank > 0 && myRank <= 5;
+            const top5 = rankingBoard.slice(0, 5);
+            const showSelfRow = !meInTop5 && me !== undefined;
+            return (
+              <>
+                {top5.map((participant) => (
+                  <RankingRow
+                    key={`top-${participant.nickname}-${participant.rank}`}
+                    participant={participant}
+                  />
+                ))}
+                {showSelfRow && me && (
+                  <>
+                    <li className="flex items-center gap-1.5 px-1 text-[0.6rem] tracking-[0.3em] text-[#cbb88e]/40">
+                      <span className="h-px flex-1 bg-[rgba(217,182,122,0.18)]" />
+                      <span>···</span>
+                      <span className="h-px flex-1 bg-[rgba(217,182,122,0.18)]" />
+                    </li>
+                    <RankingRow
+                      key={`self-${me.nickname}-${me.rank}`}
+                      participant={me}
+                    />
+                  </>
+                )}
+              </>
+            );
+          })()}
         </ol>
       </aside>
     );
