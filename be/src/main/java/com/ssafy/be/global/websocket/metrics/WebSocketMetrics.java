@@ -52,27 +52,19 @@ public class WebSocketMetrics {
     @EventListener
     public void onConnected(SessionConnectedEvent event) {
         int now = activeConnections.incrementAndGet();
-        // 튕김 추적 — debug → info로 격상. user/session 정보도 같이.
-        String user = event.getUser() != null ? event.getUser().getName() : "(no-auth)";
-        log.info("WS connect — active={} user={} session={}", now, user, event.getMessage().getHeaders());
+        log.debug("WS connect — active={}", now);
     }
 
     @EventListener
     public void onDisconnect(SessionDisconnectEvent event) {
         int now = activeConnections.decrementAndGet();
-        // 튕김 추적 — closeStatus 코드/이유로 정상 종료(1000) vs abnormal(1006/1011 등) 구분.
-        // SessionDisconnectEvent.getCloseStatus()는 nullable. STOMP DISCONNECT frame은 null,
-        // socket drop은 code(예: 1006 abnormal closure)가 있음.
-        String user = event.getUser() != null ? event.getUser().getName() : "(no-auth)";
-        String sessionId = event.getSessionId();
-        String closeStatus = event.getCloseStatus() != null ? event.getCloseStatus().toString() : "STOMP DISCONNECT";
         if (now < 0) {
+            // 이론상 disconnect가 connect보다 먼저 올 일은 없지만, 재시작 직후 ghost 세션 정리
+            // 등에서 음수로 빠질 수 있어 0으로 클램프.
             activeConnections.set(0);
-            log.warn("WS disconnect — counter underflow, reset to 0. user={} session={} close={}",
-                    user, sessionId, closeStatus);
+            log.warn("WS disconnect — counter underflow, reset to 0");
         } else {
-            log.info("WS disconnect — active={} user={} session={} close={}",
-                    now, user, sessionId, closeStatus);
+            log.debug("WS disconnect — active={}", now);
         }
     }
 }
