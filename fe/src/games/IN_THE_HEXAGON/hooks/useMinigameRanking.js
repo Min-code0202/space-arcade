@@ -25,9 +25,10 @@ function buildPreviewRanking(currentScore, nickname) {
     .map((e, i) => ({ ...e, rank: i + 1, isCurrentUser: e.id === 'me' }));
 
   const myEntry = entries.find((e) => e.isCurrentUser) ?? null;
-  const displayedEntries = !myEntry || myEntry.rank <= 10
-    ? entries.slice(0, 10)
-    : [...entries.slice(0, 10), myEntry];
+  // TOP 5 + 본인 (본인이 6등 이상일 때만 별도 row 추가) — 100명 방에서 스크롤 부담 없게.
+  const displayedEntries = !myEntry || myEntry.rank <= 5
+    ? entries.slice(0, 5)
+    : [...entries.slice(0, 5), myEntry];
 
   return { entries, displayedEntries, myEntry, isLive: false };
 }
@@ -53,9 +54,10 @@ function buildLiveRanking(payload, nickname) {
         }
       : null);
 
-  const displayedEntries = !myEntry || myEntry.rank <= 10
-    ? entries.slice(0, 10)
-    : [...entries.slice(0, 10), myEntry];
+  // TOP 5 + 본인 (본인이 6등 이상일 때만 별도 row 추가) — 100명 방에서 스크롤 부담 없게.
+  const displayedEntries = !myEntry || myEntry.rank <= 5
+    ? entries.slice(0, 5)
+    : [...entries.slice(0, 5), myEntry];
 
   return { entries, displayedEntries, myEntry, isLive: true };
 }
