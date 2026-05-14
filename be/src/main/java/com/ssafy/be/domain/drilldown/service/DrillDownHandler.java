@@ -330,13 +330,15 @@ public class DrillDownHandler implements GameHandler {
             roomScheduler.cancelScheduledTask(roomId);
 
             List<DrillDownPlayer> players = playerRepository.findAllByRoomId(roomId);
+            // score() = finished ? finalDepth : currentDepth.
+            // FINISH 미도착(강제 종료 등) 플레이어도 마지막 PROGRESS 깊이로 평가 — 0 표시 방지.
             List<DrillDownPlayer> sorted = players.stream()
-                    .sorted(Comparator.comparingInt(DrillDownPlayer::finalDepth).reversed())
+                    .sorted(Comparator.comparingInt(DrillDownPlayer::score).reversed())
                     .toList();
 
             int n = roomParticipantRepository.findAll(roomId).size();
             List<RankBasedScoreCalculator.Ranked<DrillDownPlayer>> ranked =
-                    RankBasedScoreCalculator.compute(sorted, DrillDownPlayer::finalDepth, n);
+                    RankBasedScoreCalculator.compute(sorted, DrillDownPlayer::score, n);
 
             ranked.forEach(r ->
                     totalScoreRepository.save(roomId, r.entry().userId(), r.rankBasedScore())
@@ -346,9 +348,9 @@ public class DrillDownHandler implements GameHandler {
                     .map(r -> new DrillDownEndResponse.RankEntry(
                             r.entry().userId(),
                             r.entry().nickname(),
-                            r.entry().finalDepth(),
+                            r.entry().score(),
                             r.rank(),
-                            r.entry().finalDepth()
+                            r.entry().score()
                     ))
                     .toList();
 
