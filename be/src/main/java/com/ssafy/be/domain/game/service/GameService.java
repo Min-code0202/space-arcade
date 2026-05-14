@@ -26,18 +26,19 @@ import com.ssafy.be.global.exception.BusinessException;
 import com.ssafy.be.global.websocket.dto.RoomPublishTask;
 import com.ssafy.be.global.websocket.publisher.RoomPublisher;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 import static com.ssafy.be.global.websocket.publisher.type.DestType.BROADCAST;
 import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.*;
 import static java.util.stream.Collectors.*;
 
+@Slf4j
 @RequiredArgsConstructor
 @Service
 public class GameService {
@@ -201,6 +202,13 @@ public class GameService {
         Room room = roomRepository.findById(event.roomId())
                 .orElseThrow(() -> new BusinessException(RoomErrorType.ROOM_NOT_FOUND));
 
+        // 튕김 추적: 게임 종료 trigger 시 어떤 thread/caller에서 왔는지 + room 상태 같이 로깅.
+        // GameEndedEvent는 각 게임 핸들러의 terminate에서 발행 → caller stack은 그 시점이 아니라
+        // Spring async event listener context. 호출 thread 이름과 room.currentGameIndex로 추정 가능.
+        log.info("onGameEnded received room={} currentGameIndex={} hasNext={} thread={}",
+                event.roomId(), room.currentGameIndex(), room.hasNextGame(),
+                Thread.currentThread().getName());
+
         // 중간 결과 집계
         aggregateInterimResult(room);
 
@@ -211,6 +219,7 @@ public class GameService {
         }
 
         // 게임 종료
+        log.info("endGame trigger room={} — 최종 게임 종료", event.roomId());
         endGame(room);
     }
 
