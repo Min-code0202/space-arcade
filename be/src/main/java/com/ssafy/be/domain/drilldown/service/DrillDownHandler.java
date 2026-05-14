@@ -422,10 +422,10 @@ public class DrillDownHandler implements GameHandler {
         if (previous != null && previous.equals(currentSnapshot)) return;
         lastBroadcastSnapshots.put(roomId, currentSnapshot);
 
-        List<DrillDownRankingUpdateResponse.Entry> top3 = new ArrayList<>(3);
-        for (int i = 0; i < Math.min(3, sorted.size()); i++) {
+        List<DrillDownRankingUpdateResponse.Entry> topN = new ArrayList<>(4);
+        for (int i = 0; i < Math.min(4, sorted.size()); i++) {
             DrillDownPlayer p = sorted.get(i);
-            top3.add(DrillDownRankingUpdateResponse.Entry.of(p.nickname(), i + 1, p.score()));
+            topN.add(DrillDownRankingUpdateResponse.Entry.of(p.nickname(), i + 1, p.score()));
         }
 
         Map<Long, Integer> positionByUserId = new HashMap<>(sorted.size() * 2);
@@ -442,11 +442,11 @@ public class DrillDownHandler implements GameHandler {
         }
 
         for (Long userId : recipientSet) {
-            List<DrillDownRankingUpdateResponse.Entry> userRankings = new ArrayList<>(4);
-            userRankings.addAll(top3);
+            List<DrillDownRankingUpdateResponse.Entry> userRankings = new ArrayList<>(5);
+            userRankings.addAll(topN);
 
             Integer myPos = positionByUserId.get(userId);
-            if (myPos != null && myPos > 3) {
+            if (myPos != null && myPos > 4) {
                 DrillDownPlayer me = sorted.get(myPos - 1);
                 userRankings.add(DrillDownRankingUpdateResponse.Entry.of(me.nickname(), myPos, me.score()));
             }
