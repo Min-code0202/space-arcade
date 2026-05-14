@@ -121,25 +121,27 @@ export function FrogHopGame({
       const now = performance.now();
       const state = stateRef.current;
 
-      // 게임 종료 시점 도달 검사 — 가장 먼저. 종료된 후엔 점수/상태 갱신 X.
-      // 이 검사를 updateTick 앞에 두는 이유: 0초 도달 frame 의 점프/점수 변동이
-      // 이미 BE에 송신 안 된 상태일 수 있어 최종 랭킹과 어긋남. 종료 즉시 freeze.
+      // 이미 종료된 후엔 즉시 정지 (안전망 — 보통 도달 직후 종료 분기로 진입).
+      if (onPlayEndedRef.current) return;
+
+      // 게임 종료 시점 도달 — onPlayEnd만 호출하고 점수 갱신은 멈추되, 마지막 frame 의
+      // canvas/HUD는 정상 렌더 후 다음 frame부터 RAF 종료. 이전엔 즉시 return 해서
+      // 마지막 frame canvas가 안 그려져 freeze 와 React 재렌더가 동시에 일어나며 잠깐 멈춤
+      // 인상 발생. 점수 freeze 는 updateTick skip으로 보장.
+      let justEnded = false;
       if (
-        !onPlayEndedRef.current &&
         state.startedAtPerf != null &&
         now - state.startedAtPerf >= playDurationMs
       ) {
         onPlayEndedRef.current = true;
         onPlayEnd(state.bestScore);
+        justEnded = true;
       }
 
-      // 종료 후엔 update/render/HUD/scoreTick 모두 skip — 점수 freeze.
-      // frozen=true 가 부모에서 들어오기까지 1~수 frame 지연 동안 점수 누적 방지.
-      if (onPlayEndedRef.current) {
-        return;
+      // 점수/상태 갱신은 종료 frame 부터 skip — 0초 후 점수 누적 방지.
+      if (!justEnded) {
+        updateTick(state, rng, now);
       }
-
-      updateTick(state, rng, now);
 
       const canvas = canvasRef.current;
       if (canvas) {
@@ -179,7 +181,10 @@ export function FrogHopGame({
         });
       }
 
-      rafId = requestAnimationFrame(loop);
+      // 종료 frame 의 canvas/HUD 는 정상 렌더 후 다음 frame 부터 RAF 멈춤.
+      if (!justEnded) {
+        rafId = requestAnimationFrame(loop);
+      }
     };
     // frozen=true면 RAF 안 시작 → 캔버스가 마지막 그려진 frame에서 정지.
     // result phase에서 악어/lotus/카메라 모두 멈추는 효과.
