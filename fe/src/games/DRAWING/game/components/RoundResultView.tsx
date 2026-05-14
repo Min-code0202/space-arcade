@@ -189,7 +189,14 @@ function RankingPanel({
   ranking: LiveParticipant[];
   myNickname: string;
 }) {
-  const sorted = [...ranking].sort((a, b) => b.totalScore - a.totalScore).slice(0, 5);
+  const sortedAll = [...ranking].sort((a, b) => b.totalScore - a.totalScore);
+  const top = sortedAll.slice(0, 6);
+  const myIndex = sortedAll.findIndex((p) => p.nickname === myNickname);
+  // top 6 안에 내가 없을 때만 별도 표시. (동점 처리는 정렬 후 index 기준)
+  const showMeSeparately =
+    myIndex >= 0 && !top.some((p) => p.nickname === myNickname);
+  const meEntry = showMeSeparately ? sortedAll[myIndex] : null;
+
   return (
     <div
       style={{
@@ -212,33 +219,72 @@ function RankingPanel({
       >
         🏆 누적 랭킹
       </div>
-      <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-        {sorted.map((p, i) => {
-          const isMe = p.nickname === myNickname;
-          return (
-            <div
-              key={p.nickname}
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+        {top.map((p, i) => (
+          <RankChip
+            key={p.nickname}
+            rank={i + 1}
+            nickname={p.nickname}
+            totalScore={p.totalScore}
+            isMe={p.nickname === myNickname}
+          />
+        ))}
+        {showMeSeparately && meEntry && (
+          <>
+            <span
               style={{
-                display: "flex",
-                gap: 8,
-                alignItems: "center",
-                padding: "6px 14px",
-                borderRadius: 999,
-                background: isMe ? "#ffe4ec" : "#fafafa",
-                border: isMe ? "2px solid #ff6b9d" : "1px solid transparent",
-                fontSize: 13,
-                color: isMe ? "#e84b83" : "#4a5568",
+                color: "#cbd5e0",
+                fontSize: 18,
+                letterSpacing: 2,
+                padding: "0 2px",
               }}
+              aria-hidden
             >
-              <span style={{ color: "#a0aec0" }}>#{i + 1}</span>
-              <span>{p.nickname}</span>
-              <span style={{ color: "#e84b83", fontVariantNumeric: "tabular-nums" }}>
-                {Math.round(p.totalScore)}
-              </span>
-            </div>
-          );
-        })}
+              ⋯
+            </span>
+            <RankChip
+              rank={myIndex + 1}
+              nickname={meEntry.nickname}
+              totalScore={meEntry.totalScore}
+              isMe
+            />
+          </>
+        )}
       </div>
+    </div>
+  );
+}
+
+function RankChip({
+  rank,
+  nickname,
+  totalScore,
+  isMe,
+}: {
+  rank: number;
+  nickname: string;
+  totalScore: number;
+  isMe: boolean;
+}) {
+  return (
+    <div
+      style={{
+        display: "flex",
+        gap: 8,
+        alignItems: "center",
+        padding: "6px 14px",
+        borderRadius: 999,
+        background: isMe ? "#ffe4ec" : "#fafafa",
+        border: isMe ? "2px solid #ff6b9d" : "1px solid transparent",
+        fontSize: 13,
+        color: isMe ? "#e84b83" : "#4a5568",
+      }}
+    >
+      <span style={{ color: "#a0aec0" }}>#{rank}</span>
+      <span>{nickname}</span>
+      <span style={{ color: "#e84b83", fontVariantNumeric: "tabular-nums" }}>
+        {Math.round(totalScore)}
+      </span>
     </div>
   );
 }
