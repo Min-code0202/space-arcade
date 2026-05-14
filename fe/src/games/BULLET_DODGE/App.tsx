@@ -457,8 +457,9 @@ function FinalResultBoard({
           </div>
         ) : null}
         <div className="bd-intro-divider" />
+        {/* 상위 5명만 표시 — 100명 방에서 스크롤 부담 없게. 본인이 6등 이상이어도 위쪽 myRow 영역에서 자신의 결과 확인 가능. */}
         <ol className="bd-result-list">
-          {rankings.map((r) => {
+          {rankings.slice(0, 5).map((r) => {
             const isMe = r.nickname === myNickname;
             return (
               <li
