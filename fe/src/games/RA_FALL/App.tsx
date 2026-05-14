@@ -10,7 +10,7 @@ import { MuteToggle } from './components/MuteToggle'
 import { ROUND_DURATION_MS } from './game/constants'
 import { RA_FALL_SOUNDS } from './assets'
 import {
-  useMinigameSync, useScheduledFlowStart,
+  useMinigameSync, useScheduledFlowStart, useServerClock,
   type MinigameStartCommon,
 } from '../../lib/minigameSync'
 import WaitingForOthers from '../../components/WaitingForOthers'
@@ -112,6 +112,9 @@ export default function App({ roomId, myNickname, socket, onEnd: _onEnd }: AppPr
   const matchInfo = matchInfoFromSync
   const seed = matchInfo?.seed ?? 0
   const flowStarted = useScheduledFlowStart(matchInfo)
+  // BE serverNow 기반 wall-clock 보정 — FE 시계 skew로 인해 사용자별 tutorial/play 시작 시각이
+  // 어긋나는 문제 해결. PLAGUE/HEXAGON/BUBBLE 등과 동일 패턴.
+  const { getServerTime } = useServerClock(matchInfo)
 
   // 에러 채널
   useEffect(() => {
@@ -135,7 +138,9 @@ export default function App({ roomId, myNickname, socket, onEnd: _onEnd }: AppPr
     playStartRef.current = playStartAt
 
     const tick = () => {
-      const now = Date.now()
+      // FE 로컬 시계(Date.now)는 사용자별 시계 skew + 네트워크 latency 미보정 → 사용자마다
+      // 다른 시점에 phase 전환됨. getServerTime은 useServerClock이 BE serverNow와 동기화한 값.
+      const now = getServerTime()
       const sinceIntro = now - introStartAt
       if (sinceIntro < TUTORIAL_PHASE_MS) {
         setIntroPhase('tutorial')
@@ -168,7 +173,7 @@ export default function App({ roomId, myNickname, socket, onEnd: _onEnd }: AppPr
     tick()
     const id = window.setInterval(tick, 100)
     return () => clearInterval(id)
-  }, [flowStarted, matchInfo, socket, roomId])
+  }, [flowStarted, matchInfo, socket, roomId, getServerTime])
 
   // 점수 throttled broadcast (1Hz)
   useEffect(() => {

@@ -1,7 +1,7 @@
 import type { Client } from "@stomp/stompjs";
 import { createSocketClient } from "./socket";
 import { dispatchRoomEvent } from "./roomEvents";
-import { recordServerNow } from "./serverClock";
+import { recordServerNow, recordServerNowWithRtt } from "./serverClock";
 import { useRoomStore } from "../store/roomStore";
 import { useUserStore } from "../store/userStore";
 import { useSocketStore } from "../store/socketStore";
@@ -47,6 +47,84 @@ function captureServerNow(env: { payload?: unknown }): void {
  */
 let bootedRoomId: string | null = null;
 let bootedClient: Client | null = null;
+let clockSyncIntervalId: number | null = null;
+let clockSyncSubscription: { unsubscribe: () => void } | null = null;
+// PING 송신 시각 보관 — 응답에 echo된 clientTime으로 매칭해 RTT 계산.
+const pendingPings = new Map<number, number>();
+
+const CLOCK_SYNC_USER_DEST = "/user/queue/clock";
+const CLOCK_SYNC_APP_DEST = "/app/clock/ping";
+const CLOCK_SYNC_INTERVAL_MS = 30_000;
+const CLOCK_SYNC_BURST_COUNT = 5;
+const CLOCK_SYNC_BURST_GAP_MS = 200;
+
+interface ClockPongPayload {
+  clientTime: number;
+  serverTime: number;
+}
+
+/**
+ * NTP 스타일 시계 동기화.
+ * - connect 직후 5회 burst (200ms 간격) → best-of-N으로 RTT outlier 회피.
+ * - 그 후 30s 주기로 단발 PING → 시계 drift 보정.
+ *
+ * recordServerNowWithRtt가 매 PONG마다 호출됨. 첫 측정값으로 즉시 정확해지고,
+ * 이후 측정은 drift만큼만 미세 조정.
+ */
+function startClockSync(client: Client): void {
+  // 이전 sync 정리 (재연결 케이스)
+  if (clockSyncIntervalId !== null) {
+    window.clearInterval(clockSyncIntervalId);
+    clockSyncIntervalId = null;
+  }
+  if (clockSyncSubscription) {
+    try { clockSyncSubscription.unsubscribe(); } catch { /* ignore */ }
+    clockSyncSubscription = null;
+  }
+  pendingPings.clear();
+
+  // PONG 구독 — clientTime echo로 보낸 PING 매칭.
+  clockSyncSubscription = client.subscribe(CLOCK_SYNC_USER_DEST, (msg) => {
+    const t3 = Date.now();
+    let payload: ClockPongPayload | null = null;
+    try {
+      payload = JSON.parse(msg.body) as ClockPongPayload;
+    } catch {
+      return;
+    }
+    if (!payload || typeof payload.clientTime !== "number" || typeof payload.serverTime !== "number") {
+      return;
+    }
+    const t0 = pendingPings.get(payload.clientTime);
+    if (t0 === undefined) return; // unknown PING (timeout으로 정리됨)
+    pendingPings.delete(payload.clientTime);
+    recordServerNowWithRtt(payload.serverTime, t0, t3);
+  });
+
+  const sendPing = () => {
+    if (!client.connected) return;
+    const t0 = Date.now();
+    pendingPings.set(t0, t0);
+    // 미응답 PING은 30s 후 정리 (메모리 누수 방지)
+    window.setTimeout(() => pendingPings.delete(t0), 30_000);
+    try {
+      client.publish({
+        destination: CLOCK_SYNC_APP_DEST,
+        body: JSON.stringify({ clientTime: t0 }),
+      });
+    } catch {
+      pendingPings.delete(t0);
+    }
+  };
+
+  // Burst — 빠른 시간에 여러 번 측정 (네트워크 일시 jitter 회피).
+  for (let i = 0; i < CLOCK_SYNC_BURST_COUNT; i++) {
+    window.setTimeout(sendPing, i * CLOCK_SYNC_BURST_GAP_MS);
+  }
+
+  // 주기적 재동기화 — 시계 drift 보정 (특히 모바일 절전모드 후).
+  clockSyncIntervalId = window.setInterval(sendPing, CLOCK_SYNC_INTERVAL_MS);
+}
 
 const IN_GAME_URL_RE = /^\/rooms\/([^/]+)\/(?:game|result)$/;
 
@@ -75,6 +153,11 @@ export function startSocket(token: string, roomId: string): Client | null {
 
   client.onConnect = () => {
     useSocketStore.getState().setConnected(true);
+
+    // NTP 스타일 시계 동기화 — connect 직후 burst (5회) + 30s 주기 재동기화.
+    // 메시지 broadcast의 serverNow는 편도 latency만큼 편향됨 → 회선 차이 큰 사용자 간
+    // scheduledStartAt 점화 시점 어긋남. RTT 보정으로 ±수십ms 이내 정렬.
+    startClockSync(client);
 
     // private 채널: ROOM_SYNC 응답, HOST_DELEGATE, ROOM_RESYNC 흐름의 GAME_LOAD/*_START 등.
     client.subscribe("/user/queue/private", (msg) => {
@@ -203,6 +286,15 @@ export function startSocket(token: string, roomId: string): Client | null {
 
 export function teardownSocket(): void {
   if (!bootedClient) return;
+  if (clockSyncIntervalId !== null) {
+    window.clearInterval(clockSyncIntervalId);
+    clockSyncIntervalId = null;
+  }
+  if (clockSyncSubscription) {
+    try { clockSyncSubscription.unsubscribe(); } catch { /* ignore */ }
+    clockSyncSubscription = null;
+  }
+  pendingPings.clear();
   try {
     bootedClient.deactivate();
   } catch {

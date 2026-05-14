@@ -208,6 +208,23 @@ public class RaFallSocketService {
                 });
     }
 
+    /**
+     * 재접속한 사용자에게 PRIVATE RA_FALL_START 재발행. 활성 Match 없으면 false.
+     * 새로고침/네트워크 끊김 후 재연결 시 FE가 START를 못 받아 WaitingForOthers에서 멈추는
+     * 문제 해결 — PLAGUE/HEXAGON/DASH 등 다른 게임과 동일한 resync 패턴.
+     */
+    public boolean publishStartPrivateForResync(String roomId, Long userId) {
+        return plagueApothecaryMatchRepository.findByRoomId(roomId)
+                .map(match -> {
+                    RaFallStartPayload payload = RaFallStartPayload.from(match);
+                    roomPublisher.publish(RoomPublishTask.of(
+                            com.ssafy.be.global.websocket.publisher.type.DestType.PRIVATE,
+                            RA_FALL_START, roomId, userId, payload));
+                    return true;
+                })
+                .orElse(false);
+    }
+
     public void startMatch(Room room, long scheduledStartAt) {
         String roomId = room.roomId();
         ensureMatch(roomId, scheduledStartAt);
