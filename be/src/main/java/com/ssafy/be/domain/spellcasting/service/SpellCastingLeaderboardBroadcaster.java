@@ -42,7 +42,11 @@ import java.util.concurrent.TimeUnit;
 @RequiredArgsConstructor
 public class SpellCastingLeaderboardBroadcaster {
 
-    private static final int NEIGHBOR_RANGE = 2;
+    /**
+     * 자기 위/아래로 보여줄 인접 플레이어 수.
+     * 4면 자기 포함 최대 9행(위 4 + 자기 + 아래 4) + leader. 1등이라도 자기 + 아래 4 = 5행 보장.
+     */
+    private static final int NEIGHBOR_RANGE = 4;
     /** tick lock TTL — tick interval(500ms)보다 짧게 두어 holder 사망 시 다음 tick에 인계. */
     private static final Duration TICK_LOCK_TTL = Duration.ofMillis(400);
     /** active_sessions / participants Set의 TTL — terminate 누락 시 자연 정리. */
