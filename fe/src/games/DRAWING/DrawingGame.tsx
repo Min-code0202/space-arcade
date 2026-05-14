@@ -6,6 +6,7 @@ import { RoundHud } from "./game/components/RoundHud";
 import { AIThinkingPanel } from "./game/components/AIThinkingPanel";
 import { RoundResultView } from "./game/components/RoundResultView";
 import { FinalView } from "./game/components/FinalView";
+import { TutorialView } from "./game/components/TutorialView";
 import { MuteToggle } from "./game/components/MuteToggle";
 import { useDrawingModel } from "./game/hooks/useDrawingModel";
 import { useDrawingGame } from "./game/hooks/useDrawingGame";
@@ -57,6 +58,9 @@ export function DrawingGame({
   const [history, setHistory] = useState({ canUndo: false, canRedo: false });
   const [showGuide, setShowGuide] = useState(true);
   const [secondsLeft, setSecondsLeft] = useState(12);
+  // 첫 진입 시만 노출되는 튜토리얼 카드. BE GO_SEQUENCE_SECONDS와 동일 7초.
+  // 이 동안 TF.js 모델 다운로드가 백그라운드로 진행 — 사용자에게 로딩 렉을 가림.
+  const [showTutorial, setShowTutorial] = useState(true);
 
   const { state: modelState, predict } = useDrawingModel(DRAWING_MODEL_BASE);
   const { muted, toggleMute } = useBgm({ src: DRAWING_SOUNDS.bgm, volume: 0.35 });
@@ -307,6 +311,11 @@ export function DrawingGame({
           leaderboard={endData?.leaderboard ?? []}
           myNickname={myNickname}
         />
+      )}
+
+      {/* 첫 진입 7초 튜토리얼 — 모델 로딩/라운드 화면을 덮음(z-index 40). */}
+      {showTutorial && (
+        <TutorialView totalSeconds={7} onComplete={() => setShowTutorial(false)} />
       )}
     </div>
   );

@@ -76,8 +76,13 @@ import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.DRAWING
 public class DrawingHandler implements GameHandler {
     private static final int TOTAL_ROUNDS = 5;
     private static final int ROUND_TIME_LIMIT_SECONDS = 12;
-    /** scheduledStartAt 부터 실제 그리기 시작까지 카운트다운(인트로). */
-    private static final int GO_SEQUENCE_SECONDS = 4;
+    /**
+     * scheduledStartAt 부터 실제 그리기 시작까지 카운트다운(인트로).
+     * FE는 첫 진입 시 TutorialView를 mount 후 7초 동안 노출 — 그동안 TF.js 모델 다운로드가
+     * 백그라운드로 진행되어 사용자에게 로딩 렉을 감춤. BE buffer가 7초보다 짧으면
+     * 첫 라운드 그리기 시간이 줄어들 수 있으므로 FE 튜토리얼 길이와 일치시킴.
+     */
+    private static final int GO_SEQUENCE_SECONDS = 7;
     /** 라운드 종료 broadcast → 다음 라운드 START broadcast 까지 간격(결과 화면 노출). */
     private static final int ROUND_INTERVAL_SECONDS = 5;
     /** 라운드 종료 broadcast 시점부터 다음 라운드 GO 카운트다운까지의 추가 sync 시간. */
