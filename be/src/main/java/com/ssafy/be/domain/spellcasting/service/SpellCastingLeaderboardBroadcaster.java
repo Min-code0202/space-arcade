@@ -42,7 +42,10 @@ import java.util.concurrent.TimeUnit;
 @RequiredArgsConstructor
 public class SpellCastingLeaderboardBroadcaster {
 
-    private static final int NEIGHBOR_RANGE = 2;
+    /**
+     * 항상 보여줄 상위 N등 수. 자기가 top 밖이면 별도 myRow 추가 (총 N+1행).
+     */
+    private static final int TOP_N = 4;
     /** tick lock TTL — tick interval(500ms)보다 짧게 두어 holder 사망 시 다음 tick에 인계. */
     private static final Duration TICK_LOCK_TTL = Duration.ofMillis(400);
     /** active_sessions / participants Set의 TTL — terminate 누락 시 자연 정리. */
@@ -108,7 +111,7 @@ public class SpellCastingLeaderboardBroadcaster {
 
             for (String userIdStr : participants) {
                 try {
-                    var raw = scoreService.getNeighborhood(sessionId, userIdStr, NEIGHBOR_RANGE);
+                    var raw = scoreService.getTopAndMyRow(sessionId, userIdStr, TOP_N);
                     LeaderboardSnapshot snapshot = assembler.assemble(sessionId, userIdStr, raw);
 
                     Long userId = Long.parseLong(userIdStr);

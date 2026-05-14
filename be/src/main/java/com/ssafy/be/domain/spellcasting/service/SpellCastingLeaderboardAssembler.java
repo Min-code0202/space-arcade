@@ -16,11 +16,16 @@ import java.util.Set;
  * SPELL_CASTING 라이브 랭킹 조립기.
  *
  * 책임 분리:
- *   - SpellCastingScoreService: Redis 조회 (raw 데이터 반환)
- *   - SpellCastingLeaderboardAssembler:      raw + 닉네임 조인 + 공동순위 계산 → DTO
+ *   - SpellCastingScoreService:        Redis 조회 (raw 데이터 반환)
+ *   - SpellCastingLeaderboardAssembler: raw + 닉네임 조인 + 공동순위 계산 → DTO
  *
- * 공동순위 규칙: 점수 동일 → 같은 순위, 다음은 건너뛰기 (1, 2, 3, 3, 5).
- * WordMemory의 LeaderboardAssembler와 동일 로직.
+ * [구조]
+ *   - top: 상위 N등 — 자기 자신 포함 가능, isMe로 표시
+ *   - myRow: 자기가 top 밖일 때만 별도 (top에 이미 있으면 null)
+ *
+ * [공동순위 규칙]
+ *   top 안의 entries는 점수 동일 → 같은 순위, 다음은 건너뛰기 (1, 2, 2, 4).
+ *   myRow.rank는 ZSET ordinal 기반 (myRank0+1) — 외부 row라 top과 연속성이 없어 ordinal로 충분.
  */
 @Component
 @RequiredArgsConstructor
@@ -31,59 +36,59 @@ public class SpellCastingLeaderboardAssembler {
     public LeaderboardSnapshot assemble(
             String sessionId,
             String viewerId,
-            SpellCastingScoreService.NeighborhoodRanking raw
+            SpellCastingScoreService.TopAndMyRow raw
     ) {
         if (raw.totalPlayers() == 0) {
             return new LeaderboardSnapshot(
-                    null, List.of(), 0, 0, System.currentTimeMillis()
+                    List.of(), null, 0, 0, System.currentTimeMillis()
             );
         }
 
         Set<String> needed = new HashSet<>();
-        if (raw.leader() != null) needed.add(raw.leader().getValue());
-        raw.neighbors().forEach(t -> needed.add(t.getValue()));
+        raw.top().forEach(t -> needed.add(t.getValue()));
+        if (raw.myRow() != null) needed.add(raw.myRow().getValue());
 
         Map<String, String> nicknames = scoreService.getNicknames(sessionId, needed);
 
-        List<RankEntry> neighborEntries = buildNeighborEntries(
-                raw.neighbors(), raw.startRank0Based(), nicknames, viewerId
-        );
+        List<RankEntry> topEntries = buildTopEntries(raw.top(), nicknames, viewerId);
 
-        RankEntry leaderEntry = null;
-        if (raw.leader() != null) {
-            String uid = raw.leader().getValue();
-            leaderEntry = new RankEntry(
+        RankEntry myRowEntry = null;
+        if (raw.myRow() != null) {
+            String uid = raw.myRow().getValue();
+            double score = raw.myRow().getScore() == null ? 0.0 : raw.myRow().getScore();
+            myRowEntry = new RankEntry(
                     uid,
                     nicknames.getOrDefault(uid, "익명"),
-                    raw.leader().getScore() == null ? 0 : raw.leader().getScore().intValue(),
-                    1,
-                    uid.equals(viewerId)
+                    (int) score,
+                    raw.myRank(),
+                    true
             );
         }
 
         return new LeaderboardSnapshot(
-                leaderEntry,
-                neighborEntries,
+                topEntries,
+                myRowEntry,
                 raw.myRank(),
                 raw.totalPlayers(),
                 System.currentTimeMillis()
         );
     }
 
-    private List<RankEntry> buildNeighborEntries(
-            List<ZSetOperations.TypedTuple<String>> neighbors,
-            long startRank0Based,
+    /**
+     * top 리스트의 RankEntry 변환 — 공동순위(점수 동일 → 같은 rank, 다음은 건너뛰기) 적용.
+     */
+    private List<RankEntry> buildTopEntries(
+            List<ZSetOperations.TypedTuple<String>> top,
             Map<String, String> nicknames,
             String viewerId
     ) {
-        List<RankEntry> entries = new ArrayList<>(neighbors.size());
+        List<RankEntry> entries = new ArrayList<>(top.size());
 
-        int currentRank = (int) (startRank0Based + 1);
+        int currentRank = 1;
         Double prevScore = null;
         int sameScoreCount = 0;
 
-        for (int i = 0; i < neighbors.size(); i++) {
-            ZSetOperations.TypedTuple<String> tuple = neighbors.get(i);
+        for (ZSetOperations.TypedTuple<String> tuple : top) {
             String uid = tuple.getValue();
             double score = tuple.getScore() == null ? 0.0 : tuple.getScore();
 

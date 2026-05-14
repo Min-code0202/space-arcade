@@ -120,15 +120,27 @@ export function FrogHopGame({
     const loop = () => {
       const now = performance.now();
       const state = stateRef.current;
-      updateTick(state, rng, now);
 
+      // 이미 종료된 후엔 즉시 정지 (안전망 — 보통 도달 직후 종료 분기로 진입).
+      if (onPlayEndedRef.current) return;
+
+      // 게임 종료 시점 도달 — onPlayEnd만 호출하고 점수 갱신은 멈추되, 마지막 frame 의
+      // canvas/HUD는 정상 렌더 후 다음 frame부터 RAF 종료. 이전엔 즉시 return 해서
+      // 마지막 frame canvas가 안 그려져 freeze 와 React 재렌더가 동시에 일어나며 잠깐 멈춤
+      // 인상 발생. 점수 freeze 는 updateTick skip으로 보장.
+      let justEnded = false;
       if (
-        !onPlayEndedRef.current &&
         state.startedAtPerf != null &&
         now - state.startedAtPerf >= playDurationMs
       ) {
         onPlayEndedRef.current = true;
         onPlayEnd(state.bestScore);
+        justEnded = true;
+      }
+
+      // 점수/상태 갱신은 종료 frame 부터 skip — 0초 후 점수 누적 방지.
+      if (!justEnded) {
+        updateTick(state, rng, now);
       }
 
       const canvas = canvasRef.current;
@@ -169,7 +181,10 @@ export function FrogHopGame({
         });
       }
 
-      rafId = requestAnimationFrame(loop);
+      // 종료 frame 의 canvas/HUD 는 정상 렌더 후 다음 frame 부터 RAF 멈춤.
+      if (!justEnded) {
+        rafId = requestAnimationFrame(loop);
+      }
     };
     // frozen=true면 RAF 안 시작 → 캔버스가 마지막 그려진 frame에서 정지.
     // result phase에서 악어/lotus/카메라 모두 멈추는 효과.
@@ -200,6 +215,9 @@ export function FrogHopGame({
       if (!dir) return;
       e.preventDefault();
       if (e.repeat) return; // 반복 keydown 무시 — 한 누름 = 한 칸 점프
+      // 게임 종료 즉시 입력 차단 — phase=result 가 부모에서 들어오기까지 1~수 frame 지연
+      // 사이에 키 누른 점프가 점수에 반영되어 BE 최종 랭킹과 어긋나는 케이스 방지.
+      if (onPlayEndedRef.current) return;
       const before = stateRef.current.jump;
       tryJump(stateRef.current, dir, performance.now(), rng);
       // tryJump가 성공해서 새 jump 만든 경우만 효과음 재생 (debounce/이미 점프 중이면 skip).
