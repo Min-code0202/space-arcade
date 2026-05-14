@@ -25,8 +25,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(BusinessException.class)
     protected ResponseEntity<?> handleBusinessException(HttpServletRequest request, final BusinessException ex) {
         BaseErrorType error = ex.getErrorType();
-        // 마지막 인자 ex로 stack trace 출력 — 튕김 추적용. 진단 후 일반 메시지로 되돌릴 것.
-        log.error("{} URL: {}", error.getMessage(), request.getRequestURI(), ex);
+        log.error("{} URL: {}", error.getMessage(), request.getRequestURI());
 
         return ResponseEntity.status(error.getStatus()).body(ErrorResponse.from(error));
     }
@@ -58,8 +57,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(Exception.class)
     protected ResponseEntity<?> handleGeneralException(HttpServletRequest request, final Exception ex) {
         BaseErrorType error = GlobalErrorType.INTERNAL_SERVER_ERROR;
-        // 마지막 인자 ex로 stack trace 출력 — 튕김/예외 추적용. 진단 후 일반 메시지로 되돌릴 것.
-        log.error("{} {} URL: {}", error.getMessage(), ex.getMessage(), request.getRequestURI(), ex);
+        log.error("{} {} URL: {}", error.getMessage(), ex.getMessage(), request.getRequestURI());
 
         return ResponseEntity.status(error.getStatus()).body(ErrorResponse.from(error));
     }
