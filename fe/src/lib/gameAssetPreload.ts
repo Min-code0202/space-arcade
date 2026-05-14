@@ -79,9 +79,11 @@ const SLOT_ICONS = [
 
 const COMMON_PRELOAD: string[] = [
   "https://d2org2i71ujebd.cloudfront.net/common/portal_assets/warp.mp3",
-  "https://d2org2i71ujebd.cloudfront.net/common/portal_assets/wormhole_1.mp4",
-  "https://d2org2i71ujebd.cloudfront.net/common/portal_assets/wormhole_2.mp4",
-  "https://d2org2i71ujebd.cloudfront.net/common/portal_assets/wormhole_3.mp4",
+  // 이전: wormhole_*.mp4 (<video>) — 사용자별 다운로드 시간 차이로 시작 시점 어긋남.
+  // GIF는 첫 프레임 표시되는 즉시 mount되므로 사용자 간 동기화 안정성 ↑.
+  "https://d2org2i71ujebd.cloudfront.net/common/portal_assets/warp1.gif",
+  "https://d2org2i71ujebd.cloudfront.net/common/portal_assets/warp2.gif",
+  "https://d2org2i71ujebd.cloudfront.net/common/portal_assets/warp3.gif",
   // ELEMENT_CLASH는 element/slot-logo.png 별도 경로 (SlotReveal에 특수 분기 있음)
   "https://d2org2i71ujebd.cloudfront.net/element/slot-logo.png",
   ...SLOT_ICONS,

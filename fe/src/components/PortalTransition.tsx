@@ -1,13 +1,17 @@
-// "우주 차원이동 웜홀" 전환 효과 — 비디오 우선 + CSS fallback.
+// "우주 차원이동 웜홀" 전환 효과 — GIF 우선 + CSS fallback.
 //
-// 비디오는 풀에서 랜덤 선택 — portal은 게임 결과/시드와 무관하므로 사용자별로 다른 영상이 떠도 OK.
+// GIF는 풀에서 랜덤 선택 — portal은 게임 결과/시드와 무관하므로 사용자별로 다른 영상이 떠도 OK.
 // (오히려 매번 같은 영상이면 지루하니 의도적으로 셔플)
 //
 // 우선순위:
-//   1) CDN/common/portal_assets/wormhole_*.mp4 풀 → 랜덤 선택해 <video> 재생
-//   2) 비디오 로드 실패 시 CSS 그라디언트 fallback
+//   1) CDN/common/portal_assets/warp*.gif 풀 → 랜덤 선택해 <img> 재생
+//   2) GIF 로드 실패 시 CSS 그라디언트 fallback
 //
-// 영상 추가/제거: VIDEO_POOL 배열에 파일명 등록만. 자동으로 풀에 합류.
+// 이전에 wormhole_*.mp4 + <video>를 썼으나 다운로드 시간/캐시 차이로 사용자 간 시작 시점이
+// 어긋나는 문제가 있어 GIF로 전환. GIF는 playbackRate 조절 불가 — durationMs와 GIF 자체
+// 재생 시간을 디자인 단계에서 맞춰야 함.
+//
+// 영상 추가/제거: GIF_POOL 배열에 파일명 등록만. 자동으로 풀에 합류.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useVisibilityAwareTimeout } from '../lib/useVisibilityAwareTimeout'
 
@@ -24,27 +28,26 @@ interface PortalTransitionProps {
   deadlineMs?: number | null
 }
 
-// CDN의 common/portal_assets/wormhole_{N}.mp4 풀 — 추가 시 여기 등록
-const VIDEO_POOL = ['wormhole_1.mp4', 'wormhole_2.mp4', 'wormhole_3.mp4']
+// CDN의 common/portal_assets/warp{N}.gif 풀 — 추가 시 여기 등록
+const GIF_POOL = ['warp1.gif', 'warp2.gif', 'warp3.gif']
 
 const ASSET = (name: string) => `https://d2org2i71ujebd.cloudfront.net/common/portal_assets/${name}`
 
-type Mode = 'video' | 'css'
+type Mode = 'gif' | 'css'
 
 export default function PortalTransition({
-  durationMs = 3000,
+  durationMs = 1500,
   onComplete,
   deadlineMs = null,
 }: PortalTransitionProps) {
-  // 비디오부터 즉시 시도 — <video>는 cross-origin 재생에 CORS 헤더 불필요.
+  // GIF부터 즉시 시도 — <img>는 cross-origin 재생에 CORS 헤더 불필요.
   // 로드 실패 시 onError에서 CSS fallback.
-  const [mode, setMode] = useState<Mode>('video')
-  const videoRef = useRef<HTMLVideoElement>(null)
+  const [mode, setMode] = useState<Mode>('gif')
 
-  // 매 mount 새 비디오 랜덤 선택 — useMemo로 mount 동안 고정.
+  // 매 mount 새 GIF 랜덤 선택 — useMemo로 mount 동안 고정.
   // 사용자별로 다른 영상 떠도 OK (시드 무관, 결과에 영향 없음).
-  const videoSrc = useMemo(
-    () => ASSET(VIDEO_POOL[Math.floor(Math.random() * VIDEO_POOL.length)]),
+  const gifSrc = useMemo(
+    () => ASSET(GIF_POOL[Math.floor(Math.random() * GIF_POOL.length)]),
     [],
   )
 
@@ -89,7 +92,7 @@ export default function PortalTransition({
     }
   }, [deadlineMs, fireOnce, durationMs])
 
-  // <video>는 cross-origin 재생에 CORS 헤더 불필요 → 즉시 시도. 실패 시 onError가 CSS로 전환.
+  // <img>는 cross-origin 재생에 CORS 헤더 불필요 → 즉시 시도. 실패 시 onError가 CSS로 전환.
   const cancelledRef = useRef(false)
   useEffect(() => {
     cancelledRef.current = false
@@ -98,27 +101,13 @@ export default function PortalTransition({
     }
   }, [])
 
-  const handleVideoError = useCallback(() => {
-    // 비디오 실패(404/네트워크/코덱) → CSS 그라디언트 fallback.
+  const handleGifError = useCallback(() => {
+    // GIF 실패(404/네트워크) → CSS 그라디언트 fallback.
     if (!cancelledRef.current) {
-      console.warn('[PortalTransition] video 사용 불가 → CSS fallback')
+      console.warn('[PortalTransition] gif 사용 불가 → CSS fallback')
       setMode('css')
     }
   }, [])
-
-  // 비디오: durationMs에 맞춰 playbackRate 조정 + autoplay
-  useEffect(() => {
-    if (mode !== 'video' || !videoRef.current) return
-    const v = videoRef.current
-    const onMeta = () => {
-      if (Number.isFinite(v.duration) && v.duration > 0) {
-        v.playbackRate = Math.max(0.25, Math.min(4, v.duration / (durationMs / 1000)))
-      }
-      v.play().catch(() => undefined)
-    }
-    v.addEventListener('loadedmetadata', onMeta, { once: true })
-    return () => v.removeEventListener('loadedmetadata', onMeta)
-  }, [mode, durationMs])
 
   // warp 효과음 — mode가 결정된 시점(video/css 어느 쪽이든)에 1회 재생.
   // autoplay 차단 시 첫 user gesture에 한 번 더 시도 (PLAGUE BGM과 동일 패턴).
@@ -164,13 +153,11 @@ export default function PortalTransition({
       className="absolute inset-0 z-50 pointer-events-none overflow-hidden"
       style={{ background: '#02010a' }}
     >
-      {mode === 'video' && (
-        <video
-          ref={videoRef}
-          src={videoSrc}
-          muted
-          playsInline
-          onError={handleVideoError}
+      {mode === 'gif' && (
+        <img
+          src={gifSrc}
+          alt=""
+          onError={handleGifError}
           style={{
             width: '100%',
             height: '100%',
