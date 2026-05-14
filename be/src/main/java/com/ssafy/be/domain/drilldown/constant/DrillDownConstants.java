@@ -11,8 +11,8 @@ public final class DrillDownConstants {
 
     private DrillDownConstants() {}
 
-    /** 게임 전체 시간(초). 이 시간이 끝나면 자동 종료. */
-    public static final int GAME_DURATION_SEC = 60;
+    /** 게임 전체 시간(초). 이 시간이 끝나면 자동 종료. FE constants.ts와 동일하게 45초. */
+    public static final int GAME_DURATION_SEC = 45;
 
     /**
      * FE IntroOverlay 노출 시간(초).

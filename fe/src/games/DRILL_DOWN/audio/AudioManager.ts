@@ -196,6 +196,16 @@ export class AudioManager {
     return buffer;
   }
 
+  /**
+   * 표준 HTMLAudioElement 로드.
+   *
+   * [왜 fetch blob preload를 안 쓰는가]
+   *  이전엔 `fetch(url, { mode: 'cors' })`로 ArrayBuffer→Blob URL preload를 했지만
+   *  CloudFront 캐시가 `Access-Control-Allow-Origin: http://localhost:5173`을 박아둬서
+   *  prod origin에선 CORS 차단됨. <audio src=url> 표준 로드는 CORS 영향 안 받음(재생은
+   *  same-origin policy로 보호되지 않음 — readPixels/Web Audio API 직접 분석만 CORS 필요).
+   *  BGM ready 신호는 `canplaythrough` 이벤트로 받음.
+   */
   private makeAudio(
     url: string,
     opts: { loop?: boolean; volume?: number; isBgm?: boolean } = {},
@@ -204,31 +214,23 @@ export class AudioManager {
     a.preload = 'auto';
     if (opts.loop) a.loop = true;
     if (opts.volume !== undefined) a.volume = opts.volume;
-    this.preloadAsBlob(url, a, opts.isBgm === true);
-    return a;
-  }
-
-  /**
-   * CORS-safe preload — 일부 Chrome 빌드에서 cross-origin streaming 디코드 실패 회피.
-   * fetch → ArrayBuffer → Blob URL.
-   * BGM은 완료 시점에 wantBgm 체크 → race로 인한 BGM 미재생 방지.
-   */
-  private async preloadAsBlob(url: string, audio: HTMLAudioElement, isBgm: boolean): Promise<void> {
-    try {
-      const response = await fetch(url, { mode: 'cors' });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const buffer = await response.arrayBuffer();
-      const blob = new Blob([buffer]);
-      audio.src = URL.createObjectURL(blob);
-      audio.load();
-      if (isBgm) {
-        this.bgmReady = true;
-        if (this.wantBgm && !this.muted) this.tryStartBgm();
-      }
-    } catch (err) {
-      // CDN 자산 없거나 네트워크 실패 — 무음으로 진행.
-      console.warn('[DrillDown AudioManager] preload 실패:', url, err);
+    a.src = url;
+    if (opts.isBgm === true) {
+      a.addEventListener(
+        'canplaythrough',
+        () => {
+          this.bgmReady = true;
+          if (this.wantBgm && !this.muted) this.tryStartBgm();
+        },
+        { once: true },
+      );
+      a.addEventListener(
+        'error',
+        () => console.warn('[DrillDown AudioManager] BGM load 실패:', url),
+        { once: true },
+      );
     }
+    return a;
   }
 
   private playSfx(key: string): void {

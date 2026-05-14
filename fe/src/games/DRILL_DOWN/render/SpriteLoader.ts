@@ -38,7 +38,8 @@ export class SpriteLoader<K extends string> {
   private loadOne(key: K, url: string): Promise<void> {
     return new Promise((resolve) => {
       const img = new Image();
-      img.crossOrigin = 'anonymous';
+      // crossOrigin은 설정하지 않음 — canvas drawImage만 쓰고 readPixels/getImageData를 안 하므로
+      // CORS가 필요 없음. CDN(CloudFront)이 캐시한 ACAO 헤더가 다른 origin이어도 영향 없이 로드됨.
       img.onload = () => {
         this.loaded.set(key, img);
         resolve();

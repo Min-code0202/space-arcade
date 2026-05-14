@@ -101,11 +101,15 @@ public class SpellCastingHandler implements GameHandler {
         matchRepository.save(SpellCastingMatch.create(room.roomId(), seed, scheduledStartAt));
         broadcaster.registerSession(room.roomId());
 
-        // 강제 종료 스케줄: scheduledStartAt 도달까지의 잔여 시간 + FE 카운트다운(3s) + 라운드(60s).
+        // 강제 종료 스케줄: scheduledStartAt 도달까지의 잔여 시간 + FE 카운트다운(3s) + 라운드(60s)
+        // + 1s grace. grace는 FE가 라운드 종료 직전에 보낸 마지막 progress(in-flight)가 BE에 도달해
+        // ZSET 업데이트될 시간을 확보. 이 1초 동안 match.finalized=false이라 onProgress 허용 →
+        // 마지막 시퀀스 완성 점수가 최종 ranking에 정확히 반영됨.
         long remainingUntilStartMs = Math.max(0L, scheduledStartAt - serverNowMs);
         int forceEndDelaySec = (int) Math.ceil(remainingUntilStartMs / 1000.0)
                 + COUNTDOWN_SEC
-                + DURATION_SEC;
+                + DURATION_SEC
+                + 1;
         roomScheduler.scheduleTask(room.roomId(), forceEndDelaySec, () -> end(room));
 
         SpellCastingStartResponse payload = new SpellCastingStartResponse(
