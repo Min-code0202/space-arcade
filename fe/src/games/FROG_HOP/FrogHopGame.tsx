@@ -120,8 +120,10 @@ export function FrogHopGame({
     const loop = () => {
       const now = performance.now();
       const state = stateRef.current;
-      updateTick(state, rng, now);
 
+      // 게임 종료 시점 도달 검사 — 가장 먼저. 종료된 후엔 점수/상태 갱신 X.
+      // 이 검사를 updateTick 앞에 두는 이유: 0초 도달 frame 의 점프/점수 변동이
+      // 이미 BE에 송신 안 된 상태일 수 있어 최종 랭킹과 어긋남. 종료 즉시 freeze.
       if (
         !onPlayEndedRef.current &&
         state.startedAtPerf != null &&
@@ -130,6 +132,14 @@ export function FrogHopGame({
         onPlayEndedRef.current = true;
         onPlayEnd(state.bestScore);
       }
+
+      // 종료 후엔 update/render/HUD/scoreTick 모두 skip — 점수 freeze.
+      // frozen=true 가 부모에서 들어오기까지 1~수 frame 지연 동안 점수 누적 방지.
+      if (onPlayEndedRef.current) {
+        return;
+      }
+
+      updateTick(state, rng, now);
 
       const canvas = canvasRef.current;
       if (canvas) {
@@ -200,6 +210,9 @@ export function FrogHopGame({
       if (!dir) return;
       e.preventDefault();
       if (e.repeat) return; // 반복 keydown 무시 — 한 누름 = 한 칸 점프
+      // 게임 종료 즉시 입력 차단 — phase=result 가 부모에서 들어오기까지 1~수 frame 지연
+      // 사이에 키 누른 점프가 점수에 반영되어 BE 최종 랭킹과 어긋나는 케이스 방지.
+      if (onPlayEndedRef.current) return;
       const before = stateRef.current.jump;
       tryJump(stateRef.current, dir, performance.now(), rng);
       // tryJump가 성공해서 새 jump 만든 경우만 효과음 재생 (debounce/이미 점프 중이면 skip).
