@@ -190,9 +190,9 @@ function RankingPanel({
   myNickname: string;
 }) {
   const sortedAll = [...ranking].sort((a, b) => b.totalScore - a.totalScore);
-  const top = sortedAll.slice(0, 6);
+  const top = sortedAll.slice(0, 5);
   const myIndex = sortedAll.findIndex((p) => p.nickname === myNickname);
-  // top 6 안에 내가 없을 때만 별도 표시. (동점 처리는 정렬 후 index 기준)
+  // top 5 안에 내가 없을 때만 별도 표시. (동점 처리는 정렬 후 index 기준)
   const showMeSeparately =
     myIndex >= 0 && !top.some((p) => p.nickname === myNickname);
   const meEntry = showMeSeparately ? sortedAll[myIndex] : null;
