@@ -49,7 +49,8 @@ export default function FinalRanking({
     };
   }, [durationMs, onComplete]);
 
-  const { topList, me, meInTop10 } = useMemo(() => {
+  // TOP 5 + 본인 (본인이 6등 이상이면 별도 row 추가) — LiveRanking과 통일.
+  const { topList, me, meInTop5 } = useMemo(() => {
     const sorted = [...(participants ?? [])].sort((a, b) => {
       const ra = Number.parseInt(a.rank, 10) || Infinity;
       const rb = Number.parseInt(b.rank, 10) || Infinity;
@@ -57,12 +58,12 @@ export default function FinalRanking({
     });
     const meEntry = sorted.find((p) => p.nickname === myNickname) ?? null;
     const meRank = meEntry?.rank ?? 0;
-    const inTop10 = meRank > 0 && meRank <= 10;
-    const top = sorted.slice(0, inTop10 || meRank === 0 ? 10 : 9);
-    return { topList: top, me: meEntry, meInTop10: inTop10 };
+    const inTop5 = meRank > 0 && meRank <= 5;
+    const top = sorted.slice(0, 5);
+    return { topList: top, me: meEntry, meInTop5: inTop5 };
   }, [participants, myNickname]);
 
-  const showSelfRow = !meInTop10 && me !== null;
+  const showSelfRow = !meInTop5 && me !== null;
 
   return (
     <div

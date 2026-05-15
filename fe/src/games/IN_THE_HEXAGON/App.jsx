@@ -315,6 +315,11 @@ function FinalResultBoard({ rankings, myNickname, onComplete }) {
   const myRow = rankings.find((r) => r.nickname === myNickname);
   const myRank = myRow?.rank ?? null;
   const myScore = myRow?.score ?? 0;
+  // TOP 5 + 본인 (본인이 6등 이상이면 별도 row 추가) — LiveRanking과 통일.
+  const meInTop5 = myRank !== null && myRank <= 5;
+  const displayed = meInTop5 || myRow == null
+    ? rankings.slice(0, 5)
+    : [...rankings.slice(0, 5), myRow];
 
   return (
     <div style={STAGE_STYLE}>
@@ -330,7 +335,7 @@ function FinalResultBoard({ rankings, myNickname, onComplete }) {
           </div>
         ) : null}
         <ol style={LIST_STYLE}>
-          {rankings.slice(0, 10).map((r, i) => {
+          {displayed.map((r, i) => {
             const isMe = r.nickname === myNickname;
             return (
               <li
