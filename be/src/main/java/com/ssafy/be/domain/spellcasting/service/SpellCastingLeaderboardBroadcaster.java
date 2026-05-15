@@ -44,8 +44,9 @@ public class SpellCastingLeaderboardBroadcaster {
 
     /**
      * 항상 보여줄 상위 N등 수. 자기가 top 밖이면 별도 myRow 추가 (총 N+1행).
+     * 5로 통일 — 다른 게임(매화일섬/드릴다운)과 일관성 유지 ("top5 + 본인" UX).
      */
-    private static final int TOP_N = 4;
+    private static final int TOP_N = 5;
     /** tick lock TTL — tick interval(500ms)보다 짧게 두어 holder 사망 시 다음 tick에 인계. */
     private static final Duration TICK_LOCK_TTL = Duration.ofMillis(400);
     /** active_sessions / participants Set의 TTL — terminate 누락 시 자연 정리. */
@@ -79,6 +80,37 @@ public class SpellCastingLeaderboardBroadcaster {
     }
 
     /**
+     * 게임 종료 직전 — 마지막 점수 변동을 ranking으로 강제 push.
+     * 1.5초 scheduler tick과 terminate 사이 gap에 발생한 변동이 누락되지 않도록 보장.
+     * unregisterSession 직전에 부르면 효과적. tick_lock 무시 (강제 push).
+     */
+    @SuppressWarnings("unchecked")
+    public void broadcastSessionOnce(String sessionId) {
+        Set<String> participants =
+                redisOperator.setMembers(SpellCastingRedisKeys.getParticipantsKey(sessionId));
+        if (participants == null || participants.isEmpty()) return;
+
+        for (String userIdStr : participants) {
+            try {
+                var raw = scoreService.getTopAndMyRow(sessionId, userIdStr, TOP_N);
+                LeaderboardSnapshot snapshot = assembler.assemble(sessionId, userIdStr, raw);
+
+                Long userId = Long.parseLong(userIdStr);
+                roomPublisher.publish(RoomPublishTask.of(
+                        DestType.PRIVATE,
+                        RoomEventType.SPELL_CASTING_LEADERBOARD,
+                        sessionId,
+                        userId,
+                        snapshot
+                ));
+            } catch (Exception e) {
+                log.warn("Final SpellCasting Leaderboard push 실패 session={} user={}",
+                        sessionId, userIdStr, e);
+            }
+        }
+    }
+
+    /**
      * disconnect 시점에 참가자 제거. 등록된 참가자 0명이면 true 반환 (handler가 즉시 end 트리거).
      */
     public boolean removeParticipantAndCheckEmpty(String sessionId, String userId) {
@@ -88,7 +120,8 @@ public class SpellCastingLeaderboardBroadcaster {
     }
 
     @SuppressWarnings("unchecked")
-    @Scheduled(fixedRate = 500)
+    // 1500ms 주기 — 모든 미니게임 통일 (100명 매치 부하 통일 정책)
+    @Scheduled(fixedRate = 1500)
     public void broadcastTick() {
         Set<String> activeSessions = redisOperator.setMembers(SpellCastingRedisKeys.getActiveSessionsKey());
         if (activeSessions == null || activeSessions.isEmpty()) return;

@@ -164,7 +164,7 @@ public class DrillDownHandler implements GameHandler {
         playerRepository.findByRoomIdAndUserId(roomId, userId).ifPresent(player -> {
             int clamped = clampDepth(currentDepth);
             playerRepository.save(roomId, player.updateProgress(clamped, Instant.now()));
-            publishRankingUpdate(roomId);
+            // 라이브 ranking은 1.5s scheduler에 위임 (모든 미니게임 통일 정책).
         });
     }
 
@@ -188,8 +188,7 @@ public class DrillDownHandler implements GameHandler {
         playerRepository.save(roomId, finished);
 
         broadcastUpdate(roomId, userId, current.nickname(), clamped);
-        publishRankingUpdate(roomId);
-
+        // 라이브 ranking은 1.5s scheduler에 위임. terminate에서 마지막 broadcast 강제.
         tryAutoComplete(roomId);
     }
 
@@ -241,8 +240,7 @@ public class DrillDownHandler implements GameHandler {
         playerRepository.save(roomId, disconnected);
 
         broadcastUpdate(roomId, userId, current.nickname(), 0);
-        publishRankingUpdate(roomId);
-
+        // 라이브 ranking은 1.5s scheduler에 위임. terminate에서 마지막 broadcast 강제.
         tryAutoComplete(roomId);
     }
 
@@ -357,6 +355,11 @@ public class DrillDownHandler implements GameHandler {
             DrillDownEndResponse payload = new DrillDownEndResponse(entries, System.currentTimeMillis());
             roomPublisher.publish(RoomPublishTask.of(BROADCAST, DRILL_DOWN_END, roomId, null, payload));
 
+            // 1.5초 dedup 가드 때문에 마지막 점수 변동이 RANKING_UPDATE로 안 나갈 수 있음.
+            // dedup snapshot 비우고 마지막 1회 강제 broadcast.
+            lastBroadcastSnapshots.remove(roomId);
+            publishRankingUpdate(roomId);
+
             log.info("DrillDown 종료 room={} winner={}",
                     roomId,
                     entries.isEmpty() ? "없음"
@@ -407,10 +410,15 @@ public class DrillDownHandler implements GameHandler {
         List<DrillDownPlayer> players = playerRepository.findAllByRoomId(roomId);
         if (players.isEmpty()) return;
 
+        // 동점 tiebreaker:
+        //  1) finished 플레이어: finishedAt asc (먼저 끝낸 사람 우선) — 불변이라 안정.
+        //  2) 활성 플레이어: Instant.MAX 통일 → 동점에선 userId로 결정.
+        //     (updatedAt을 쓰면 매 progress마다 갱신되어 동점자 rank가 flip → 라이브 ranking 진동 버그.)
+        //  3) 최종 tiebreaker: userId asc (불변 → 결정적).
         List<DrillDownPlayer> sorted = players.stream()
                 .sorted(Comparator.comparingInt(DrillDownPlayer::score).reversed()
-                        .thenComparing((DrillDownPlayer p) ->
-                                        p.finishedAt() != null ? p.finishedAt() : p.updatedAt(),
+                        .thenComparing(
+                                (DrillDownPlayer p) -> p.finished() && p.finishedAt() != null ? p.finishedAt() : Instant.MAX,
                                 Comparator.nullsLast(Comparator.naturalOrder()))
                         .thenComparing(DrillDownPlayer::userId))
                 .toList();
@@ -424,10 +432,11 @@ public class DrillDownHandler implements GameHandler {
         if (previous != null && previous.equals(currentSnapshot)) return;
         lastBroadcastSnapshots.put(roomId, currentSnapshot);
 
-        List<DrillDownRankingUpdateResponse.Entry> topN = new ArrayList<>(4);
-        for (int i = 0; i < Math.min(4, sorted.size()); i++) {
+        // top5 (공유 부분) — sorted 첫 5명.
+        List<DrillDownRankingUpdateResponse.Entry> top5 = new ArrayList<>(5);
+        for (int i = 0; i < Math.min(5, sorted.size()); i++) {
             DrillDownPlayer p = sorted.get(i);
-            topN.add(DrillDownRankingUpdateResponse.Entry.of(p.nickname(), i + 1, p.score()));
+            top5.add(DrillDownRankingUpdateResponse.Entry.of(p.nickname(), i + 1, p.score()));
         }
 
         Map<Long, Integer> positionByUserId = new HashMap<>(sorted.size() * 2);
@@ -444,11 +453,12 @@ public class DrillDownHandler implements GameHandler {
         }
 
         for (Long userId : recipientSet) {
-            List<DrillDownRankingUpdateResponse.Entry> userRankings = new ArrayList<>(5);
-            userRankings.addAll(topN);
+            List<DrillDownRankingUpdateResponse.Entry> userRankings = new ArrayList<>(6);
+            userRankings.addAll(top5);
 
+            // 본인이 top5 밖(6위 이상)이면 본인 row 추가.
             Integer myPos = positionByUserId.get(userId);
-            if (myPos != null && myPos > 4) {
+            if (myPos != null && myPos > 5) {
                 DrillDownPlayer me = sorted.get(myPos - 1);
                 userRankings.add(DrillDownRankingUpdateResponse.Entry.of(me.nickname(), myPos, me.score()));
             }

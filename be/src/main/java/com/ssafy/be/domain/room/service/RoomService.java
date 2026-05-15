@@ -62,6 +62,7 @@ public class RoomService {
     private final GuestRepository guestRepository;
     private final GameRepository gameRepository;
     private final RoomPinGenerator roomPinGenerator;
+    private final RoomGameDataCleaner roomGameDataCleaner;
 
     public RoomCreateResponse createRoom(RoomCreateRequest request, Long userId) {
         List<Long> gameIds = gameRepository.findAllIds();
@@ -260,6 +261,10 @@ public class RoomService {
         roomMetricsRepository.delete(roomId);
         roomListRepository.delete(roomId);
         roomRepository.delete(roomId);
+
+        // 안전망 — 모든 미니게임 namespace + room:{roomId}:* 잔재 일괄 정리.
+        // race condition (finalizeMatch가 clearRoom 이후 total-scores 재기록 등)으로 잔재가 남는 케이스 방지.
+        roomGameDataCleaner.cleanupAll(roomId);
     }
 
     /**
