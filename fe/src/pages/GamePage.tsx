@@ -791,9 +791,21 @@ function GameHistoryBar({
 }) {
   const currentIdx = histories.length - 1;
   const safeTotal = Math.max(total, histories.length, 1);
+  // ROOM_JOIN/ROOM_LEAVE 가 자동으로 participants 갱신 (socketBoot.ts) — 이탈 시 1명 감소 즉시 반영.
+  const participantCount = useRoomStore((s) => s.participants.length);
 
   return (
     <header className="relative z-10 flex items-center justify-center gap-4 px-8 py-7 border-b border-white/10 bg-black/30 backdrop-blur-sm">
+      {/* 참여 인원 — 이탈 버튼 반대편(왼쪽). ROOM_LEAVE 즉시 반영. */}
+      <div className="absolute left-8 top-1/2 -translate-y-1/2 flex items-center gap-2 px-4 py-2 rounded-lg border border-purple-300/25 bg-purple-500/5 backdrop-blur-sm">
+        <span className="text-purple-200/60 text-[10px] tracking-[0.25em]">
+          참여
+        </span>
+        <span className="text-purple-100 font-bold tabular-nums text-sm">
+          {participantCount}
+          <span className="text-purple-200/40 text-xs ml-0.5">명</span>
+        </span>
+      </div>
       {/* 이탈 버튼 — absolute로 띄워서 portal 중앙 정렬에 영향 없음 */}
       <button
         type="button"
