@@ -112,9 +112,9 @@ export function FinalView({ leaderboard, myNickname }: Props) {
         )}
       </motion.div>
 
-      {/* 전체 랭킹 표 — TOP 6 + 내가 6위 밖이면 내 행 별도 표시. */}
+      {/* 전체 랭킹 표 — TOP 5 + 내가 5위 밖이면 내 행 별도 표시. */}
       {(() => {
-        const top = leaderboard.slice(0, 6);
+        const top = leaderboard.slice(0, 5);
         const inTop = top.some((e) => e.nickname === myNickname);
         const meRow = !inTop ? leaderboard.find((e) => e.nickname === myNickname) : null;
         return (

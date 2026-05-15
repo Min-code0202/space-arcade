@@ -13,6 +13,13 @@ interface LiveRankingProps {
 
 export function LiveRanking({ entries, myNickname }: LiveRankingProps) {
   if (!entries || entries.length === 0) return null
+
+  // TOP 5 + 본인 (본인이 6등 이상이면 별도 row 추가) — 100명 방에서 스크롤 부담 없게.
+  const myEntry = entries.find((e) => e.nickname === myNickname) ?? null
+  const displayed = !myEntry || myEntry.rank <= 5
+    ? entries.slice(0, 5)
+    : [...entries.slice(0, 5), myEntry]
+
   return (
     <aside style={{
       // 캔버스가 16:9 박스 거의 전체 사용 → LiveRanking은 좌상단(HUD 바로 아래)에
@@ -35,7 +42,7 @@ export function LiveRanking({ entries, myNickname }: LiveRankingProps) {
         ARCUS RANK
       </div>
       <ol style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
-        {entries.slice(0, 10).map((e) => {
+        {displayed.map((e) => {
           const mine = e.nickname === myNickname
           return (
             <li key={`${e.rank}-${e.nickname}`} style={{

@@ -448,27 +448,55 @@ function PlumBlossomSlashResultCard({
       {rankingBoard.length > 0 ? (
         <div className="mt-1 w-full">
           <ol className="flex list-none flex-col gap-1 p-0">
-            {rankingBoard.slice(0, 5).map((participant) => (
-              <li
-                key={`${participant.nickname}-${participant.rank}`}
-                className={[
-                  "grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-3 rounded-md border px-3 py-1.5 text-[0.85rem]",
-                  participant.isCurrentPlayer
-                    ? "border-[rgba(217,182,122,0.6)] bg-[rgba(217,182,122,0.18)] text-[#fbe3a4]"
-                    : "border-[rgba(217,182,122,0.18)] bg-[rgba(38,24,18,0.55)] text-[#cbb88e]",
-                ].join(" ")}
-              >
-                <span className="font-joseon-nums font-bold">
-                  {participant.rank}
-                </span>
-                <span className="min-w-0 truncate text-left">
-                  {participant.nickname}
-                </span>
-                <strong className="font-joseon-nums">
-                  {participant.score}
-                </strong>
-              </li>
-            ))}
+            {(() => {
+              // top5 + 본인 row (6위 이하일 때만 본인 추가) — 다른 게임 패턴과 통일.
+              const me = rankingBoard.find((p) => p.isCurrentPlayer);
+              const myRank = me?.rank ?? 0;
+              const meInTop5 = myRank > 0 && myRank <= 5;
+              const top5 = rankingBoard.slice(0, 5);
+              const showSelfRow = !meInTop5 && me !== undefined;
+              const renderRow = (
+                participant: typeof rankingBoard[number],
+                key: string,
+              ) => (
+                <li
+                  key={key}
+                  className={[
+                    "grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-3 rounded-md border px-3 py-1.5 text-[0.85rem]",
+                    participant.isCurrentPlayer
+                      ? "border-[rgba(217,182,122,0.6)] bg-[rgba(217,182,122,0.18)] text-[#fbe3a4]"
+                      : "border-[rgba(217,182,122,0.18)] bg-[rgba(38,24,18,0.55)] text-[#cbb88e]",
+                  ].join(" ")}
+                >
+                  <span className="font-joseon-nums font-bold">
+                    {participant.rank}
+                  </span>
+                  <span className="min-w-0 truncate text-left">
+                    {participant.nickname}
+                  </span>
+                  <strong className="font-joseon-nums">
+                    {participant.score}
+                  </strong>
+                </li>
+              );
+              return (
+                <>
+                  {top5.map((p) =>
+                    renderRow(p, `top-${p.nickname}-${p.rank}`),
+                  )}
+                  {showSelfRow && me && (
+                    <>
+                      <li className="flex items-center gap-1.5 px-1 text-[0.6rem] tracking-[0.3em] text-[#cbb88e]/40">
+                        <span className="h-px flex-1 bg-[rgba(217,182,122,0.18)]" />
+                        <span>···</span>
+                        <span className="h-px flex-1 bg-[rgba(217,182,122,0.18)]" />
+                      </li>
+                      {renderRow(me, `self-${me.nickname}-${me.rank}`)}
+                    </>
+                  )}
+                </>
+              );
+            })()}
           </ol>
         </div>
       ) : null}

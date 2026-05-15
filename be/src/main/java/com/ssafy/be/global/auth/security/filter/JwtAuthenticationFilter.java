@@ -1,6 +1,8 @@
 package com.ssafy.be.global.auth.security.filter;
 
 import com.ssafy.be.global.auth.jwt.support.JwtTokenAuthenticator;
+import com.ssafy.be.global.auth.security.userdetails.CustomUserDetails;
+import com.ssafy.be.global.metrics.ActiveUserRepository;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -24,6 +26,7 @@ import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 @RequiredArgsConstructor
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtTokenAuthenticator jwtTokenAuthenticator;
+    private final ActiveUserRepository activeUserRepository;
     private final AntPathMatcher antPathMatcher = new AntPathMatcher();
 
     @Override
@@ -37,6 +40,18 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         Authentication authentication = jwtTokenAuthenticator.attemptAuthentication(authHeader);
         SecurityContextHolder.getContext().setAuthentication(authentication);
+
+        // 사이트 활성 사용자 추적 — 인증 성공한 모든 HTTP 요청에서 userId touch.
+        // Redis ZSET에 lastSeenAt 갱신 (sliding 5분 window). 메트릭 수집 실패가 인증을 막지 않게
+        // try/catch로 격리.
+        try {
+            Object principal = authentication.getPrincipal();
+            if (principal instanceof CustomUserDetails details) {
+                activeUserRepository.touch(details.getUserId());
+            }
+        } catch (Exception e) {
+            log.warn("active user touch failed: {}", e.getMessage());
+        }
 
         filterChain.doFilter(request, response);
     }
