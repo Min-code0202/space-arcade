@@ -445,19 +445,42 @@ function FinalResultBoard({
         ) : null}
         <div className="dd-intro-divider" />
         <ol className="dd-result-list">
-          {rankings.map((r) => {
-            const isMe = r.nickname === myNickname;
+          {(() => {
+            // top5 + 본인 row (6위 이하일 때만 본인 추가) — 다른 게임 패턴과 통일.
+            const myRank = myRow?.rank ?? 0;
+            const meInTop5 = myRank > 0 && myRank <= 5;
+            const top5 = rankings.slice(0, 5);
+            const showSelfRow = !meInTop5 && myRow !== undefined;
+            const renderRow = (
+              r: (typeof rankings)[number],
+              key: string,
+            ) => {
+              const isMe = r.nickname === myNickname;
+              return (
+                <li
+                  key={key}
+                  className={`dd-result-row ${isMe ? "is-me" : ""}`}
+                >
+                  <span className="dd-result-rank">{r.rank}</span>
+                  <span className="dd-result-name">{r.nickname}</span>
+                  <span className="dd-result-time">{r.finalDepth}m</span>
+                </li>
+              );
+            };
             return (
-              <li
-                key={r.userId}
-                className={`dd-result-row ${isMe ? "is-me" : ""}`}
-              >
-                <span className="dd-result-rank">{r.rank}</span>
-                <span className="dd-result-name">{r.nickname}</span>
-                <span className="dd-result-time">{r.finalDepth}m</span>
-              </li>
+              <>
+                {top5.map((r) => renderRow(r, `top-${r.userId}`))}
+                {showSelfRow && myRow && (
+                  <>
+                    <li className="dd-result-divider-row">
+                      <span>···</span>
+                    </li>
+                    {renderRow(myRow, `self-${myRow.userId}`)}
+                  </>
+                )}
+              </>
             );
-          })}
+          })()}
         </ol>
         <div className="dd-intro-footer">
           <span className="dd-intro-count-num">{secondsLeft}</span>
