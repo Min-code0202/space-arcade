@@ -20,7 +20,7 @@ export const KO: Record<string, string> = {
   airplane: "비행기", apple: "사과", banana: "바나나", bed: "침대", bench: "벤치",
   bicycle: "자전거", bird: "새", bridge: "다리", bus: "버스", butterfly: "나비",
   camera: "카메라", car: "자동차", cat: "고양이", chair: "의자", clock: "시계",
-  cloud: "구름", cup: "컵", dog: "강아지", door: "문", eye: "눈",
+  cloud: "구름", cup: "컵", dog: "강아지", door: "문", eye: "눈(eye)",
   fish: "물고기", flower: "꽃", hamburger: "햄버거", hat: "모자", helicopter: "헬리콥터",
   house: "집", "ice cream": "아이스크림", key: "열쇠", knife: "칼", lightning: "번개",
   moon: "달", mountain: "산", pants: "바지", pencil: "연필", pizza: "피자",
