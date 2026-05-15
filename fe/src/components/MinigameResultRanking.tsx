@@ -17,7 +17,7 @@ interface MinigameResultRankingProps {
 /**
  * 미니게임 종료 직후 7초간 노출되는 최종 순위 오버레이.
  * - 본인이 TOP 5 안: TOP 5 그대로 노출
- * - 본인이 TOP 5 밖: TOP 4 + 구분선 + 본인 행
+ * - 본인이 TOP 5 밖: TOP 5 + 구분선 + 본인 행
  * - 본인 정보가 응답에 없으면 TOP 5만 노출 (점수 0이라 서버 zset에 미포함된 케이스)
  */
 export default function MinigameResultRanking({
@@ -47,7 +47,7 @@ export default function MinigameResultRanking({
   const me = participants.find((p) => p.nickname === myNickname);
   const myRank = me?.rank ?? 0;
   const meInTop5 = myRank > 0 && myRank <= 5;
-  const topList = participants.slice(0, meInTop5 || myRank === 0 ? 5 : 4);
+  const topList = participants.slice(0, 5);
   const showSelfRow = !meInTop5 && me !== undefined;
 
   return (
