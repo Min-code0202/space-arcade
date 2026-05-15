@@ -8,23 +8,24 @@ import java.util.concurrent.ThreadLocalRandom;
 /**
  * Draw-AI 키워드 풀.
  *
- * FE 모델의 49개 클래스 중 학습 정확도가 낮은 5개(bench/moon/dog/table/bridge)를 출제에서 제외한 44개.
+ * FE 모델의 49개 클래스 중 학습 정확도가 낮은 2개(moon/bridge)와
+ * 운영 제외 6개(airplane/bicycle/helicopter/knife/rainbow/train)를 출제에서 제외한 41개.
  * 영문 클래스 키로 broadcast — FE가 KO/EMOJI 매핑.
  * FE fe/src/games/DRAWING/game/data/classes.ts 의 PROMPT_POOL과 동일 셋.
  */
 public final class DrawingPromptBank {
 
     private static final List<String> POOL = List.of(
-            "airplane", "apple", "banana", "bed",
-            "bicycle", "bird", "bus", "butterfly",
+            "apple", "banana", "bed", "bench",
+            "bird", "bus", "butterfly",
             "camera", "car", "cat", "chair", "clock",
-            "cloud", "cup", "door", "eye",
-            "fish", "flower", "hamburger", "hat", "helicopter",
-            "house", "ice cream", "key", "knife", "lightning",
+            "cloud", "cup", "dog", "door", "eye",
+            "fish", "flower", "hamburger", "hat",
+            "house", "ice cream", "key", "lightning",
             "mountain", "pants", "pencil", "pizza",
-            "radio", "rainbow", "scissors", "snowman", "soccer ball",
-            "spoon", "star", "sun", "t-shirt",
-            "telephone", "train", "tree", "umbrella"
+            "radio", "scissors", "snowman", "soccer ball",
+            "spoon", "star", "sun", "t-shirt", "table",
+            "telephone", "tree", "umbrella"
     );
 
     private DrawingPromptBank() {

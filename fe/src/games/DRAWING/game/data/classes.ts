@@ -29,9 +29,12 @@ export const KO: Record<string, string> = {
   telephone: "전화기", train: "기차", tree: "나무", umbrella: "우산",
 };
 
-// 출제 풀: 학습 정확도가 낮아서 게임 만족도가 떨어지는 5개(벤치/달/강아지/테이블/다리) 제외한 44개.
+// 출제 풀: 학습 정확도가 낮은 2개(달/다리) + 운영 제외 6개(비행기/자전거/헬리콥터/칼/무지개/기차) 제외한 41개.
 // 클래스 자체는 모델 출력에 그대로 살아있어 Top-5 표시에는 등장할 수 있다.
-const EXCLUDED_FROM_PROMPT = new Set(["bench", "moon", "dog", "table", "bridge"]);
+const EXCLUDED_FROM_PROMPT = new Set([
+  "moon", "bridge",
+  "airplane", "bicycle", "helicopter", "knife", "rainbow", "train",
+]);
 export const PROMPT_POOL: string[] = CLASSES.filter((c) => !EXCLUDED_FROM_PROMPT.has(c));
 
 // 키워드 배너/결과 화면에 이모지로 시각화. 49개 모두 매핑.
