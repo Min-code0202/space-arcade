@@ -410,10 +410,15 @@ public class DrillDownHandler implements GameHandler {
         List<DrillDownPlayer> players = playerRepository.findAllByRoomId(roomId);
         if (players.isEmpty()) return;
 
+        // 동점 tiebreaker:
+        //  1) finished 플레이어: finishedAt asc (먼저 끝낸 사람 우선) — 불변이라 안정.
+        //  2) 활성 플레이어: Instant.MAX 통일 → 동점에선 userId로 결정.
+        //     (updatedAt을 쓰면 매 progress마다 갱신되어 동점자 rank가 flip → 라이브 ranking 진동 버그.)
+        //  3) 최종 tiebreaker: userId asc (불변 → 결정적).
         List<DrillDownPlayer> sorted = players.stream()
                 .sorted(Comparator.comparingInt(DrillDownPlayer::score).reversed()
-                        .thenComparing((DrillDownPlayer p) ->
-                                        p.finishedAt() != null ? p.finishedAt() : p.updatedAt(),
+                        .thenComparing(
+                                (DrillDownPlayer p) -> p.finished() && p.finishedAt() != null ? p.finishedAt() : Instant.MAX,
                                 Comparator.nullsLast(Comparator.naturalOrder()))
                         .thenComparing(DrillDownPlayer::userId))
                 .toList();
@@ -427,10 +432,11 @@ public class DrillDownHandler implements GameHandler {
         if (previous != null && previous.equals(currentSnapshot)) return;
         lastBroadcastSnapshots.put(roomId, currentSnapshot);
 
-        List<DrillDownRankingUpdateResponse.Entry> topN = new ArrayList<>(4);
-        for (int i = 0; i < Math.min(4, sorted.size()); i++) {
+        // top5 (공유 부분) — sorted 첫 5명.
+        List<DrillDownRankingUpdateResponse.Entry> top5 = new ArrayList<>(5);
+        for (int i = 0; i < Math.min(5, sorted.size()); i++) {
             DrillDownPlayer p = sorted.get(i);
-            topN.add(DrillDownRankingUpdateResponse.Entry.of(p.nickname(), i + 1, p.score()));
+            top5.add(DrillDownRankingUpdateResponse.Entry.of(p.nickname(), i + 1, p.score()));
         }
 
         Map<Long, Integer> positionByUserId = new HashMap<>(sorted.size() * 2);
@@ -447,11 +453,12 @@ public class DrillDownHandler implements GameHandler {
         }
 
         for (Long userId : recipientSet) {
-            List<DrillDownRankingUpdateResponse.Entry> userRankings = new ArrayList<>(5);
-            userRankings.addAll(topN);
+            List<DrillDownRankingUpdateResponse.Entry> userRankings = new ArrayList<>(6);
+            userRankings.addAll(top5);
 
+            // 본인이 top5 밖(6위 이상)이면 본인 row 추가.
             Integer myPos = positionByUserId.get(userId);
-            if (myPos != null && myPos > 4) {
+            if (myPos != null && myPos > 5) {
                 DrillDownPlayer me = sorted.get(myPos - 1);
                 userRankings.add(DrillDownRankingUpdateResponse.Entry.of(me.nickname(), myPos, me.score()));
             }

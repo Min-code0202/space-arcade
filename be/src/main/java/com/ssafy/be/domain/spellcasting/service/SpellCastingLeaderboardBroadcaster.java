@@ -44,8 +44,9 @@ public class SpellCastingLeaderboardBroadcaster {
 
     /**
      * 항상 보여줄 상위 N등 수. 자기가 top 밖이면 별도 myRow 추가 (총 N+1행).
+     * 5로 통일 — 다른 게임(매화일섬/드릴다운)과 일관성 유지 ("top5 + 본인" UX).
      */
-    private static final int TOP_N = 4;
+    private static final int TOP_N = 5;
     /** tick lock TTL — tick interval(500ms)보다 짧게 두어 holder 사망 시 다음 tick에 인계. */
     private static final Duration TICK_LOCK_TTL = Duration.ofMillis(400);
     /** active_sessions / participants Set의 TTL — terminate 누락 시 자연 정리. */
