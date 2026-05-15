@@ -79,6 +79,37 @@ public class SpellCastingLeaderboardBroadcaster {
     }
 
     /**
+     * 게임 종료 직전 — 마지막 점수 변동을 ranking으로 강제 push.
+     * 1.5초 scheduler tick과 terminate 사이 gap에 발생한 변동이 누락되지 않도록 보장.
+     * unregisterSession 직전에 부르면 효과적. tick_lock 무시 (강제 push).
+     */
+    @SuppressWarnings("unchecked")
+    public void broadcastSessionOnce(String sessionId) {
+        Set<String> participants =
+                redisOperator.setMembers(SpellCastingRedisKeys.getParticipantsKey(sessionId));
+        if (participants == null || participants.isEmpty()) return;
+
+        for (String userIdStr : participants) {
+            try {
+                var raw = scoreService.getTopAndMyRow(sessionId, userIdStr, TOP_N);
+                LeaderboardSnapshot snapshot = assembler.assemble(sessionId, userIdStr, raw);
+
+                Long userId = Long.parseLong(userIdStr);
+                roomPublisher.publish(RoomPublishTask.of(
+                        DestType.PRIVATE,
+                        RoomEventType.SPELL_CASTING_LEADERBOARD,
+                        sessionId,
+                        userId,
+                        snapshot
+                ));
+            } catch (Exception e) {
+                log.warn("Final SpellCasting Leaderboard push 실패 session={} user={}",
+                        sessionId, userIdStr, e);
+            }
+        }
+    }
+
+    /**
      * disconnect 시점에 참가자 제거. 등록된 참가자 0명이면 true 반환 (handler가 즉시 end 트리거).
      */
     public boolean removeParticipantAndCheckEmpty(String sessionId, String userId) {
@@ -88,7 +119,8 @@ public class SpellCastingLeaderboardBroadcaster {
     }
 
     @SuppressWarnings("unchecked")
-    @Scheduled(fixedRate = 500)
+    // 1500ms 주기 — 모든 미니게임 통일 (100명 매치 부하 통일 정책)
+    @Scheduled(fixedRate = 1500)
     public void broadcastTick() {
         Set<String> activeSessions = redisOperator.setMembers(SpellCastingRedisKeys.getActiveSessionsKey());
         if (activeSessions == null || activeSessions.isEmpty()) return;

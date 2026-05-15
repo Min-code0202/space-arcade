@@ -164,7 +164,7 @@ public class DrillDownHandler implements GameHandler {
         playerRepository.findByRoomIdAndUserId(roomId, userId).ifPresent(player -> {
             int clamped = clampDepth(currentDepth);
             playerRepository.save(roomId, player.updateProgress(clamped, Instant.now()));
-            publishRankingUpdate(roomId);
+            // 라이브 ranking은 1.5s scheduler에 위임 (모든 미니게임 통일 정책).
         });
     }
 
@@ -188,8 +188,7 @@ public class DrillDownHandler implements GameHandler {
         playerRepository.save(roomId, finished);
 
         broadcastUpdate(roomId, userId, current.nickname(), clamped);
-        publishRankingUpdate(roomId);
-
+        // 라이브 ranking은 1.5s scheduler에 위임. terminate에서 마지막 broadcast 강제.
         tryAutoComplete(roomId);
     }
 
@@ -241,8 +240,7 @@ public class DrillDownHandler implements GameHandler {
         playerRepository.save(roomId, disconnected);
 
         broadcastUpdate(roomId, userId, current.nickname(), 0);
-        publishRankingUpdate(roomId);
-
+        // 라이브 ranking은 1.5s scheduler에 위임. terminate에서 마지막 broadcast 강제.
         tryAutoComplete(roomId);
     }
 
@@ -356,6 +354,11 @@ public class DrillDownHandler implements GameHandler {
 
             DrillDownEndResponse payload = new DrillDownEndResponse(entries, System.currentTimeMillis());
             roomPublisher.publish(RoomPublishTask.of(BROADCAST, DRILL_DOWN_END, roomId, null, payload));
+
+            // 1.5초 dedup 가드 때문에 마지막 점수 변동이 RANKING_UPDATE로 안 나갈 수 있음.
+            // dedup snapshot 비우고 마지막 1회 강제 broadcast.
+            lastBroadcastSnapshots.remove(roomId);
+            publishRankingUpdate(roomId);
 
             log.info("DrillDown 종료 room={} winner={}",
                     roomId,

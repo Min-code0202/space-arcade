@@ -79,6 +79,35 @@ public class LeaderboardBroadcaster {
     }
 
     /**
+     * 게임 종료 직전 — 마지막 점수 변동을 ranking으로 강제 push.
+     * 1.5초 scheduler tick과 terminate 사이 gap에 발생한 변동이 누락되지 않도록 보장.
+     * unregisterSession 호출 직전에 부르면 효과적.
+     */
+    @SuppressWarnings("unchecked")
+    public void broadcastSessionOnce(String sessionId) {
+        SessionEntry session = activeSessions.get(sessionId);
+        if (session == null) return;
+
+        for (String userIdStr : session.participants()) {
+            try {
+                var raw = scoreService.getNeighborhood(sessionId, userIdStr, NEIGHBOR_RANGE);
+                LeaderboardSnapshot snapshot = assembler.assemble(sessionId, userIdStr, raw);
+
+                Long userId = Long.parseLong(userIdStr);
+                roomPublisher.publish(RoomPublishTask.of(
+                        DestType.PRIVATE,
+                        RoomEventType.WORD_MEMORY_LEADERBOARD,
+                        sessionId,
+                        userId,
+                        snapshot
+                ));
+            } catch (Exception e) {
+                log.warn("Final leaderboard push 실패 session={} user={}", sessionId, userIdStr, e);
+            }
+        }
+    }
+
+    /**
      * disconnect 시점에 참가자 제거. 등록된 참가자 0명이면 true 반환 (handler가 즉시 end 트리거).
      */
     public boolean removeParticipantAndCheckEmpty(String sessionId, String userId) {
@@ -89,10 +118,11 @@ public class LeaderboardBroadcaster {
     }
 
     /**
-     * 500ms마다 모든 활성 세션의 각 플레이어에게 개인화된 랭킹 push.
+     * 1500ms마다 모든 활성 세션의 각 플레이어에게 개인화된 랭킹 push.
+     * (모든 미니게임 통일 — 100명 매치 부하 통일 정책)
      */
     @SuppressWarnings("unchecked") // RoomPublishTask.of()가 raw type 반환 (framework)
-    @Scheduled(fixedRate = 500)
+    @Scheduled(fixedRate = 1500)
     public void broadcastTick() {
         if (activeSessions.isEmpty()) return;
 

@@ -296,6 +296,9 @@ public class WordMemoryHandler implements GameHandler {
                 payload
         ));
 
+        // 1.5초 scheduler tick과 terminate 사이 gap에 점수 변동이 있었으면 누락 가능 → 강제 1회 broadcast.
+        broadcaster.broadcastSessionOnce(roomId);
+
         // 정리
         broadcaster.unregisterSession(roomId);
         scoreService.cleanup(roomId);
