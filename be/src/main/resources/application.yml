@@ -55,7 +55,10 @@ metrics:
   snapshot:
     enabled: ${METRICS_SNAPSHOT_ENABLED:false}
     prometheus-url: ${PROMETHEUS_URL:http://prometheus:9090}
-    queries: http_server_active_requests,tomcat_threads_busy,websocket_connections_active
+    # 인스턴스별 row가 따로 저장되는 metric은 sum()으로 감싸 단일 cluster-wide 값으로 저장.
+    # site_active_users / game_active_players는 Redis 단일 source라 인스턴스 무관(어느 pod에서 보든
+    # 같은 값) → sum 불필요. websocket_connections_active는 pod별 in-memory라 sum 필수.
+    queries: http_server_active_requests,tomcat_threads_busy,sum(websocket_connections_active),site_active_users,game_active_players
 
 # 디버깅/테스트용 dev 엔드포인트 (/api/v1/dev/**). 기본 true — prod env에서 명시적으로 false로
 # 박지 않으면 활성화. 라우트가 노출돼도 SecurityConfig anyRequest().authenticated()로 보호됨(JWT 필요).
