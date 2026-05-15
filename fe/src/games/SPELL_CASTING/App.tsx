@@ -265,23 +265,54 @@ function RoundResultBoard({
       )}
       <div style={resultStyles.divider} />
       <ol style={resultStyles.list}>
-        {result.rankings.map((r) => {
-          const isMe = r.nickname === myNickname;
+        {(() => {
+          // top5 + 본인 row (6위 이하일 때만 본인 추가) — 다른 게임 패턴과 통일.
+          const myRank = myRow?.rank ?? 0;
+          const meInTop5 = myRank > 0 && myRank <= 5;
+          const top5 = result.rankings.slice(0, 5);
+          const showSelfRow = !meInTop5 && myRow !== undefined;
+          const renderRow = (
+            r: (typeof result.rankings)[number],
+            key: string,
+          ) => {
+            const isMe = r.nickname === myNickname;
+            return (
+              <li
+                key={key}
+                style={{
+                  ...resultStyles.row,
+                  ...(isMe ? resultStyles.rowMe : null),
+                }}
+              >
+                <span style={resultStyles.rowRank}>{r.rank}</span>
+                <span style={resultStyles.rowName}>{r.nickname}</span>
+                <span style={resultStyles.rowScore}>{r.score.toLocaleString()}</span>
+                <span style={resultStyles.rowDetail}>{r.detail}</span>
+              </li>
+            );
+          };
           return (
-            <li
-              key={r.userId}
-              style={{
-                ...resultStyles.row,
-                ...(isMe ? resultStyles.rowMe : null),
-              }}
-            >
-              <span style={resultStyles.rowRank}>{r.rank}</span>
-              <span style={resultStyles.rowName}>{r.nickname}</span>
-              <span style={resultStyles.rowScore}>{r.score.toLocaleString()}</span>
-              <span style={resultStyles.rowDetail}>{r.detail}</span>
-            </li>
+            <>
+              {top5.map((r) => renderRow(r, `top-${r.userId}`))}
+              {showSelfRow && myRow && (
+                <>
+                  <li
+                    style={{
+                      textAlign: "center",
+                      color: "rgba(200, 180, 255, 0.4)",
+                      fontSize: 11,
+                      letterSpacing: "0.3em",
+                      padding: "2px 0",
+                    }}
+                  >
+                    ···
+                  </li>
+                  {renderRow(myRow, `self-${myRow.userId}`)}
+                </>
+              )}
+            </>
           );
-        })}
+        })()}
       </ol>
       <div style={resultStyles.footer}>
         <span style={resultStyles.countNum}>{secondsLeft}</span>
