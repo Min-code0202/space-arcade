@@ -56,7 +56,8 @@ import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.DASH_DA
 @Service
 @RequiredArgsConstructor
 public class DashDashHandler implements GameHandler {
-    private static final long RANK_BROADCAST_INTERVAL_MS = 300L;
+    // 1500ms 주기 — 모든 미니게임 통일 (100명 매치 부하 통일 정책).
+    private static final long RANK_BROADCAST_INTERVAL_MS = 1500L;
     // 안전망 — 한 명이 영원히 미완료 시 강제 종료.
     // 슬롯 reveal(2.5s) + slot 호흡(3s) + 포탈(3s) + mount(~1s) + 게임(60s) + 결과 연출(7s) + 여유(8.5s) = 95s.
     // scheduledStartAt 자체는 GameService.MATCH_START_DELAY_SECONDS로 단일 소스 관리.
@@ -194,7 +195,7 @@ public class DashDashHandler implements GameHandler {
 
         playerRepository.save(roomId, current.finish(Math.max(0, payload.score()), now));
 
-        publishRankingUpdate(roomId);
+        // 라이브 ranking은 1.5s scheduler에 위임 (모든 미니게임 통일 정책).
         endIfAllFinished(roomId);
     }
 

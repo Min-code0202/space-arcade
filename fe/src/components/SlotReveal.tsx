@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { useCallback, useEffect, useRef } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef } from "react";
 import {
   unlock as unlockSlotSfx,
   tick as slotTick,
@@ -75,7 +75,7 @@ export default function SlotReveal({
   gameType,
   // gameTitle은 호환을 위해 받기만 하고 무시 (props rest로 흡수)
   onComplete,
-  durationMs = 2800,
+  durationMs = 2400,
   iconVariant = "default",
   deadlineMs = null,
 }: SlotRevealProps) {
@@ -85,13 +85,30 @@ export default function SlotReveal({
     desc: "",
     author: "",
   };
-  const finalFile = GAME_FILES[gameType];
-  const finalIcon = finalFile
-    ? slotIconUrl(finalFile, iconVariant)
-    : FALLBACK_ICON;
-  const poolIcons = POOL_TYPES.map((t) =>
-    slotIconUrl(GAME_FILES[t], iconVariant),
+  // poolIcons / finalIcon은 iconVariant·gameType이 안 바뀌면 동일.
+  // useMemo로 안정 참조 → Reel 자식이 React.memo로 props referential equality 통과해 재렌더 차단.
+  const finalIcon = useMemo(() => {
+    const file = GAME_FILES[gameType];
+    return file ? slotIconUrl(file, iconVariant) : FALLBACK_ICON;
+  }, [gameType, iconVariant]);
+  const poolIcons = useMemo(
+    () => POOL_TYPES.map((t) => slotIconUrl(GAME_FILES[t], iconVariant)),
+    [iconVariant],
   );
+
+  // 디코드 프리워밍 — preload(HTTP)는 이미 GAME_LOAD 시점에 했지만 디코드된 비트맵은 캐시 안 됨.
+  // mount 직후 Image.decode() Promise를 모든 아이콘에 동시 요청하면 디코더 thread가 백그라운드에서
+  // 미리 처리. 첫 reel paint 시 main thread는 디코드 큐 backlog 없이 즉시 합성 가능.
+  // 실패는 무해(이미지 자체는 어차피 기본 path로 로드됨).
+  useEffect(() => {
+    const all = [...poolIcons, finalIcon].filter(Boolean);
+    const promises = all.map((src) => {
+      const img = new Image();
+      img.src = src;
+      return img.decode().catch(() => undefined);
+    });
+    void Promise.all(promises);
+  }, [poolIcons, finalIcon]);
 
   // SFX 스케줄링 — 회전 tick / 각 릴 stop / 최종 reveal.
   // 각 릴의 (delay + duration) 시점에 stop SFX, 마지막 릴 종료 후 reveal.
@@ -400,7 +417,8 @@ const BIG_SPARKLE_POSITIONS: Array<{
   { left: "22%", top: "88%", delay: "-1.6s", size: 14 },
 ];
 
-function CosmicTwinkles() {
+// 모든 위치/딜레이가 상수라 props 없음 → memo로 한 번 렌더 후 영구 캐시.
+const CosmicTwinkles = memo(function CosmicTwinkles() {
   return (
     <div aria-hidden className="slot-twinkles">
       {TWINKLE_POSITIONS.map((pos, i) => (
@@ -426,10 +444,10 @@ function CosmicTwinkles() {
       ))}
     </div>
   );
-}
+});
 
 // ── 타이틀 reveal 시 4방향 ✦ 폭발 — CSS @keyframes (1회만 실행) ─────────
-function SparkleBurst({
+const SparkleBurst = memo(function SparkleBurst({
   delaySec,
   color,
 }: {
@@ -465,15 +483,17 @@ function SparkleBurst({
       })}
     </>
   );
-}
+});
 
 // ── 단일 릴 (수직 strip 회전) ─────────────────────────────
 // 전체 슬롯이 화면 중앙에서 큼직하게 보이도록 셀 크기를 1.6배(96 → 160).
 const ITEM_HEIGHT = 160;
 const ICON_SIZE = 132; // 셀 160px 내부 132px (14px 패딩)
-const STRIP_REPEAT = 14;
+// 14 → 8: viewport는 1셀(160px)만 보이고 ease-out 후반부에 거의 정지해 있어
+// 시각 차이 없음. DOM 노드 약 50% 감소 → mount layout/decode 비용 절반.
+const STRIP_REPEAT = 8;
 
-function Reel({
+const ReelImpl = ({
   finalIcon,
   poolIcons,
   delayMs,
@@ -485,11 +505,16 @@ function Reel({
   delayMs: number;
   durationMs: number;
   landDelaySec: number;
-}) {
-  // 충분히 긴 strip + 마지막 칸을 finalIcon으로
-  const strip = Array.from({ length: STRIP_REPEAT })
-    .flatMap(() => poolIcons)
-    .concat([finalIcon]);
+}) => {
+  // strip은 props 안 바뀌면 동일 — useMemo로 동일 참조 유지해 motion.div 자식 키 안정.
+  // 부모(SlotReveal)가 finalIcon/poolIcons를 useMemo로 안정시켰으므로 여기 useMemo도 hit률 높음.
+  const strip = useMemo(
+    () =>
+      Array.from({ length: STRIP_REPEAT })
+        .flatMap(() => poolIcons)
+        .concat([finalIcon]),
+    [poolIcons, finalIcon],
+  );
 
   const targetY = -(strip.length - 1) * ITEM_HEIGHT;
 
@@ -550,6 +575,11 @@ function Reel({
                 width={ICON_SIZE}
                 height={ICON_SIZE}
                 draggable={false}
+                // decoding=async: 디코드를 다른 thread로 위임해 mount 시 main thread block 최소화.
+                // loading=eager: lazy 추론 차단 — strip 셀은 transform으로 이동해 viewport에 들어오므로
+                //                lazy로 두면 회전 중 첫 진입 프레임에 디코드 spike 발생.
+                decoding="async"
+                loading="eager"
                 style={{
                   width: ICON_SIZE,
                   height: ICON_SIZE,
@@ -577,4 +607,9 @@ function Reel({
       />
     </div>
   );
-}
+};
+
+// React.memo: 부모 SlotReveal이 re-render돼도 props(finalIcon/poolIcons는 useMemo 안정,
+// delayMs/durationMs/landDelaySec은 상수성)가 동일하면 Reel 자체 + strip 224개 자식 재렌더 차단.
+// poolIcons array reference 바뀜 = iconVariant 변경 시뿐 → 실질적으로 mount 후 재렌더 0회.
+const Reel = memo(ReelImpl);
