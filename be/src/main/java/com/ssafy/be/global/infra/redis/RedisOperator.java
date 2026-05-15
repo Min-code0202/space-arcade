@@ -113,6 +113,18 @@ public class RedisOperator {
         return redisTemplate.opsForZSet().reverseRangeWithScores(key, start, end);
     }
 
+    /** score 범위 내 멤버 수 — sliding window 카운트 (예: 최근 5분 내 활동 사용자 수) 용도. */
+    public long zCount(String key, double minScore, double maxScore) {
+        Long count = redisTemplate.opsForZSet().count(key, minScore, maxScore);
+        return count == null ? 0L : count;
+    }
+
+    /** score 범위 내 멤버 제거 — 만료된 entry 정리(lazy cleanup) 용도. */
+    public long zRemoveRangeByScore(String key, double minScore, double maxScore) {
+        Long removed = redisTemplate.opsForZSet().removeRangeByScore(key, minScore, maxScore);
+        return removed == null ? 0L : removed;
+    }
+
     /* List */
     public List<String> listRange(String key, long start, long end) {
         return redisTemplate.opsForList().range(key, start, end);
