@@ -13,7 +13,15 @@ interface FinalRankingModalProps {
 export function FinalRankingModal({
   open, myNickname, participants, myScore, onClose,
 }: FinalRankingModalProps) {
-  const myRank = participants?.find((p) => p.nickname === myNickname)?.rank ?? null
+  const myEntry = participants?.find((p) => p.nickname === myNickname) ?? null
+  const myRank = myEntry?.rank ?? null
+  // TOP 5 + 본인 (본인이 6등 이상이면 별도 row 추가) — LiveRanking과 통일.
+  const meInTop5 = myRank !== null && myRank <= 5
+  const displayed = !participants
+    ? []
+    : meInTop5 || !myEntry
+      ? participants.slice(0, 5)
+      : [...participants.slice(0, 5), myEntry]
 
   return (
     <AnimatePresence>
@@ -76,7 +84,7 @@ export function FinalRankingModal({
                 width: '100%',
                 display: 'flex', flexDirection: 'column', gap: 5,
               }}>
-                {participants.slice(0, 10).map((p) => {
+                {displayed.map((p) => {
                   const mine = p.nickname === myNickname
                   return (
                     <div key={`${p.rank}-${p.nickname}`} style={{
