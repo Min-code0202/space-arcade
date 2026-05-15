@@ -56,7 +56,8 @@ import static com.ssafy.be.global.websocket.publisher.type.RoomEventType.IN_THE_
 @Service
 @RequiredArgsConstructor
 public class InTheHexagonHandler implements GameHandler {
-    private static final long RANK_BROADCAST_INTERVAL_MS = 300L;
+    // 1500ms 주기 — 모든 미니게임 통일 (100명 매치 부하 통일 정책).
+    private static final long RANK_BROADCAST_INTERVAL_MS = 1500L;
     // 안전망 — 한 명이 영원히 미완료 시 강제 종료.
     // MATCH_START_DELAY(10s) + 게임(72s) + 결과 연출(7s) = 89s, 잔여 11s 버퍼.
     // scheduledStartAt 자체는 GameService.MATCH_START_DELAY_SECONDS로 단일 소스 관리.

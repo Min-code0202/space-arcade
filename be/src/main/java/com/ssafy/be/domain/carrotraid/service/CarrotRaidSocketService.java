@@ -70,9 +70,9 @@ public class CarrotRaidSocketService {
     private static final String END_MINIGAME = "END_MINIGAME";
     private static final String ERROR_TYPE = "CARROT_ERROR";
     private static final String ERROR_DESTINATION = "/queue/errors";
-    // 1000ms 주기 — 100명 매치 부하 절감 (300ms→1000ms 변경 시 BE 부하 약 70% 감소).
+    // 1500ms 주기 — 모든 미니게임 통일 (100명 매치 부하 통일 정책).
     // ranking 변경 즉시감은 줄어들지만 게임 종료/disconnect 이벤트는 즉시발사로 보완.
-    private static final long RANK_BROADCAST_INTERVAL_MS = 1000L;
+    private static final long RANK_BROADCAST_INTERVAL_MS = 1500L;
     // scheduledStartAt 자체는 GameService.MATCH_START_DELAY_SECONDS로 단일 소스 관리되어
     // handler.start(room, scheduledStartAt) 인자로 전달된다. 자체 MATCH_START_DELAY 상수는 제거.
 
@@ -344,7 +344,8 @@ public class CarrotRaidSocketService {
         CarrotRaidPlayer finishedPlayer = currentPlayer.finish(Math.max(0, payload.score()), now, currentPlayer.lastClientSentAt());
         carrotRaidPlayerRepository.save(roomId, finishedPlayer);
 
-        publishRankingUpdate(roomId);
+        // 라이브 ranking은 1.5s scheduler에 위임 (모든 미니게임 통일 정책).
+        // 마지막 player의 finish는 tryAutoComplete → finalizeMatch의 강제 broadcast로 반영됨.
         tryAutoComplete(roomId);
     }
 

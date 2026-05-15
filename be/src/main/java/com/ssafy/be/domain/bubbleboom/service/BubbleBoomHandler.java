@@ -62,7 +62,8 @@ public class BubbleBoomHandler implements GameHandler {
     private static final int POST_SCHEDULED_START_TIMEOUT_SEC = GAME_TIME_LIMIT_SECONDS + 5;
     /** 게임 자체 최종 결과 카드(MinigameResultRanking)를 보여주는 시간. 이 후에 GAME_INTERMEDIATE_RANK로 진행. */
     private static final int FINAL_RESULT_HOLD_SECONDS = 7;
-    private static final long RANK_BROADCAST_INTERVAL_MS = 500L;
+    // 1500ms 주기 — 모든 미니게임 통일 (100명 매치 부하 통일 정책).
+    private static final long RANK_BROADCAST_INTERVAL_MS = 1500L;
 
     private final RoomScheduler roomScheduler;
     private final RoomPublisher roomPublisher;
